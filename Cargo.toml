@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/prototype", "crates/game"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+# 逻辑层只允许 bevy_ecs（不含渲染/窗口/资源系统）
+# 时间：直接用 Bevy 的 Time<Real>/Time<Virtual>/Time<Fixed>
+bevy_time = { version = "0.20", default-features = false, features = ["std"] }
+bevy_ecs = { version = "0.20", default-features = false, features = ["std"] }
+# 仅测试用：用 App 驱动 Schedule
+bevy_app = "0.20"
+# 随机：rand 的标准实现（Bevy 本体不带 RNG，生态 bevy_rand 也是包它）
+rand = { version = "0.9", default-features = false, features = ["std", "std_rng"] }
+variadics_please = "2"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+

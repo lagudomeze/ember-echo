@@ -1,0 +1,8 @@
+/target
+**/*.rs.bk
+Cargo.lock.bak
+.DS_Store
+
+# 外部仓库克隆（仅本地研究，不入库）
+/research-env-sim/
+

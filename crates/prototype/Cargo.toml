@@ -1,0 +1,20 @@
+[package]
+name = "prototype"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "最基本的组件与系统：只依赖 bevy_ecs"
+
+[dependencies]
+bevy_ecs.workspace = true
+bevy_time.workspace = true
+rand.workspace = true
+variadics_please.workspace = true
+
+[dev-dependencies]
+# 仅测试允许：用 App 驱动 Schedule
+bevy_app.workspace = true
+
+
