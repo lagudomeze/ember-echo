@@ -13,7 +13,8 @@
 //! | ④ 位 | [`spatial`] | `TilePos` / `Shape` / `Footprint` / 视线 |
 //! | ⑤ 属 | [`relationship`] | `restore_empty` 钩子（空集合不删除目标组件） |
 //! | ⑥ 机 | [`random`] | `Random` / `Dice` / `Chance` |
-//! | ⑦ 动作 | [`action`] | `Deadline` / `DecisionSlot` / 到期扫描 / 槽位空即暂停 |
+//! | ⑦ 资源 | [`resource`] | `Pool` / `Gauge` / `set_current_safe` |
+//! | ⑧ 动作 | [`action`] | `Deadline` / `DecisionSlot` / 到期扫描 / 槽位空即暂停 |
 //! | 战斗判定 | [`combat`] | `Contest` / `Potency` / `ScaledDuration` / `Falloff` |
 //!
 //! ## 约束
@@ -29,6 +30,7 @@ pub mod action;
 pub mod combat;
 pub mod random;
 pub mod relationship;
+pub mod resource;
 pub mod spatial;
 pub mod stats;
 pub mod time;
@@ -44,6 +46,7 @@ pub mod prelude {
         Contest, DurationFactor, Falloff, Potency, ScaledDuration, apply_scaled_durations,
     };
     pub use crate::random::{Chance, Dice, DiceStats, Random};
+    pub use crate::resource::{Gauge, Pool, set_current_safe};
     pub use crate::spatial::{Footprint, Shape, TilePos, chebyshev, line_of_sight, manhattan};
     pub use crate::time::{DEFAULT_SIM_HZ, Expired, ExpiresAt, expire_deadlines, fixed_clock};
     pub use bevy_time::{Fixed, Real, Time, Virtual};

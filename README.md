@@ -11,7 +11,8 @@
 .
 ├── crates/
 │   ├── prototype/       # 抽象机制层：不定义任何游戏内容
-│   └── game/            # 具体规则层：语义类型 + 规则常量 + 调度
+│   ├── game/            # 具体规则层：语义类型 + 规则常量 + 调度
+│   └── combat-flows/    # 流程验证：用 ToME4 战斗场景检验 prototype 完备性
 ├── docs/                # 设计文档
 │   ├── design/          #   机制 / 空间 / 时间 / 内容 / 技术规格
 │   └── README.md        #   文档索引
@@ -27,6 +28,10 @@
 | `game` | 语义 NewType、规则常量、具体动作与状态 | 通用机制的重复实现 |
 
 `prototype` 依赖：`bevy_ecs` + `bevy_time` + `rand` + `variadics_please`。
+
+`combat-flows` 是一次性流程验证 crate：只依赖 `prototype`，用 ToME4 风格的
+命中 / 四层减伤 / 动作 / 状态 / 投射物 / 反制场景检验机制层是否够用；
+它**不是**最终规则层。完备性结论写在该 crate 的 `lib.rs` 文档里。
 
 ## 机制模块
 
