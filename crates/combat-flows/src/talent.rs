@@ -637,7 +637,7 @@ mod tests {
     use crate::actor::{
         ActorConfig, Faction, Health, HealthPool, StaminaPool, spawn_actor,
     };
-    use prototype::resolve::Final;
+    use prototype::base::Final;
     use prototype::resource::Max;
     use crate::effects::{effect_stacks, find_effect};
     use bevy_ecs::schedule::Schedule;

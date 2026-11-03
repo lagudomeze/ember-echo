@@ -388,7 +388,7 @@ pub fn intercept_projectile(world: &mut World, entity: Entity) -> bool {
 mod tests {
     use super::*;
     use crate::actor::{ActorConfig, DamageType, Faction, Health, HealthPool, spawn_actor};
-    use prototype::resolve::Final;
+    use prototype::base::Final;
     use prototype::resource::Max;
     use bevy_ecs::schedule::Schedule;
     use prototype::action::{Due, collect_due};

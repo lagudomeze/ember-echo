@@ -503,7 +503,7 @@ mod tests {
     use crate::actor::HealthPool;
     use prototype::action::Due;
     use prototype::action::collect_due;
-    use prototype::resolve::Final;
+    use prototype::base::Final;
     use prototype::resource::{Max, Pool};
     use prototype::time::{expire_deadlines, fixed_clock};
 

@@ -114,17 +114,21 @@ impl<T: BaseStat> Raw<T> {
     }
 }
 
+/// `Final<T>` 的可写视图：同时持有 `Final<T>` 的 `&mut` 和 `AdjustSources` 的查询数据。
+///
+/// 对外只暴露 [`FinalMutItem::recompute`] / [`FinalMutItem::val`]；
+/// base 由调用方计算，这里只负责“收集 Adjust → 累加 → 值没变不写”。
 #[derive(QueryData)]
 #[query_data(mutable)]
-pub struct FinalViewMut<T, R: AdjustSources>
+pub struct FinalMut<T, R: AdjustSources>
 where
     T: Send + Sync + 'static,
 {
-    pub(crate) resolved: &'static mut Final<T>,
+    resolved: &'static mut Final<T>,
     relations: R::QueryData,
 }
 
-impl<'w, 's, T, R> FinalViewMutItem<'w, 's, T, R>
+impl<'w, 's, T, R> FinalMutItem<'w, 's, T, R>
 where
     T: Send + Sync + 'static,
     R: AdjustSources,
@@ -155,12 +159,12 @@ where
     }
 }
 
-/// 基础属性重算视图：raw + FinalViewMut。
+/// 基础属性重算视图：raw + FinalMut。
 #[derive(QueryData)]
 #[query_data(mutable)]
-pub struct BaseStatViewMut<T: BaseStat> {
+pub struct BaseStatMut<T: BaseStat> {
     pub raw: &'static Raw<T>,
-    pub final_value: FinalViewMut<T, <T as BaseStat>::AdjustSources>,
+    pub final_value: FinalMut<T, <T as BaseStat>::AdjustSources>,
 }
 
 
@@ -197,7 +201,7 @@ pub trait BaseStat: Send + Sync + 'static + Sized {
     }
 
     fn recompute(
-        mut query: Query<BaseStatViewMut<Self>, BaseStatFilter<Self>>,
+        mut query: Query<BaseStatMut<Self>, BaseStatFilter<Self>>,
         adjusts: Query<&Adjust<Self>>,
     ) {
         for mut view in &mut query {

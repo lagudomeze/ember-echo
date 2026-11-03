@@ -8,8 +8,8 @@
 //! | 概念 | 模块 | 提供什么 |
 //! |---|---|---|
 //! | ② 值 | [`value`] | `Value` / `Factor` / `Bounds`、四种修正、`Accumulator`、属性规格 |
-//! | ②′ 基础属性 | [`resolve`] | `BaseStat` / `Raw<T>` / `Final<T>` / `Adjust<T>` |
-//! | ②″ 二级属性 | [`derived`] | `Computed` / `InputSources`（从其他 `Final` 计算，不存 raw） |
+//! | ②′ 基础属性 | [`base`] | `BaseStat` / `Raw<T>` / `Final<T>` / `Adjust<T>` |
+//! | ②″ 二级属性 | [`computed`] | `Computed` / `InputSources`（从其他 `Final` 计算，不存 raw） |
 //! | ③ 时 | [`time`] | `ExpiresAt` / `Expired` / `expire_deadlines`（Bevy `Time<Fixed>` 固定步长） |
 //! | ④ 位 | [`spatial`] | `TilePos` / `Shape` / `Footprint` / 视线 |
 //! | ⑤ 属 | [`relationship`] | `restore_empty` 钩子（空集合不删除目标组件） |
@@ -36,8 +36,8 @@ pub mod spatial;
 pub mod time;
 pub mod value;
 
-pub mod derived;
-pub mod resolve;
+pub mod base;
+pub mod computed;
 
 
 /// 常用导出。
@@ -49,9 +49,9 @@ pub mod prelude {
     pub use crate::combat::{
         Contest, DurationFactor, Falloff, Potency, ScaledDuration, apply_scaled_durations,
     };
-    pub use crate::derived::{Computed, InputSources, NoParams};
+    pub use crate::computed::{Computed, InputSources, NoParams};
     pub use crate::random::{Chance, Dice, DiceStats, Random};
-    pub use crate::resolve::{Adjust, AdjustSources, BaseStat, Final, Raw};
+    pub use crate::base::{Adjust, AdjustSources, BaseStat, Final, Raw};
     pub use crate::resource::{
         Current, Gauge, GaugeValue, GaugeView, GaugeViewMut, Max, Pool, PoolBundle, PoolView,
         PoolViewMut,

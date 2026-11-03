@@ -6,7 +6,7 @@ use bevy_ecs::{
 use variadics_please::all_tuples_enumerated;
 
 use crate::{
-    resolve::{Adjust, AdjustSources, BaseStat, Final, FinalViewMut},
+    base::{Adjust, AdjustSources, BaseStat, Final, FinalMut},
     value::Value,
 };
 
@@ -32,9 +32,9 @@ pub struct NoParams;
 
 #[derive(QueryData)]
 #[query_data(mutable)]
-pub struct ComputedViewMut<T: Computed> {
+pub struct ComputedMut<T: Computed> {
     this: &'static T,
-    resolved: FinalViewMut<T, T::AdjustSources>,
+    resolved: FinalMut<T, T::AdjustSources>,
     inputs: <T::InputSources as InputSources>::QueryData,
 }
 
@@ -49,7 +49,7 @@ pub struct ComputedFilter<T: Computed> {
     changed: ComputedChanged<T>,
 }
 
-impl<'w, 's, T> ComputedViewMutItem<'w, 's, T>
+impl<'w, 's, T> ComputedMutItem<'w, 's, T>
 where
     T: Computed,
 {
@@ -90,7 +90,7 @@ pub trait Computed: Component + Sized {
 
     fn recompute(
         params: Res<Self::Params>,
-        mut query: Query<ComputedViewMut<Self>, ComputedFilter<Self>>,
+        mut query: Query<ComputedMut<Self>, ComputedFilter<Self>>,
         adjusts: Query<&Adjust<Self>>,
     ) {
         for mut dvm in query.iter_mut() {

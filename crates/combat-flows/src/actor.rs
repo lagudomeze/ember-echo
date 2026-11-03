@@ -1,6 +1,6 @@
 //! 单位、属性与装备。
 //!
-//! 这里把 ToME4 的“属性 → 派生 → 装备修正”用 `prototype::{resolve, derived}` 拼出来：
+//! 这里把 ToME4 的“属性 → 派生 → 装备修正”用 `prototype::{base, computed}` 拼出来：
 //!
 //! - 六项主属性是 [`BaseStat`]（ZST + `Raw<T>`，可被装备 [`Adjust`]）；
 //! - 命中 / 闪避 / 护甲 / 最大生命 / 三系强度 / 三系豁免是 [`Computed`]；
@@ -21,8 +21,8 @@ use bevy_ecs::query::QueryData;
 use prototype::action::DecisionSlot;
 use prototype::random::Chance;
 use prototype::relationship::restore_empty;
-use prototype::derived::{Computed, InputSources, NoParams};
-use prototype::resolve::{Adjust, BaseStat, Final};
+use prototype::computed::{Computed, InputSources, NoParams};
+use prototype::base::{Adjust, BaseStat, Final};
 use prototype::resource::{Gauge, Pool, Current};
 use prototype::spatial::{Footprint, TilePos};
 use prototype::value::{Factor, Value};

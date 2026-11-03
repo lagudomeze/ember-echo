@@ -30,8 +30,8 @@ use bevy_ecs::query::{Or, QueryData, QueryFilter};
 use bevy_ecs::resource::Resource;
 use bevy_ecs::schedule::Schedule;
 
-use crate::derived::InputSources;
-use crate::resolve::{Adjust, AdjustSources, Final, FinalViewMut};
+use crate::computed::InputSources;
+use crate::base::{Adjust, AdjustSources, Final, FinalMut};
 use crate::value::Value;
 
 // ---------------------------------------------------------------------------
@@ -66,13 +66,13 @@ pub trait Pool: Send + Sync + 'static {
     /// 上限变化与当前值截断是同一个原子操作，不需要单独的 sync 系统。
     fn recompute(
         params: Res<Self::MaxParams>,
-        mut query: Query<PoolMaxView<Self>, PoolMaxFilter<Self>>,
+        mut query: Query<PoolMaxMut<Self>, PoolMaxFilter<Self>>,
         adjusts: Query<&Adjust<Max<Self>>>,
     ) where
         Self: Sized,
     {
         for view in &mut query {
-            let PoolMaxViewItem {
+            let PoolMaxMutItem {
                 mut max,
                 inputs,
                 mut current,
@@ -144,8 +144,8 @@ pub struct PoolMaxFilter<P: Pool> {
 /// 池重算视图：max + 输入 + current。
 #[derive(QueryData)]
 #[query_data(mutable)]
-pub struct PoolMaxView<P: Pool> {
-    pub max: FinalViewMut<Max<P>, <P as Pool>::MaxAdjustSources>,
+pub struct PoolMaxMut<P: Pool> {
+    pub max: FinalMut<Max<P>, <P as Pool>::MaxAdjustSources>,
     pub inputs: <<P as Pool>::MaxInputSources as InputSources>::QueryData,
     pub current: &'static mut Current<P>,
 }
@@ -444,8 +444,8 @@ mod tests {
     use bevy_ecs::prelude::*;
     use bevy_ecs::schedule::Schedule;
 
-    use crate::derived::NoParams;
-    use crate::resolve::{Adjust, BaseStat};
+    use crate::computed::NoParams;
+    use crate::base::{Adjust, BaseStat};
     use crate::value::Factor;
 
     fn v(n: i32) -> Value {

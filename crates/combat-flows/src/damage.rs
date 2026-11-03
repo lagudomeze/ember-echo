@@ -12,7 +12,7 @@
 use bevy_ecs::prelude::*;
 use prototype::combat::Contest;
 use prototype::random::Chance;
-use prototype::resolve::Final;
+use prototype::base::Final;
 use prototype::resource::{Max, PoolViewMut};
 use prototype::value::{Factor, Value};
 use rand::Rng;
