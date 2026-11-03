@@ -15,11 +15,12 @@
 use core::time::Duration;
 
 use bevy_ecs::prelude::*;
+use bevy_ecs::query::QueryData;
 use prototype::action::Deadline;
 use prototype::combat::{Potency, ScaledDuration};
 use prototype::prelude::{Fixed, Time};
 use prototype::relationship::restore_empty;
-use prototype::resource::Pool;
+use prototype::resource::PoolViewMut;
 use prototype::time::{Expired, ExpiresAt};
 use prototype::value::{Factor, Value};
 
@@ -420,56 +421,66 @@ pub fn cleanse_effect(world: &mut World, target: Entity, kind: EffectKind) {
 /// 每个到期 tick 造成一次伤害/治疗，并把 `Deadline` 改写到下一拍。
 ///
 /// DoT 只吃抗性，不吃护甲/平减/暴击——这是规则层的选择，不是机制层强制的。
-#[allow(clippy::type_complexity)]
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub struct EffectTickView {
+    pub deadline: &'static mut Deadline,
+    pub instance: &'static EffectInstance,
+    pub tick: &'static TickSpec,
+    pub effect_of: &'static EffectOf,
+    pub expired: Option<&'static Expired>,
+}
+
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub struct EffectTargetView {
+    pub pool: PoolViewMut<Health>,
+    pub resistances: &'static Resistances,
+}
+
 pub fn tick_effects(
     now: Res<Time<Fixed>>,
     due: Res<prototype::action::Due>,
-    mut effects: Query<(
-        Entity,
-        &mut Deadline,
-        &EffectInstance,
-        &TickSpec,
-        &EffectOf,
-        Option<&Expired>,
-    )>,
-    mut targets: Query<(&mut Health, &Resistances), Without<Dead>>,
+    mut effects: Query<EffectTickView>,
+    mut targets: Query<EffectTargetView, Without<Dead>>,
 ) {
     let now = now.elapsed();
 
     for (_, entity) in &due.deadlines {
-        let Ok((_, mut deadline, instance, tick, effect_of, expired)) = effects.get_mut(*entity)
-        else {
+        let Ok(mut view) = effects.get_mut(*entity) else {
             continue;
         };
-        if expired.is_some() {
+        if view.expired.is_some() {
             continue;
         }
-        let Ok((mut health, resistances)) = targets.get_mut(effect_of.0) else {
+        let Ok(mut target) = targets.get_mut(view.effect_of.0) else {
             continue;
         };
 
-        let mut amount = tick.flat;
-        if tick.percent_of_max > 0 {
-            amount = add(amount, percent_of(health.max(), tick.percent_of_max));
+        let max = target.pool.max();
+        let mut amount = view.tick.flat;
+        if view.tick.percent_of_max > 0 {
+            amount = add(amount, percent_of(max, view.tick.percent_of_max));
         }
-        let total = Value::from_raw(amount.raw().saturating_mul(instance.stacks as i32));
+        let total = Value::from_raw(amount.raw().saturating_mul(view.instance.stacks as i32));
 
-        let current = health.current().raw();
-        let max = health.max().raw();
-        if tick.healing {
-            let next = current.saturating_add(total.raw()).min(max);
-            health.set_current(Value::from_raw(next));
+        let current = target.pool.current().raw();
+        if view.tick.healing {
+            let next = current.saturating_add(total.raw()).min(max.raw());
+            target.pool.set_current(Value::from_raw(next));
         } else {
-            let multiplier = effective_resist_multiplier(resistances.get(tick.kind), Factor::ZERO);
+            let multiplier = effective_resist_multiplier(
+                target.resistances.get(view.tick.kind),
+                Factor::ZERO,
+            );
             let dealt = Value::from_raw(multiplier.apply(total.raw()));
             let next = current.saturating_sub(dealt.raw()).max(0);
-            health.set_current(Value::from_raw(next));
+            target.pool.set_current(Value::from_raw(next));
         }
 
-        deadline.0 = now.saturating_add(tick.interval);
+        view.deadline.0 = now.saturating_add(view.tick.interval);
     }
 }
-
 /// `ExpiresAt` 到期后，`expire_deadlines` 只会打 `Expired` 标记；
 /// 状态语义是“实例消失”，所以这里负责 despawn。
 pub fn cleanup_expired_effects(
@@ -489,8 +500,11 @@ pub fn cleanup_expired_effects(
 mod tests {
     use super::*;
     use bevy_ecs::schedule::Schedule;
+    use crate::actor::HealthPool;
     use prototype::action::Due;
     use prototype::action::collect_due;
+    use prototype::resolve::Final;
+    use prototype::resource::{Max, Pool};
     use prototype::time::{expire_deadlines, fixed_clock};
 
     fn world() -> World {
@@ -529,11 +543,14 @@ mod tests {
     fn target(world: &mut World, max_hp: i32, save: i32) -> Entity {
         let entity = world
             .spawn((
-                Health::new(Value::from_int(max_hp)),
+                Health::bundle(Value::from_int(max_hp)),
                 CombatStats::default().with_all_saves(Value::from_int(save)),
                 Resistances::default(),
             ))
             .id();
+        world
+            .entity_mut(entity)
+            .insert(Final::<Max<Health>>::from_value(Value::from_int(max_hp)));
         world.flush();
         entity
     }
@@ -649,14 +666,14 @@ mod tests {
         // 1s：3% × 100 = 3
         steps(&mut world, &mut schedule, 60);
         assert_eq!(
-            world.get::<Health>(entity).unwrap().current(),
+            world.get::<HealthPool>(entity).unwrap().current(),
             Value::from_int(97)
         );
 
         // 再 1s：6 点总伤害
         steps(&mut world, &mut schedule, 60);
         assert_eq!(
-            world.get::<Health>(entity).unwrap().current(),
+            world.get::<HealthPool>(entity).unwrap().current(),
             Value::from_int(94)
         );
 

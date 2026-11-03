@@ -7,13 +7,15 @@
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedule, SystemSet};
 use prototype::action::{Due, SimFlow, collect_due, pause_when_slot_empty};
+use prototype::derived::{Computed, NoParams};
 use prototype::prelude::{Fixed, Random, Time, Virtual, expire_deadlines, fixed_clock};
-use prototype::stats::{Derived, NoParams, Stat};
+use prototype::resolve::BaseStat;
+use prototype::resource::Pool;
 
 use crate::actor::{
-    Accuracy, Armor, Constitution, Cunning, Dexterity, Evasion, Magic, MaxHp, MaxMana, MaxStamina,
-    MindPower, MindSave, PhysicalPower, PhysicalSave, SpellPower, SpellSave, Strength, Willpower,
-    death_check, sync_combat_stats, sync_pools,
+    Accuracy, Armor, Constitution, Cunning, Dexterity, Evasion, Health, Magic, Mana, MindPower,
+    MindSave, PhysicalPower, PhysicalSave, SpellPower, SpellSave, Stamina, Strength, Willpower,
+    death_check, sync_combat_stats,
 };
 use crate::effects::{cleanup_expired_effects, tick_effects};
 use crate::projectile::move_projectiles;
@@ -85,9 +87,9 @@ pub fn build_schedule() -> Schedule {
             Magic::recompute,
             Willpower::recompute,
             Cunning::recompute,
-            MaxHp::recompute,
-            MaxStamina::recompute,
-            MaxMana::recompute,
+            Health::recompute,
+            Stamina::recompute,
+            Mana::recompute,
             Accuracy::recompute,
             Evasion::recompute,
             Armor::recompute,
@@ -98,7 +100,6 @@ pub fn build_schedule() -> Schedule {
             SpellSave::recompute,
             MindSave::recompute,
             sync_combat_stats,
-            sync_pools,
         )
             .chain()
             .in_set(CombatSet::Recompute),

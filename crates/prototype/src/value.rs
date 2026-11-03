@@ -969,4 +969,3 @@ mod tests {
         assert_eq!(acc.apply_bounded(&int(0)), int(-500));
     }
 }
-

@@ -8,12 +8,13 @@
 //! | 概念 | 模块 | 提供什么 |
 //! |---|---|---|
 //! | ② 值 | [`value`] | `Value` / `Factor` / `Bounds`、四种修正、`Accumulator`、属性规格 |
-//! | ②′ 属性缓存 | [`stats`] | `Resolved<T>` / `Adjust<T>` / `Stat`（关系变化自动重算） |
+//! | ②′ 基础属性 | [`resolve`] | `BaseStat` / `Raw<T>` / `Final<T>` / `Adjust<T>` |
+//! | ②″ 二级属性 | [`derived`] | `Computed` / `InputSources`（从其他 `Final` 计算，不存 raw） |
 //! | ③ 时 | [`time`] | `ExpiresAt` / `Expired` / `expire_deadlines`（Bevy `Time<Fixed>` 固定步长） |
 //! | ④ 位 | [`spatial`] | `TilePos` / `Shape` / `Footprint` / 视线 |
 //! | ⑤ 属 | [`relationship`] | `restore_empty` 钩子（空集合不删除目标组件） |
 //! | ⑥ 机 | [`random`] | `Random` / `Dice` / `Chance` |
-//! | ⑦ 资源 | [`resource`] | `Pool` / `Gauge` / `set_current_safe` |
+//! | ⑦ 资源 | [`resource`] | `Pool` / `Gauge` / `Raw` |
 //! | ⑧ 动作 | [`action`] | `Deadline` / `DecisionSlot` / 到期扫描 / 槽位空即暂停 |
 //! | 战斗判定 | [`combat`] | `Contest` / `Potency` / `ScaledDuration` / `Falloff` |
 //!
@@ -32,9 +33,12 @@ pub mod random;
 pub mod relationship;
 pub mod resource;
 pub mod spatial;
-pub mod stats;
 pub mod time;
 pub mod value;
+
+pub mod derived;
+pub mod resolve;
+
 
 /// 常用导出。
 pub mod prelude {
@@ -45,16 +49,20 @@ pub mod prelude {
     pub use crate::combat::{
         Contest, DurationFactor, Falloff, Potency, ScaledDuration, apply_scaled_durations,
     };
+    pub use crate::derived::{Computed, InputSources, NoParams};
     pub use crate::random::{Chance, Dice, DiceStats, Random};
-    pub use crate::resource::{Gauge, Pool, set_current_safe};
+    pub use crate::resolve::{Adjust, AdjustSources, BaseStat, Final, Raw};
+    pub use crate::resource::{
+        Current, Gauge, GaugeValue, GaugeView, GaugeViewMut, Max, Pool, PoolBundle, PoolView,
+        PoolViewMut,
+    };
     pub use crate::spatial::{Footprint, Shape, TilePos, chebyshev, line_of_sight, manhattan};
     pub use crate::time::{DEFAULT_SIM_HZ, Expired, ExpiresAt, expire_deadlines, fixed_clock};
-    pub use bevy_time::{Fixed, Real, Time, Virtual};
-    pub use crate::stats::{Derived, InputGroup, NoParams};
     pub use crate::value::{
         Accumulator, AccumulatorDefaultSpec, AccumulatorSpec, AttributeSpec, Bounds, Factor, Flat,
         Increased, Modifier, More, Set, Value,
     };
+    pub use bevy_time::{Fixed, Real, Time, Virtual};
 }
 
 pub use prelude::*;
@@ -65,8 +73,6 @@ mod integration {
 
     use crate::prelude::*;
     use bevy_ecs::prelude::*;
-
-
 
     #[test]
     fn deadlines_are_usable_without_game_layer() {
@@ -98,8 +104,3 @@ mod integration {
         assert_eq!(a.random_range(0..1000), b.random_range(0..1000));
     }
 }
-
-
-
-
-

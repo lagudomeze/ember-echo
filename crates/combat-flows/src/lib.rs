@@ -17,7 +17,7 @@
 //! | 流程 | 使用的机制 |
 //! |---|---|
 //! | 定点数值/修正 | `Value` / `Factor` / `Bounds` / `Accumulator` |
-//! | 属性与装备 | `Stat` / `Derived` / `Adjust` / 关系目标 |
+//! | 属性与装备 | `Stat` / `Computed` / `Adjust` / 关系目标 |
 //! | 命中 | `combat::Contest` + `random::Chance` |
 //! | 豁免/强度 | `combat::Potency` |
 //! | 状态时长 | `combat::ScaledDuration` + `time::ExpiresAt` |
@@ -25,7 +25,7 @@
 //! | 玩家暂停 | `action::DecisionSlot` + `SimFlow` |
 //! | AoE | `combat::Falloff` |
 //! | 随机 | `random::Random` / `Dice` |
-//! | 资源 | `resource::Pool` / `Gauge` / `set_current_safe` |
+//! | 资源 | `resource::Pool` / `Gauge` |
 //! | 位置/距离 | `spatial::TilePos` / `chebyshev` / `Footprint` |
 //! | 关系实体 | `relationship::restore_empty` |
 //!
@@ -36,7 +36,7 @@
 //! - `Gauge`：Equilibrium（目标 0）与 Paradox（目标由 Spacetime Tuning 设定）；
 //!   Insanity / Hate / Feedback 的“每回合衰减或向某个下限回落”是规则层策略，
 //!   机制层只提供 `current` / `target` / `diff`。
-//! - 上限调整统一走 `set_current_safe(Mut<Pool>, current, &Resolved<Max>)`。
+//! - 上限调整统一走 `Pool::recompute`：重算 `Final<Max<P>>` 并顺手截断 current。
 //!
 //! ## 规则层补齐（prototype 给了零件，但没给成品）
 //!
@@ -55,12 +55,12 @@
 //! 2. **动作中途没有“反应窗口”**：`pause_when_slot_empty` 只在槽位空时暂停。
 //!    玩家正在吟唱时，无法暂停去选“格挡/反射”；设计 B 的“取消前摇去反制”
 //!    需要一个额外的暂停触发条件（或第二个决策槽）。
-//! 3. **`Adjust` 没有 `Set`**：`Stat` / `Derived` 的 `recompute` 只处理
+//! 3. **`Adjust` 没有 `Set`**：`Stat` / `Computed` 的 `recompute` 只处理
 //!    `Flat / Incr / More`，无法用一条修正“覆盖”属性。
 //! 4. **属性规格没接进 `recompute`**：`Stat::recompute` 用默认累加器，
 //!    不读 `AccumulatorSpec` / `AttributeSpec::BOUNDS`，所以“抗性封顶 70%”
 //!    这类规则只能写在规则层的伤害管线里，不能声明在属性上。
-//! 5. **`Derived` 一次只产出一个 `Value`，且只能依赖 `Stat`**：
+//! 5. **`Computed` 一次只产出一个 `Value`，且只能依赖 `Stat`**：
 //!    多输出派生（`CombatStats`）需要额外的同步系统；派生链也不能有二级派生。
 //! 6. **没有数学曲线**：ToME4 的 `sqrt(level)` / `^1.04` 不在 prototype 里；
 //!    本 crate 用 `math::sqrt_value` / `talent_level_factor` 临时补了整数平方根。
@@ -105,10 +105,10 @@ pub mod prelude {
     pub use crate::actor::{
         Accuracy, ActorConfig, Affinity, Armor, CombatStats, Constitution, Cunning,
         DEFAULT_PARADOX_TARGET, DEFAULT_POOL_MAX, DamageReduction, DamageType, Dead, Dexterity,
-        EquipOf, Equipment, Evasion, Facing, Faction, Health, Magic, Mana, MaxHp, MaxMana,
-        MaxStamina, MindPower, MindSave, Paradox, Penetrations, PhysicalPower, PhysicalSave,
-        PowerKind, Resistances, SpellPower, SpellSave, Stamina, Strength, Willpower, spawn_actor,
-        sync_combat_stats, sync_pools,
+        EquipOf, Equipment, Evasion, Facing, Faction, Health, HealthPool, Magic, Mana, ManaPool,
+        MindPower, MindSave, Paradox, Penetrations, PhysicalPower, PhysicalSave, PowerKind,
+        Resistances, SpellPower, SpellSave, Stamina, StaminaPool, Strength, Willpower, spawn_actor,
+        sync_combat_stats,
     };
     pub use crate::damage::{
         Attack, AttackOutcome, DamageApplied, Hit, apply_armor, apply_outcome,
@@ -131,5 +131,8 @@ pub mod prelude {
     pub use crate::talent::{
         ActionInProgress, Cooldowns, StartError, TalentAction, TalentId, TalentSpec,
         interrupt_action, start_talent,
+    };
+    pub use prototype::resource::{
+        Max, PoolBundle, Current, PoolView, PoolViewMut,
     };
 }

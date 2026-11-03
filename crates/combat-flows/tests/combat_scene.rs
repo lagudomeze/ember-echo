@@ -7,7 +7,6 @@ use combat_flows::actor::{attach_equipment, flat};
 use combat_flows::prelude::*;
 use prototype::action::DecisionSlot;
 use prototype::prelude::{Fixed, Time, Virtual};
-use prototype::resource::Pool;
 use prototype::spatial::TilePos;
 use prototype::value::Value;
 use rand::SeedableRng;
@@ -66,7 +65,7 @@ fn fireball_channel_projectile_burn_flow() {
 
     advance(&mut world, &mut schedule, player, Duration::from_secs(4));
 
-    let hp = world.get::<Health>(target).unwrap().current();
+    let hp = world.get::<HealthPool>(target).unwrap().current();
     assert!(hp < Value::from_int(60), "火球应造成伤害，实际 {hp}");
     assert!(
         has_effect(&world, target, EffectKind::Burning),

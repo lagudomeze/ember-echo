@@ -12,12 +12,14 @@
 use bevy_ecs::prelude::*;
 use prototype::combat::Contest;
 use prototype::random::Chance;
-use prototype::resource::Pool;
+use prototype::resolve::Final;
+use prototype::resource::{Max, PoolViewMut};
 use prototype::value::{Factor, Value};
 use rand::Rng;
 
 use crate::actor::{
-    Affinity, CombatStats, DamageReduction, DamageType, Dead, Health, Penetrations, Resistances,
+    Affinity, CombatStats, DamageReduction, DamageType, Dead, Health, HealthPool, Penetrations,
+    Resistances,
 };
 
 /// 命中对抗：命中 vs 闪避，沿用 `prototype::combat::Contest` 的默认线性公式。
@@ -196,18 +198,30 @@ pub fn apply_outcome(
         return None;
     }
 
-    let (dealt, healed, max_hp, killed) = {
-        let mut health = world.get_mut::<Health>(target)?;
-        let max_hp = health.max();
-        let current = health
+    let max_hp = world
+        .get::<Final<Max<Health>>>(target)
+        .map(|max| *max.val())
+        .or_else(|| {
+            world
+                .get::<HealthPool>(target)
+                .map(|health| health.current())
+        })
+        .unwrap_or(Value::ZERO);
+
+    let (dealt, healed, killed) = {
+        let mut query = world.query::<PoolViewMut<Health>>();
+        let Ok(mut pool) = query.get_mut(world, target) else {
+            return None;
+        };
+        let current = pool
             .current()
             .raw()
             .saturating_sub(outcome.dealt.raw())
             .saturating_add(outcome.converted.raw())
             .clamp(0, max_hp.raw().max(0));
-        health.set_current(Value::from_raw(current));
+        pool.set_current(Value::from_raw(current));
 
-        (outcome.dealt, outcome.converted, max_hp, health.is_empty())
+        (outcome.dealt, outcome.converted, pool.is_empty())
     };
 
     if killed {
@@ -239,6 +253,14 @@ mod tests {
 
     fn rng() -> StdRng {
         StdRng::seed_from_u64(7)
+    }
+
+    fn pool(max: Value) -> (HealthPool, Max<Health>, Final<Max<Health>>) {
+        (
+            HealthPool::new(max),
+            Max::default(),
+            Final::from_value(max),
+        )
     }
 
     fn stats(accuracy: i32, evasion: i32) -> CombatStats {
@@ -394,7 +416,7 @@ mod tests {
     #[test]
     fn apply_outcome_reduces_health_and_marks_death() {
         let mut world = World::new();
-        let target = world.spawn(Health::new(value(100))).id();
+        let target = world.spawn(pool(value(100))).id();
 
         let outcome = AttackOutcome {
             hit: true,
@@ -402,7 +424,7 @@ mod tests {
             ..Default::default()
         };
         let applied = apply_outcome(&mut world, target, &outcome).unwrap();
-        assert_eq!(world.get::<Health>(target).unwrap().current(), value(70));
+        assert_eq!(world.get::<HealthPool>(target).unwrap().current(), value(70));
         assert!(!applied.killed);
         assert!(world.get::<Dead>(target).is_none());
 
@@ -412,7 +434,7 @@ mod tests {
             ..Default::default()
         };
         let applied = apply_outcome(&mut world, target, &outcome).unwrap();
-        assert_eq!(world.get::<Health>(target).unwrap().current(), Value::ZERO);
+        assert_eq!(world.get::<HealthPool>(target).unwrap().current(), Value::ZERO);
         assert!(applied.killed);
         assert!(world.get::<Dead>(target).is_some());
     }
@@ -420,7 +442,7 @@ mod tests {
     #[test]
     fn affinity_heals_through_conversion() {
         let mut world = World::new();
-        let target = world.spawn(Health::new(value(100))).id();
+        let target = world.spawn(pool(value(100))).id();
         let outcome = AttackOutcome {
             hit: true,
             dealt: value(70),
@@ -429,20 +451,20 @@ mod tests {
         };
 
         apply_outcome(&mut world, target, &outcome);
-        assert_eq!(world.get::<Health>(target).unwrap().current(), value(60));
+        assert_eq!(world.get::<HealthPool>(target).unwrap().current(), value(60));
     }
 
     #[test]
     fn dead_target_ignores_damage() {
         let mut world = World::new();
-        let target = world.spawn((Health::new(value(100)), Dead)).id();
+        let target = world.spawn((pool(value(100)), Dead)).id();
         let outcome = AttackOutcome {
             hit: true,
             dealt: value(30),
             ..Default::default()
         };
         assert!(apply_outcome(&mut world, target, &outcome).is_none());
-        assert_eq!(world.get::<Health>(target).unwrap().current(), value(100));
+        assert_eq!(world.get::<HealthPool>(target).unwrap().current(), value(100));
     }
 
     #[test]

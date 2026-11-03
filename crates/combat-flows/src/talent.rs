@@ -18,13 +18,14 @@ use bevy_ecs::prelude::*;
 use prototype::action::{Deadline, DecisionSlot, Due, SimFlow, resume};
 use prototype::prelude::{Fixed, Time, Virtual};
 use prototype::random::{Chance, Dice};
-use prototype::resource::Pool;
+use prototype::resource::{Pool, PoolViewMut};
 use prototype::spatial::Footprint;
 use prototype::value::{Factor, Value};
 use rand::rngs::StdRng;
 
 use crate::actor::{
     Affinity, CombatStats, DamageReduction, DamageType, Dead, Penetrations, Resistances, Stamina,
+    StaminaPool, DEFAULT_POOL_MAX,
 };
 use crate::damage::{Attack, apply_outcome, resolve_attack};
 use crate::effects::{EffectKind, EffectRequest, apply_effect, consume_effect, has_effect};
@@ -287,10 +288,14 @@ pub fn start_talent(
         return Err(StartError::OnCooldown);
     }
 
-    if world.get::<Stamina>(actor).is_none() {
-        world.entity_mut(actor).insert(Stamina::default());
+    if world.get::<StaminaPool>(actor).is_none() {
+        world
+            .entity_mut(actor)
+            .insert(Stamina::bundle(DEFAULT_POOL_MAX));
     }
-    let stamina = world.get::<Stamina>(actor).copied().unwrap_or_default();
+    let stamina = world.get::<StaminaPool>(actor).copied().unwrap_or_else(|| {
+        StaminaPool::new(DEFAULT_POOL_MAX)
+    });
     if stamina.current() < spec.cost {
         return Err(StartError::NotEnoughResource);
     }
@@ -307,7 +312,8 @@ pub fn start_talent(
         }
     }
 
-    if let Some(mut stamina) = world.get_mut::<Stamina>(actor) {
+    let mut stamina_query = world.query::<PoolViewMut<Stamina>>();
+    if let Ok(mut stamina) = stamina_query.get_mut(world, actor) {
         stamina.spend(spec.cost);
     }
     if let Some(mut cooldowns) = world.get_mut::<Cooldowns>(actor) {
@@ -628,7 +634,11 @@ fn now(world: &World) -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::actor::{ActorConfig, Faction, Health, Stamina, spawn_actor};
+    use crate::actor::{
+        ActorConfig, Faction, Health, HealthPool, StaminaPool, spawn_actor,
+    };
+    use prototype::resolve::Final;
+    use prototype::resource::Max;
     use crate::effects::{effect_stacks, find_effect};
     use bevy_ecs::schedule::Schedule;
     use prototype::action::collect_due;
@@ -675,9 +685,11 @@ mod tests {
     }
 
     fn set_health(world: &mut World, entity: Entity, hp: i32) {
-        let mut health = world.get_mut::<Health>(entity).unwrap();
-        health.set_max(Value::from_int(hp));
-        health.set_current(Value::from_int(hp));
+        let value = Value::from_int(hp);
+        *world.get_mut::<HealthPool>(entity).unwrap().mut_current() = value;
+        world
+            .entity_mut(entity)
+            .insert(Final::<Max<Health>>::from_value(value));
     }
 
     use prototype::spatial::TilePos;
@@ -695,7 +707,7 @@ mod tests {
         let mut schedule = schedule();
         // 0.2s = 12 步：命中时点
         steps(&mut world, &mut schedule, 12);
-        let hp = world.get::<Health>(target).unwrap().current();
+        let hp = world.get::<HealthPool>(target).unwrap().current();
         assert!(hp < Value::from_int(100), "0.2s 时应该已命中，实际 {hp}");
 
         // 1.2s = 72 步：后摇结束
@@ -845,19 +857,23 @@ mod tests {
     fn resource_is_checked_and_spent() {
         let mut world = world(7);
         let player = actor(&mut world, Faction::Player, TilePos::new(0, 0));
-        let mut stamina = Stamina::new(Value::from_int(100));
-        stamina.set_current(Value::from_int(3));
-        world.entity_mut(player).insert(stamina);
+        world
+            .entity_mut(player)
+            .insert(Stamina::bundle(Value::from_int(100)));
+        *world.get_mut::<StaminaPool>(player).unwrap().mut_current() =
+            Value::from_int(3);
 
         assert_eq!(
             start_talent(&mut world, player, None, TalentId::Strike, false),
             Err(StartError::NotEnoughResource)
         );
 
-        world.entity_mut(player).insert(Stamina::default());
+        world
+            .entity_mut(player)
+            .insert(Stamina::bundle(DEFAULT_POOL_MAX));
         start_talent(&mut world, player, None, TalentId::Strike, false).unwrap();
         assert_eq!(
-            world.get::<Stamina>(player).unwrap().current(),
+            world.get::<StaminaPool>(player).unwrap().current(),
             Value::from_int(95)
         );
     }

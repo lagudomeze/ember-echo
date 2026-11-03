@@ -387,12 +387,13 @@ pub fn intercept_projectile(world: &mut World, entity: Entity) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::actor::{ActorConfig, DamageType, Faction, Health, spawn_actor};
+    use crate::actor::{ActorConfig, DamageType, Faction, Health, HealthPool, spawn_actor};
+    use prototype::resolve::Final;
+    use prototype::resource::Max;
     use bevy_ecs::schedule::Schedule;
     use prototype::action::{Due, collect_due};
     use prototype::prelude::fixed_clock;
     use prototype::random::Random;
-    use prototype::resource::Pool;
 
     fn world(seed: u64) -> World {
         let mut world = World::new();
@@ -429,9 +430,11 @@ mod tests {
                 ..Default::default()
             },
         );
-        let mut health = world.get_mut::<Health>(entity).unwrap();
-        health.set_max(Value::from_int(max_hp));
-        health.set_current(Value::from_int(max_hp));
+        let value = Value::from_int(max_hp);
+        *world.get_mut::<HealthPool>(entity).unwrap().mut_current() = value;
+        world
+            .entity_mut(entity)
+            .insert(Final::<Max<Health>>::from_value(value));
         entity
     }
 
@@ -493,14 +496,14 @@ mod tests {
             TilePos::new(1, 0)
         );
         assert_eq!(
-            world.get::<Health>(target).unwrap().current(),
+            world.get::<HealthPool>(target).unwrap().current(),
             Value::from_int(100)
         );
 
         steps(&mut world, &mut schedule, 6); // 200ms：到达目标格
         assert!(world.get_entity(projectile).is_err(), "投射物应已结算");
         assert_eq!(
-            world.get::<Health>(target).unwrap().current(),
+            world.get::<HealthPool>(target).unwrap().current(),
             Value::from_int(90)
         );
     }
@@ -533,7 +536,7 @@ mod tests {
         steps(&mut world, &mut schedule, 6); // 落在原格子 (2,0)，目标已走开
 
         assert_eq!(
-            world.get::<Health>(target).unwrap().current(),
+            world.get::<HealthPool>(target).unwrap().current(),
             Value::from_int(100),
             "落点型不会跟着目标走"
         );
@@ -566,12 +569,12 @@ mod tests {
         step(&mut world, &mut schedule);
 
         assert_eq!(
-            world.get::<Health>(center).unwrap().current(),
+            world.get::<HealthPool>(center).unwrap().current(),
             Value::from_int(80),
             "中心 100%"
         );
         assert_eq!(
-            world.get::<Health>(edge).unwrap().current(),
+            world.get::<HealthPool>(edge).unwrap().current(),
             Value::from_int(90),
             "外环 50%"
         );
@@ -685,9 +688,11 @@ mod tests {
             },
         );
         {
-            let mut health = world.get_mut::<Health>(target).unwrap();
-            health.set_max(Value::from_int(100));
-            health.set_current(Value::from_int(100));
+            let value = Value::from_int(100);
+            *world.get_mut::<HealthPool>(target).unwrap().mut_current() = value;
+            world
+                .entity_mut(target)
+                .insert(Final::<Max<Health>>::from_value(value));
         }
 
         let mut spawn = test_projectile(
@@ -708,7 +713,7 @@ mod tests {
         let mut schedule = schedule();
         step(&mut world, &mut schedule);
 
-        let current = world.get::<Health>(target).unwrap().current();
+        let current = world.get::<HealthPool>(target).unwrap().current();
         assert!(
             current == Value::from_int(90) || current == Value::from_int(80),
             "躲避成功伤害减半（90），失败全额（80）；实际 {current}"

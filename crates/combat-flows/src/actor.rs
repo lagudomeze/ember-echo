@@ -1,16 +1,16 @@
 //! 单位、属性与装备。
 //!
-//! 这里把 ToME4 的“属性 → 派生 → 装备修正”用 `prototype::stats` 拼出来：
+//! 这里把 ToME4 的“属性 → 派生 → 装备修正”用 `prototype::{resolve, derived}` 拼出来：
 //!
-//! - 六项主属性是 [`Stat`]（有 base、可被装备 [`Adjust`]）；
-//! - 命中 / 闪避 / 护甲 / 最大生命 / 三系强度 / 三系豁免是 [`Derived`]；
+//! - 六项主属性是 [`BaseStat`]（ZST + `Raw<T>`，可被装备 [`Adjust`]）；
+//! - 命中 / 闪避 / 护甲 / 最大生命 / 三系强度 / 三系豁免是 [`Computed`]；
 //! - 装备是关系实体：`EquipOf(actor)` + `Adjust<某个属性>`。
 //!
 //! HP / 耐力 / 法力都实现 `prototype::resource::Pool`，
-//! 用 `set_current_safe(..., &Resolved<Max*>)` 同步上限并截断当前值；
+//! 用 `Pool::recompute` 重算上限并顺手截断当前值；
 //! 悖论实现 `Gauge`——机制层只存 current/target 与 diff。
 //!
-//! 注意：`Stat` 的 `recompute` 只支持 `Flat / Incr / More`，**不支持 `Set`**；
+//! 注意：`BaseStat` / `Computed` 的 `recompute` 只支持 `Flat / Incr / More`，**不支持 `Set`**；
 //! 并且它用默认累加器，不读属性自己的 `AccumulatorSpec` / `Bounds`。
 //! 这两点会在“完备性”结论里列为缺口。
 
@@ -21,9 +21,10 @@ use bevy_ecs::query::QueryData;
 use prototype::action::DecisionSlot;
 use prototype::random::Chance;
 use prototype::relationship::restore_empty;
-use prototype::resource::{Gauge, Pool, set_current_safe};
+use prototype::derived::{Computed, InputSources, NoParams};
+use prototype::resolve::{Adjust, BaseStat, Final};
+use prototype::resource::{Gauge, Pool, Current};
 use prototype::spatial::{Footprint, TilePos};
-use prototype::stats::{Adjust, Derived, InputGroup, NoParams, Resolved, Stat};
 use prototype::value::{Factor, Value};
 
 use crate::math::{add, mul_factor};
@@ -93,154 +94,82 @@ pub enum Faction {
 // 资源池：HP / 耐力 / 法力共用 Pool，悖论用 Gauge
 // ---------------------------------------------------------------------------
 
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Health {
-    current: Value,
-    max: Value,
-}
-
-impl Health {
-    pub const fn new(max: Value) -> Self {
-        Self { current: max, max }
-    }
-}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Health;
 
 impl Pool for Health {
-    type Max = MaxHp;
+    type MaxInputSources = (Constitution,);
+    type MaxAdjustSources = (Equipment,);
+    type MaxParams = NoParams;
 
-    fn raw_current(&self) -> Value {
-        self.current
-    }
-
-    fn raw_max(&self) -> Value {
-        self.max
-    }
-
-    fn mut_current(&mut self) -> &mut Value {
-        &mut self.current
-    }
-
-    fn mut_max(&mut self) -> &mut Value {
-        &mut self.max
+    fn max_base<'w, 's>(
+        inputs: <<Self::MaxInputSources as InputSources>::QueryData as QueryData>::Item<'w, 's>,
+        _params: &NoParams,
+    ) -> Value {
+        let (con,) = inputs;
+        add(
+            Value::from_int(25),
+            mul_factor(*con.val(), Factor::new(350)),
+        )
     }
 }
 
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Stamina {
-    current: Value,
-    max: Value,
-}
-
-impl Stamina {
-    pub const fn new(max: Value) -> Self {
-        Self { current: max, max }
-    }
-}
-
-impl Default for Stamina {
-    fn default() -> Self {
-        Self::new(DEFAULT_POOL_MAX)
-    }
-}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stamina;
 
 impl Pool for Stamina {
-    type Max = MaxStamina;
+    type MaxInputSources = (Willpower,);
+    type MaxAdjustSources = (Equipment,);
+    type MaxParams = NoParams;
 
-    fn raw_current(&self) -> Value {
-        self.current
-    }
-
-    fn raw_max(&self) -> Value {
-        self.max
-    }
-
-    fn mut_current(&mut self) -> &mut Value {
-        &mut self.current
-    }
-
-    fn mut_max(&mut self) -> &mut Value {
-        &mut self.max
+    fn max_base<'w, 's>(
+        inputs: <<Self::MaxInputSources as InputSources>::QueryData as QueryData>::Item<'w, 's>,
+        _params: &NoParams,
+    ) -> Value {
+        let (wil,) = inputs;
+        add(
+            Value::from_int(100),
+            mul_factor(*wil.val(), Factor::new(200)),
+        )
     }
 }
 
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Mana {
-    current: Value,
-    max: Value,
-}
-
-impl Mana {
-    pub const fn new(max: Value) -> Self {
-        Self { current: max, max }
-    }
-}
-
-impl Default for Mana {
-    fn default() -> Self {
-        Self::new(DEFAULT_POOL_MAX)
-    }
-}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Mana;
 
 impl Pool for Mana {
-    type Max = MaxMana;
+    type MaxInputSources = (Magic, Willpower);
+    type MaxAdjustSources = (Equipment,);
+    type MaxParams = NoParams;
 
-    fn raw_current(&self) -> Value {
-        self.current
-    }
-
-    fn raw_max(&self) -> Value {
-        self.max
-    }
-
-    fn mut_current(&mut self) -> &mut Value {
-        &mut self.current
-    }
-
-    fn mut_max(&mut self) -> &mut Value {
-        &mut self.max
-    }
-}
-
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Paradox {
-    current: Value,
-    target: Value,
-}
-
-impl Paradox {
-    pub const fn new(current: Value, target: Value) -> Self {
-        Self { current, target }
+    fn max_base<'w, 's>(
+        inputs: <<Self::MaxInputSources as InputSources>::QueryData as QueryData>::Item<'w, 's>,
+        _params: &NoParams,
+    ) -> Value {
+        let (mag, wil) = inputs;
+        add(
+            Value::from_int(50),
+            add(
+                mul_factor(*mag.val(), Factor::new(300)),
+                mul_factor(*wil.val(), Factor::new(200)),
+            ),
+        )
     }
 }
 
-impl Default for Paradox {
-    fn default() -> Self {
-        Self::new(Value::ZERO, DEFAULT_PARADOX_TARGET)
-    }
-}
-
-impl Gauge for Paradox {
-    fn raw_current(&self) -> Value {
-        self.current
-    }
-
-    fn raw_target(&self) -> Value {
-        self.target
-    }
-
-    fn mut_current(&mut self) -> &mut Value {
-        &mut self.current
-    }
-
-    fn mut_target(&mut self) -> &mut Value {
-        &mut self.target
-    }
-}
+pub type HealthPool = Current<Health>;
+pub type StaminaPool = Current<Stamina>;
+pub type ManaPool = Current<Mana>;
 
 /// 默认资源池上限（本实验统一 100；内容表可按职业覆盖）。
 pub const DEFAULT_POOL_MAX: Value = Value::from_int(100);
 /// 悖论默认目标：ToME4 的 raw paradox 从 0 开始，目标值由 Spacetime Tuning 设定。
 pub const DEFAULT_PARADOX_TARGET: Value = Value::ZERO;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Paradox;
+
+impl Gauge for Paradox {}
 
 // ---------------------------------------------------------------------------
 // 运行时组件
@@ -497,25 +426,11 @@ pub struct Equipment(Vec<Entity>);
 macro_rules! base_stat {
     ($(#[$meta:meta])* $name:ident) => {
         $(#[$meta])*
-        #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-        pub struct $name(pub Value);
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct $name;
 
-        impl $name {
-            pub const fn new(value: Value) -> Self {
-                Self(value)
-            }
-        }
-
-        impl Stat for $name {
-            type RelationTargets = (Equipment,);
-
-            fn get(&self) -> &Value {
-                &self.0
-            }
-
-            fn set(&mut self, val: &Value) {
-                self.0 = *val;
-            }
+        impl BaseStat for $name {
+            type AdjustSources = (Equipment,);
         }
     };
 }
@@ -563,21 +478,6 @@ macro_rules! derived_marker {
 }
 
 derived_marker! {
-    /// 最大生命：`25 + 3.5 × CON`。
-    MaxHp
-}
-
-derived_marker! {
-    /// 最大耐力：`100 + 2 × WIL`。
-    MaxStamina
-}
-
-derived_marker! {
-    /// 最大法力：`50 + 3 × MAG + 2 × WIL`。
-    MaxMana
-}
-
-derived_marker! {
     /// 命中：`15 + 0.6 × DEX`。
     Accuracy
 }
@@ -622,67 +522,13 @@ derived_marker! {
     MindSave
 }
 
-impl Derived for MaxHp {
-    type Relations = (Equipment,);
-    type Inputs = (Constitution,);
+impl Computed for Accuracy {
+    type AdjustSources = (Equipment,);
+    type InputSources = (Dexterity,);
     type Params = NoParams;
 
     fn base<'w, 's>(
-        inputs: <<Self::Inputs as InputGroup>::QueryData as QueryData>::Item<'w, 's>,
-        _params: &NoParams,
-    ) -> Value {
-        let (con,) = inputs;
-        add(
-            Value::from_int(25),
-            mul_factor(*con.val(), Factor::new(350)),
-        )
-    }
-}
-
-impl Derived for MaxStamina {
-    type Relations = (Equipment,);
-    type Inputs = (Willpower,);
-    type Params = NoParams;
-
-    fn base<'w, 's>(
-        inputs: <<Self::Inputs as InputGroup>::QueryData as QueryData>::Item<'w, 's>,
-        _params: &NoParams,
-    ) -> Value {
-        let (wil,) = inputs;
-        add(
-            Value::from_int(100),
-            mul_factor(*wil.val(), Factor::new(200)),
-        )
-    }
-}
-
-impl Derived for MaxMana {
-    type Relations = (Equipment,);
-    type Inputs = (Magic, Willpower);
-    type Params = NoParams;
-
-    fn base<'w, 's>(
-        inputs: <<Self::Inputs as InputGroup>::QueryData as QueryData>::Item<'w, 's>,
-        _params: &NoParams,
-    ) -> Value {
-        let (mag, wil) = inputs;
-        add(
-            Value::from_int(50),
-            add(
-                mul_factor(*mag.val(), Factor::new(300)),
-                mul_factor(*wil.val(), Factor::new(200)),
-            ),
-        )
-    }
-}
-
-impl Derived for Accuracy {
-    type Relations = (Equipment,);
-    type Inputs = (Dexterity,);
-    type Params = NoParams;
-
-    fn base<'w, 's>(
-        inputs: <<Self::Inputs as InputGroup>::QueryData as QueryData>::Item<'w, 's>,
+        inputs: <<Self::InputSources as InputSources>::QueryData as QueryData>::Item<'w, 's>,
         _params: &NoParams,
     ) -> Value {
         let (dex,) = inputs;
@@ -690,13 +536,13 @@ impl Derived for Accuracy {
     }
 }
 
-impl Derived for Evasion {
-    type Relations = (Equipment,);
-    type Inputs = (Dexterity,);
+impl Computed for Evasion {
+    type AdjustSources = (Equipment,);
+    type InputSources = (Dexterity,);
     type Params = NoParams;
 
     fn base<'w, 's>(
-        inputs: <<Self::Inputs as InputGroup>::QueryData as QueryData>::Item<'w, 's>,
+        inputs: <<Self::InputSources as InputSources>::QueryData as QueryData>::Item<'w, 's>,
         _params: &NoParams,
     ) -> Value {
         let (dex,) = inputs;
@@ -704,13 +550,13 @@ impl Derived for Evasion {
     }
 }
 
-impl Derived for Armor {
-    type Relations = (Equipment,);
-    type Inputs = (Strength,);
+impl Computed for Armor {
+    type AdjustSources = (Equipment,);
+    type InputSources = (Strength,);
     type Params = NoParams;
 
     fn base<'w, 's>(
-        inputs: <<Self::Inputs as InputGroup>::QueryData as QueryData>::Item<'w, 's>,
+        inputs: <<Self::InputSources as InputSources>::QueryData as QueryData>::Item<'w, 's>,
         _params: &NoParams,
     ) -> Value {
         let (str,) = inputs;
@@ -718,13 +564,13 @@ impl Derived for Armor {
     }
 }
 
-impl Derived for PhysicalPower {
-    type Relations = (Equipment,);
-    type Inputs = (Strength,);
+impl Computed for PhysicalPower {
+    type AdjustSources = (Equipment,);
+    type InputSources = (Strength,);
     type Params = NoParams;
 
     fn base<'w, 's>(
-        inputs: <<Self::Inputs as InputGroup>::QueryData as QueryData>::Item<'w, 's>,
+        inputs: <<Self::InputSources as InputSources>::QueryData as QueryData>::Item<'w, 's>,
         _params: &NoParams,
     ) -> Value {
         let (str,) = inputs;
@@ -732,13 +578,13 @@ impl Derived for PhysicalPower {
     }
 }
 
-impl Derived for SpellPower {
-    type Relations = (Equipment,);
-    type Inputs = (Magic,);
+impl Computed for SpellPower {
+    type AdjustSources = (Equipment,);
+    type InputSources = (Magic,);
     type Params = NoParams;
 
     fn base<'w, 's>(
-        inputs: <<Self::Inputs as InputGroup>::QueryData as QueryData>::Item<'w, 's>,
+        inputs: <<Self::InputSources as InputSources>::QueryData as QueryData>::Item<'w, 's>,
         _params: &NoParams,
     ) -> Value {
         let (mag,) = inputs;
@@ -746,13 +592,13 @@ impl Derived for SpellPower {
     }
 }
 
-impl Derived for MindPower {
-    type Relations = (Equipment,);
-    type Inputs = (Cunning, Willpower);
+impl Computed for MindPower {
+    type AdjustSources = (Equipment,);
+    type InputSources = (Cunning, Willpower);
     type Params = NoParams;
 
     fn base<'w, 's>(
-        inputs: <<Self::Inputs as InputGroup>::QueryData as QueryData>::Item<'w, 's>,
+        inputs: <<Self::InputSources as InputSources>::QueryData as QueryData>::Item<'w, 's>,
         _params: &NoParams,
     ) -> Value {
         let (cun, wil) = inputs;
@@ -766,13 +612,13 @@ impl Derived for MindPower {
     }
 }
 
-impl Derived for PhysicalSave {
-    type Relations = (Equipment,);
-    type Inputs = (Constitution, Strength);
+impl Computed for PhysicalSave {
+    type AdjustSources = (Equipment,);
+    type InputSources = (Constitution, Strength);
     type Params = NoParams;
 
     fn base<'w, 's>(
-        inputs: <<Self::Inputs as InputGroup>::QueryData as QueryData>::Item<'w, 's>,
+        inputs: <<Self::InputSources as InputSources>::QueryData as QueryData>::Item<'w, 's>,
         _params: &NoParams,
     ) -> Value {
         let (con, str) = inputs;
@@ -786,13 +632,13 @@ impl Derived for PhysicalSave {
     }
 }
 
-impl Derived for SpellSave {
-    type Relations = (Equipment,);
-    type Inputs = (Magic, Willpower);
+impl Computed for SpellSave {
+    type AdjustSources = (Equipment,);
+    type InputSources = (Magic, Willpower);
     type Params = NoParams;
 
     fn base<'w, 's>(
-        inputs: <<Self::Inputs as InputGroup>::QueryData as QueryData>::Item<'w, 's>,
+        inputs: <<Self::InputSources as InputSources>::QueryData as QueryData>::Item<'w, 's>,
         _params: &NoParams,
     ) -> Value {
         let (mag, wil) = inputs;
@@ -806,13 +652,13 @@ impl Derived for SpellSave {
     }
 }
 
-impl Derived for MindSave {
-    type Relations = (Equipment,);
-    type Inputs = (Cunning, Willpower);
+impl Computed for MindSave {
+    type AdjustSources = (Equipment,);
+    type InputSources = (Cunning, Willpower);
     type Params = NoParams;
 
     fn base<'w, 's>(
-        inputs: <<Self::Inputs as InputGroup>::QueryData as QueryData>::Item<'w, 's>,
+        inputs: <<Self::InputSources as InputSources>::QueryData as QueryData>::Item<'w, 's>,
         _params: &NoParams,
     ) -> Value {
         let (cun, wil) = inputs;
@@ -826,79 +672,44 @@ impl Derived for MindSave {
     }
 }
 
-/// 把 `Resolved<Derived>` 缓存同步进 [`CombatStats`] / [`Health`]。
+/// 把 `Final<Computed>` 缓存同步进 [`CombatStats`] / [`Health`]。
 ///
-/// `Derived` 一次只能算一个 `Value`，不可能直接产出整个 `CombatStats`；
-/// 这不是 bug，而是机制层的刻意约束（避免 Derived 之间成环）。
-#[allow(clippy::type_complexity)]
-pub fn sync_combat_stats(
-    mut query: Query<(
-        &Resolved<Accuracy>,
-        &Resolved<Evasion>,
-        &Resolved<Armor>,
-        &Resolved<PhysicalPower>,
-        &Resolved<SpellPower>,
-        &Resolved<MindPower>,
-        &Resolved<PhysicalSave>,
-        &Resolved<SpellSave>,
-        &Resolved<MindSave>,
-        &mut CombatStats,
-    )>,
-) {
-    for (
-        accuracy,
-        evasion,
-        armor,
-        physical_power,
-        spell_power,
-        mind_power,
-        physical_save,
-        spell_save,
-        mind_save,
-        mut stats,
-    ) in &mut query
-    {
-        stats.accuracy = *accuracy.val();
-        stats.evasion = *evasion.val();
-        stats.armor = *armor.val();
-        stats.physical_power = *physical_power.val();
-        stats.spell_power = *spell_power.val();
-        stats.mind_power = *mind_power.val();
-        stats.physical_save = *physical_save.val();
-        stats.spell_save = *spell_save.val();
-        stats.mind_save = *mind_save.val();
-    }
+/// `Computed` 一次只能算一个 `Value`，不可能直接产出整个 `CombatStats`；
+/// 这不是 bug，而是机制层的刻意约束（避免 Computed 之间成环）。
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub struct CombatStatsView {
+    pub accuracy: &'static Final<Accuracy>,
+    pub evasion: &'static Final<Evasion>,
+    pub armor: &'static Final<Armor>,
+    pub physical_power: &'static Final<PhysicalPower>,
+    pub spell_power: &'static Final<SpellPower>,
+    pub mind_power: &'static Final<MindPower>,
+    pub physical_save: &'static Final<PhysicalSave>,
+    pub spell_save: &'static Final<SpellSave>,
+    pub mind_save: &'static Final<MindSave>,
+    pub stats: &'static mut CombatStats,
 }
 
-/// 用 `Resolved<Max*>` 同步三个池的上限，并截断当前值。
-///
-/// 这是 `set_current_safe` 的典型用法：规则层只负责算 max，
-/// “max 变化 → 当前值截断”由机制层统一处理。
-pub fn sync_pools(
-    mut healths: Query<(&mut Health, &Resolved<MaxHp>)>,
-    mut staminas: Query<(&mut Stamina, &Resolved<MaxStamina>)>,
-    mut manas: Query<(&mut Mana, &Resolved<MaxMana>)>,
-) {
-    for (pool, max) in &mut healths {
-        let current = pool.current();
-        set_current_safe(pool, current, max);
-    }
-    for (pool, max) in &mut staminas {
-        let current = pool.current();
-        set_current_safe(pool, current, max);
-    }
-    for (pool, max) in &mut manas {
-        let current = pool.current();
-        set_current_safe(pool, current, max);
+pub fn sync_combat_stats(mut query: Query<CombatStatsView>) {
+    for mut view in &mut query {
+        view.stats.accuracy = *view.accuracy.val();
+        view.stats.evasion = *view.evasion.val();
+        view.stats.armor = *view.armor.val();
+        view.stats.physical_power = *view.physical_power.val();
+        view.stats.spell_power = *view.spell_power.val();
+        view.stats.mind_power = *view.mind_power.val();
+        view.stats.physical_save = *view.physical_save.val();
+        view.stats.spell_save = *view.spell_save.val();
+        view.stats.mind_save = *view.mind_save.val();
     }
 }
-
 /// 生命值归零 → 打 [`Dead`] 标记。
 ///
 /// 本实验不 despawn：尸体 / 掉落 / 复活都留给上层。
-pub fn death_check(mut commands: Commands, query: Query<(Entity, &Health), Without<Dead>>) {
+pub fn death_check(mut commands: Commands, query: Query<(Entity, &HealthPool), Without<Dead>>) {
     for (entity, health) in &query {
-        if health.is_empty() {
+        if health.current().raw() <= 0 {
             commands.entity(entity).insert(Dead);
         }
     }
@@ -959,57 +770,34 @@ pub fn spawn_actor(world: &mut World, config: ActorConfig) -> Entity {
             Footprint::single(config.position),
             config.faction,
             Facing::new(0, 1),
-            Strength(config.strength),
-            Resolved::<Strength>::from(config.strength),
-            Dexterity(config.dexterity),
-            Resolved::<Dexterity>::from(config.dexterity),
-            Constitution(config.constitution),
-            Resolved::<Constitution>::from(config.constitution),
-            Magic(config.magic),
-            Resolved::<Magic>::from(config.magic),
+            Strength::bundle(config.strength),
+            Dexterity::bundle(config.dexterity),
+            Constitution::bundle(config.constitution),
+            Magic::bundle(config.magic),
         ))
         .insert((
-            Willpower(config.willpower),
-            Resolved::<Willpower>::from(config.willpower),
-            Cunning(config.cunning),
-            Resolved::<Cunning>::from(config.cunning),
+            Willpower::bundle(config.willpower),
+            Cunning::bundle(config.cunning),
             Equipment::default(),
-            MaxHp,
-            Resolved::<MaxHp>::default(),
-            Accuracy,
-            Resolved::<Accuracy>::default(),
-            Evasion,
-            Resolved::<Evasion>::default(),
+            Accuracy.bundle(),
+            Evasion.bundle(),
         ))
         .insert((
-            Armor,
-            Resolved::<Armor>::default(),
-            PhysicalPower,
-            Resolved::<PhysicalPower>::default(),
-            SpellPower,
-            Resolved::<SpellPower>::default(),
-            MindPower,
-            Resolved::<MindPower>::default(),
-            PhysicalSave,
-            Resolved::<PhysicalSave>::default(),
+            Armor.bundle(),
+            PhysicalPower.bundle(),
+            SpellPower.bundle(),
+            MindPower.bundle(),
+            PhysicalSave.bundle(),
         ))
         .insert((
-            SpellSave,
-            Resolved::<SpellSave>::default(),
-            MindSave,
-            Resolved::<MindSave>::default(),
-            Health::new(max_hp),
-            Stamina::default(),
-            Mana::default(),
-            Paradox::default(),
+            SpellSave.bundle(),
+            MindSave.bundle(),
+            Health::bundle(max_hp),
+            Stamina::bundle(DEFAULT_POOL_MAX),
+            Mana::bundle(DEFAULT_POOL_MAX),
+            Paradox::bundle(Value::ZERO, DEFAULT_PARADOX_TARGET),
             config.stats,
             config.resistances,
-        ))
-        .insert((
-            MaxStamina,
-            Resolved::<MaxStamina>::default(),
-            MaxMana,
-            Resolved::<MaxMana>::default(),
         ))
         .insert((
             config.penetrations,
@@ -1056,10 +844,18 @@ pub fn more<T>(factor: Factor) -> Adjust<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy_ecs::schedule::Schedule;
+    use bevy_ecs::schedule::{IntoScheduleConfigs, Schedule, SystemSet};
+    use prototype::resource::Max;
+
+    #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    enum TestSet {
+        Recompute,
+        Pools,
+    }
 
     fn recompute_schedule() -> Schedule {
         let mut schedule = Schedule::default();
+        schedule.configure_sets((TestSet::Recompute, TestSet::Pools).chain());
         schedule.add_systems(
             (
                 Strength::recompute,
@@ -1068,9 +864,6 @@ mod tests {
                 Magic::recompute,
                 Willpower::recompute,
                 Cunning::recompute,
-                MaxHp::recompute,
-                MaxStamina::recompute,
-                MaxMana::recompute,
                 Accuracy::recompute,
                 Evasion::recompute,
                 Armor::recompute,
@@ -1081,11 +874,53 @@ mod tests {
                 SpellSave::recompute,
                 MindSave::recompute,
                 sync_combat_stats,
-                sync_pools,
             )
-                .chain(),
+                .chain()
+                .in_set(TestSet::Recompute),
+        );
+        schedule.add_systems(
+            (
+                Health::recompute,
+                Stamina::recompute,
+                Mana::recompute,
+            )
+                .chain()
+                .in_set(TestSet::Pools),
         );
         schedule
+    }
+
+    fn health_max(world: &World, actor: Entity) -> Value {
+        *world
+            .get::<Final<Max<Health>>>(actor)
+            .expect("Health max")
+            .val()
+    }
+
+    fn stamina_max(world: &World, actor: Entity) -> Value {
+        *world
+            .get::<Final<Max<Stamina>>>(actor)
+            .expect("Stamina max")
+            .val()
+    }
+
+    fn mana_max(world: &World, actor: Entity) -> Value {
+        *world
+            .get::<Final<Max<Mana>>>(actor)
+            .expect("Mana max")
+            .val()
+    }
+
+    fn health_current(world: &World, actor: Entity) -> Value {
+        world.get::<HealthPool>(actor).expect("Health").current()
+    }
+
+    fn stamina_current(world: &World, actor: Entity) -> Value {
+        world.get::<StaminaPool>(actor).expect("Stamina").current()
+    }
+
+    fn mana_current(world: &World, actor: Entity) -> Value {
+        world.get::<ManaPool>(actor).expect("Mana").current()
     }
 
     fn world() -> World {
@@ -1118,17 +953,22 @@ mod tests {
             "10 + 0.4×10 + 0.2×10"
         );
 
-        let health = world.get::<Health>(actor).unwrap();
-        assert_eq!(health.max(), Value::from_int(60), "25 + 3.5×10");
-        assert_eq!(health.current(), health.max());
+        assert_eq!(health_max(&world, actor), Value::from_int(60), "25 + 3.5×10");
+        assert_eq!(health_current(&world, actor), Value::from_int(60));
 
-        let stamina = world.get::<Stamina>(actor).unwrap();
-        assert_eq!(stamina.max(), Value::from_int(120), "100 + 2×10");
-        assert_eq!(stamina.current(), Value::from_int(100));
+        assert_eq!(
+            stamina_max(&world, actor),
+            Value::from_int(120),
+            "100 + 2×10"
+        );
+        assert_eq!(stamina_current(&world, actor), Value::from_int(100));
 
-        let mana = world.get::<Mana>(actor).unwrap();
-        assert_eq!(mana.max(), Value::from_int(100), "50 + 3×10 + 2×10");
-        assert_eq!(mana.current(), Value::from_int(100));
+        assert_eq!(
+            mana_max(&world, actor),
+            Value::from_int(100),
+            "50 + 3×10 + 2×10"
+        );
+        assert_eq!(mana_current(&world, actor), Value::from_int(100));
     }
 
     #[test]
@@ -1141,9 +981,9 @@ mod tests {
         recompute_schedule().run(&mut world);
 
         assert_eq!(
-            world.get::<Health>(actor).unwrap().max(),
+            health_max(&world, actor),
             Value::from_int(95),
-            "CON 10 → 20，25 + 3.5×20 = 95；Derived 读的是 Resolved<Constitution>"
+            "CON 10 → 20，25 + 3.5×20 = 95；Computed 读的是 Final<Constitution>"
         );
     }
 
@@ -1153,28 +993,19 @@ mod tests {
         let actor = spawn_actor(&mut world, ActorConfig::default());
 
         // 60 → 80：当前值保持不变
-        attach_equipment(&mut world, actor, flat::<MaxHp>(Value::from_int(20)));
+        attach_equipment(&mut world, actor, flat::<Max<Health>>(Value::from_int(20)));
         world.flush();
         recompute_schedule().run(&mut world);
-        assert_eq!(
-            world.get::<Health>(actor).unwrap().max(),
-            Value::from_int(80)
-        );
-        assert_eq!(
-            world.get::<Health>(actor).unwrap().current(),
-            Value::from_int(60)
-        );
+        assert_eq!(health_max(&world, actor), Value::from_int(80));
+        assert_eq!(health_current(&world, actor), Value::from_int(60));
 
         // 再 -30：max 变 50，当前值被截到 50
-        attach_equipment(&mut world, actor, flat::<MaxHp>(Value::from_int(-30)));
+        attach_equipment(&mut world, actor, flat::<Max<Health>>(Value::from_int(-30)));
         world.flush();
         recompute_schedule().run(&mut world);
+        assert_eq!(health_max(&world, actor), Value::from_int(50));
         assert_eq!(
-            world.get::<Health>(actor).unwrap().max(),
-            Value::from_int(50)
-        );
-        assert_eq!(
-            world.get::<Health>(actor).unwrap().current(),
+            health_current(&world, actor),
             Value::from_int(50),
             "max 调小后当前值自动截断"
         );
@@ -1206,7 +1037,7 @@ mod tests {
         recompute_schedule().run(&mut world);
 
         assert_eq!(
-            world.get::<Resolved<Strength>>(actor).unwrap().val(),
+            world.get::<Final<Strength>>(actor).unwrap().val(),
             &Value::from_int(20)
         );
         assert_eq!(
@@ -1257,36 +1088,45 @@ mod tests {
 
     #[test]
     fn health_stamina_mana_share_one_pool_abstraction() {
+        use prototype::resource::PoolViewMut;
+
         let mut world = world();
         let actor = spawn_actor(&mut world, ActorConfig::default());
+        recompute_schedule().run(&mut world);
 
-        let stamina = world.get::<Stamina>(actor).unwrap();
-        let mana = world.get::<Mana>(actor).unwrap();
-        let health = world.get::<Health>(actor).unwrap();
-        assert_eq!(stamina.current(), Value::from_int(100));
-        assert_eq!(mana.current(), Value::from_int(100));
-        assert_eq!(health.current(), Value::from_int(60));
+        assert_eq!(stamina_current(&world, actor), Value::from_int(100));
+        assert_eq!(mana_current(&world, actor), Value::from_int(100));
+        assert_eq!(health_current(&world, actor), Value::from_int(60));
 
-        let mut stamina = world.get_mut::<Stamina>(actor).unwrap();
-        assert!(stamina.spend(Value::from_int(30)));
-        assert_eq!(stamina.current(), Value::from_int(70));
+        {
+            let mut query = world.query::<PoolViewMut<Stamina>>();
+            let mut stamina = query.single_mut(&mut world).unwrap();
+            assert!(stamina.spend(Value::from_int(30)));
+            assert_eq!(stamina.current(), Value::from_int(70));
+        }
 
-        let mut mana = world.get_mut::<Mana>(actor).unwrap();
-        assert!(mana.spend(Value::from_int(40)));
-        mana.restore(Value::from_int(10));
-        assert_eq!(mana.current(), Value::from_int(70));
+        {
+            let mut query = world.query::<PoolViewMut<Mana>>();
+            let mut mana = query.single_mut(&mut world).unwrap();
+            assert!(mana.spend(Value::from_int(40)));
+            mana.restore(Value::from_int(10));
+            assert_eq!(mana.current(), Value::from_int(70));
+        }
     }
 
     #[test]
     fn paradox_is_an_unbounded_gauge_moved_by_the_upper_layer() {
+        use prototype::resource::GaugeViewMut;
+
         let mut world = world();
-        let actor = spawn_actor(&mut world, ActorConfig::default());
-        let mut paradox = world.get_mut::<Paradox>(actor).unwrap();
+        let _actor = spawn_actor(&mut world, ActorConfig::default());
+
+        let mut query = world.query::<GaugeViewMut<Paradox>>();
+        let mut paradox = query.single_mut(&mut world).unwrap();
 
         assert_eq!(paradox.current(), Value::ZERO);
         assert_eq!(paradox.target(), Value::ZERO);
 
-        // 上层规则：Spacetime Tuning 把目标设为 300，然后每回合靠近 10。
         paradox.set_target(Value::from_int(300));
         assert_eq!(paradox.diff(), Value::from_int(300));
 
