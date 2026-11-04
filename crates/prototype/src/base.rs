@@ -11,7 +11,7 @@ use variadics_please::all_tuples_enumerated;
 use crate::value::{Factor, Value, default_accumulator};
 
 #[derive(Debug, Component, Clone, Copy)]
-pub enum Adjust<T> {
+pub enum Adjust<T: Component> {
     Flat(Value, PhantomData<T>),
     Incr(Factor, PhantomData<T>),
     More(Factor, PhantomData<T>),
@@ -62,12 +62,12 @@ impl AdjustSources for () {
 }
 
 #[derive(Debug, Component, Clone, Copy)]
-pub struct Final<T> {
+pub struct Final<T: Component> {
     marker: PhantomData<T>,
     val: Value,
 }
 
-impl<T> Default for Final<T> {
+impl<T: Component> Default for Final<T> {
     fn default() -> Self {
         Self {
             marker: Default::default(),
@@ -76,7 +76,7 @@ impl<T> Default for Final<T> {
     }
 }
 
-impl<T> Final<T> {
+impl<T: Component> Final<T> {
     pub const fn val(&self) -> &Value {
         &self.val
     }
@@ -120,19 +120,12 @@ impl<T: BaseStat> Raw<T> {
 /// base 由调用方计算，这里只负责“收集 Adjust → 累加 → 值没变不写”。
 #[derive(QueryData)]
 #[query_data(mutable)]
-pub struct FinalMut<T, R: AdjustSources>
-where
-    T: Send + Sync + 'static,
-{
+pub struct FinalMut<T: Component, R: AdjustSources> {
     resolved: &'static mut Final<T>,
     relations: R::QueryData,
 }
 
-impl<'w, 's, T, R> FinalMutItem<'w, 's, T, R>
-where
-    T: Send + Sync + 'static,
-    R: AdjustSources,
-{
+impl<'w, 's, T: Component, R: AdjustSources> FinalMutItem<'w, 's, T, R> {
     pub fn recompute(&mut self, adjusts: Query<&Adjust<T>>, base: &Value) {
         let entities = R::iter(&self.relations);
 
@@ -179,8 +172,8 @@ pub struct BaseStatFilter<T: BaseStat> {
     changed: BaseStatChanged<T>,
 }
 
-/// 基础属性：自身是 ZST，原始值在 [`Raw<Self>`]，最终值在 [`Final<Self>`]。
-pub trait BaseStat: Send + Sync + 'static + Sized {
+/// 基础属性：自身是 ZST marker，原始值在 [`Raw<Self>`]，最终值在 [`Final<Self>`]。
+pub trait BaseStat: Component + Sized {
     type AdjustSources: AdjustSources;
 
     fn flat(val: Value) -> Adjust<Self> {
@@ -195,9 +188,16 @@ pub trait BaseStat: Send + Sync + 'static + Sized {
         Adjust::More(val, PhantomData)
     }
 
-    /// 原始值 + 最终值两个组件。
-    fn bundle(raw: Value) -> impl Bundle {
-        (Raw::<Self>::new(raw), Final::<Self>::from_value(raw))
+    /// marker + 原始值 + 最终值三个组件。
+    fn bundle(raw: Value) -> impl Bundle
+    where
+        Self: Default,
+    {
+        (
+            Self::default(),
+            Raw::<Self>::new(raw),
+            Final::<Self>::from_value(raw),
+        )
     }
 
     fn recompute(

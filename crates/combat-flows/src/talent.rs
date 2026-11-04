@@ -191,17 +191,9 @@ pub struct TalentSpec {
 // 运行时状态
 // ---------------------------------------------------------------------------
 
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Cooldowns {
     ready_at: [Duration; TalentId::COUNT],
-}
-
-impl Default for Cooldowns {
-    fn default() -> Self {
-        Self {
-            ready_at: [Duration::ZERO; TalentId::COUNT],
-        }
-    }
 }
 
 impl Cooldowns {

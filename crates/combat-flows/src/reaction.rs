@@ -68,17 +68,9 @@ impl ReactionPoints {
     }
 }
 
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ReactionCooldowns {
     ready_at: [Duration; ReactionKind::COUNT],
-}
-
-impl Default for ReactionCooldowns {
-    fn default() -> Self {
-        Self {
-            ready_at: [Duration::ZERO; ReactionKind::COUNT],
-        }
-    }
 }
 
 impl ReactionCooldowns {

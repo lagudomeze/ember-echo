@@ -6,10 +6,14 @@ use bevy_ecs::{
 use variadics_please::all_tuples_enumerated;
 
 use crate::{
-    base::{Adjust, AdjustSources, BaseStat, Final, FinalMut},
+    base::{Adjust, AdjustSources, Final, FinalMut},
     value::Value,
 };
 
+/// 二级属性的输入：任意能提供 `Final<T>` 的类型。
+///
+/// `T` 不要求是 [`BaseStat`]；因此 `Computed` 也可以依赖另一个 `Computed`。
+/// 调度顺序必须按依赖拓扑排列，prototype 不做环检测。
 pub trait InputSources {
     type QueryData: IterQueryData;
     type QueryFilter: QueryFilter;
@@ -17,7 +21,10 @@ pub trait InputSources {
 
 macro_rules! impl_inputs {
     ($(($n:tt, $T:ident)),*) => {
-        impl<$($T: BaseStat),*> InputSources for ($($T,)*) {
+        impl<$($T),*> InputSources for ($($T,)*)
+        where
+            $($T: Component,)*
+        {
             type QueryData = ($(&'static Final<$T>,)*);
             type QueryFilter = Or<($(Changed<Final<$T>>,)*)>;
         }
@@ -102,5 +109,80 @@ pub trait Computed: Component + Sized {
     /// 把本类型的重算系统注册到一个 Schedule。
     fn register(schedule: &mut Schedule) {
         schedule.add_systems(Self::recompute);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy_ecs::schedule::Schedule;
+
+    use crate::base::{BaseStat, Final};
+    use crate::value::{Factor, Value};
+
+    #[derive(Component, Default, Debug, Clone, Copy)]
+    struct Strength;
+
+    impl BaseStat for Strength {
+        type AdjustSources = ();
+    }
+
+    #[derive(Component, Debug, Clone, Copy)]
+    struct Double;
+
+    impl Computed for Double {
+        type AdjustSources = ();
+        type InputSources = (Strength,);
+        type Params = NoParams;
+
+        fn base(inputs: (&Final<Strength>,), _params: &NoParams) -> Value {
+            let (strength,) = inputs;
+            Value::from_raw(Factor::new(200).apply(strength.val().raw()))
+        }
+    }
+
+    #[derive(Component, Debug, Clone, Copy)]
+    struct Triple;
+
+    impl Computed for Triple {
+        type AdjustSources = ();
+        type InputSources = (Double,);
+        type Params = NoParams;
+
+        fn base(inputs: (&Final<Double>,), _params: &NoParams) -> Value {
+            let (double,) = inputs;
+            Value::from_raw(Factor::new(300).apply(double.val().raw()))
+        }
+    }
+
+    #[test]
+    fn computed_can_depend_on_computed() {
+        let mut world = World::new();
+        world.insert_resource(NoParams);
+
+        let entity = world
+            .spawn((
+                Strength::bundle(Value::from_int(10)),
+                Double.bundle(),
+                Triple.bundle(),
+            ))
+            .id();
+
+        let mut schedule = Schedule::default();
+        schedule.add_systems((
+            Strength::recompute,
+            Double::recompute,
+            Triple::recompute,
+        ).chain());
+        schedule.run(&mut world);
+
+        assert_eq!(
+            *world.get::<Final<Double>>(entity).unwrap().val(),
+            Value::from_int(20)
+        );
+        assert_eq!(
+            *world.get::<Final<Triple>>(entity).unwrap().val(),
+            Value::from_int(60)
+        );
     }
 }

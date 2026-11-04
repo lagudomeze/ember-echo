@@ -30,8 +30,8 @@ use bevy_ecs::query::{Or, QueryData, QueryFilter};
 use bevy_ecs::resource::Resource;
 use bevy_ecs::schedule::Schedule;
 
-use crate::computed::InputSources;
 use crate::base::{Adjust, AdjustSources, Final, FinalMut};
+use crate::computed::InputSources;
 use crate::value::Value;
 
 // ---------------------------------------------------------------------------
@@ -39,7 +39,7 @@ use crate::value::Value;
 // ---------------------------------------------------------------------------
 
 /// 池的描述符。实现者是 ZST，只定义上限公式；current 在 [`Current`] 里。
-pub trait Pool: Send + Sync + 'static {
+pub trait Pool: Component {
     /// 上限公式的输入（一组基础属性）。
     type MaxInputSources: InputSources;
     /// 上限修正 `Adjust<Max<Self>>` 的来源。
@@ -99,7 +99,7 @@ pub trait Pool: Send + Sync + 'static {
 }
 
 /// 池的当前值组件。
-#[derive(Component)]
+#[derive(Component, Copy, Clone)]
 pub struct Current<P: Pool> {
     current: Value,
     marker: PhantomData<P>,
@@ -119,13 +119,6 @@ impl<P: Pool> Current<P> {
 
     pub fn mut_current(&mut self) -> &mut Value {
         &mut self.current
-    }
-}
-
-impl<P: Pool> Copy for Current<P> {}
-impl<P: Pool> Clone for Current<P> {
-    fn clone(&self) -> Self {
-        *self
     }
 }
 
@@ -151,7 +144,7 @@ pub struct PoolMaxMut<P: Pool> {
 }
 
 /// 池的上限类型标记。`Max<Hp>` 与 `Max<Mana>` 是不同类型。
-#[derive(Component)]
+#[derive(Component, Clone, Copy)]
 pub struct Max<P: Pool> {
     marker: PhantomData<P>,
 }
@@ -164,18 +157,11 @@ impl<P: Pool> Max<P> {
     }
 }
 
-impl<P: Pool> Copy for Max<P> {}
-impl<P: Pool> Clone for Max<P> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
 impl<P: Pool> Default for Max<P> {
     fn default() -> Self {
         Self::new()
     }
 }
-
 
 // ---------------------------------------------------------------------------
 // Bundle / View / System
@@ -312,7 +298,7 @@ fn ratio(current: Value, max: Value) -> Value {
 
 /// 无上限的刻度：只存 current / target，不定义"怎么移动"。
 /// Gauge 是 ZST 描述符；数据在 [`GaugeValue`]。
-pub trait Gauge: Send + Sync + 'static {
+pub trait Gauge: Component {
     fn bundle(current: Value, target: Value) -> GaugeValue<Self>
     where
         Self: Sized,
@@ -322,7 +308,7 @@ pub trait Gauge: Send + Sync + 'static {
 }
 
 /// 无上限刻度的数据组件。
-#[derive(Component)]
+#[derive(Component, Clone, Copy)]
 pub struct GaugeValue<P: Gauge> {
     current: Value,
     target: Value,
@@ -352,13 +338,6 @@ impl<P: Gauge> GaugeValue<P> {
 
     pub fn mut_target(&mut self) -> &mut Value {
         &mut self.target
-    }
-}
-
-impl<P: Gauge> Copy for GaugeValue<P> {}
-impl<P: Gauge> Clone for GaugeValue<P> {
-    fn clone(&self) -> Self {
-        *self
     }
 }
 
@@ -444,8 +423,8 @@ mod tests {
     use bevy_ecs::prelude::*;
     use bevy_ecs::schedule::Schedule;
 
-    use crate::computed::NoParams;
     use crate::base::{Adjust, BaseStat};
+    use crate::computed::NoParams;
     use crate::value::Factor;
 
     fn v(n: i32) -> Value {
@@ -460,12 +439,14 @@ mod tests {
     #[relationship_target(relationship = GearOf)]
     struct Gears(Vec<Entity>);
 
+    #[derive(Component, Default)]
     struct Constitution;
 
     impl BaseStat for Constitution {
         type AdjustSources = ();
     }
 
+    #[derive(Component)]
     struct Hp;
 
     impl Pool for Hp {
@@ -586,6 +567,7 @@ mod tests {
 
     #[test]
     fn gauge_diff_is_signed_and_viewmut_writes() {
+        #[derive(Component)]
         struct Paradox;
         impl Gauge for Paradox {}
 

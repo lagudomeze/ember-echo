@@ -94,7 +94,7 @@ pub enum Faction {
 // 资源池：HP / 耐力 / 法力共用 Pool，悖论用 Gauge
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Health;
 
 impl Pool for Health {
@@ -114,7 +114,7 @@ impl Pool for Health {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stamina;
 
 impl Pool for Stamina {
@@ -134,7 +134,7 @@ impl Pool for Stamina {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Mana;
 
 impl Pool for Mana {
@@ -166,7 +166,7 @@ pub const DEFAULT_POOL_MAX: Value = Value::from_int(100);
 /// 悖论默认目标：ToME4 的 raw paradox 从 0 开始，目标值由 Spacetime Tuning 设定。
 pub const DEFAULT_PARADOX_TARGET: Value = Value::ZERO;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Paradox;
 
 impl Gauge for Paradox {}
@@ -250,17 +250,9 @@ impl CombatStats {
 }
 
 /// 抗性：存的是**伤害倍率**（`Factor::BASE` = 0% 抗性，`Factor::new(30)` = 70% 抗性）。
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Resistances {
     values: [Factor; DamageType::COUNT],
-}
-
-impl Default for Resistances {
-    fn default() -> Self {
-        Self {
-            values: [Factor::BASE; DamageType::COUNT],
-        }
-    }
 }
 
 impl Resistances {
@@ -321,17 +313,9 @@ impl Penetrations {
 }
 
 /// 平减（damage reduction）：作用于抗性之后的最终伤害。
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct DamageReduction {
     values: [Value; DamageType::COUNT],
-}
-
-impl Default for DamageReduction {
-    fn default() -> Self {
-        Self {
-            values: [Value::ZERO; DamageType::COUNT],
-        }
-    }
 }
 
 impl DamageReduction {
@@ -426,7 +410,7 @@ pub struct Equipment(Vec<Entity>);
 macro_rules! base_stat {
     ($(#[$meta:meta])* $name:ident) => {
         $(#[$meta])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[derive(Component, Default, Debug, Clone, Copy, PartialEq, Eq)]
         pub struct $name;
 
         impl BaseStat for $name {
@@ -818,22 +802,22 @@ pub fn spawn_actor(world: &mut World, config: ActorConfig) -> Entity {
 /// 例：`Adjust::<Accuracy>::Flat(Value::from_int(10), PhantomData)`。
 pub fn attach_equipment<T>(world: &mut World, actor: Entity, adjust: Adjust<T>) -> Entity
 where
-    T: Send + Sync + 'static,
+    T: Component,
     Adjust<T>: Component,
 {
     world.spawn((EquipOf(actor), adjust)).id()
 }
 
 /// 空装备修正的构造辅助（避免调用处写 `PhantomData`）。
-pub fn flat<T>(value: Value) -> Adjust<T> {
+pub fn flat<T: Component>(value: Value) -> Adjust<T> {
     Adjust::Flat(value, PhantomData)
 }
 
-pub fn increased<T>(factor: Factor) -> Adjust<T> {
+pub fn increased<T: Component>(factor: Factor) -> Adjust<T> {
     Adjust::Incr(factor, PhantomData)
 }
 
-pub fn more<T>(factor: Factor) -> Adjust<T> {
+pub fn more<T: Component>(factor: Factor) -> Adjust<T> {
     Adjust::More(factor, PhantomData)
 }
 
