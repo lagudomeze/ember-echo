@@ -39,19 +39,18 @@ pub mod value;
 pub mod base;
 pub mod computed;
 
-
 /// 常用导出。
 pub mod prelude {
     pub use crate::action::{
         Deadline, DecisionSlot, Due, SimFlow, collect_due, is_advancing, pause_when_slot_empty,
         resume,
     };
+    pub use crate::base::{Adjust, AdjustSources, BaseStat, Final, Raw};
     pub use crate::combat::{
         Contest, DurationFactor, Falloff, Potency, ScaledDuration, apply_scaled_durations,
     };
     pub use crate::computed::{Computed, InputSources, NoParams};
     pub use crate::random::{Chance, Dice, DiceStats, Random};
-    pub use crate::base::{Adjust, AdjustSources, BaseStat, Final, Raw};
     pub use crate::resource::{
         Current, Gauge, GaugeValue, GaugeView, GaugeViewMut, Max, Pool, PoolBundle, PoolView,
         PoolViewMut,
@@ -98,7 +97,7 @@ mod integration {
 
     #[test]
     fn random_is_seeded() {
-        use rand::Rng;
+        use rand::RngExt;
         let mut a = Random::from_seed(1);
         let mut b = Random::from_seed(1);
         assert_eq!(a.random_range(0..1000), b.random_range(0..1000));
