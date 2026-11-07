@@ -17,6 +17,7 @@ bevy_ecs = { version = "0.20", default-features = false, features = ["std"] }
 # 仅测试用：用 App 驱动 Schedule
 bevy_app = "0.20"
 bevy_asset = "0.20"
+bevy = "0.20"
 # 随机：rand 的标准实现（Bevy 本体不带 RNG，生态 bevy_rand 也是包它）
 rand = { version = "0.10", default-features = false, features = ["std", "std_rng"] }
 variadics_please = "2"
