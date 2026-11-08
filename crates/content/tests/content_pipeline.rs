@@ -1,0 +1,372 @@
+//! 配置化内容层端到端集成测试：**真实 `data/**` 文件** 走完整的 AssetServer + loader + BSN 场景。
+//!
+//! 覆盖：
+//! - 76 个数据文件全部由各自 loader 加载（含跨领域依赖解析）；
+//! - 天赋/效果/伤害类型/AI/装备/配方/工作台的字段与交叉引用；
+//! - NPC 场景配置 → `ScenePatch` → `ScenePatchInstance` → 实体组件；
+//! - 体素资产 → `VoxelWorld`。
+//!
+//! 不硬编码文件清单：从 `data/` 目录扫描（同时验证"文件名 = id"约定）。
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use bevy::app::TaskPoolPlugin;
+use bevy::asset::{AssetPlugin, AssetServer, Assets, Handle};
+use bevy::prelude::*;
+use bevy::scene::{ScenePatch, ScenePatchInstance, ScenePlugin};
+use content::ContentPlugin;
+use content::asset::{
+    ai_path, damage_path, effect_path, object_path, recipe_path, talent_path, voxel_path,
+    workbench_path,
+};
+use content::combat::talent_book::TalentBook;
+use content::components::{AiBrain, Attributes, Faction, Health, Loadout, StatusEffects};
+use content::crafting::loader::{RecipeAsset, WorkbenchAsset};
+use content::loaders::ai_loader::AiProfileAsset;
+use content::loaders::damage_loader::DamageTypeAsset;
+use content::loaders::effect_loader::{EffectAsset, EffectTick};
+use content::loaders::object_loader::{ObjectAsset, ObjectKind};
+use content::loaders::talent_loader::{TalentAsset, TalentKind};
+use content::voxel::loader::{VoxelAsset, VoxelLoader};
+use content::voxel::query::VoxelWorld;
+use content::voxel::systems::VoxelSource;
+use prototype::spatial::TilePos;
+
+// ---------------------------------------------------------------------------
+// 测试基础设施
+// ---------------------------------------------------------------------------
+
+fn repo_data_dir() -> String {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("data")
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn data_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("data")
+}
+
+/// 扫描目录里 `{id}{suffix}` 文件，返回 id 列表（排序保证确定性）。
+fn ids_in(dir: &str, suffix: &str) -> Vec<String> {
+    let path = data_root().join(dir);
+    let mut ids: Vec<String> = std::fs::read_dir(&path)
+        .unwrap_or_else(|error| panic!("读目录 {} 失败：{error}", path.display()))
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            name.strip_suffix(suffix).map(str::to_string)
+        })
+        .collect();
+    ids.sort();
+    assert!(!ids.is_empty(), "{} 下没有 *{suffix} 文件", path.display());
+    ids
+}
+
+fn build_app() -> App {
+    let mut app = App::new();
+    app.add_plugins((
+        TaskPoolPlugin::default(),
+        AssetPlugin {
+            file_path: repo_data_dir(),
+            ..default()
+        },
+        ScenePlugin,
+    ));
+    app.add_plugins(ContentPlugin);
+    app.finish();
+    app.cleanup();
+    app
+}
+
+/// 限时 `app.update()` 循环（资产加载是异步的）。
+fn drive(app: &mut App, what: &str, mut done: impl FnMut(&App) -> bool) {
+    const TIMEOUT: Duration = Duration::from_secs(15);
+    let start = Instant::now();
+    loop {
+        app.update();
+        if done(app) {
+            return;
+        }
+        assert!(start.elapsed() < TIMEOUT, "等待超时：{what}");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+fn loaded<T: bevy::asset::Asset>(app: &App, handles: &[Handle<T>]) -> bool {
+    let server = app.world().resource::<AssetServer>();
+    handles
+        .iter()
+        .all(|handle| server.is_loaded_with_dependencies(handle))
+}
+
+// ---------------------------------------------------------------------------
+// 1. 数据资产全量加载 + 交叉引用
+// ---------------------------------------------------------------------------
+
+#[test]
+fn loads_all_real_data_assets_and_resolves_cross_references() {
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+
+    let talent_ids = ids_in("talents", ".talent.scn.json");
+    let effect_ids = ids_in("effects", ".effect.scn.json");
+    let damage_ids = ids_in("damage_types", ".damage.scn.json");
+    let ai_ids = ids_in("ai", ".ai.scn.json");
+    let object_ids = ids_in("objects", ".object.scn.json");
+    let recipe_ids = ids_in("crafting/recipes", ".recipe.scn.json");
+    let workbench_ids = ids_in("crafting/workbenches", ".workbench.scn.json");
+
+    assert_eq!(talent_ids.len(), 19, "talents 数量");
+    assert_eq!(effect_ids.len(), 8, "effects 数量");
+    assert_eq!(damage_ids.len(), 8, "damage_types 数量");
+    assert_eq!(ai_ids.len(), 4, "ai 数量");
+    assert!(object_ids.len() >= 18, "objects 数量");
+
+    let talents: Vec<Handle<TalentAsset>> = talent_ids
+        .iter()
+        .map(|id| server.load(talent_path(id)))
+        .collect();
+    let effects: Vec<Handle<EffectAsset>> = effect_ids
+        .iter()
+        .map(|id| server.load(effect_path(id)))
+        .collect();
+    let damages: Vec<Handle<DamageTypeAsset>> = damage_ids
+        .iter()
+        .map(|id| server.load(damage_path(id)))
+        .collect();
+    let ais: Vec<Handle<AiProfileAsset>> =
+        ai_ids.iter().map(|id| server.load(ai_path(id))).collect();
+    let objects: Vec<Handle<ObjectAsset>> = object_ids
+        .iter()
+        .map(|id| server.load(object_path(id)))
+        .collect();
+    let recipes: Vec<Handle<RecipeAsset>> = recipe_ids
+        .iter()
+        .map(|id| server.load(recipe_path(id)))
+        .collect();
+    let workbenches: Vec<Handle<WorkbenchAsset>> = workbench_ids
+        .iter()
+        .map(|id| server.load(workbench_path(id)))
+        .collect();
+
+    drive(&mut app, "全部数据资产加载", |app| {
+        loaded(app, &talents)
+            && loaded(app, &effects)
+            && loaded(app, &damages)
+            && loaded(app, &ais)
+            && loaded(app, &objects)
+            && loaded(app, &recipes)
+            && loaded(app, &workbenches)
+    });
+
+    // --- 天赋：字段 + 跨引用
+    let talent_assets = app.world().resource::<Assets<TalentAsset>>();
+    assert_eq!(talent_assets.len(), 19);
+    let effect_assets = app.world().resource::<Assets<EffectAsset>>();
+    let damage_assets = app.world().resource::<Assets<DamageTypeAsset>>();
+    let ai_assets = app.world().resource::<Assets<AiProfileAsset>>();
+    let object_assets = app.world().resource::<Assets<ObjectAsset>>();
+
+    let fireball = talent_assets
+        .iter()
+        .find(|(_, talent)| talent.id == "fireball")
+        .map(|(_, talent)| talent)
+        .expect("fireball");
+    assert_eq!(fireball.kind, TalentKind::Channel);
+    assert_eq!(fireball.base_damage, 13);
+    assert_eq!(fireball.levels.max_level, 5);
+    assert!(fireball.damage_type.is_some());
+    assert_eq!(fireball.applies.len(), 1);
+    assert!(
+        effect_assets.get(&fireball.applies[0].effect).is_some(),
+        "火球的 applied effect 应解析到 EffectAsset"
+    );
+    let fire = damage_assets
+        .get(fireball.damage_type.as_ref().unwrap())
+        .expect("fire damage type");
+    assert_eq!(fire.id, "fire");
+
+    let block = talent_assets
+        .iter()
+        .find(|(_, talent)| talent.id == "block")
+        .map(|(_, talent)| talent)
+        .expect("block");
+    assert_eq!(block.kind, TalentKind::Reaction);
+    let react = block.react.as_ref().expect("block 应有 react");
+    assert!(react.unlock_level >= 1);
+
+    // --- 效果 tick 解释
+    let burning = effect_assets
+        .iter()
+        .find(|(_, effect)| effect.id == "burning")
+        .map(|(_, effect)| effect)
+        .expect("burning");
+    assert!(matches!(
+        burning.tick,
+        EffectTick::DamageOverTime {
+            interval,
+            amount: 3,
+            ..
+        } if (interval - 1.0).abs() < 1e-6
+    ));
+
+    // --- AI：技能句柄解析
+    let melee = ai_assets
+        .iter()
+        .find(|(_, ai)| ai.id == "melee")
+        .map(|(_, ai)| ai)
+        .expect("melee ai");
+    assert!(!melee.skills.is_empty());
+    assert!(
+        talent_assets.get(&melee.skills[0].talent).is_some(),
+        "AI 技能句柄应解析到 TalentAsset"
+    );
+
+    // --- 装备：材料/武器字段
+    let iron_sword = object_assets
+        .iter()
+        .find(|(_, object)| object.id == "iron_sword")
+        .map(|(_, object)| object)
+        .expect("iron_sword");
+    assert_eq!(iron_sword.kind, ObjectKind::Weapon);
+    assert_eq!(iron_sword.damage, 11);
+    let iron_ore = object_assets
+        .iter()
+        .find(|(_, object)| object.id == "iron_ore")
+        .map(|(_, object)| object)
+        .expect("iron_ore");
+    assert_eq!(iron_ore.kind, ObjectKind::Material);
+
+    let recipe_assets = app.world().resource::<Assets<RecipeAsset>>();
+    assert_eq!(recipe_assets.len(), recipe_ids.len());
+    assert_eq!(
+        app.world().resource::<Assets<WorkbenchAsset>>().len(),
+        workbench_ids.len()
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 2. NPC 场景配置 → 实体
+// ---------------------------------------------------------------------------
+
+#[test]
+fn spawns_npcs_from_real_scene_configs() {
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+
+    let wolf_handle: Handle<ScenePatch> = server.load(content::asset::npc_path("wolf"));
+    let archer_handle: Handle<ScenePatch> = server.load(content::asset::npc_path("goblin_archer"));
+
+    drive(&mut app, "NPC ScenePatch 解析", |app| {
+        let server = app.world().resource::<AssetServer>();
+        let patches = app.world().resource::<Assets<ScenePatch>>();
+        let ready = |handle: &Handle<ScenePatch>| {
+            server.is_loaded_with_dependencies(handle)
+                && patches
+                    .get(handle)
+                    .is_some_and(|patch| patch.resolved.is_some())
+        };
+        ready(&wolf_handle) && ready(&archer_handle)
+    });
+
+    let wolf = app.world_mut().spawn(ScenePatchInstance(wolf_handle)).id();
+    let archer = app
+        .world_mut()
+        .spawn(ScenePatchInstance(archer_handle))
+        .id();
+
+    // ScenePlugin 在 SpawnScene 调度里把 patch 应用到根实体。
+    drive(&mut app, "NPC 实体组件应用", |app| {
+        app.world().get::<Health>(wolf).is_some() && app.world().get::<Health>(archer).is_some()
+    });
+
+    // 狼：health/attributes/faction/talent_book/ai/loadout/status_effects/name
+    let health = app.world().get::<Health>(wolf).expect("wolf Health");
+    assert_eq!(health.max, 43);
+    assert_eq!(health.current, 43);
+    let attributes = app
+        .world()
+        .get::<Attributes>(wolf)
+        .expect("wolf Attributes");
+    assert_eq!(attributes.level, 1);
+    assert_eq!(app.world().get::<Faction>(wolf), Some(&Faction::Hostile));
+    let book = app
+        .world()
+        .get::<TalentBook>(wolf)
+        .expect("wolf TalentBook");
+    assert_eq!(book.entries.len(), 1);
+    let ai = app.world().get::<AiBrain>(wolf).expect("wolf AiBrain");
+    assert!(
+        app.world()
+            .resource::<Assets<AiProfileAsset>>()
+            .get(&ai.profile)
+            .is_some(),
+        "AiBrain 应指向已加载的 AI 资产"
+    );
+    assert!(app.world().get::<Loadout>(wolf).is_some());
+    assert!(app.world().get::<StatusEffects>(wolf).is_some());
+    assert_eq!(
+        app.world().get::<Name>(wolf).map(|name| name.as_str()),
+        Some("狼")
+    );
+
+    // 哥布林弓手：装备槽引用 hunter_bow。
+    let loadout = app.world().get::<Loadout>(archer).expect("archer Loadout");
+    let weapon = loadout.weapon.as_ref().expect("archer 应有武器");
+    let weapon_asset = app
+        .world()
+        .resource::<Assets<ObjectAsset>>()
+        .get(weapon)
+        .expect("武器资产应已加载");
+    assert_eq!(weapon_asset.id, "hunter_bow");
+
+    // 把枪口抬高一寸：确认队友/数据作者写的场景配置能被消费。
+    let _ = TilePos::new(0, 0);
+}
+
+// ---------------------------------------------------------------------------
+// 3. 体素资产 → VoxelWorld
+// ---------------------------------------------------------------------------
+
+#[test]
+fn installs_voxel_world_from_real_assets() {
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+
+    let voxel_ids = ids_in("voxel", ".voxel.scn.json");
+    let handles: Vec<Handle<VoxelAsset>> = voxel_ids
+        .iter()
+        .map(|id| server.load(voxel_path(id)))
+        .collect();
+    app.world_mut()
+        .resource_mut::<VoxelSource>()
+        .handles
+        .extend(handles.iter().cloned());
+
+    drive(&mut app, "体素资产装载", |app| {
+        app.world().resource::<VoxelWorld>().len() > 0
+    });
+
+    let world = app.world().resource::<VoxelWorld>();
+    assert!(world.len() >= 64, "forest_floor 8×8 至少 64 格");
+    // 任意取一格有掩体的位置：数据里 wood_wall cover=0.5。
+    assert!(
+        world.cells().any(|(_, cell)| cell.cover > 0.0),
+        "体素世界应包含有掩体的格子"
+    );
+    // 查询 API 可用（不 panic）。
+    let _ = world.line_of_sight(TilePos::new(0, 0), TilePos::new(7, 0));
+    let _ = world.voxel_at(TilePos::new(0, 0));
+    let _ = world.cover_at(TilePos::new(0, 0));
+}
+
+// 未使用 import 的统一占位（编译期保留类型检查）。
+#[allow(dead_code)]
+fn typecheck(_: &VoxelLoader) {}

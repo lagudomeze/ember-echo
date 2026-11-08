@@ -1,0 +1,16 @@
+{
+  "id": "recipe_frost_flask",
+  "name": "炼制约霜瓶",
+  "kind": "alchemy",
+  "tier": 1,
+  "target": null,
+  "inputs": [
+    { "slot": "essence", "object": "frost_essence", "count": 2 }
+  ],
+  "output": { "object": "frost_flask", "count": 1 },
+  "byproducts": [],
+  "workbench": "alchemy_table",
+  "skill": { "kind": "alchemy", "level": 1 },
+  "time": 3.0,
+  "description": "冷源 → 凝结/湿，铺湿地表用。"
+}

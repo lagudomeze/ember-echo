@@ -1,0 +1,17 @@
+{
+  "id": "recipe_ember_oil_flask",
+  "name": "炼制约余烬油瓶",
+  "kind": "alchemy",
+  "tier": 1,
+  "target": null,
+  "inputs": [
+    { "slot": "essence", "object": "ember_essence", "count": 1 },
+    { "slot": "ore", "object": "copper_ore", "count": 1 }
+  ],
+  "output": { "object": "ember_oil_flask", "count": 1 },
+  "byproducts": [],
+  "workbench": "alchemy_table",
+  "skill": { "kind": "alchemy", "level": 1 },
+  "time": 4.0,
+  "description": "对应反应表#3（火 + 油）；地表铺油用。"
+}

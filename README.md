@@ -12,22 +12,30 @@
 ├── crates/
 │   ├── prototype/       # 抽象机制层：不定义任何游戏内容
 │   ├── game/            # 具体规则层：语义类型 + 规则常量 + 调度
-│   └── combat-flows/    # 流程验证：用 ToME4 战斗场景检验 prototype 完备性
+│   ├── content/         # 配置化内容层：data/ 资产 + loader + 施法/体素/制造运行时
+│   ├── combat-flows/    # 流程验证：用 ToME4 战斗场景检验 prototype 完备性
+│   └── test_config/     # 配置化 BSN 示例（配置 → 私有 enum → ScenePatch）
+├── data/                # 游戏内容配置（74 个 .scn.json，按领域分目录）
 ├── docs/                # 设计文档
-│   ├── design/          #   机制 / 空间 / 时间 / 内容 / 技术规格
+│   ├── design/          #   机制 / 空间 / 时间 / 内容 / 技术规格 / 配置化内容层
 │   └── README.md        #   文档索引
 ├── design/_research/    # 调研笔记（同类游戏、数值、环境交互）
 └── research-env-sim/    # 外部仓库克隆（Brogue 源码），仅本地研究，不纳入版本库
 ```
 
-## 两层分工
+## 三块分工
 
 | crate | 只允许出现 | 不能出现 |
 |---|---|---|
 | `prototype` | trait、泛型、常量模板、通用系统 | 命中/闪避/HP/具体技能 |
 | `game` | 语义 NewType、规则常量、具体动作与状态 | 通用机制的重复实现 |
+| `content` | 资产类型、领域 loader、`data/` 配置、内容域运行时系统 | 通用机制的重复实现 |
 
 `prototype` 依赖：`bevy_ecs` + `bevy_time` + `rand` + `variadics_please`。
+
+`content` 是配置化内容层的生产实现（`crates/test_config` 只保留为 BSN 用法示例）：
+**新领域 = 新资产目录 + 新 loader + 私有 enum**，详细规范见
+[`docs/design/配置化内容层-v1.md`](docs/design/配置化内容层-v1.md)。
 
 `combat-flows` 是一次性流程验证 crate：只依赖 `prototype`，用 ToME4 风格的
 命中 / 四层减伤 / 动作 / 状态 / 投射物 / 反制场景检验机制层是否够用；
@@ -63,10 +71,15 @@ cargo doc --offline --open -p prototype
 ## 状态
 
 - ✅ 机制层：值 / 属性 / 二级属性 / 时间 / 空间 / 随机 / 对抗 / 关系 / 动作调度
-- ✅ 107 个测试全绿，零警告
-- ⬜ 规则层：具体动作（攻击/移动）、反应技能、状态效果
+- ✅ 配置化内容层：8 个数据领域 + NPC 场景生成 + 施法/反应/打断 + 体素查询 + 制造系统
+  （`data/` 74 个配置全量加载；规范见 `docs/design/配置化内容层-v1.md`）
+- ✅ 225 个测试全绿（prototype 100 / game 10 / combat-flows 65 / content 50），零警告
+- ⬜ 规则层：伤害抗性/护甲/部位、投射物飞行、AI 行为树（配置已就绪，系统待接）
 - ⬜ 表现层：渲染、输入、UI、动画插值
 
 ## 许可
 
 MIT OR Apache-2.0（见 `Cargo.toml`）。
+
+
+

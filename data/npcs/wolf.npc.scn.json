@@ -1,0 +1,43 @@
+[
+  {
+    "name": "狼"
+  },
+  {
+    "health": {
+      "max": 43
+    }
+  },
+  {
+    "attributes": {
+      "level": 1,
+      "strength": 14,
+      "dexterity": 12,
+      "constitution": 10,
+      "willpower": 6
+    }
+  },
+  {
+    "faction": {
+      "kind": "hostile"
+    }
+  },
+  {
+    "talent_book": {
+      "talents": [
+        "beast_bite"
+      ]
+    }
+  },
+  {
+    "ai_brain": {
+      "profile": "melee"
+    }
+  },
+  {
+    "loadout": {
+      "weapon": null,
+      "armor": null,
+      "accessory": null
+    }
+  }
+]

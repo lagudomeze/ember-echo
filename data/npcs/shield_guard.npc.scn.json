@@ -1,0 +1,44 @@
+[
+  {
+    "name": "盾卫"
+  },
+  {
+    "health": {
+      "max": 138
+    }
+  },
+  {
+    "attributes": {
+      "level": 1,
+      "strength": 15,
+      "dexterity": 10,
+      "constitution": 14,
+      "willpower": 8
+    }
+  },
+  {
+    "faction": {
+      "kind": "hostile"
+    }
+  },
+  {
+    "talent_book": {
+      "talents": [
+        "shield_bash",
+        "block"
+      ]
+    }
+  },
+  {
+    "ai_brain": {
+      "profile": "defensive"
+    }
+  },
+  {
+    "loadout": {
+      "weapon": "iron_sword",
+      "armor": "leather_armor",
+      "accessory": null
+    }
+  }
+]

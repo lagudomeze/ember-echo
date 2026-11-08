@@ -1,0 +1,18 @@
+{
+  "id": "burning",
+  "name": "燃烧",
+  "tick": {
+    "kind": "damage_over_time",
+    "damage_type": "fire",
+    "amount": 3,
+    "amount_kind": "max_hp_pct",
+    "interval": 1.0
+  },
+  "stacking": "stack",
+  "max_stacks": 3,
+  "duration": 4.0,
+  "modifiers": [
+    { "stat": "fire_damage", "op": "more", "value": 0.1 }
+  ],
+  "consumed_by": "detonate"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "alchemy_table",
+  "name": "炼金台",
+  "kind": "alchemy_table",
+  "tier": 1,
+  "recipe_kinds": ["alchemy"],
+  "interaction_radius": 1.0,
+  "craft_speed": 1.0
+}

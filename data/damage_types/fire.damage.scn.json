@@ -1,0 +1,7 @@
+{
+  "id": "fire",
+  "name": "火焰",
+  "power_kind": "spell",
+  "resist_key": "fire_res",
+  "environmental": false
+}

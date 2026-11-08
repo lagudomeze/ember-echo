@@ -1,0 +1,57 @@
+{
+  "id": "ignite",
+  "name": "引燃",
+  "class_id": "pyromancer",
+  "branch": "ember",
+  "kind": "instant",
+  "damage_type": "fire",
+  "base_damage": 10,
+  "scaling": "player_dpr",
+  "levels": {
+    "max_level": 5,
+    "damage_curve": [
+      1.0,
+      1.2,
+      1.4,
+      1.6,
+      1.8
+    ],
+    "cooldown_curve": [
+      1.0,
+      0.9,
+      0.9,
+      0.9,
+      0.9
+    ]
+  },
+  "windup": 0.2,
+  "active": 0.0,
+  "recovery": 1.2,
+  "cooldown": 3.0,
+  "cooldown_from": "windup_start",
+  "interrupt_class": "magical",
+  "interrupt_cooldown": 1.5,
+  "react": null,
+  "resource_cost": {
+    "kind": "mana",
+    "base": 8,
+    "per_level": 2.0
+  },
+  "targeting": {
+    "mode": "unit",
+    "shape": {
+      "kind": "point"
+    },
+    "range": 5,
+    "metric": "chebyshev"
+  },
+  "projectile": null,
+  "applies": [
+    {
+      "effect": "burning",
+      "stacks": 2
+    }
+  ],
+  "variants": [],
+  "requires_chain": null
+}

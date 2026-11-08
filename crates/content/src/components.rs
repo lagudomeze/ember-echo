@@ -1,0 +1,240 @@
+//! 运行时组件：跨领域共享的语义状态。
+//!
+//! 这里的组件都**不依赖具体资产领域的行为**：需要资产的地方只持有 `Handle<T>`，
+//! 资产怎么解析由对应 loader 负责。本 v1 新增组件已与用户确认（见
+//! `docs/design/配置化内容层-v1.md` §3）。
+
+use bevy::asset::{Handle, HandleTemplate};
+use bevy::ecs::template::{FromTemplate, OptionTemplate};
+use bevy::prelude::*;
+
+use crate::loaders::ai_loader::AiProfileAsset;
+use crate::loaders::effect_loader::EffectAsset;
+use crate::loaders::object_loader::ObjectAsset;
+
+// ---------------------------------------------------------------------------
+// 生命 / 属性 / 阵营
+// ---------------------------------------------------------------------------
+
+/// 生命值。伤害结算的最终落点。
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Health {
+    pub max: i32,
+    pub current: i32,
+}
+
+impl Health {
+    pub const fn new(max: i32) -> Self {
+        Self { max, current: max }
+    }
+
+    /// 扣血并夹到 0，返回实际扣掉的值。
+    pub fn take_damage(&mut self, amount: i32) -> i32 {
+        let amount = amount.max(0);
+        let applied = amount.min(self.current);
+        self.current -= applied;
+        applied
+    }
+
+    /// 治疗并夹到上限，返回实际回复的值。
+    pub fn heal(&mut self, amount: i32) -> i32 {
+        let amount = amount.max(0);
+        let applied = amount.min(self.max - self.current);
+        self.current += applied;
+        applied
+    }
+
+    pub fn is_dead(&self) -> bool {
+        self.current <= 0
+    }
+}
+
+impl Default for Health {
+    fn default() -> Self {
+        Self::new(1)
+    }
+}
+
+/// 主属性 + 等级。技能伤害曲线、装备需求都从这里取输入。
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Attributes {
+    pub level: u32,
+    pub strength: i32,
+    pub dexterity: i32,
+    pub constitution: i32,
+    pub willpower: i32,
+}
+
+impl Default for Attributes {
+    fn default() -> Self {
+        Self {
+            level: 1,
+            strength: 10,
+            dexterity: 10,
+            constitution: 10,
+            willpower: 10,
+        }
+    }
+}
+
+/// 阵营。react/打断/选敌只看这个。
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Faction {
+    Player,
+    #[default]
+    Hostile,
+    Neutral,
+}
+
+impl Faction {
+    pub const fn is_hostile_to(self, other: Faction) -> bool {
+        matches!(
+            (self, other),
+            (Faction::Player, Faction::Hostile)
+                | (Faction::Hostile, Faction::Player)
+                | (Faction::Neutral, Faction::Hostile)
+                | (Faction::Hostile, Faction::Neutral)
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 施法资源
+// ---------------------------------------------------------------------------
+
+/// 施法/反应资源。`ResourceCost` 的运行时落点。
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CasterResources {
+    pub mana: i32,
+    pub max_mana: i32,
+    pub stamina: i32,
+    pub max_stamina: i32,
+}
+
+impl CasterResources {
+    pub const fn new(max_mana: i32, max_stamina: i32) -> Self {
+        Self {
+            mana: max_mana,
+            max_mana,
+            stamina: max_stamina,
+            max_stamina,
+        }
+    }
+
+    /// 花法力；不够返回 false 且不扣。
+    pub fn spend_mana(&mut self, amount: i32) -> bool {
+        if self.mana < amount {
+            return false;
+        }
+        self.mana -= amount;
+        true
+    }
+
+    /// 花耐力；不够返回 false 且不扣。
+    pub fn spend_stamina(&mut self, amount: i32) -> bool {
+        if self.stamina < amount {
+            return false;
+        }
+        self.stamina -= amount;
+        true
+    }
+
+    pub fn restore_mana(&mut self, amount: i32) {
+        self.mana = (self.mana + amount).min(self.max_mana);
+    }
+
+    pub fn restore_stamina(&mut self, amount: i32) {
+        self.stamina = (self.stamina + amount).min(self.max_stamina);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 状态效果
+// ---------------------------------------------------------------------------
+
+/// 一条挂在单位身上的状态。
+#[derive(Debug, Clone)]
+pub struct StatusEntry {
+    pub effect: Handle<EffectAsset>,
+    pub stacks: u8,
+    pub remaining: f32,
+    /// 周期 tick 的累加器（由 status_system 维护）。
+    pub tick_accum: f32,
+}
+
+/// 单位身上的状态效果列表。效果域的数据由 `EffectAsset` 提供，这里只存运行时状态。
+#[derive(Component, Debug, Clone, Default)]
+pub struct StatusEffects {
+    pub entries: Vec<StatusEntry>,
+}
+
+impl StatusEffects {
+    /// 施加/叠层：同一 `Handle` 按 `stacking`/`max_stacks` 规则合并（规则由 status_system 解释）。
+    pub fn apply(
+        &mut self,
+        effect: Handle<EffectAsset>,
+        stacks: u8,
+        stacking: StackRule,
+        max_stacks: u8,
+    ) {
+        if let Some(entry) = self
+            .entries
+            .iter_mut()
+            .find(|entry| entry.effect.id() == effect.id())
+        {
+            entry.stacks = match stacking {
+                StackRule::Refresh => stacks.max(entry.stacks),
+                StackRule::Stack => (entry.stacks + stacks).min(max_stacks),
+                StackRule::Replace => stacks.min(max_stacks),
+            };
+        } else {
+            self.entries.push(StatusEntry {
+                effect,
+                stacks: stacks.min(max_stacks),
+                remaining: 0.0,
+                tick_accum: 0.0,
+            });
+        }
+    }
+}
+
+/// `StatusEffects::apply` 用的叠层规则（与 effect 领域 `Stacking` 一一映射，
+/// 但**不跨领域 match**：由 status_system 在读取 `EffectAsset` 后翻译成本枚举）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StackRule {
+    Refresh,
+    Stack,
+    Replace,
+}
+
+// ---------------------------------------------------------------------------
+// 场景配置引用的领域句柄
+// ---------------------------------------------------------------------------
+
+/// NPC 的 AI 档位引用。场景配置里写 `ai/<id>.ai.scn.json` 的 id，由 npc loader 解析成句柄。
+#[derive(Component, FromTemplate, Debug, Clone)]
+pub struct AiBrain {
+    pub profile: Handle<AiProfileAsset>,
+}
+
+/// NPC/玩家的装备引用。场景配置里写 object id，由 npc loader 解析成句柄。
+#[derive(Component, FromTemplate, Debug, Clone, Default)]
+pub struct Loadout {
+    #[template(OptionTemplate<HandleTemplate<ObjectAsset>>)]
+    pub weapon: Option<Handle<ObjectAsset>>,
+    #[template(OptionTemplate<HandleTemplate<ObjectAsset>>)]
+    pub armor: Option<Handle<ObjectAsset>>,
+    #[template(OptionTemplate<HandleTemplate<ObjectAsset>>)]
+    pub accessory: Option<Handle<ObjectAsset>>,
+}
+
+impl Loadout {
+    /// 已装备的全部物品句柄（顺序固定：武器 → 护甲 → 饰品）。
+    pub fn all(&self) -> impl Iterator<Item = &Handle<ObjectAsset>> {
+        self.weapon
+            .iter()
+            .chain(self.armor.iter())
+            .chain(self.accessory.iter())
+    }
+}

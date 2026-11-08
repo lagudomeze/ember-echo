@@ -1,0 +1,12 @@
+{
+  "id": "stagger",
+  "name": "震慑",
+  "tick": { "kind": "none" },
+  "stacking": "stack",
+  "max_stacks": 2,
+  "duration": 3.0,
+  "modifiers": [
+    { "stat": "interrupt_chance_taken", "op": "mul", "value": 2.0 }
+  ],
+  "consumed_by": "execution_ember"
+}

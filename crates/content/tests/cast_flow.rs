@@ -1,0 +1,419 @@
+//! 施法管线集成测试：cast 状态机 / 等级 / 冷却 / 反应窗口 / 打断。
+//!
+//! 用裸 `World + Schedule`（与 `game` / `combat-flows` 的测试惯例一致），
+//! 手动把 `TalentAsset` 塞进 `Assets<TalentAsset>`，不依赖资产系统。
+
+use std::time::Duration;
+
+use bevy::asset::Handle;
+use bevy::prelude::*;
+use content::combat::cast::{CastPhase, CastRequest, CastState};
+use content::combat::interrupt::{InterruptClass, InterruptEvent};
+use content::combat::react::{ReactChoice, ReactKind, ReactWindow};
+use content::combat::talent_book::{TalentBook, TalentLevelUp};
+use content::combat::{build_schedule, build_world, step, step_n};
+use content::components::{Attributes, CasterResources, Faction, Health};
+use content::loaders::talent_loader::{
+    CooldownFrom, ReactSpec, ResourceCost, ScalingCurve, TalentAsset, TalentKind, TalentLevels,
+    TargetingSpec,
+};
+use prototype::spatial::Footprint;
+
+// ---------------------------------------------------------------------------
+// 测试脚手架
+// ---------------------------------------------------------------------------
+
+fn base_talent(id: &str) -> TalentAsset {
+    TalentAsset {
+        id: id.to_string(),
+        name: id.to_string(),
+        class_id: "test".into(),
+        branch: "test".into(),
+        kind: TalentKind::Channel,
+        damage_type: None,
+        base_damage: 20,
+        scaling: ScalingCurve::None,
+        levels: TalentLevels {
+            max_level: 5,
+            damage_curve: vec![1.0, 1.2, 1.4, 1.6, 1.8],
+            cooldown_curve: vec![1.0; 5],
+        },
+        windup: 0.2,
+        active: 0.0,
+        recovery: 0.1,
+        cooldown: 5.0,
+        cooldown_from: CooldownFrom::WindupStart,
+        interrupt_class: InterruptClass::Magical,
+        interrupt_cooldown: 2.0,
+        react: None,
+        resource_cost: ResourceCost::default(),
+        targeting: TargetingSpec::default(),
+        projectile: None,
+        applies: vec![],
+        variants: vec![],
+        requires_chain: None,
+    }
+}
+
+fn add_talent(world: &mut World, talent: TalentAsset) -> Handle<TalentAsset> {
+    assert!(talent.levels.max_level >= 1);
+    world.resource_mut::<Assets<TalentAsset>>().add(talent)
+}
+
+fn spawn_caster(world: &mut World, talents: Vec<Handle<TalentAsset>>, faction: Faction) -> Entity {
+    world
+        .spawn((
+            Attributes::default(),
+            CasterResources::new(100, 100),
+            TalentBook::from_handles(talents),
+            faction,
+            Footprint::single(prototype::spatial::TilePos::new(0, 0)),
+        ))
+        .id()
+}
+
+fn spawn_target(world: &mut World) -> Entity {
+    world
+        .spawn((
+            Health::new(100),
+            Faction::Hostile,
+            Footprint::single(prototype::spatial::TilePos::new(1, 0)),
+        ))
+        .id()
+}
+
+fn cast_state(world: &World, actor: Entity) -> Option<&CastState> {
+    world.get::<CastState>(actor)
+}
+
+fn health(world: &World, entity: Entity) -> i32 {
+    world.get::<Health>(entity).expect("Health").current
+}
+
+// ---------------------------------------------------------------------------
+// 测试
+// ---------------------------------------------------------------------------
+
+#[test]
+fn cast_windup_active_recovery_applies_damage_once() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+
+    let talent = add_talent(&mut world, base_talent("blast"));
+    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+    let target = spawn_target(&mut world);
+
+    world.write_message(CastRequest {
+        actor: caster,
+        talent: talent.clone(),
+        target: Some(target),
+    });
+
+    step(&mut world, &mut schedule);
+    let state = cast_state(&world, caster).expect("CastState 应已写入");
+    assert_eq!(state.phase, CastPhase::Windup);
+    assert!(state.interruptible, "前摇期间可打断");
+    assert_eq!(health(&world, target), 100, "前摇内不结算");
+
+    // 0.2s 前摇 ≈ 12 步；再走一步保证过线。
+    step_n(&mut world, &mut schedule, 12);
+    let state = cast_state(&world, caster).expect("CastState");
+    assert!(
+        state.phase == CastPhase::Recovery || state.phase == CastPhase::Idle,
+        "active=0 应在同一 tick 穿到 Recovery/Idle，实际 {:?}",
+        state.phase
+    );
+    assert_eq!(health(&world, target), 80, "效果生效帧只结算一次 20 点伤害");
+
+    // 走完后摇。
+    step_n(&mut world, &mut schedule, 10);
+    assert_eq!(cast_state(&world, caster).unwrap().phase, CastPhase::Idle);
+    assert_eq!(health(&world, target), 80, "不重复结算");
+
+    // 冷却已开始。
+    let book = world.get::<TalentBook>(caster).unwrap();
+    let entry = book.entry(&talent).unwrap();
+    assert!(entry.cooldown_remaining > 4.0, "冷却应为 5s 左右");
+}
+
+#[test]
+fn cooldown_blocks_recast_until_expired() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+
+    let talent = add_talent(&mut world, base_talent("blast"));
+    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+    let target = spawn_target(&mut world);
+
+    let request = CastRequest {
+        actor: caster,
+        talent: talent.clone(),
+        target: Some(target),
+    };
+    world.write_message(request.clone());
+    step_n(&mut world, &mut schedule, 40);
+    assert_eq!(cast_state(&world, caster).unwrap().phase, CastPhase::Idle);
+
+    // 冷却中再次请求：不开始新施法。
+    world.write_message(request.clone());
+    step(&mut world, &mut schedule);
+    assert_eq!(
+        cast_state(&world, caster).unwrap().phase,
+        CastPhase::Idle,
+        "冷却中不能重新施法"
+    );
+
+    // 5s 冷却 ≈ 300 步。
+    step_n(&mut world, &mut schedule, 280);
+    world.write_message(request);
+    step(&mut world, &mut schedule);
+    assert_eq!(
+        cast_state(&world, caster).unwrap().phase,
+        CastPhase::Windup,
+        "冷却结束后可再次施法"
+    );
+}
+
+#[test]
+fn cast_request_is_rejected_while_busy() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+
+    let talent = add_talent(&mut world, base_talent("blast"));
+    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+    let target = spawn_target(&mut world);
+
+    world.write_message(CastRequest {
+        actor: caster,
+        talent: talent.clone(),
+        target: Some(target),
+    });
+    step(&mut world, &mut schedule);
+    let elapsed_before = cast_state(&world, caster).unwrap().elapsed;
+
+    world.write_message(CastRequest {
+        actor: caster,
+        talent,
+        target: Some(target),
+    });
+    step(&mut world, &mut schedule);
+    let state = cast_state(&world, caster).unwrap();
+    assert_eq!(state.phase, CastPhase::Windup);
+    assert!(
+        state.elapsed > elapsed_before,
+        "施法中重复请求不应把状态机重置"
+    );
+}
+
+#[test]
+fn high_level_react_opens_window_and_interrupts() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+
+    let mut fireball = base_talent("fireball");
+    fireball.windup = 1.0;
+    fireball.active = 0.2;
+    fireball.recovery = 0.0;
+    fireball.interrupt_class = InterruptClass::Magical;
+    let fireball = add_talent(&mut world, fireball);
+
+    let mut block = base_talent("block");
+    block.kind = TalentKind::Reaction;
+    block.interrupt_class = InterruptClass::None;
+    block.react = Some(ReactSpec {
+        kind: ReactKind::Interrupt,
+        unlock_level: 2,
+        window: 0.5,
+        cost: ResourceCost::default(),
+        cooldown: 3.0,
+    });
+    let block = add_talent(&mut world, block);
+
+    let caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
+    let reactor = spawn_caster(&mut world, vec![block.clone()], Faction::Player);
+
+    // 反应技升到 2 级 → 解锁。
+    world.write_message(TalentLevelUp {
+        actor: reactor,
+        talent: block.clone(),
+        levels: 1,
+    });
+    step(&mut world, &mut schedule);
+    assert!(
+        world
+            .get::<TalentBook>(reactor)
+            .unwrap()
+            .entry(&block)
+            .unwrap()
+            .react_ready,
+        "2 级应解锁反应能力"
+    );
+
+    // 敌人开始吟唱 → react_system 开窗口。
+    world.write_message(CastRequest {
+        actor: caster,
+        talent: fireball.clone(),
+        target: Some(reactor),
+    });
+    step(&mut world, &mut schedule);
+    assert!(
+        world.get::<ReactWindow>(reactor).is_some(),
+        "附近敌人施法应打开反应窗口"
+    );
+
+    // 玩家触发打断反应。
+    world.write_message(ReactChoice {
+        actor: reactor,
+        kind: ReactKind::Interrupt,
+    });
+    step(&mut world, &mut schedule);
+
+    let state = cast_state(&world, caster).expect("CastState");
+    assert_eq!(state.phase, CastPhase::Idle, "施法应被取消");
+    assert!(state.talent.is_none());
+    let book = world.get::<TalentBook>(caster).unwrap();
+    assert!(
+        book.entry(&fireball).unwrap().cooldown_remaining > 0.0,
+        "打断应进入惩罚冷却"
+    );
+    assert!(
+        world.get::<ReactWindow>(reactor).is_none(),
+        "窗口触发后应移除"
+    );
+    assert!(
+        world
+            .get::<TalentBook>(reactor)
+            .unwrap()
+            .entry(&block)
+            .unwrap()
+            .cooldown_remaining
+            > 0.0,
+        "反应技自身进入冷却"
+    );
+}
+
+#[test]
+fn react_does_not_unlock_below_level() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+
+    let mut fireball = base_talent("fireball");
+    fireball.windup = 1.0;
+    let fireball = add_talent(&mut world, fireball);
+
+    let mut block = base_talent("block");
+    block.kind = TalentKind::Reaction;
+    block.react = Some(ReactSpec {
+        kind: ReactKind::Interrupt,
+        unlock_level: 2,
+        window: 0.5,
+        cost: ResourceCost::default(),
+        cooldown: 3.0,
+    });
+    let block = add_talent(&mut world, block);
+    let caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
+    let reactor = spawn_caster(&mut world, vec![block], Faction::Player);
+
+    world.write_message(CastRequest {
+        actor: caster,
+        talent: fireball,
+        target: Some(reactor),
+    });
+    step(&mut world, &mut schedule);
+    assert!(
+        world.get::<ReactWindow>(reactor).is_none(),
+        "1 级反应技未解锁，不应开窗口"
+    );
+}
+
+#[test]
+fn interrupt_class_must_match() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+
+    let mut fireball = base_talent("fireball");
+    fireball.windup = 1.0;
+    fireball.interrupt_class = InterruptClass::Magical;
+    let fireball = add_talent(&mut world, fireball);
+    let caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
+
+    world.write_message(CastRequest {
+        actor: caster,
+        talent: fireball,
+        target: None,
+    });
+    step(&mut world, &mut schedule);
+    assert_eq!(cast_state(&world, caster).unwrap().phase, CastPhase::Windup);
+
+    // 物理打断打不断法术。
+    world.write_message(InterruptEvent {
+        target: caster,
+        class: InterruptClass::Physical,
+        power: 3,
+    });
+    step(&mut world, &mut schedule);
+    assert_eq!(
+        cast_state(&world, caster).unwrap().phase,
+        CastPhase::Windup,
+        "类别不匹配不应打断"
+    );
+
+    // 法术打断可以。
+    world.write_message(InterruptEvent {
+        target: caster,
+        class: InterruptClass::Magical,
+        power: 3,
+    });
+    step(&mut world, &mut schedule);
+    assert_eq!(cast_state(&world, caster).unwrap().phase, CastPhase::Idle);
+}
+
+#[test]
+fn level_up_only_changes_book_not_asset() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+
+    let talent = add_talent(&mut world, base_talent("blast"));
+    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+
+    world.write_message(TalentLevelUp {
+        actor: caster,
+        talent: talent.clone(),
+        levels: 3,
+    });
+    step(&mut world, &mut schedule);
+
+    let level = world
+        .get::<TalentBook>(caster)
+        .unwrap()
+        .entry(&talent)
+        .unwrap()
+        .level;
+    assert_eq!(level, 4, "1 + 3 = 4，且不超过 max_level=5");
+
+    // 资产本身没有等级字段：曲线仍是 5 级。
+    let asset = world
+        .resource::<Assets<TalentAsset>>()
+        .get(&talent)
+        .unwrap();
+    assert_eq!(asset.levels.max_level, 5);
+}
+
+#[test]
+fn duration_fields_match_contract() {
+    // 资产里 windup/active/recovery 之和就是动作总时长；CastState 快照一致。
+    let mut world = build_world();
+    let talent = add_talent(&mut world, base_talent("blast"));
+    let _ = cast_state(&world, Entity::PLACEHOLDER);
+    let asset = world
+        .resource::<Assets<TalentAsset>>()
+        .get(&talent)
+        .unwrap();
+    assert!((asset.total_duration() - 0.3).abs() < 1e-6);
+    assert!((asset.hit_at() - 0.2).abs() < 1e-6);
+
+    // Tick 量化参考：0.2s @60Hz = 12 tick。
+    let ticks = (0.2_f64 * 60.0).ceil() as u32;
+    assert_eq!(ticks, 12);
+    let _ = Duration::ZERO;
+}

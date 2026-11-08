@@ -1,0 +1,17 @@
+{
+  "id": "frost_flask",
+  "name": "霜瓶",
+  "kind": "consumable",
+  "slot": "none",
+  "tier": 1,
+  "requires_level": 1,
+  "damage": 0,
+  "armor": 0,
+  "accuracy": 0,
+  "evasion": 0,
+  "modifiers": [],
+  "material_tag": "potion",
+  "quality": 1,
+  "magic_tag": null,
+  "description": "向目标区域施加湿冷（Surface wetness +2）"
+}

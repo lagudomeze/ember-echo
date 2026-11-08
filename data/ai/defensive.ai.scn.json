@@ -1,0 +1,12 @@
+{
+  "id": "defensive",
+  "name": "防御守点",
+  "aggression": 0.4,
+  "preferred_range": 1,
+  "flee_hp_pct": 0.0,
+  "reaction_chance": 0.5,
+  "skills": [
+    { "talent": "shield_bash", "priority": 10, "range": 1 }
+  ],
+  "reaction_talents": [ "block", "reflect" ]
+}

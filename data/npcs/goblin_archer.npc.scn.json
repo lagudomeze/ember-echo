@@ -1,0 +1,43 @@
+[
+  {
+    "name": "哥布林弓手"
+  },
+  {
+    "health": {
+      "max": 43
+    }
+  },
+  {
+    "attributes": {
+      "level": 1,
+      "strength": 8,
+      "dexterity": 15,
+      "constitution": 8,
+      "willpower": 6
+    }
+  },
+  {
+    "faction": {
+      "kind": "hostile"
+    }
+  },
+  {
+    "talent_book": {
+      "talents": [
+        "goblin_shot"
+      ]
+    }
+  },
+  {
+    "ai_brain": {
+      "profile": "ranged"
+    }
+  },
+  {
+    "loadout": {
+      "weapon": "hunter_bow",
+      "armor": null,
+      "accessory": null
+    }
+  }
+]

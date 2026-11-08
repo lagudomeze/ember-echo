@@ -1,0 +1,17 @@
+{
+  "id": "copper_ore",
+  "name": "铜矿石",
+  "kind": "material",
+  "slot": "none",
+  "tier": 1,
+  "requires_level": 1,
+  "damage": 0,
+  "armor": 0,
+  "accuracy": 0,
+  "evasion": 0,
+  "modifiers": [],
+  "material_tag": "ore",
+  "quality": 1,
+  "magic_tag": null,
+  "description": "锻造/附魔原料"
+}

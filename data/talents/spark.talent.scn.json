@@ -1,0 +1,57 @@
+{
+  "id": "spark",
+  "name": "火花",
+  "class_id": "pyromancer",
+  "branch": "ember",
+  "kind": "instant",
+  "damage_type": "fire",
+  "base_damage": 9,
+  "scaling": "player_dpr",
+  "levels": {
+    "max_level": 5,
+    "damage_curve": [
+      1.0,
+      1.2,
+      1.4,
+      1.6,
+      1.8
+    ],
+    "cooldown_curve": [
+      1.0,
+      0.9,
+      0.9,
+      0.9,
+      0.9
+    ]
+  },
+  "windup": 0.2,
+  "active": 0.0,
+  "recovery": 0.6,
+  "cooldown": 0.0,
+  "cooldown_from": "windup_start",
+  "interrupt_class": "magical",
+  "interrupt_cooldown": 0.0,
+  "react": null,
+  "resource_cost": {
+    "kind": "mana",
+    "base": 6,
+    "per_level": 2.0
+  },
+  "targeting": {
+    "mode": "unit",
+    "shape": {
+      "kind": "point"
+    },
+    "range": 6,
+    "metric": "chebyshev"
+  },
+  "projectile": null,
+  "applies": [
+    {
+      "effect": "burning",
+      "stacks": 1
+    }
+  ],
+  "variants": [],
+  "requires_chain": null
+}

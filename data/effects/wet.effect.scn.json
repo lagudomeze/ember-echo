@@ -1,0 +1,13 @@
+{
+  "id": "wet",
+  "name": "潮湿",
+  "tick": { "kind": "none" },
+  "stacking": "refresh",
+  "max_stacks": 1,
+  "duration": 6.0,
+  "modifiers": [
+    { "stat": "fire_res", "op": "add", "value": 0.3 },
+    { "stat": "shock_damage_taken", "op": "mul", "value": 1.5 }
+  ],
+  "consumed_by": null
+}

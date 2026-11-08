@@ -1,0 +1,11 @@
+{
+  "id": "probe",
+  "name": "探针技能",
+  "kind": "instant",
+  "damage_type": "physical",
+  "base_damage": 1,
+  "windup": 0.2,
+  "active": 0.0,
+  "recovery": 0.0,
+  "cooldown": 0.0
+}
