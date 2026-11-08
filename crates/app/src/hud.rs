@@ -5,7 +5,7 @@
 //! | 元素 | 位置 | 数据源 |
 //! |---|---|---|
 //! | HP/MP 条 + 数值 | 左上 | `Player` + `Health` + `CasterResources` |
-//! | 技能栏（4 格：数字键/名称/冷却） | 底部中央 | `TalentBook.entries` + `Assets<TalentAsset>` |
+//! | 技能栏（4 格：数字键/真图标/冷却） | 底部中央 | `TalentBook.entries` + `Assets<TalentAsset>` + `data/visuals/icons/*.png` |
 //! | 前摇条 | 屏幕中上 | 玩家 `CastState` 的 `elapsed / windup` |
 //! | 战斗日志（最近 6 条） | 右侧 | `CombatLog` 资源 |
 //! | 反应提示（SPACE: …） | 屏幕中央偏下 | 玩家 `ReactWindow` |
@@ -17,6 +17,8 @@
 //!
 //! - HUD 只**读**玩法状态，不写任何玩法组件/资源；`FloatingDamage` 只影响显示。
 //! - 资源缺失（例如玩法插件还没接线）时系统静默跳过，不 panic。
+//! - **素材回退（M1.1）**：技能图标用 PixelForge `icons/*.png`（`ImageNode`，约 40 高）；
+//!   图标缺失/未加载时隐藏图标并回退显示技能名（中文名再回退 ASCII id）。
 //! - **中文显示风险**：Bevy 0.20 默认字体是 `FiraMono-subset.ttf`（ASCII 子集），
 //!   中文技能名/日志在窗口里可能显示为空白/方块（不会 panic）。因此 HUD 自己生成的
 //!   文案全部用英文；技能名优先显示 ASCII 原文，否则回退到技能 id（`safe_label`）。
@@ -33,6 +35,7 @@ use content::loaders::talent_loader::TalentAsset;
 use prototype::spatial::Footprint;
 
 use crate::render::tile_to_world;
+use crate::visuals::VisualAssets;
 use crate::{ArenaState, CombatLog, Player};
 
 /// HUD 插件（窗口版 App 才挂；headless 不加载 UI）。
@@ -104,6 +107,10 @@ enum SkillPart {
     Name,
     Cooldown,
 }
+
+/// 技能栏格子里的真图标（`ImageNode`；素材缺失时隐藏并回退到 [`SkillPart::Name`] 文字）。
+#[derive(Component)]
+struct HudSkillIcon(usize);
 
 #[derive(Component)]
 struct HudCastRoot;
@@ -242,7 +249,7 @@ fn spawn_status_panel(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
-/// 底部中央：4 个技能格（数字键 / 名称 / 冷却）。
+/// 底部中央：4 个技能格（数字键 / 真图标 / 冷却；图标缺失时回退技能名文字）。
 fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn(Node {
         position_type: PositionType::Absolute,
@@ -256,8 +263,8 @@ fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
         for slot in 0..SKILL_SLOTS {
             bar.spawn((
                 Node {
-                    width: Val::Px(104.0),
-                    height: Val::Px(60.0),
+                    width: Val::Px(112.0),
+                    height: Val::Px(92.0),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
@@ -276,8 +283,21 @@ fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
                         part: SkillPart::Key,
                     },
                 ));
+                // 真图标：PixelForge `icons/*.png`（约 40 高，等比宽）；默认隐藏，
+                // 由 `update_skill_bar` 在素材加载后显示。
                 cell.spawn((
-                    label(13.0, WHITE, "-"),
+                    ImageNode::default(),
+                    Node {
+                        width: Val::Px(40.0),
+                        height: Val::Px(40.0),
+                        display: Display::None,
+                        ..default()
+                    },
+                    HudSkillIcon(slot),
+                ));
+                // 图标缺失时的文字兜底（技能名/ID）。
+                cell.spawn((
+                    label(11.0, WHITE, "-"),
                     HudSkillPart {
                         slot,
                         part: SkillPart::Name,
@@ -511,42 +531,128 @@ fn percent(current: i32, max: i32) -> f32 {
     (current.max(0) as f32 / max as f32).clamp(0.0, 1.0) * 100.0
 }
 
-/// 底部技能栏：名称（ASCII 兜底为 id）+ 冷却。
+/// 底部技能栏：真图标（PixelForge `icons/*.png`）+ 冷却；图标不可用时回退技能名文字。
 fn update_skill_bar(
     player: Query<&TalentBook, With<Player>>,
     talents: Res<Assets<TalentAsset>>,
-    mut parts: Query<(&mut Text, &mut TextColor, &HudSkillPart)>,
+    visuals: Res<VisualAssets>,
+    images: Res<Assets<Image>>,
+    mut nodes: Query<
+        (
+            &mut Node,
+            Option<&mut Text>,
+            Option<&mut TextColor>,
+            Option<&mut ImageNode>,
+            Option<&HudSkillPart>,
+            Option<&HudSkillIcon>,
+        ),
+        Or<(With<HudSkillPart>, With<HudSkillIcon>)>,
+    >,
 ) {
-    let Ok(book) = player.single() else {
-        return;
-    };
-    for (mut text, mut color, part) in &mut parts {
-        let entry = book.entries.get(part.slot);
+    /// 一个技能格解析后的展示数据。
+    struct SlotData {
+        name: String,
+        cooldown_remaining: f32,
+        icon: Option<Handle<Image>>,
+    }
+
+    // 先把玩家技能书解析成槽位数据，避免在查询循环里反复借 book/assets。
+    let mut slots: [Option<SlotData>; SKILL_SLOTS] = std::array::from_fn(|_| None);
+    if let Ok(book) = player.single() {
+        for (slot, data) in slots.iter_mut().enumerate() {
+            let Some(entry) = book.entries.get(slot) else {
+                continue;
+            };
+            let asset = talents.get(&entry.handle);
+            // 图标只在真素材已加载时用；否则回退文字（不 panic、不显示空白）。
+            let icon = asset
+                .and_then(|asset| visuals.icon_for_talent(&asset.id))
+                .filter(|handle| images.get(handle.id()).is_some())
+                .cloned();
+            *data = Some(SlotData {
+                name: asset.map_or_else(
+                    || "...".to_string(),
+                    |asset| safe_label(&asset.name, &asset.id),
+                ),
+                cooldown_remaining: entry.cooldown_remaining,
+                icon,
+            });
+        }
+    }
+
+    for (mut node, text, color, image_node, part, icon_marker) in &mut nodes {
+        // --- 图标实体 ---
+        if let Some(icon_marker) = icon_marker {
+            let icon = slots
+                .get(icon_marker.0)
+                .and_then(|slot| slot.as_ref())
+                .and_then(|data| data.icon.clone());
+            match icon {
+                Some(handle) => {
+                    if let Some(mut image_node) = image_node {
+                        image_node.image = handle.clone();
+                        image_node.image_mode = NodeImageMode::Stretch;
+                        image_node.color = Color::WHITE;
+                    }
+                    // 等比缩放到 40 高（不同图标宽高比不同）。
+                    let size = images
+                        .get(handle.id())
+                        .map_or(Vec2::new(60.0, 66.0), |image| image.size().as_vec2());
+                    let scale = 40.0 / size.y.max(1.0);
+                    node.width = Val::Px((size.x * scale).clamp(18.0, 88.0));
+                    node.height = Val::Px(40.0);
+                    if node.display != Display::Flex {
+                        node.display = Display::Flex;
+                    }
+                }
+                None => {
+                    if node.display != Display::None {
+                        node.display = Display::None;
+                    }
+                }
+            }
+            continue;
+        }
+
+        let Some(part) = part else {
+            continue;
+        };
+        let data = slots.get(part.slot).and_then(|slot| slot.as_ref());
         match part.part {
             SkillPart::Key => {
                 // 数字键在构建时已写好，这里只按是否学会调颜色。
-                color.0 = if entry.is_some() { GOLD } else { DIM };
+                if let Some(mut color) = color {
+                    color.0 = if data.is_some() { GOLD } else { DIM };
+                }
             }
             SkillPart::Name => {
-                let value = match entry {
-                    Some(entry) => talents
-                        .get(&entry.handle)
-                        .map(|asset| safe_label(&asset.name, &asset.id))
-                        .unwrap_or_else(|| "...".to_string()),
-                    None => "--".to_string(),
-                };
-                set_text(&mut text, &value);
-                color.0 = if entry.is_some() { WHITE } else { DIM };
+                let value = data.map_or_else(|| "--".to_string(), |data| data.name.clone());
+                if let Some(mut text) = text {
+                    set_text(&mut text, &value);
+                }
+                if let Some(mut color) = color {
+                    color.0 = if data.is_some() { WHITE } else { DIM };
+                }
+                // 有真图标时隐藏文字，否则显示（回退路径）。
+                let show = data.and_then(|data| data.icon.as_ref()).is_none();
+                let display = if show { Display::Flex } else { Display::None };
+                if node.display != display {
+                    node.display = display;
+                }
             }
             SkillPart::Cooldown => {
-                let on_cooldown = entry.is_some_and(|entry| entry.cooldown_remaining > 0.05);
-                let value = match entry {
-                    Some(entry) if on_cooldown => format!("CD {:.1}s", entry.cooldown_remaining),
+                let on_cooldown = data.is_some_and(|data| data.cooldown_remaining > 0.05);
+                let value = match data {
+                    Some(data) if on_cooldown => format!("CD {:.1}s", data.cooldown_remaining),
                     Some(_) => "READY".to_string(),
                     None => String::new(),
                 };
-                set_text(&mut text, &value);
-                color.0 = if on_cooldown { ORANGE } else { GREEN };
+                if let Some(mut text) = text {
+                    set_text(&mut text, &value);
+                }
+                if let Some(mut color) = color {
+                    color.0 = if on_cooldown { ORANGE } else { GREEN };
+                }
             }
         }
     }

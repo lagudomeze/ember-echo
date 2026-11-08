@@ -16,7 +16,7 @@
 │   ├── app/             # 表现层 M1：窗口/像素渲染/输入/HUD/AI 编排（可玩切片）
 │   ├── combat-flows/    # 流程验证：用 ToME4 战斗场景检验 prototype 完备性
 │   └── test_config/     # 配置化 BSN 示例（配置 → 私有 enum → ScenePatch）
-├── data/                # 游戏内容配置（74 个 .scn.json，按领域分目录）
+├── data/                # 游戏内容配置（77 个 .scn.json）+ visuals/ 像素素材（PixelForge 生成）
 ├── docs/                # 设计文档
 │   ├── design/          #   机制 / 空间 / 时间 / 内容 / 技术规格 / 配置化内容层
 │   └── README.md        #   文档索引
@@ -81,6 +81,8 @@ cargo doc --offline --open -p prototype
 ## 许可
 
 MIT OR Apache-2.0（见 `Cargo.toml`）。
+
+
 
 
 

@@ -13,20 +13,30 @@
 //! - 相机：`Camera2d` + `OrthographicProjection::FixedVertical { 720 }` + `Msaa::Off`，
 //!   静态俯视整块 24×16 空地（不跟随玩家）。
 //!
-//! ## 体素 → 精灵
+//! ## 体素 → 精灵（外部素材优先，程序化兜底）
 //!
 //! 森林空地资产由**本文件自己** `AssetServer::load(voxel/forest_clearing.voxel.scn.json)`
 //! （资产服务器按路径去重，和 `scene.rs` 的 `VoxelSource` 是同一个资产）：
 //! 1. `cells[]` 每格一个地面 sprite（材质色来自 `materials[].color`，噪点变体由格 hash 选）；
-//! 2. `volumes[]` 展开成格子：`tree` 画地面垫层 + 阴影 + 树干 + 两层树冠，
-//!    `rock` 画地面垫层 + 阴影 + 岩石，其它 solid 画色块；
+//! 2. `volumes[]` 展开成格子：`tree`/`rock` **优先用 `data/visuals/props/*.png` 真素材**
+//!    （native 像素 1:1、底边中点锚在格中心、z 按 y-sort），素材 2s 内没到就回退程序化；
 //! 3. 水材质画蓝色波纹纹理（材质名映射，不 match 体素领域私有 enum）。
 //!
 //! ## 单位
 //!
-//! `RenderUnit` + `Footprint` 就绪后挂 token sprite + 阴影；每帧把 sprite 从
+//! `RenderUnit` + `Footprint` 就绪后挂 body + 阴影，素材**三级回退**：
+//! 待机动画（`data/visuals/animations/<unit>/sheet.png` + `TextureAtlasLayout`）
+//! → 静态立绘（`data/visuals/units/*.png`）→ 程序化 token。
+//! 任意一级未就绪都先画低一级，由 [`upgrade_unit_art`] 在素材到达后原地升级（不重建实体）；
+//! [`animate_idle_units`] 按本地累计时间循环推进图集帧（移动/施法时继续播放）。
+//! 身体始终 `Anchor::BOTTOM_CENTER` 锚脚底、native 像素 1:1；每帧把 sprite 从
 //! `SmoothPos.current` 平滑插值到 `Footprint.origin` 对应世界坐标（表现层本地状态）。
 //! 敌人施法（`CastState` 前摇 + `Faction::Hostile`）用 `Gizmos` 在脚下画黄→红进度圆环。
+//!
+//! ## 特效
+//!
+//! 火球（`data/visuals/fx/fireball.png`，等比缩到约 30×21、随飞行方向镜像）与命中环
+//! （`fx/impact_ring.png`，约 72×60、0.25s 淡出）在真素材未就绪时回退程序化纹理。
 
 use bevy::camera::ScalingMode;
 use bevy::prelude::*;
@@ -39,7 +49,9 @@ use content::components::{Facing, Faction};
 use content::voxel::loader::VoxelAsset;
 use prototype::spatial::{Footprint, TilePos};
 
-use crate::visuals::{self, FALLBACK_GRAY, MaterialLook, RenderUnit, VisualAssets, hash2};
+use crate::visuals::{
+    self, FALLBACK_GRAY, IdleAnim, MaterialLook, RenderUnit, UnitLook, VisualAssets, hash2,
+};
 
 /// 一格的世界尺寸（像素完美 1:1：1 world unit = 1 逻辑像素）。
 pub const TILE: f32 = 32.0;
@@ -58,6 +70,9 @@ const UNDERLAY_Z: f32 = -9.9;
 const IMPACT_Z: f32 = 4.0;
 /// 火球 z（最高的一层）。
 const PROJECTILE_Z: f32 = 5.0;
+
+/// 等外部树/岩素材的最长秒数；超时回退程序化装饰（素材缺失也能跑）。
+const PROP_ART_WAIT_SECS: f32 = 2.0;
 
 /// 森林空地资产的 id（`data/voxel/{id}.voxel.scn.json`）。
 pub const TERRAIN_ID: &str = "forest_clearing";
@@ -80,7 +95,9 @@ impl Plugin for RenderPlugin {
                     render_terrain,
                     (
                         spawn_unit_visuals,
+                        upgrade_unit_art,
                         update_unit_visuals,
+                        animate_idle_units,
                         cleanup_orphan_unit_visuals,
                     )
                         .chain(),
@@ -139,14 +156,21 @@ fn setup_camera(mut commands: Commands) {
 // 地面 / 树 / 岩石
 // ---------------------------------------------------------------------------
 
-/// 地形渲染的一次性状态（资产句柄 + 是否已渲染）。
+/// 地形渲染的一次性状态（资产句柄 + 是否已渲染 + 外部树/岩素材等待）。
 #[derive(Resource, Default)]
 struct TerrainState {
     handle: Option<Handle<VoxelAsset>>,
     rendered: bool,
+    /// 已等待外部树/岩素材的秒数（超时后回退程序化装饰）。
+    art_wait: f32,
+    /// 外部树/岩素材等待超时，已回退程序化装饰。
+    art_fallback: bool,
 }
 
 /// 资产加载完成后把森林空地画成地面 + 装饰 sprite（只做一次）。
+///
+/// 地面/水始终程序化；树/岩石优先用 `data/visuals/props/*.png` 真素材，
+/// 最多等 [`PROP_ART_WAIT_SECS`] 秒，超时回退程序化装饰（素材缺失也能跑，不 panic）。
 fn render_terrain(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -154,6 +178,7 @@ fn render_terrain(
     mut images: ResMut<Assets<Image>>,
     mut visuals: ResMut<VisualAssets>,
     mut state: ResMut<TerrainState>,
+    time: Res<Time>,
     mut cameras: Query<&mut Transform, With<Camera2d>>,
 ) {
     if state.rendered {
@@ -171,6 +196,18 @@ fn render_terrain(
         // 资产还没加载完 / 加载失败：下一帧再试，不 panic。
         return;
     };
+
+    // 等真素材：树/岩石都在同一批 Async IO 里，通常和体素资产同帧到达。
+    let props_ready = visuals::loaded_size(&images, &visuals.art_tree).is_some()
+        && visuals::loaded_size(&images, &visuals.art_rock).is_some();
+    if !props_ready && !state.art_fallback {
+        state.art_wait += time.delta_secs();
+        if state.art_wait < PROP_ART_WAIT_SECS {
+            return;
+        }
+        state.art_fallback = true;
+        warn!("render: 外部树/岩素材 {PROP_ART_WAIT_SECS}s 内未加载，回退程序化装饰");
+    }
     state.rendered = true;
 
     // 依据资产实际尺寸给相机重新取景（数据改尺寸不用改代码；仍保持垂直像素 1:1）。
@@ -247,12 +284,26 @@ fn render_terrain(
                 let color = material_color(asset, &material);
                 let jitter = hash2(tile.x, tile.y);
                 match visuals::material_look(&material) {
-                    MaterialLook::Tree => {
-                        spawn_tree(&mut commands, &visuals, world, base_z, color, jitter);
-                    }
-                    MaterialLook::Rock => {
-                        spawn_rock(&mut commands, &visuals, world, base_z, color, jitter);
-                    }
+                    MaterialLook::Tree => spawn_prop(
+                        &mut commands,
+                        &visuals,
+                        &images,
+                        world,
+                        base_z,
+                        jitter,
+                        PropKind::Tree,
+                        color,
+                    ),
+                    MaterialLook::Rock => spawn_prop(
+                        &mut commands,
+                        &visuals,
+                        &images,
+                        world,
+                        base_z,
+                        jitter,
+                        PropKind::Rock,
+                        color,
+                    ),
                     // 未知 solid 材质：画成普通色块（不 panic、不消失）。
                     MaterialLook::Ground | MaterialLook::Water => {
                         commands.spawn((
@@ -391,8 +442,71 @@ fn spawn_ground_at(commands: &mut Commands, texture: Handle<Image>, world: Vec2,
     ));
 }
 
-/// 树：阴影 + 树干 + 两层树冠（树冠色 = 材质色，纹理是灰阶圆）。
-fn spawn_tree(
+/// 树：**优先 PixelForge 真素材**（`visuals/props/tree.png`，底边中点锚在格中心），
+/// 真素材未就绪时回退程序化「树干 + 两层树冠」。
+fn spawn_prop(
+    commands: &mut Commands,
+    visuals: &VisualAssets,
+    images: &Assets<Image>,
+    world: Vec2,
+    base_z: f32,
+    jitter: u32,
+    kind: PropKind,
+    color: Color,
+) {
+    let art = match kind {
+        PropKind::Tree => &visuals.art_tree,
+        PropKind::Rock => &visuals.art_rock,
+    };
+    // 真素材：native 像素 1:1（不缩放），bottom-center 锚在格中心 = 脚底。
+    if let Some(size) = visuals::loaded_size(images, art) {
+        let shadow_size = Vec2::new(
+            (size.x * 0.62).clamp(24.0, 64.0),
+            (size.y * 0.13).clamp(10.0, 16.0),
+        );
+        commands.spawn((
+            Sprite {
+                image: visuals.shadow.clone(),
+                custom_size: Some(shadow_size),
+                ..default()
+            },
+            Transform::from_xyz(world.x, world.y - shadow_size.y * 0.30, base_z - 0.002),
+            Name::new(match kind {
+                PropKind::Tree => "tree_shadow",
+                PropKind::Rock => "rock_shadow",
+            }),
+        ));
+        commands.spawn((
+            Sprite {
+                image: art.clone(),
+                custom_size: Some(size),
+                ..default()
+            },
+            Anchor::BOTTOM_CENTER,
+            Transform::from_xyz(world.x, world.y, base_z + 0.004),
+            Name::new(match kind {
+                PropKind::Tree => "tree_art",
+                PropKind::Rock => "rock_art",
+            }),
+        ));
+        return;
+    }
+    // 程序化兜底（素材缺失/未加载）。jitter 只用于轻微左右偏移。
+    match kind {
+        PropKind::Tree => spawn_tree_fallback(commands, visuals, world, base_z, color, jitter),
+        PropKind::Rock => spawn_rock_fallback(commands, visuals, world, base_z, color, jitter),
+    }
+}
+
+/// 装饰物种类（树/岩石）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PropKind {
+    Tree,
+    Rock,
+}
+
+/// 程序化树兜底：阴影 + 树干 + 两层树冠（树冠色 = 材质色，纹理是灰阶圆）。
+fn spawn_tree_fallback(
     commands: &mut Commands,
     visuals: &VisualAssets,
     world: Vec2,
@@ -449,8 +563,8 @@ fn spawn_tree(
     ));
 }
 
-/// 岩石：阴影 + 灰岩（灰阶纹理 tint 材质色）。
-fn spawn_rock(
+/// 程序化岩石兜底：阴影 + 灰岩（灰阶纹理 tint 材质色）。
+fn spawn_rock_fallback(
     commands: &mut Commands,
     visuals: &VisualAssets,
     world: Vec2,
@@ -501,11 +615,142 @@ fn lighten(color: Color, factor: f32) -> Color {
 #[derive(Component, Debug, Clone, Copy)]
 struct UnitVisualized;
 
-/// 表现实体（不是玩法实体）：跟随哪个单位、是身体还是阴影。
+/// 单位表现素材等级（升级只允许 低→高，避免来回抖动）。
+///
+/// 顺序即回退顺序：`Procedural`（程序化 token）→ `Static`（`visuals/units/*.png`）
+/// → `Animated`（`visuals/animations/*/sheet.png` + `TextureAtlasLayout`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum UnitArtLevel {
+    Procedural,
+    Static,
+    Animated,
+}
+
+/// 某个单位当前**可用**的最好素材（每帧按 `Assets` 现查；纯函数，便于推理/测试）。
+#[derive(Debug, Clone)]
+enum UnitArtTarget {
+    /// 三级回退：程序化 16×16 token（32×32 显示）。
+    Procedural,
+    /// 二级：静态立绘 `visuals/units/*.png`（native 1:1）。
+    Static { image: Handle<Image>, size: Vec2 },
+    /// 一级：待机动画 sheet + 图集（native 1:1 单帧）。
+    Animated {
+        sheet: Handle<Image>,
+        layout: Handle<TextureAtlasLayout>,
+        anim: IdleAnim,
+    },
+}
+
+impl UnitArtTarget {
+    fn level(&self) -> UnitArtLevel {
+        match self {
+            UnitArtTarget::Procedural => UnitArtLevel::Procedural,
+            UnitArtTarget::Static { .. } => UnitArtLevel::Static,
+            UnitArtTarget::Animated { .. } => UnitArtLevel::Animated,
+        }
+    }
+
+    /// 身体/阴影共用的基准尺寸（程序化没有真素材尺寸）。
+    fn base_size(&self) -> Option<Vec2> {
+        match self {
+            UnitArtTarget::Procedural => None,
+            UnitArtTarget::Static { size, .. } => Some(*size),
+            UnitArtTarget::Animated { anim, .. } => Some(anim.cell.as_vec2()),
+        }
+    }
+}
+
+/// 当前可用素材：动画 > 静态立绘 > 程序化 token（三级回退，不 panic）。
+fn resolve_unit_art(
+    visuals: &VisualAssets,
+    images: &Assets<Image>,
+    layouts: &Assets<TextureAtlasLayout>,
+    look: UnitLook,
+) -> UnitArtTarget {
+    // 一级：待机动画（sheet 图片 + 图集布局都就绪才算）。
+    if let Some(anim) = look.idle_anim() {
+        let sheet = visuals.idle_sheet(look);
+        let layout = visuals.idle_layout(look);
+        if images.get(sheet.id()).is_some() && layouts.get(layout.id()).is_some() {
+            return UnitArtTarget::Animated {
+                sheet: sheet.clone(),
+                layout: layout.clone(),
+                anim,
+            };
+        }
+    }
+    // 二级：静态立绘。
+    let art = visuals.art_unit(look);
+    if let Some(size) = visuals::loaded_size(images, art) {
+        return UnitArtTarget::Static {
+            image: art.clone(),
+            size,
+        };
+    }
+    // 三级：程序化 token。
+    UnitArtTarget::Procedural
+}
+
+/// body sprite 的组装结果（spawn 与升级共用）。
+struct BodyParts {
+    level: UnitArtLevel,
+    image: Handle<Image>,
+    texture_atlas: Option<TextureAtlas>,
+    custom_size: Vec2,
+    anim_state: Option<IdleAnimState>,
+}
+
+fn body_parts(target: &UnitArtTarget, procedural: Handle<Image>) -> BodyParts {
+    match target {
+        UnitArtTarget::Animated {
+            sheet,
+            layout,
+            anim,
+        } => BodyParts {
+            level: UnitArtLevel::Animated,
+            image: sheet.clone(),
+            texture_atlas: Some(TextureAtlas {
+                layout: layout.clone(),
+                index: 0,
+            }),
+            custom_size: anim.cell.as_vec2(),
+            anim_state: Some(IdleAnimState {
+                frames: anim.frames,
+                frame_ms: anim.frame_ms,
+                elapsed: 0.0,
+            }),
+        },
+        UnitArtTarget::Static { image, size } => BodyParts {
+            level: UnitArtLevel::Static,
+            image: image.clone(),
+            texture_atlas: None,
+            custom_size: *size,
+            anim_state: None,
+        },
+        UnitArtTarget::Procedural => BodyParts {
+            level: UnitArtLevel::Procedural,
+            image: procedural,
+            texture_atlas: None,
+            custom_size: Vec2::splat(TILE),
+            anim_state: None,
+        },
+    }
+}
+
+/// 阴影尺寸：程序化兜底固定小椭圆；真素材按宽度缩放；动画用单帧 cell 尺寸。
+fn shadow_size_for(target: &UnitArtTarget) -> Vec2 {
+    target
+        .base_size()
+        .map_or(Vec2::new(24.0, 11.0), unit_shadow_size)
+}
+
+/// 表现实体（不是玩法实体）：跟随哪个单位、是身体还是阴影、当前素材等级。
 #[derive(Component, Debug, Clone, Copy)]
 struct UnitVisual {
     unit: Entity,
     kind: UnitVisualKind,
+    /// 当前已用上的素材等级（升级只升不降）。
+    level: UnitArtLevel,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -520,49 +765,129 @@ pub struct SmoothPos {
     pub current: Vec2,
 }
 
-/// 为每个"有 RenderUnit + Footprint 但还没表现实体"的单位生成 token + 阴影。
+/// 待机动画播放状态（挂在 body 表现实体上，只影响显示）。
+#[derive(Component, Debug, Clone, Copy)]
+struct IdleAnimState {
+    frames: u32,
+    frame_ms: u32,
+    elapsed: f32,
+}
+
+/// 外部单位立绘的阴影尺寸（按立绘宽度缩放；真素材没有地台阴影，需要补一个）。
+fn unit_shadow_size(art_size: Vec2) -> Vec2 {
+    Vec2::new(
+        (art_size.x * 0.62).clamp(20.0, 44.0),
+        (art_size.y * 0.16).clamp(9.0, 12.0),
+    )
+}
+
+/// 为每个"有 RenderUnit + Footprint 但还没表现实体"的单位生成 body + 阴影。
+///
+/// 优先待机动画；动画未就绪 → 静态立绘；再没有 → 程序化 token。
+/// 之后素材到达由 [`upgrade_unit_art`] 原地升级（无需重生成实体）。
 fn spawn_unit_visuals(
     mut commands: Commands,
     units: Query<(Entity, &RenderUnit, &Footprint), Without<UnitVisualized>>,
     visuals: Res<VisualAssets>,
+    images: Res<Assets<Image>>,
+    layouts: Res<Assets<TextureAtlasLayout>>,
 ) {
     for (unit, look, footprint) in &units {
         let world = tile_to_world(footprint.origin);
         let feet = world + Vec2::new(0.0, -TILE * 0.5 + 6.0);
         let z = layer_z(feet.y);
+        let target = resolve_unit_art(&visuals, &images, &layouts, look.0);
 
         // 阴影（贴地）
         commands.spawn((
             UnitVisual {
                 unit,
                 kind: UnitVisualKind::Shadow,
+                level: target.level(),
             },
             SmoothPos { current: feet },
             Sprite {
                 image: visuals.shadow.clone(),
-                custom_size: Some(Vec2::new(24.0, 11.0)),
+                custom_size: Some(shadow_size_for(&target)),
                 ..default()
             },
             Transform::from_xyz(feet.x, feet.y - 1.0, z - 0.002),
             Name::new("unit_shadow"),
         ));
-        // 身体 token（脚底对齐）
-        commands.spawn((
+        // 身体（脚底对齐；动画/静态都 native 1:1，兜底 token 32×32）
+        let parts = body_parts(&target, visuals.unit(look.0).clone());
+        let mut body = commands.spawn((
             UnitVisual {
                 unit,
                 kind: UnitVisualKind::Body,
+                level: parts.level,
             },
             SmoothPos { current: feet },
             Sprite {
-                image: visuals.unit(look.0).clone(),
-                custom_size: Some(Vec2::splat(TILE)),
+                image: parts.image,
+                texture_atlas: parts.texture_atlas,
+                custom_size: Some(parts.custom_size),
                 ..default()
             },
             Anchor::BOTTOM_CENTER,
             Transform::from_xyz(feet.x, feet.y, z),
             Name::new("unit_body"),
         ));
+        if let Some(state) = parts.anim_state {
+            body.insert(state);
+        }
         commands.entity(unit).insert(UnitVisualized);
+    }
+}
+
+/// 素材到达后把表现实体原地升级（token → 静态立绘 → 待机动画），尺寸/图集同步换。
+fn upgrade_unit_art(
+    mut commands: Commands,
+    units: Query<&RenderUnit>,
+    images: Res<Assets<Image>>,
+    layouts: Res<Assets<TextureAtlasLayout>>,
+    visuals: Res<VisualAssets>,
+    mut visuals_q: Query<(Entity, &mut UnitVisual, &mut Sprite)>,
+) {
+    for (entity, mut visual, mut sprite) in &mut visuals_q {
+        let Ok(look) = units.get(visual.unit) else {
+            continue;
+        };
+        let target = resolve_unit_art(&visuals, &images, &layouts, look.0);
+        if target.level() <= visual.level {
+            continue;
+        }
+        match visual.kind {
+            UnitVisualKind::Body => {
+                let parts = body_parts(&target, visuals.unit(look.0).clone());
+                sprite.image = parts.image;
+                sprite.texture_atlas = parts.texture_atlas;
+                sprite.custom_size = Some(parts.custom_size);
+                if let Some(state) = parts.anim_state {
+                    commands.entity(entity).insert(state);
+                }
+            }
+            UnitVisualKind::Shadow => {
+                sprite.custom_size = Some(shadow_size_for(&target));
+            }
+        }
+        visual.level = target.level();
+    }
+}
+
+/// 推进待机动画：按本地累计时间循环取帧，只改图集下标（位置/尺寸/z-sort 不变）。
+///
+/// 用 `Time`（虚拟时间）：游戏暂停（反应窗口）时动画也暂停，M1 够用。
+fn animate_idle_units(time: Res<Time>, mut query: Query<(&mut IdleAnimState, &mut Sprite)>) {
+    let dt = time.delta_secs().max(0.0);
+    for (mut state, mut sprite) in &mut query {
+        state.elapsed += dt;
+        let index = visuals::idle_frame(state.elapsed, state.frames, state.frame_ms);
+        if let Some(atlas) = sprite.texture_atlas.as_mut()
+            && atlas.index != index
+        {
+            atlas.index = index;
+        }
     }
 }
 
@@ -615,20 +940,39 @@ fn cleanup_orphan_unit_visuals(
 // 投射物（火球）
 // ---------------------------------------------------------------------------
 
+/// 火球表现：记录基准尺寸（真素材 -> 约 30×21；程序化兜底 18×18），脉动缩放时用。
+#[derive(Component, Debug, Clone, Copy)]
+struct ProjectileVisual {
+    base_size: Vec2,
+}
+
 /// `Added<Projectile>`：给投射物实体挂火球 sprite（content 只给数据，不给表现）。
+///
+/// 优先 `visuals/fx/fireball.png`（PixelForge，94×66）缩放成约 30×21；
+/// 素材未就绪时回退程序化 16×16 火球纹理。
 fn attach_projectile_visuals(
     mut commands: Commands,
     added: Query<(Entity, &Projectile), Added<Projectile>>,
     visuals: Res<VisualAssets>,
+    images: Res<Assets<Image>>,
 ) {
     for (entity, projectile) in &added {
         let world = tile_to_world(projectile.from);
+        let (image, base_size) = match visuals::loaded_size(&images, &visuals.art_fireball) {
+            Some(art_size) => {
+                // 等比缩小到最高 21px / 最宽 30px（小投射物；nearest 采样保持像素质感）。
+                let scale = (30.0 / art_size.x).min(21.0 / art_size.y);
+                (visuals.art_fireball.clone(), art_size * scale)
+            }
+            None => (visuals.fireball.clone(), Vec2::splat(18.0)),
+        };
         commands.entity(entity).insert((
             Sprite {
-                image: visuals.fireball.clone(),
-                custom_size: Some(Vec2::splat(18.0)),
+                image,
+                custom_size: Some(base_size),
                 ..default()
             },
+            ProjectileVisual { base_size },
             Transform::from_xyz(world.x, world.y, PROJECTILE_Z),
             Name::new("fireball"),
         ));
@@ -638,10 +982,10 @@ fn attach_projectile_visuals(
 /// 每帧按 `progress` 在 `from → to` 之间插值画火球（带一点抛物线弧度 + 呼吸缩放）。
 fn update_projectiles(
     time: Res<Time>,
-    mut projectiles: Query<(&Projectile, &mut Transform, &mut Sprite)>,
+    mut projectiles: Query<(&Projectile, &ProjectileVisual, &mut Transform, &mut Sprite)>,
 ) {
     let pulse = (time.elapsed_secs() * 18.0).sin() * 0.12 + 1.0;
-    for (projectile, mut transform, mut sprite) in &mut projectiles {
+    for (projectile, visual, mut transform, mut sprite) in &mut projectiles {
         let t = projectile.progress.clamp(0.0, 1.0);
         let from = tile_to_world(projectile.from);
         let to = tile_to_world(projectile.to);
@@ -649,7 +993,9 @@ fn update_projectiles(
         // 抛物线：飞行中段抬高，落地为 0（纯表现；命中点仍是 to）。
         world.y += (t * std::f32::consts::PI).sin() * 10.0;
         transform.translation = Vec3::new(world.x, world.y, PROJECTILE_Z);
-        sprite.custom_size = Some(Vec2::splat(18.0 * pulse));
+        // 真素材默认尾巴朝右（= 向左飞）；向右飞时镜像。
+        sprite.flip_x = projectile.to.x > projectile.from.x;
+        sprite.custom_size = Some(visual.base_size * pulse);
     }
 }
 
@@ -662,29 +1008,53 @@ fn update_projectiles(
 pub struct ImpactRing {
     pub age: f32,
     pub ttl: f32,
-    pub base_size: f32,
+    /// 环的基准尺寸（真素材 ~72×60；程序化按目标半径）。
+    pub base_size: Vec2,
+    /// 是否用 PixelForge 真素材（真素材自带颜色，只做 alpha 淡出）。
+    pub external: bool,
 }
 
-/// `ProjectileImpact` 消息 → 在命中格播一个扩散圆环。
+/// `ProjectileImpact` 消息 → 在命中格播一个扩散环。
 fn spawn_impact_rings(
     mut commands: Commands,
     mut impacts: MessageReader<ProjectileImpact>,
     visuals: Res<VisualAssets>,
+    images: Res<Assets<Image>>,
 ) {
     for impact in impacts.read() {
         let world = tile_to_world(impact.pos);
-        // 目标形状半径 → 环尺寸（点目标也给一个可见的小环）。
-        let base_size = (impact.radius as f32 * 2.0 + 1.0) * TILE * 0.75;
+        let external = visuals::loaded_size(&images, &visuals.art_impact_ring);
+        let (image, base_size, color) = match external {
+            Some(art_size) => {
+                // 真素材 79×66 → 基准约 72×60；AoE 半径越大环越大。
+                let scale = (72.0 / art_size.x).min(60.0 / art_size.y)
+                    * (1.0 + impact.radius as f32 * 0.35);
+                (
+                    visuals.art_impact_ring.clone(),
+                    art_size * scale,
+                    Color::WHITE,
+                )
+            }
+            None => {
+                let base = (impact.radius as f32 * 2.0 + 1.0) * TILE * 0.75;
+                (
+                    visuals.impact_ring.clone(),
+                    Vec2::splat(base),
+                    Color::srgb(1.0, 0.78, 0.28),
+                )
+            }
+        };
         commands.spawn((
             ImpactRing {
                 age: 0.0,
-                ttl: 0.28,
+                ttl: 0.25,
                 base_size,
+                external: external.is_some(),
             },
             Sprite {
-                image: visuals.impact_ring.clone(),
-                custom_size: Some(Vec2::splat(base_size * 0.35)),
-                color: Color::srgb(1.0, 0.78, 0.28),
+                image,
+                custom_size: Some(base_size * 0.35),
+                color,
                 ..default()
             },
             Transform::from_xyz(world.x, world.y, IMPACT_Z),
@@ -703,9 +1073,13 @@ fn update_impact_rings(
     for (entity, mut ring, mut sprite) in &mut rings {
         ring.age += dt;
         let t = (ring.age / ring.ttl).clamp(0.0, 1.0);
-        let size = ring.base_size * (0.35 + 0.75 * t);
-        sprite.custom_size = Some(Vec2::splat(size));
-        sprite.color = Color::srgba(1.0, 0.78 - 0.45 * t, 0.22, 1.0 - t);
+        sprite.custom_size = Some(ring.base_size * (0.35 + 0.75 * t));
+        sprite.color = if ring.external {
+            // 真素材自带火焰配色，只淡出 alpha。
+            Color::srgba(1.0, 1.0, 1.0, 1.0 - t)
+        } else {
+            Color::srgba(1.0, 0.78 - 0.45 * t, 0.22, 1.0 - t)
+        };
         if ring.age >= ring.ttl {
             commands.entity(entity).despawn();
         }
@@ -970,10 +1344,19 @@ mod tests {
                 file_path: crate::data_dir_string(),
                 ..default()
             },
+            // PixelForge 真素材是 PNG，需要 ImageLoader（窗口版由 DefaultPlugins 的
+            // `ImagePlugin::default_nearest()` 提供；headless 测试自己挂一个）。
+            bevy::image::ImagePlugin::default_nearest(),
             content::ContentPlugin,
         ));
-        // 程序化纹理需要一个 `Assets<Image>`（窗口版由 DefaultPlugins 的 ImagePlugin 提供）。
-        app.init_asset::<Image>();
+        // 窗口版真正的 `ImageLoader` 由 bevy_render 的 `RenderPlugin::finish` 注册；
+        // headless 测试没有渲染后端，这里手动补上（否则 PNG 会永远停在 Loading）。
+        app.register_asset_loader(bevy::image::ImageLoader::new(
+            bevy::image::CompressedImageFormats::NONE,
+        ));
+        // `Assets<TextureAtlasLayout>` 在窗口版由 bevy_sprite/SpritePlugin 的 TextureAtlasPlugin
+        // 初始化；headless 测试手动初始化，供待机动画图集使用。
+        app.init_asset::<TextureAtlasLayout>();
         // `Gizmos` 系统参数只要求 `GizmoConfigStore` 里有默认组（窗口版由 GizmoPlugin 注册）。
         // 这里不挂完整 GizmoPlugin：它的 skinned-mesh 调试系统需要渲染侧资源，headless 不适用。
         app.init_resource::<GizmoConfigStore>();
@@ -984,45 +1367,8 @@ mod tests {
         app.finish();
         app.cleanup();
 
-        for _ in 0..5 {
-            app.update();
-        }
-
-        let world = app.world_mut();
-        let mut cameras = world.query::<&Camera2d>();
-        assert_eq!(cameras.iter(world).count(), 1, "相机应该只建一次");
-        let mut units = world.query::<&crate::visuals::RenderUnit>();
-        assert_eq!(units.iter(world).count(), 0, "没有玩法单位时不该凭空生成");
-
-        // 等真实森林空地资产加载（限时，不死循环）。
-        let mut loaded = false;
-        for _ in 0..300 {
-            app.update();
-            if app.world().resource::<Assets<VoxelAsset>>().len() > 0 {
-                loaded = true;
-                break;
-            }
-        }
-        assert!(loaded, "data/voxel/forest_clearing.voxel.scn.json 应能加载");
-        for _ in 0..5 {
-            app.update();
-        }
-
-        // 资产加载后地形系统应生成地面 sprite（384 个 cells 至少 384 个 sprite）。
-        let world = app.world_mut();
-        let mut sprites = world.query::<&Sprite>();
-        let sprite_count = sprites.iter(world).count();
-        assert!(
-            sprite_count >= 384,
-            "森林空地渲染后 sprite 数应 >= 384，实际 {sprite_count}"
-        );
-        let mut texts = world.query::<&Text>();
-        assert!(
-            texts.iter(world).count() >= 15,
-            "HUD 文本节点应已生成（HP/MP/技能栏/日志/提示）"
-        );
-
-        // ---- 单位表现：RenderUnit + Footprint → 身体 + 阴影两个表现实体 ----
+        // 单位在真素材加载前就 spawn：应先得到程序化 token，素材到达后由
+        // `upgrade_unit_art` 原地升级成真素材（这里同时覆盖"先兜底后升级"路径）。
         let unit = app
             .world_mut()
             .spawn((
@@ -1030,6 +1376,157 @@ mod tests {
                 Footprint::single(TilePos::new(3, 12)),
             ))
             .id();
+        app.update();
+        {
+            let world = app.world_mut();
+            let mut cameras = world.query::<&Camera2d>();
+            assert_eq!(cameras.iter(world).count(), 1, "相机应该只建一次");
+            let mut visuals = world.query::<&UnitVisual>();
+            assert_eq!(
+                visuals.iter(world).count(),
+                2,
+                "单位应先得到程序化 body/阴影兜底"
+            );
+        }
+
+        // 等森林空地 + 外部树/岩素材都加载并渲染（限时，不死循环）。
+        // 真素材是异步 PNG 解码：每帧睡 1ms 让 IO/解码线程有机会完成，再 poll 结果。
+        let started = std::time::Instant::now();
+        let mut rendered = false;
+        while started.elapsed() < std::time::Duration::from_secs(15) {
+            app.update();
+            let sprite_count = {
+                let world = app.world_mut();
+                let mut sprites = world.query::<&Sprite>();
+                sprites.iter(world).count()
+            };
+            if sprite_count >= 384 {
+                rendered = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(
+            rendered,
+            "森林空地应渲染出 >=384 个 sprite（含 PixelForge 树/岩素材）"
+        );
+
+        // ---- PixelForge 真素材全部加载，尺寸与 manifest 一致 ----
+        {
+            let visuals = app.world().resource::<VisualAssets>();
+            let images = app.world().resource::<Assets<Image>>();
+            let expect = |handle: &Handle<Image>, size: Vec2, name: &str| {
+                assert_eq!(
+                    visuals::loaded_size(images, handle),
+                    Some(size),
+                    "{name} 真素材尺寸不对"
+                );
+            };
+            expect(&visuals.art_tree, Vec2::new(97.0, 114.0), "tree");
+            expect(&visuals.art_rock, Vec2::new(58.0, 66.0), "rock");
+            expect(&visuals.art_fireball, Vec2::new(94.0, 66.0), "fireball");
+            expect(
+                &visuals.art_impact_ring,
+                Vec2::new(79.0, 66.0),
+                "impact_ring",
+            );
+            expect(
+                visuals.art_unit(crate::visuals::UnitLook::Wolf),
+                Vec2::new(62.0, 66.0),
+                "wolf",
+            );
+            for id in crate::visuals::ICON_TALENT_IDS {
+                let icon = visuals.icon_for_talent(id).expect("图标槽位");
+                assert!(
+                    visuals::loaded_size(images, icon).is_some(),
+                    "技能图标 {id} 应加载"
+                );
+            }
+        }
+
+        // ---- 待机动画 sheet + 图集布局（4 个单位） ----
+        {
+            let visuals = app.world().resource::<VisualAssets>();
+            let images = app.world().resource::<Assets<Image>>();
+            let layouts = app.world().resource::<Assets<TextureAtlasLayout>>();
+            let expected = [
+                (crate::visuals::UnitLook::Player, (344, 132)),
+                (crate::visuals::UnitLook::Wolf, (528, 132)),
+                (crate::visuals::UnitLook::GoblinArcher, (448, 198)),
+                (crate::visuals::UnitLook::ShieldGuard, (472, 132)),
+            ];
+            for (look, (width, height)) in expected {
+                let anim = look.idle_anim().expect("应有待机动画");
+                assert_eq!(
+                    visuals::loaded_size(images, visuals.idle_sheet(look)),
+                    Some(Vec2::new(width as f32, height as f32)),
+                    "{look:?} 动画 sheet 尺寸"
+                );
+                let layout = layouts
+                    .get(visuals.idle_layout(look).id())
+                    .expect("图集布局应已创建");
+                assert_eq!(
+                    layout.len(),
+                    (anim.columns * anim.rows) as usize,
+                    "{look:?} 图集格子数"
+                );
+                assert!(
+                    layout.len() >= anim.frames as usize,
+                    "{look:?} 图集格子应覆盖全部帧"
+                );
+                assert_eq!(layout.textures[0].size(), anim.cell);
+            }
+            // 木桩没有动画：sheet/布局都是默认句柄，不参与图集。
+            assert!(
+                crate::visuals::UnitLook::TrainingDummy
+                    .idle_anim()
+                    .is_none()
+            );
+        }
+
+        // 树/岩石真的用真素材画进场景（外圈 + 内部树 79 棵、岩石 3 块）。
+        let tree_handle = app.world().resource::<VisualAssets>().art_tree.clone();
+        let rock_handle = app.world().resource::<VisualAssets>().art_rock.clone();
+        let (tree_sprites, rock_sprites) = {
+            let world = app.world_mut();
+            let mut sprites = world.query::<&Sprite>();
+            let mut trees = 0;
+            let mut rocks = 0;
+            for sprite in sprites.iter(world) {
+                if sprite.image == tree_handle {
+                    trees += 1;
+                }
+                if sprite.image == rock_handle {
+                    rocks += 1;
+                }
+            }
+            (trees, rocks)
+        };
+        assert!(
+            tree_sprites >= 70,
+            "树应使用 PixelForge 真素材（>=70），实际 {tree_sprites}"
+        );
+        assert!(
+            rock_sprites >= 3,
+            "岩石应使用 PixelForge 真素材，实际 {rock_sprites}"
+        );
+
+        // HUD 文本节点应已生成（HP/MP/技能栏/日志/提示）。
+        {
+            let world = app.world_mut();
+            let mut texts = world.query::<&Text>();
+            assert!(texts.iter(world).count() >= 15, "HUD 文本节点应已生成");
+        }
+
+        // ---- 单位表现：占位 token → 待机动画（body 用 sheet + 图集，native 1:1 单帧） ----
+        let player_anim = crate::visuals::UnitLook::Player
+            .idle_anim()
+            .expect("玩家应有待机动画");
+        let player_sheet = app
+            .world()
+            .resource::<VisualAssets>()
+            .idle_sheet(crate::visuals::UnitLook::Player)
+            .clone();
         app.update();
         let expected_feet = tile_to_world(TilePos::new(3, 12)) + Vec2::new(0.0, -TILE * 0.5 + 6.0);
         {
@@ -1040,6 +1537,35 @@ mod tests {
                 2,
                 "单位应该生成身体 + 阴影两个表现实体"
             );
+            let mut bodies = world.query::<(&UnitVisual, &Sprite)>();
+            let (image, size, atlas, level) = bodies
+                .iter(world)
+                .find(|(visual, _)| visual.unit == unit && visual.kind == UnitVisualKind::Body)
+                .map(|(visual, sprite)| {
+                    (
+                        sprite.image.clone(),
+                        sprite.custom_size,
+                        sprite.texture_atlas.clone(),
+                        visual.level,
+                    )
+                })
+                .expect("单位应有 body sprite");
+            assert_eq!(image, player_sheet, "body 应升级为待机动画 sheet");
+            assert_eq!(
+                size,
+                Some(player_anim.cell.as_vec2()),
+                "动画单帧应 native 像素 1:1（43×66）"
+            );
+            let atlas = atlas.expect("动画 body 应带 TextureAtlas");
+            let expected_layout = world
+                .resource::<VisualAssets>()
+                .idle_layout(crate::visuals::UnitLook::Player)
+                .clone();
+            assert_eq!(
+                atlas.layout, expected_layout,
+                "图集布局应是该单位的待机动画布局"
+            );
+            assert_eq!(level, UnitArtLevel::Animated, "素材等级应升到 Animated");
             let mut transforms = world.query::<&Transform>();
             let near = transforms
                 .iter(world)
@@ -1047,6 +1573,41 @@ mod tests {
                 .count();
             assert!(near >= 2, "表现实体应落在单位格的世界坐标附近");
         }
+
+        // ---- 待机动画推进：改累计时间 → 图集下标按帧循环（含一圈后回 0） ----
+        let body_entity = {
+            let world = app.world_mut();
+            let mut q = world.query::<(Entity, &UnitVisual)>();
+            q.iter(world)
+                .find(|(_, visual)| visual.unit == unit && visual.kind == UnitVisualKind::Body)
+                .map(|(entity, _)| entity)
+                .expect("应有 body 实体")
+        };
+        let set_elapsed = |app: &mut App, elapsed: f32| {
+            app.world_mut()
+                .get_mut::<IdleAnimState>(body_entity)
+                .expect("动画 body 应有 IdleAnimState")
+                .elapsed = elapsed;
+        };
+        let atlas_index = |app: &mut App| {
+            app.world()
+                .get::<Sprite>(body_entity)
+                .and_then(|sprite| sprite.texture_atlas.as_ref())
+                .map(|atlas| atlas.index)
+                .expect("动画 body 应有图集")
+        };
+        // 0.2s → 0.2*1000/143 = 1.39 → 第 1 帧（update 会再加一点点 delta）。
+        set_elapsed(&mut app, 0.2);
+        app.update();
+        assert_eq!(atlas_index(&mut app), 1, "0.2s 应显示第 1 帧");
+        // 一圈（14*143ms=2.002s）→ 回到第 0 帧。
+        set_elapsed(&mut app, player_anim.duration_secs());
+        app.update();
+        assert!(
+            atlas_index(&mut app) < player_anim.frames as usize,
+            "动画帧号应始终落在 0..frames 内"
+        );
+        assert_eq!(atlas_index(&mut app), 0, "一秒循环后应回第 0 帧");
 
         // ---- 飘字：DamageApplied → Text2d ----
         app.world_mut().write_message(DamageApplied {
@@ -1066,7 +1627,12 @@ mod tests {
             );
         }
 
-        // ---- 命中环：ProjectileImpact 消息 → 扩散环实体 ----
+        // ---- 命中环：ProjectileImpact 消息 → 真素材扩散环 ----
+        let ring_art = app
+            .world()
+            .resource::<VisualAssets>()
+            .art_impact_ring
+            .clone();
         app.world_mut().write_message(ProjectileImpact {
             source: unit,
             pos: TilePos::new(5, 5),
@@ -1076,8 +1642,10 @@ mod tests {
         app.update();
         {
             let world = app.world_mut();
-            let mut rings = world.query::<&ImpactRing>();
-            assert_eq!(rings.iter(world).count(), 1, "命中环应生成 1 个");
+            let mut rings = world.query::<(&ImpactRing, &Sprite)>();
+            let ring = rings.iter(world).next().expect("应生成命中环");
+            assert_eq!(ring.0.external, true, "命中环应使用真素材");
+            assert_eq!(ring.1.image, ring_art, "命中环应使用 fx/impact_ring.png");
         }
 
         // ---- 投射物：Added<Projectile> 挂火球 sprite，progress 插值 ----
@@ -1117,14 +1685,22 @@ mod tests {
         app.update();
         {
             let world = app.world_mut();
+            let fireball_art = world.resource::<VisualAssets>().art_fireball.clone();
+            let sprite = world
+                .get::<Sprite>(projectile)
+                .expect("投射物实体应被挂上火球 sprite");
+            assert_eq!(sprite.image, fireball_art, "火球应使用 fx/fireball.png");
             assert!(
-                world.get::<Sprite>(projectile).is_some(),
-                "投射物实体应被挂上火球 sprite"
+                sprite.flip_x,
+                "向右飞的火球应镜像（素材默认尾巴朝右 = 向左飞）"
             );
-            assert_eq!(
-                world.resource::<Assets<Image>>().len() > 0,
-                true,
-                "程序化纹理应已注册"
+            let base = world
+                .get::<ProjectileVisual>(projectile)
+                .expect("应有火球表现组件")
+                .base_size;
+            assert!(
+                (base.x - 29.9).abs() < 1.5 && (base.y - 21.0).abs() < 1.0,
+                "真素材火球应等比缩到约 30×21，实际 {base:?}"
             );
             let from = tile_to_world(TilePos::new(1, 1));
             let to = tile_to_world(TilePos::new(5, 1));
@@ -1154,7 +1730,7 @@ mod tests {
         let mut orphans = world.query::<&UnitVisual>();
         assert_eq!(orphans.iter(world).count(), 0, "单位死亡后表现实体应被回收");
 
-        // ---- 假玩家：HUD 的"有玩家"分支（HP/MP + 技能栏）也应正常跑 ----
+        // ---- 假玩家：HUD 的"有玩家"分支（HP/MP + 真技能图标）也应正常跑 ----
         app.world_mut().spawn((
             crate::Player,
             content::components::Health {
@@ -1177,6 +1753,106 @@ mod tests {
                 all.iter().any(|line| line == "spark"),
                 "技能栏应把中文技能名回退成 ASCII id：{all:?}"
             );
+            // 技能栏图标：第一个技能（spark）应使用 PixelForge 图标。
+            let spark_icon = world
+                .resource::<VisualAssets>()
+                .icon_for_talent("spark")
+                .expect("spark 图标槽位")
+                .clone();
+            let mut image_nodes = world.query::<&ImageNode>();
+            assert!(
+                image_nodes.iter(world).any(|node| node.image == spark_icon),
+                "技能栏应显示 PixelForge 真图标"
+            );
         }
+
+        // ---- 回退阶梯：动画缺失 → 静态立绘；静态也缺失 → 程序化 token（不 panic） ----
+        let wolf_anim_sheet = app
+            .world()
+            .resource::<VisualAssets>()
+            .idle_sheet(crate::visuals::UnitLook::Wolf)
+            .clone();
+        let wolf_art = app
+            .world()
+            .resource::<VisualAssets>()
+            .art_unit(crate::visuals::UnitLook::Wolf)
+            .clone();
+        let wolf_token = app
+            .world()
+            .resource::<VisualAssets>()
+            .unit(crate::visuals::UnitLook::Wolf)
+            .clone();
+        let body_of = |app: &mut App, unit: Entity| -> (Handle<Image>, Option<Vec2>, bool) {
+            let world = app.world_mut();
+            let mut bodies = world.query::<(&UnitVisual, &Sprite)>();
+            bodies
+                .iter(world)
+                .find(|(visual, _)| visual.unit == unit && visual.kind == UnitVisualKind::Body)
+                .map(|(_, sprite)| {
+                    (
+                        sprite.image.clone(),
+                        sprite.custom_size,
+                        sprite.texture_atlas.is_some(),
+                    )
+                })
+                .expect("单位应有 body sprite")
+        };
+
+        // 1) 动画 sheet 缺失 → 回退静态立绘（`visuals/units/wolf.png`）。
+        app.world_mut()
+            .resource_mut::<Assets<Image>>()
+            .remove(wolf_anim_sheet.id());
+        let wolf_static = app
+            .world_mut()
+            .spawn((
+                crate::visuals::RenderUnit(crate::visuals::UnitLook::Wolf),
+                Footprint::single(TilePos::new(21, 8)),
+            ))
+            .id();
+        for _ in 0..3 {
+            app.update();
+        }
+        let (image, size, has_atlas) = body_of(&mut app, wolf_static);
+        assert_eq!(image, wolf_art, "动画缺失时应回退静态立绘");
+        assert_eq!(size, Some(Vec2::new(62.0, 66.0)));
+        assert!(!has_atlas, "静态立绘不应带图集");
+
+        // 2) 静态立绘也缺失 → 程序化 token（32×32）。
+        app.world_mut()
+            .resource_mut::<Assets<Image>>()
+            .remove(wolf_art.id());
+        let wolf_token_unit = app
+            .world_mut()
+            .spawn((
+                crate::visuals::RenderUnit(crate::visuals::UnitLook::Wolf),
+                Footprint::single(TilePos::new(20, 8)),
+            ))
+            .id();
+        for _ in 0..3 {
+            app.update();
+        }
+        let (image, size, has_atlas) = body_of(&mut app, wolf_token_unit);
+        assert_eq!(image, wolf_token, "素材全缺时应回退程序化 token");
+        assert_eq!(size, Some(Vec2::splat(TILE)), "回退 token 仍是 32×32");
+        assert!(!has_atlas);
+
+        // 3) 训练木桩没有待机动画：始终走静态立绘（不回退、不 panic）。
+        let dummy = app
+            .world_mut()
+            .spawn((
+                crate::visuals::RenderUnit(crate::visuals::UnitLook::TrainingDummy),
+                Footprint::single(TilePos::new(12, 5)),
+            ))
+            .id();
+        app.update();
+        let dummy_art = app
+            .world()
+            .resource::<VisualAssets>()
+            .art_unit(crate::visuals::UnitLook::TrainingDummy)
+            .clone();
+        let (image, size, has_atlas) = body_of(&mut app, dummy);
+        assert_eq!(image, dummy_art, "木桩应保持静态立绘");
+        assert_eq!(size, Some(Vec2::new(46.0, 66.0)));
+        assert!(!has_atlas, "木桩不应有动画图集");
     }
 }

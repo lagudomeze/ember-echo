@@ -1,13 +1,16 @@
-//! 程序化占位美术：启动时用代码生成 16×16 RGBA 像素纹理（零二进制素材）。
+//! 程序化占位美术 + PixelForge 真素材句柄：纹理生成与调色板（零二进制依赖的兜底）。
 //!
-//! 本文件只产出 **纹理/调色板**，不碰任何玩法状态：
+//! **素材优先级（M1.1 / M1.2）**：
+//! 1. `data/visuals/animations/<unit>/sheet.png` 的**待机动画**（4 个单位，sprite sheet
+//!    + `TextureAtlasLayout` 逐帧播放；数据表见 [`IdleAnim`] / [`UnitLook::idle_anim`]）；
+//! 2. `data/visuals/**/*.png` 的静态真素材（PixelForge 生成，`manifest.json` 记录参数）；
+//! 3. 真素材缺失/未加载时，回退本文件**程序化生成**的 16×16 像素纹理（零外部依赖，保证能跑）。
 //!
-//! - [`VisualAssets`]：`Resource`，持有单位 token / 阴影 / 火球 / 命中环 / 树冠 / 岩石 /
-//!   地面材质纹理的 `Handle<Image>`；
+//! - [`VisualAssets`]：`Resource`，同时持有待机动画 sheet/图集、真素材句柄（`art_*`）与程序化兜底句柄；
 //! - 纹理生成是**纯函数**（[`unit_image`] / [`material_image`] / …），可在无窗口单测里断言；
 //! - 地面材质纹理的颜色来自 `VoxelAsset.materials[].color`（hex 字符串），
 //!   噪点/抖动由格坐标 hash 决定（**确定性**，同格永远同纹理，禁止真随机）；
-//! - 换真素材时只改本文件 + `render.rs` 的映射（`UnitLook`/`MaterialLook` → 纹理），
+//! - 换真素材时只改本文件 + `render.rs`/`hud.rs` 的映射（`UnitLook`/`MaterialLook` → 纹理），
 //!   不碰 content 与玩法。
 //!
 //! ## 与美术规则的对应（`docs/design/M1-可玩切片-v1.md` §2）
@@ -75,6 +78,143 @@ impl UnitLook {
 #[derive(Component, Debug, Clone, Copy)]
 pub struct RenderUnit(pub UnitLook);
 
+// ---------------------------------------------------------------------------
+// 外部像素素材（PixelForge）路径
+//
+// AssetPlugin 的资产根 = 仓库 `data/`，所以加载路径 = `visuals/...`。
+// 素材清单/生成参数见 `data/visuals/manifest.json`（只读，app 不解析）。
+// 任何素材缺失/加载失败都回退本文件的程序化纹理（见 render/hud 的 `images.get` 判断）。
+// ---------------------------------------------------------------------------
+
+/// 单位立绘路径（按 [`UnitLook::index`] 索引）。
+pub const UNIT_ART_PATHS: [&str; 5] = [
+    "visuals/units/player_pyromancer.png",
+    "visuals/units/wolf.png",
+    "visuals/units/goblin_archer.png",
+    "visuals/units/shield_guard.png",
+    "visuals/units/training_dummy.png",
+];
+
+/// 装饰物：树。
+pub const TREE_ART_PATH: &str = "visuals/props/tree.png";
+/// 装饰物：岩石。
+pub const ROCK_ART_PATH: &str = "visuals/props/rock.png";
+/// 特效：火球。
+pub const FIREBALL_ART_PATH: &str = "visuals/fx/fireball.png";
+/// 特效：命中环。
+pub const IMPACT_RING_ART_PATH: &str = "visuals/fx/impact_ring.png";
+
+/// 技能图标路径（按 [`VisualAssets::icon_for_talent`] 的槽位索引）。
+pub const ICON_ART_PATHS: [&str; 4] = [
+    "visuals/icons/spark.png",
+    "visuals/icons/fireball.png",
+    "visuals/icons/ignite.png",
+    "visuals/icons/intercept.png",
+];
+
+/// 技能 id → 图标槽位（与 [`ICON_ART_PATHS`] 同序）。
+pub const ICON_TALENT_IDS: [&str; 4] = ["spark", "fireball", "ignite", "intercept"];
+
+// ---------------------------------------------------------------------------
+// 待机动画（PixelForge sprite sheet，规则网格）
+//
+// sheet 是 Aseprite 导出的规则网格：8 列，行数 = ceil(frame_count / 8)。
+// `TextureAtlasLayout::from_grid(cell, columns, rows, None, None)` 的行优先索引
+// 与 sheet.json 的 frames[] 顺序一致（已核对），所以帧号 = 图集下标。
+// 训练木桩没有待机动画（`idle_anim()` 返回 None，保持静态立绘）。
+// ---------------------------------------------------------------------------
+
+/// 一个单位的待机动画数据（`data/visuals/animations/<dir>/sheet.png`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IdleAnim {
+    /// 资产相对路径（AssetPlugin 资产根 = `data/`）。
+    pub sheet_path: &'static str,
+    /// 单帧像素尺寸。
+    pub cell: UVec2,
+    /// 网格列数。
+    pub columns: u32,
+    /// 网格行数。
+    pub rows: u32,
+    /// 实际帧数（可能小于 `columns * rows`）。
+    pub frames: u32,
+    /// 每帧时长（毫秒）。
+    pub frame_ms: u32,
+}
+
+impl IdleAnim {
+    /// 动画总时长（秒）；<=0 保护为极小值避免除零。
+    pub fn duration_secs(&self) -> f32 {
+        (self.frames.max(1) as f32 * self.frame_ms.max(1) as f32) / 1000.0
+    }
+
+    /// `elapsed` 秒时该显示第几帧（循环）。
+    pub fn frame_at(&self, elapsed_secs: f32) -> usize {
+        idle_frame(elapsed_secs, self.frames, self.frame_ms)
+    }
+}
+
+impl UnitLook {
+    /// 这个单位的待机动画（没有动画返回 `None`，渲染层保持静态图）。
+    pub fn idle_anim(self) -> Option<IdleAnim> {
+        match self {
+            UnitLook::Player => Some(IdleAnim {
+                sheet_path: "visuals/animations/player_pyromancer/sheet.png",
+                cell: UVec2::new(43, 66),
+                columns: 8,
+                rows: 2,
+                frames: 14,
+                frame_ms: 143,
+            }),
+            UnitLook::Wolf => Some(IdleAnim {
+                sheet_path: "visuals/animations/wolf/sheet.png",
+                cell: UVec2::new(66, 66),
+                columns: 8,
+                rows: 2,
+                frames: 14,
+                frame_ms: 143,
+            }),
+            UnitLook::GoblinArcher => Some(IdleAnim {
+                sheet_path: "visuals/animations/goblin_archer/sheet.png",
+                cell: UVec2::new(56, 66),
+                columns: 8,
+                rows: 3,
+                frames: 17,
+                frame_ms: 118,
+            }),
+            UnitLook::ShieldGuard => Some(IdleAnim {
+                sheet_path: "visuals/animations/shield_guard/sheet.png",
+                cell: UVec2::new(59, 66),
+                columns: 8,
+                rows: 2,
+                frames: 16,
+                frame_ms: 125,
+            }),
+            // 木桩没有待机动画，保持静态立绘。
+            UnitLook::TrainingDummy => None,
+        }
+    }
+}
+
+/// 待机动画取帧（纯函数，可单测）：按 `frame_ms` 循环，边界安全。
+///
+/// - `elapsed_secs <= 0` / `frames == 0` → 0；
+/// - `elapsed_secs` 超过一轮 → 取模循环。
+pub fn idle_frame(elapsed_secs: f32, frames: u32, frame_ms: u32) -> usize {
+    if frames == 0 || !elapsed_secs.is_finite() || elapsed_secs <= 0.0 {
+        return 0;
+    }
+    // 用 f64 算帧号：避免 `0.143f32 / 0.143f32` 这类边界在 f32 下变成 0.999…。
+    let elapsed = elapsed_secs as f64;
+    let frame_ms = frame_ms.max(1) as f64;
+    let index = (elapsed * 1000.0 / frame_ms).floor();
+    let index = if !index.is_finite() || index >= u32::MAX as f64 {
+        u32::MAX
+    } else {
+        index as u32
+    };
+    (index % frames) as usize
+}
+
 /// 地面材质的**表现**分类（由材质名映射；不看 `VoxelMaterialClass` 私有 enum）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MaterialLook {
@@ -111,32 +251,79 @@ pub fn material_look(name: &str) -> MaterialLook {
 
 /// 程序化美术资源句柄集合（`Startup` 时由 [`setup_visuals`] 填充）。
 ///
-/// 地面材质纹理是**延迟生成**的：颜色来自数据资产，所以第一次画某个材质时
-/// 才调 [`VisualAssets::material_texture`] 生成 4 个确定性变体并缓存。
+/// **外部素材优先、程序化兜底**：
+/// - `art_*` 是 PixelForge 真素材的 `Handle<Image>`，`setup_visuals` 里
+///   `AssetServer::load` 一次性发起；调用方用 `Assets<Image>::get(handle).is_some()`
+///   判断是否真的加载完成，没完成就退回 `units`/`canopy`/`rock`/… 程序化纹理；
+/// - 程序化地面材质是**延迟生成**的：颜色来自数据资产，第一次画某个材质时才生成 4 个变体。
 #[derive(Resource, Default)]
 pub struct VisualAssets {
+    // --- 程序化兜底 ---
     /// 单位 token，按 [`UnitLook::index`] 索引。
     units: [Handle<Image>; 5],
-    /// 单位脚下椭圆阴影。
+    /// 单位脚下椭圆阴影（程序化；真素材无地台阴影，始终用它）。
     pub shadow: Handle<Image>,
-    /// 火球投射物。
+    /// 火球投射物（程序化兜底）。
     pub fireball: Handle<Image>,
-    /// 命中扩散环（白色，render 用 Sprite color/alpha 上色）。
+    /// 命中扩散环（白色，render 用 Sprite color/alpha 上色；程序化兜底）。
     pub impact_ring: Handle<Image>,
-    /// 树冠（灰阶，Sprite color tint 成材质色）。
+    /// 树冠（灰阶，Sprite color tint 成材质色；程序化兜底）。
     pub canopy: Handle<Image>,
-    /// 岩石（灰阶，Sprite color tint）。
+    /// 岩石（灰阶，Sprite color tint；程序化兜底）。
     pub rock: Handle<Image>,
     /// 纯白 16×16（树干/色块用）。
     pub white: Handle<Image>,
     /// 材质名 → 4 个确定性变体纹理。
     materials: HashMap<String, [Handle<Image>; 4]>,
+
+    // --- PixelForge 真素材（可能永远加载不出来 → 上层回退） ---
+    /// 单位立绘，按 [`UnitLook::index`] 索引（路径见 [`UNIT_ART_PATHS`]）。
+    art_units: [Handle<Image>; 5],
+    /// 树。
+    pub art_tree: Handle<Image>,
+    /// 岩石。
+    pub art_rock: Handle<Image>,
+    /// 火球特效。
+    pub art_fireball: Handle<Image>,
+    /// 命中环特效。
+    pub art_impact_ring: Handle<Image>,
+    /// 技能图标（槽位见 [`ICON_ART_PATHS`]）。
+    art_icons: [Handle<Image>; 4],
+
+    // --- PixelForge 待机动画（sprite sheet + 图集布局；未就绪 → 回退静态立绘） ---
+    /// 待机动画 sheet，按 [`UnitLook::index`] 索引（木桩没有动画，句柄为默认值）。
+    idle_sheets: [Handle<Image>; 5],
+    /// 待机动画图集布局，按 [`UnitLook::index`] 索引。
+    idle_layouts: [Handle<TextureAtlasLayout>; 5],
 }
 
 impl VisualAssets {
-    /// 单位 token 纹理。
+    /// 单位 token 纹理（程序化兜底）。
     pub fn unit(&self, look: UnitLook) -> &Handle<Image> {
         &self.units[look.index()]
+    }
+
+    /// 单位立绘（PixelForge）。调用方需自行确认 `Assets<Image>` 里已加载。
+    pub fn art_unit(&self, look: UnitLook) -> &Handle<Image> {
+        &self.art_units[look.index()]
+    }
+
+    /// 待机动画 sheet（PixelForge）。调用方需自行确认 `Assets<Image>` 里已加载。
+    pub fn idle_sheet(&self, look: UnitLook) -> &Handle<Image> {
+        &self.idle_sheets[look.index()]
+    }
+
+    /// 待机动画图集布局。调用方需自行确认 `Assets<TextureAtlasLayout>` 里已存在。
+    pub fn idle_layout(&self, look: UnitLook) -> &Handle<TextureAtlasLayout> {
+        &self.idle_layouts[look.index()]
+    }
+
+    /// 技能 id → 图标句柄（没有对应图标返回 `None`，调用方回退文字）。
+    pub fn icon_for_talent(&self, talent_id: &str) -> Option<&Handle<Image>> {
+        ICON_TALENT_IDS
+            .iter()
+            .position(|id| *id == talent_id)
+            .map(|index| &self.art_icons[index])
     }
 
     /// 取（或延迟生成）某材质的地面纹理。
@@ -161,8 +348,13 @@ impl VisualAssets {
     }
 }
 
-/// `Startup`：生成全部固定纹理并写进 [`VisualAssets`]。
-pub fn setup_visuals(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+/// `Startup`：生成全部固定纹理 + 发起外部素材/待机动画加载，写进 [`VisualAssets`]。
+pub fn setup_visuals(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut atlas_layouts: ResMut<Assets<TextureAtlasLayout>>,
+    asset_server: Res<AssetServer>,
+) {
     let mut visuals = VisualAssets::default();
     for look in UnitLook::ALL {
         visuals.units[look.index()] = images.add(unit_image(look));
@@ -174,8 +366,39 @@ pub fn setup_visuals(mut commands: Commands, mut images: ResMut<Assets<Image>>) 
     visuals.rock = images.add(rock_image());
     visuals.white = images.add(white_image());
 
+    // 外部素材：只发起加载，不阻塞；加载失败的句柄永远不会 ready，
+    // 渲染层用 `Assets<Image>::get` 判断后回退程序化纹理。
+    for (index, path) in UNIT_ART_PATHS.iter().enumerate() {
+        visuals.art_units[index] = asset_server.load(*path);
+    }
+    visuals.art_tree = asset_server.load(TREE_ART_PATH);
+    visuals.art_rock = asset_server.load(ROCK_ART_PATH);
+    visuals.art_fireball = asset_server.load(FIREBALL_ART_PATH);
+    visuals.art_impact_ring = asset_server.load(IMPACT_RING_ART_PATH);
+    for (index, path) in ICON_ART_PATHS.iter().enumerate() {
+        visuals.art_icons[index] = asset_server.load(*path);
+    }
+
+    // 待机动画：sheet 只发起加载；图集布局不依赖图片内容，直接按格子尺寸建好。
+    // （行优先索引与 sheet.json 的 frames[] 顺序一致，帧号 = 图集下标。）
+    for look in UnitLook::ALL {
+        let Some(anim) = look.idle_anim() else {
+            continue;
+        };
+        visuals.idle_sheets[look.index()] = asset_server.load(anim.sheet_path);
+        let layout = TextureAtlasLayout::from_grid(anim.cell, anim.columns, anim.rows, None, None);
+        visuals.idle_layouts[look.index()] = atlas_layouts.add(layout);
+    }
+
     // `init_resource` 已插入默认值；这里整体覆盖成真正生成的句柄。
     commands.insert_resource(visuals);
+}
+
+/// 外部图片已加载时返回它的像素尺寸（world 单位 = 像素 1:1 时可直接当 `custom_size`）。
+///
+/// 返回 `None` 表示素材没加载出来（文件缺失/仍在加载）→ 调用方回退程序化纹理。
+pub fn loaded_size(images: &Assets<Image>, handle: &Handle<Image>) -> Option<Vec2> {
+    images.get(handle.id()).map(|image| image.size().as_vec2())
 }
 
 // ---------------------------------------------------------------------------
@@ -853,6 +1076,129 @@ mod tests {
         assert_eq!(hash2(3, 12), hash2(3, 12));
         assert_ne!(hash2(3, 12), hash2(12, 3));
         assert_ne!(hash2(0, 0), hash2(0, 1));
+    }
+
+    #[test]
+    fn icon_lookup_covers_player_talents_and_rejects_unknown() {
+        let visuals = VisualAssets::default();
+        for id in ["spark", "fireball", "ignite", "intercept"] {
+            assert!(visuals.icon_for_talent(id).is_some(), "{id} 应该有图标槽位");
+        }
+        assert!(visuals.icon_for_talent("meteor").is_none());
+    }
+
+    #[test]
+    fn art_paths_are_domain_relative_to_data_root() {
+        // AssetPlugin 根 = data/，所以路径必须以 `visuals/` 开头且是 png。
+        for path in UNIT_ART_PATHS
+            .iter()
+            .copied()
+            .chain([
+                TREE_ART_PATH,
+                ROCK_ART_PATH,
+                FIREBALL_ART_PATH,
+                IMPACT_RING_ART_PATH,
+            ])
+            .chain(ICON_ART_PATHS.iter().copied())
+        {
+            assert!(path.starts_with("visuals/"), "{path} 应在 data/visuals 下");
+            assert!(path.ends_with(".png"), "{path} 应是 png");
+        }
+        assert_eq!(UNIT_ART_PATHS.len(), UnitLook::ALL.len());
+        assert_eq!(ICON_ART_PATHS.len(), ICON_TALENT_IDS.len());
+    }
+
+    #[test]
+    fn idle_frame_advances_and_loops() {
+        // 143ms/帧：0.142s 仍是第 0 帧，越过 143ms 进第 1 帧。
+        // （f32 在毫秒边界会有舍入，所以跨界断言都留 1ms 余量。）
+        assert_eq!(idle_frame(0.0, 14, 143), 0);
+        assert_eq!(idle_frame(0.142, 14, 143), 0);
+        assert_eq!(idle_frame(0.143 + 0.001, 14, 143), 1);
+        assert_eq!(idle_frame(0.286 + 0.001, 14, 143), 2);
+        let cycle = 14.0 * 0.143;
+        assert_eq!(
+            idle_frame(cycle + 0.001, 14, 143),
+            0,
+            "一圈后应循环回第 0 帧"
+        );
+        assert_eq!(idle_frame(cycle + 0.143 + 0.001, 14, 143), 1);
+        assert_eq!(idle_frame(cycle * 3.0 + 0.143 * 5.0 + 0.01, 14, 143), 5);
+        // 边界/异常输入都安全。
+        assert_eq!(idle_frame(-1.0, 14, 143), 0);
+        assert_eq!(idle_frame(f32::NAN, 14, 143), 0);
+        assert_eq!(idle_frame(f32::INFINITY, 14, 143), 0);
+        assert_eq!(idle_frame(1.0, 0, 143), 0, "0 帧不能除零");
+        assert_eq!(
+            idle_frame(1.0, 14, 0),
+            idle_frame(1.0, 14, 1),
+            "frame_ms=0 按 1ms 保护"
+        );
+        assert!(idle_frame(60.0 * 60.0 * 24.0, 14, 143) < 14);
+    }
+
+    #[test]
+    fn idle_anim_table_matches_exported_sheets() {
+        for look in UnitLook::ALL {
+            let Some(anim) = look.idle_anim() else {
+                assert_eq!(look, UnitLook::TrainingDummy, "只有木桩应该没有动画");
+                continue;
+            };
+            assert!(
+                anim.sheet_path.starts_with("visuals/animations/"),
+                "{look:?} sheet 路径应在 data/visuals/animations 下：{}",
+                anim.sheet_path
+            );
+            assert_eq!(
+                anim.rows,
+                anim.frames.div_ceil(anim.columns),
+                "{look:?} 行数应与帧数/列数一致"
+            );
+            assert!(
+                anim.cell.x >= 40 && anim.cell.y == 66,
+                "{look:?} 帧尺寸异常"
+            );
+            assert!(anim.frames > 0 && anim.frame_ms > 0);
+            assert_eq!(anim.frame_at(0.0), 0);
+            assert!(
+                anim.frame_at(anim.duration_secs()) < anim.frames as usize,
+                "{look:?} 总时长处应循环回合法帧"
+            );
+        }
+        let animated = UnitLook::ALL
+            .iter()
+            .filter(|look| look.idle_anim().is_some())
+            .count();
+        assert_eq!(animated, 4, "应有 4 个单位有待机动画");
+    }
+
+    #[test]
+    fn atlas_grid_covers_all_frames_in_row_major_order() {
+        for look in UnitLook::ALL {
+            let Some(anim) = look.idle_anim() else {
+                continue;
+            };
+            let layout =
+                TextureAtlasLayout::from_grid(anim.cell, anim.columns, anim.rows, None, None);
+            assert_eq!(
+                layout.len(),
+                (anim.columns * anim.rows) as usize,
+                "{look:?} 图集格子数"
+            );
+            assert!(
+                layout.len() >= anim.frames as usize,
+                "{look:?} 图集格子不足以覆盖 {frames} 帧",
+                frames = anim.frames
+            );
+            // 行优先：第 0 帧左上角，第 8 帧在第二行第一列（与 sheet.json frames[] 顺序一致）。
+            assert_eq!(layout.textures[0].min, UVec2::ZERO);
+            assert_eq!(layout.textures[0].size(), anim.cell);
+            assert_eq!(
+                layout.textures[anim.columns as usize].min,
+                UVec2::new(0, anim.cell.y)
+            );
+            assert_eq!(layout.textures[anim.columns as usize].size(), anim.cell);
+        }
     }
 
     /// 美术检查用：把全部程序化纹理导成 PPM（`target/visual-preview/`），
