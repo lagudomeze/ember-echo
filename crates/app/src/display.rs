@@ -1,0 +1,78 @@
+//! 窗口显示名映射。
+//!
+//! 内容数据（`data/`）用中文创作与维护，但 Bevy 0.20 默认字体只有 ASCII 子集、且
+//! cosmic-text 的 ICU 分词数据缺 CJK 模型（窗口会给每帧中文文本刷
+//! `ICU4X data error: No segmentation model for complex script` 告警）。
+//!
+//! M1 的折中：**数据保持中文，表现层统一用 ASCII 显示**。等 M2 引入 CJK 像素字体
+//! （如 Fusion Pixel）后，删掉本模块的映射、直接用内容名即可。
+//!
+//! 只影响显示，不写回任何组件/资源。
+
+/// 已知单位/技能中文名 → ASCII 显示名；已是 ASCII 的原样返回，未知中文回退 `"unit"`。
+pub fn display_name(raw: &str) -> String {
+    let mapped = match raw {
+        "余烬法师" => "Pyromancer",
+        "狼" => "Wolf",
+        "哥布林弓手" => "Goblin Archer",
+        "盾卫" => "Shield Guard",
+        "训练木桩" => "Training Dummy",
+        "敌人" => "Enemy",
+        "火花" => "Spark",
+        "火球" => "Fireball",
+        "点燃" => "Ignite",
+        "拦截" => "Intercept",
+        "守卫横扫" => "Guard Cleave",
+        "撕咬" => "Bite",
+        "短弓射击" => "Shortbow Shot",
+        "盾击" => "Shield Bash",
+        _ => "",
+    };
+    if !mapped.is_empty() {
+        mapped.to_string()
+    } else if raw.is_ascii() && !raw.is_empty() {
+        raw.to_string()
+    } else {
+        "unit".to_string()
+    }
+}
+
+/// 技能显示名：优先中文名映射，其次 ASCII 名，最后用技能 id。
+pub fn display_talent(name: &str, id: &str) -> String {
+    let mapped = display_name(name);
+    if mapped != "unit" {
+        mapped
+    } else if id.is_ascii() && !id.is_empty() {
+        id.to_string()
+    } else {
+        "skill".to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn known_names_are_ascii() {
+        assert_eq!(display_name("余烬法师"), "Pyromancer");
+        assert_eq!(display_name("狼"), "Wolf");
+        assert_eq!(display_name("盾卫"), "Shield Guard");
+        assert!(display_name("哥布林弓手").is_ascii());
+        assert!(display_name("守卫横扫").is_ascii());
+    }
+
+    #[test]
+    fn ascii_passthrough_and_unknown_fallback() {
+        assert_eq!(display_name("wolf"), "wolf");
+        assert_eq!(display_name("未知中文"), "unit");
+        assert_eq!(display_name(""), "unit");
+    }
+
+    #[test]
+    fn talent_uses_id_fallback() {
+        assert_eq!(display_talent("火花", "spark"), "Spark");
+        assert_eq!(display_talent("未知", "meteor"), "meteor");
+        assert_eq!(display_talent("", ""), "skill");
+    }
+}

@@ -20,6 +20,7 @@ use content::voxel::query::VoxelWorld;
 use content::voxel::systems::{VoxelSource, install_loaded_voxels};
 use prototype::spatial::{Footprint, TilePos};
 
+use crate::display::display_name;
 use crate::gameplay::{AppSet, ArenaBounds};
 use crate::visuals::{RenderUnit, UnitLook};
 use crate::{ArenaState, CombatLog, Player};
@@ -206,8 +207,8 @@ fn spawn_arena(
     state.wave = 1;
     tracker.wave1_started_at = Some(time.elapsed_secs());
     let bounds = format!("({},{})-({},{})", min.x, min.y, max.x, max.y);
-    log.push(format!("场景「野外森林空地」就绪，边界 {bounds}"));
-    log.push("第 1 波：2 只狼进入空地");
+    log.push(format!("Scene ready: Forest Clearing, bounds {bounds}"));
+    log.push("Wave 1: 2 wolves enter the clearing");
 }
 
 /// 波次推进：第 1 波清空（或超时）→ 第 2 波；两波清空 → CLEAR。
@@ -257,7 +258,7 @@ fn wave_progress(
             }
             tracker.wave2_spawned = true;
             state.wave = 2;
-            log.push("第 2 波：哥布林弓手与盾卫加入战斗");
+            log.push("Wave 2: Goblin Archer and Shield Guard join");
         }
         // 第 2 波刚生成时 Commands 还未落地，本帧不判 CLEAR。
         return;
@@ -265,7 +266,7 @@ fn wave_progress(
 
     if alive == 0 && !state.cleared {
         state.cleared = true;
-        log.push("CLEAR！森林空地的威胁已清除");
+        log.push("CLEAR! The forest clearing is safe");
     }
 }
 
@@ -283,7 +284,7 @@ fn check_scene_ready(
     let player_loaded = players.iter().any(|(_, book)| !book.entries.is_empty());
     if player_loaded {
         ready.ready = true;
-        log.push("角色与技能书载入完成");
+        log.push("Character and talent book loaded");
     }
 }
 
@@ -301,8 +302,8 @@ fn despawn_defeated_enemies(
         if !health.is_dead() {
             continue;
         }
-        let name = name.map_or("敌人", |name| name.as_str());
-        log.push(format!("{name} 被击败"));
+        let name = name.map_or_else(|| "Enemy".to_string(), |name| display_name(name.as_str()));
+        log.push(format!("{name} defeated"));
         commands.entity(entity).despawn();
     }
 }

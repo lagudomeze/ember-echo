@@ -21,6 +21,7 @@ use content::loaders::talent_loader::TalentAsset;
 use content::voxel::query::VoxelWorld;
 use prototype::spatial::{Footprint, TilePos, chebyshev};
 
+use crate::display::{display_name, display_talent};
 use crate::{ArenaState, CombatLog, Player};
 
 // ---------------------------------------------------------------------------
@@ -323,7 +324,7 @@ fn player_cast_intent_system(
         }
 
         if best.is_none() && at.is_none() {
-            log.push("没有射程内的目标");
+            log.push("No target in range");
             continue;
         }
 
@@ -417,21 +418,22 @@ fn combat_log_system(
     talents: Res<Assets<TalentAsset>>,
     mut log: ResMut<CombatLog>,
 ) {
+    // 内容数据保留中文；表现层在无 CJK 字体时统一显示 ASCII（见 `crate::display`）。
     let name_of = |entity: Entity| {
         names
             .get(entity)
-            .map(|name| name.as_str().to_string())
-            .unwrap_or_else(|_| format!("实体{entity}"))
+            .map(|name| display_name(name.as_str()))
+            .unwrap_or_else(|_| format!("entity{entity}"))
     };
 
     for event in applied.read() {
         let name = name_of(event.target);
         if !event.hit {
-            log.push(format!("{name} 闪开了攻击"));
+            log.push(format!("{name} dodged the attack"));
         } else if event.crit {
-            log.push(format!("暴击！{name} 受到 {} 点伤害", event.amount));
+            log.push(format!("CRIT! {name} takes {} damage", event.amount));
         } else if event.amount > 0 {
-            log.push(format!("{name} 受到 {} 点伤害", event.amount));
+            log.push(format!("{name} takes {} damage", event.amount));
         }
     }
     for event in started.read() {
@@ -444,15 +446,21 @@ fn combat_log_system(
         }
         let talent = talents
             .get(&event.talent)
-            .map(|asset| asset.name.clone())
-            .unwrap_or_else(|| "未知技能".to_string());
-        log.push(format!("{} 开始施法「{talent}」", name_of(event.actor)));
+            .map(|asset| display_talent(&asset.name, &asset.id))
+            .unwrap_or_else(|| "skill".to_string());
+        log.push(format!(
+            "{} starts casting [{talent}]",
+            name_of(event.actor)
+        ));
     }
     for event in interrupted.read() {
-        log.push(format!("打断成功：{} 的施法被中止", name_of(event.actor)));
+        log.push(format!(
+            "Interrupted: {} cast was stopped",
+            name_of(event.actor)
+        ));
     }
     for event in counters.read() {
-        log.push(format!("{} 触发了反制", name_of(event.actor)));
+        log.push(format!("{} counterattacked", name_of(event.actor)));
     }
 }
 
@@ -469,6 +477,6 @@ fn handle_player_death(
         }
         arena.failed = true;
         commands.entity(entity).insert(Dead);
-        log.push("你倒下了…… M1 挑战失败");
+        log.push("You have fallen... M1 challenge failed");
     }
 }

@@ -5,6 +5,7 @@
 //! 详细契约见 `docs/design/M1-可玩切片-v1.md`。
 
 pub mod ai;
+pub mod display;
 pub mod gameplay;
 pub mod headless;
 pub mod hud;
@@ -61,7 +62,6 @@ use std::path::{Path, PathBuf};
 use bevy::asset::AssetPlugin;
 use bevy::image::ImagePlugin;
 use bevy::prelude::*;
-use bevy::scene::ScenePlugin;
 use content::ContentPlugin;
 
 /// 开发期数据根目录：仓库根 `data/`。
@@ -106,7 +106,7 @@ pub fn build_windowed_app() -> App {
         DefaultPlugins
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "Ember Echo · M1 野外森林空地".to_string(),
+                    title: "Ember Echo - M1 Forest Clearing".to_string(),
                     resolution: (1280, 720).into(),
                     ..default()
                 }),
@@ -118,8 +118,8 @@ pub fn build_windowed_app() -> App {
             })
             .set(ImagePlugin::default_nearest()),
     );
-    // ContentPlugin 的 NPC 场景 loader 需要 ScenePlugin；且必须在 AssetPlugin 之后。
-    app.add_plugins(ScenePlugin);
+    // ContentPlugin 的 NPC 场景 loader 需要 `ScenePlugin`；Bevy 0.20 的 `DefaultPlugins`
+    // 已经包含它（headless 用 MinimalPlugins 时才需要显式加），这里不能再加一次。
     app.add_plugins(ContentPlugin);
     app.add_plugins(EmberEchoPlugin);
     app
