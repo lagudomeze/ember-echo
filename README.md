@@ -13,6 +13,7 @@
 │   ├── prototype/       # 抽象机制层：不定义任何游戏内容
 │   ├── game/            # 具体规则层：语义类型 + 规则常量 + 调度
 │   ├── content/         # 配置化内容层：data/ 资产 + loader + 施法/体素/制造运行时
+│   ├── app/             # 表现层 M1：窗口/像素渲染/输入/HUD/AI 编排（可玩切片）
 │   ├── combat-flows/    # 流程验证：用 ToME4 战斗场景检验 prototype 完备性
 │   └── test_config/     # 配置化 BSN 示例（配置 → 私有 enum → ScenePatch）
 ├── data/                # 游戏内容配置（74 个 .scn.json，按领域分目录）
@@ -80,6 +81,7 @@ cargo doc --offline --open -p prototype
 ## 许可
 
 MIT OR Apache-2.0（见 `Cargo.toml`）。
+
 
 
 

@@ -145,6 +145,14 @@ impl VoxelWorld {
         line_of_sight(from, to, |pos| self.occludes(pos))
     }
 
+    /// 是否可走：空格/已破坏可走；`solid` 或液体都挡移动（水在 M1 不可站立）。
+    ///
+    /// 材质分类的解释留在体素领域内；战斗/移动层只调这个方法。
+    pub fn is_walkable(&self, pos: TilePos) -> bool {
+        self.alive(pos)
+            .is_none_or(|cell| !cell.solid && cell.material_class != VoxelMaterialClass::Liquid)
+    }
+
     /// 某格提供的掩体值；空格/已破坏 = `0.0`。
     pub fn cover_at(&self, pos: TilePos) -> f32 {
         self.alive(pos).map_or(0.0, |cell| cell.cover)

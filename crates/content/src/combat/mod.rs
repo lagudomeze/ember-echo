@@ -6,6 +6,8 @@
 pub mod cast;
 pub mod effect_runtime;
 pub mod interrupt;
+
+pub mod projectile;
 pub mod react;
 pub mod systems;
 pub mod talent_book;
@@ -14,6 +16,7 @@ pub use cast::{
     CastActivated, CastFinished, CastInterrupted, CastPhase, CastRequest, CastStarted, CastState,
 };
 pub use interrupt::{InterruptClass, InterruptEvent, interrupt_system};
+pub use projectile::{Projectile, ProjectileImpact, projectile_system, spawn_projectile};
 pub use react::{CounterEvent, ReactChoice, ReactKind, ReactWindow};
 pub use systems::{
     ApplyEffect, ContentSet, DamageApplied, DamageEvent, build_schedule, build_world, step, step_n,

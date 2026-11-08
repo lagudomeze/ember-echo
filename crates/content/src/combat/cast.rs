@@ -1,12 +1,14 @@
 //! 施法状态机：所有施法者共用。
 //!
 //! 资产只给 `windup / active / recovery` 时长；`CastPhase` 是纯运行时状态，**绝不出现在资产里**。
-//! 施法管线独立于伤害管线：这里只推进相位、发观测消息，伤害由 `talent_effect_system` 走 `DamageEvent`。
+//! 施法管线独立于伤害管线：这里只推进相位、发观测消息，伤害由 `talent_effect_system`
+//! 走 `DamageEvent`（或先发射 `Projectile`）。
 
 use core::time::Duration;
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use prototype::spatial::TilePos;
 
 use crate::loaders::talent_loader::{InterruptClass, TalentAsset};
 
@@ -28,8 +30,10 @@ pub enum CastPhase {
 pub struct CastState {
     pub phase: CastPhase,
     pub talent: Option<Handle<TalentAsset>>,
-    /// 本次施法的目标（规格里省略，但效果结算需要）。
+    /// 本次施法的目标实体（单位目标技能）。
     pub target: Option<Entity>,
+    /// 本次施法的地面目标格（地面目标/投射物落点）。
+    pub target_pos: Option<TilePos>,
     /// 从开始施法累计的秒数。
     pub elapsed: f32,
     pub windup: f32,
@@ -46,11 +50,13 @@ impl CastState {
         talent: &TalentAsset,
         handle: Handle<TalentAsset>,
         target: Option<Entity>,
+        target_pos: Option<TilePos>,
     ) -> Self {
         Self {
             phase: CastPhase::Windup,
             talent: Some(handle),
             target,
+            target_pos,
             elapsed: 0.0,
             windup: talent.windup,
             active: talent.active,
@@ -84,7 +90,10 @@ impl CastState {
 pub struct CastRequest {
     pub actor: Entity,
     pub talent: Handle<TalentAsset>,
+    /// 单位目标（锁定型技能）。
     pub target: Option<Entity>,
+    /// 地面目标格（地面目标/落点型技能）；`None` = 跟随单位目标位置。
+    pub target_pos: Option<TilePos>,
 }
 
 /// 施法开始（react_system 消费它给附近单位开反应窗口）。
@@ -93,14 +102,16 @@ pub struct CastStarted {
     pub actor: Entity,
     pub talent: Handle<TalentAsset>,
     pub target: Option<Entity>,
+    pub target_pos: Option<TilePos>,
 }
 
-/// 效果生效帧（talent_effect_system 消费它结算伤害/状态）。
+/// 效果生效帧（talent_effect_system 消费它结算伤害/状态/发射投射物）。
 #[derive(Message, Debug, Clone)]
 pub struct CastActivated {
     pub actor: Entity,
     pub talent: Handle<TalentAsset>,
     pub target: Option<Entity>,
+    pub target_pos: Option<TilePos>,
 }
 
 /// 施法完整结束（后摇结束，冷却锚点之一）。

@@ -7,6 +7,7 @@
 use bevy::asset::{Handle, HandleTemplate};
 use bevy::ecs::template::{FromTemplate, OptionTemplate};
 use bevy::prelude::*;
+use serde::Deserialize;
 
 use crate::loaders::ai_loader::AiProfileAsset;
 use crate::loaders::effect_loader::EffectAsset;
@@ -104,12 +105,15 @@ impl Faction {
 // ---------------------------------------------------------------------------
 
 /// 施法/反应资源。`ResourceCost` 的运行时落点。
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
 pub struct CasterResources {
     pub mana: i32,
     pub max_mana: i32,
     pub stamina: i32,
     pub max_stamina: i32,
+    /// 回复的小数累加器（每帧回复不足 1 点时先攒着；不参与配置）。
+    pub mana_frac: f32,
+    pub stamina_frac: f32,
 }
 
 impl CasterResources {
@@ -119,7 +123,24 @@ impl CasterResources {
             max_mana,
             stamina: max_stamina,
             max_stamina,
+            mana_frac: 0.0,
+            stamina_frac: 0.0,
         }
+    }
+
+    /// 每秒按上限百分比回复（`mana_pct_per_sec = 0.03` 即 3%/秒）。
+    pub fn regen(&mut self, dt: f32, mana_pct_per_sec: f32, stamina_pct_per_sec: f32) {
+        self.mana_frac += self.max_mana as f32 * mana_pct_per_sec * dt;
+        let mana_whole = self.mana_frac.floor();
+        self.mana_frac -= mana_whole;
+        self.mana = (self.mana + mana_whole as i32).min(self.max_mana).max(0);
+
+        self.stamina_frac += self.max_stamina as f32 * stamina_pct_per_sec * dt;
+        let stamina_whole = self.stamina_frac.floor();
+        self.stamina_frac -= stamina_whole;
+        self.stamina = (self.stamina + stamina_whole as i32)
+            .min(self.max_stamina)
+            .max(0);
     }
 
     /// 花法力；不够返回 false 且不扣。
@@ -209,6 +230,180 @@ pub enum StackRule {
 }
 
 // ---------------------------------------------------------------------------
+// 战斗数值（M1 新增，用户已确认）
+// ---------------------------------------------------------------------------
+
+/// 战斗数值快照：命中/闪避、三系强度/豁免、护甲、暴击、速度。
+///
+/// 由场景配置（`combat_stats` 组件指令）或装备修正写入；伤害管线只读它。
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct CombatStats {
+    pub accuracy: i32,
+    pub evasion: i32,
+    pub physical_power: i32,
+    pub spell_power: i32,
+    pub mind_power: i32,
+    pub physical_save: i32,
+    pub spell_save: i32,
+    pub mind_save: i32,
+    pub armor: i32,
+    pub armor_pen: i32,
+    /// 护甲韧性：最多吸收这一击的百分比（0.0..=1.0）。
+    pub hardiness: f32,
+    /// 暴击率（0.0..=1.0）。
+    pub crit_chance: f32,
+    /// 暴击倍率（1.6 = 160% 伤害）。
+    pub crit_mult: f32,
+    /// 行动速度倍率（1.0 = 正常；v1 仅存值，行动调度后续接）。
+    pub speed: f32,
+}
+
+impl Default for CombatStats {
+    fn default() -> Self {
+        Self {
+            accuracy: 15,
+            evasion: 8,
+            physical_power: 10,
+            spell_power: 10,
+            mind_power: 10,
+            physical_save: 10,
+            spell_save: 10,
+            mind_save: 10,
+            armor: 0,
+            armor_pen: 0,
+            hardiness: 0.30,
+            crit_chance: 0.05,
+            crit_mult: 1.6,
+            speed: 1.0,
+        }
+    }
+}
+
+/// 抗性/穿透条目：按伤害类型的 `resist_key` 字符串查表（不引入类型下标 enum）。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ResistEntry {
+    pub key: String,
+    /// 抗性/穿透百分比（0.30 = 30%）。
+    pub percent: f32,
+}
+
+impl ResistEntry {
+    pub fn new(key: impl Into<String>, percent: f32) -> Self {
+        Self {
+            key: key.into(),
+            percent,
+        }
+    }
+}
+
+/// 抗性：按 key 乘法/加法解释由伤害管线决定（v1 取 抗性-穿透）。
+#[derive(Component, Debug, Clone, Default, PartialEq)]
+pub struct Resistances {
+    pub entries: Vec<ResistEntry>,
+}
+
+impl Resistances {
+    pub fn get(&self, key: &str) -> f32 {
+        self.entries
+            .iter()
+            .rev()
+            .find(|entry| entry.key == key)
+            .map_or(0.0, |entry| entry.percent)
+    }
+
+    pub fn with(mut self, key: impl Into<String>, percent: f32) -> Self {
+        self.entries.push(ResistEntry::new(key, percent));
+        self
+    }
+}
+
+/// 穿透：按 key 抵消目标抗性。
+#[derive(Component, Debug, Clone, Default, PartialEq)]
+pub struct Penetrations {
+    pub entries: Vec<ResistEntry>,
+}
+
+impl Penetrations {
+    pub fn get(&self, key: &str) -> f32 {
+        self.entries
+            .iter()
+            .rev()
+            .find(|entry| entry.key == key)
+            .map_or(0.0, |entry| entry.percent)
+    }
+
+    pub fn with(mut self, key: impl Into<String>, percent: f32) -> Self {
+        self.entries.push(ResistEntry::new(key, percent));
+        self
+    }
+}
+
+/// 平减条目（最终伤害扣固定值）。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ReductionEntry {
+    pub key: String,
+    pub value: i32,
+}
+
+/// 平减：抗性之后扣固定数值。
+#[derive(Component, Debug, Clone, Default, PartialEq)]
+pub struct DamageReduction {
+    pub entries: Vec<ReductionEntry>,
+}
+
+impl DamageReduction {
+    pub fn get(&self, key: &str) -> i32 {
+        self.entries
+            .iter()
+            .rev()
+            .find(|entry| entry.key == key)
+            .map_or(0, |entry| entry.value)
+    }
+
+    pub fn with(mut self, key: impl Into<String>, value: i32) -> Self {
+        self.entries.push(ReductionEntry {
+            key: key.into(),
+            value,
+        });
+        self
+    }
+}
+
+/// 朝向：格挡/反射的正面判定用。
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Facing {
+    pub dx: i32,
+    pub dy: i32,
+}
+
+impl Default for Facing {
+    fn default() -> Self {
+        Self { dx: 0, dy: 1 }
+    }
+}
+
+impl Facing {
+    pub const fn new(dx: i32, dy: i32) -> Self {
+        Self { dx, dy }
+    }
+
+    pub fn towards(from: prototype::spatial::TilePos, to: prototype::spatial::TilePos) -> Self {
+        Self::new((to.x - from.x).signum(), (to.y - from.y).signum())
+    }
+
+    /// 攻击者是否在正面 180° 内。
+    pub fn is_front(
+        self,
+        defender: prototype::spatial::TilePos,
+        attacker: prototype::spatial::TilePos,
+    ) -> bool {
+        let dx = (attacker.x - defender.x).signum();
+        let dy = (attacker.y - defender.y).signum();
+        self.dx * dx + self.dy * dy >= 0
+    }
+}
+
+// ---------------------------------------------------------------------------
 // 场景配置引用的领域句柄
 // ---------------------------------------------------------------------------
 
@@ -236,5 +431,26 @@ impl Loadout {
             .iter()
             .chain(self.armor.iter())
             .chain(self.accessory.iter())
+    }
+}
+
+#[cfg(test)]
+mod regen_tests {
+    use super::*;
+
+    #[test]
+    fn caster_resources_regen_accumulates_fractions() {
+        let mut resources = CasterResources::new(80, 40);
+        resources.mana = 10;
+        // 80 * 3%/s = 2.4/s；dt=1/60 → 0.04/帧，需要多帧才攒出 1 点。
+        for _ in 0..25 {
+            resources.regen(1.0 / 60.0, 0.03, 0.03);
+        }
+        assert_eq!(resources.mana, 11, "25 帧 ≈ 1 点法力");
+        resources.mana = 0;
+        for _ in 0..600 {
+            resources.regen(1.0 / 60.0, 0.03, 0.03);
+        }
+        assert_eq!(resources.mana, 24, "80 法力上限 × 3%/s × 10s = 24 点");
     }
 }

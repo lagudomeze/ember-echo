@@ -1,0 +1,18 @@
+[package]
+name = "app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Ember Echo 表现层 M1：窗口/像素渲染/输入/HUD/无头 smoke"
+
+[[bin]]
+name = "ember-echo"
+path = "src/main.rs"
+
+[dependencies]
+bevy.workspace = true
+content = { path = "../content" }
+game = { path = "../game" }
+prototype = { path = "../prototype" }

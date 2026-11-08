@@ -19,7 +19,10 @@ use crate::asset::{
     SceneComponents, ai_path, insert_component, object_path, read_json, talent_path,
 };
 use crate::combat::talent_book::TalentBook;
-use crate::components::{AiBrain, Attributes, CasterResources, Faction, Health, Loadout};
+use crate::components::{
+    AiBrain, Attributes, CasterResources, CombatStats, DamageReduction, Faction, Health, Loadout,
+    Penetrations, ReductionEntry, ResistEntry, Resistances,
+};
 use crate::loaders::ai_loader::AiProfileAsset;
 use crate::loaders::object_loader::ObjectAsset;
 use crate::loaders::talent_loader::TalentAsset;
@@ -45,6 +48,14 @@ enum NpcComp {
     AiBrain(AiBrainProps),
     Loadout(LoadoutProps),
     CasterResources(CasterResourcesProps),
+    /// M1 战斗数值（字段均可省略，省略项用 `CombatStats::default()`）。
+    CombatStats(CombatStatsProps),
+    /// `[{ "key": "fire", "percent": 0.2 }]`
+    Resistances(Vec<ResistEntry>),
+    /// `[{ "key": "fire", "percent": 0.1 }]`
+    Penetrations(Vec<ResistEntry>),
+    /// `[{ "key": "physical", "value": 2 }]`
+    DamageReduction(Vec<ReductionEntry>),
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -113,6 +124,48 @@ struct CasterResourcesProps {
     max_mana: i32,
     #[serde(default)]
     max_stamina: i32,
+}
+
+/// M1 战斗数值；未写的字段用默认值（不写 0，避免"忘了写"变成无属性木桩）。
+#[derive(Debug, Clone, Copy, Deserialize, Default)]
+#[serde(default)]
+struct CombatStatsProps {
+    accuracy: Option<i32>,
+    evasion: Option<i32>,
+    physical_power: Option<i32>,
+    spell_power: Option<i32>,
+    mind_power: Option<i32>,
+    physical_save: Option<i32>,
+    spell_save: Option<i32>,
+    mind_save: Option<i32>,
+    armor: Option<i32>,
+    armor_pen: Option<i32>,
+    hardiness: Option<f32>,
+    crit_chance: Option<f32>,
+    crit_mult: Option<f32>,
+    speed: Option<f32>,
+}
+
+impl CombatStatsProps {
+    fn build(self) -> CombatStats {
+        let default = CombatStats::default();
+        CombatStats {
+            accuracy: self.accuracy.unwrap_or(default.accuracy),
+            evasion: self.evasion.unwrap_or(default.evasion),
+            physical_power: self.physical_power.unwrap_or(default.physical_power),
+            spell_power: self.spell_power.unwrap_or(default.spell_power),
+            mind_power: self.mind_power.unwrap_or(default.mind_power),
+            physical_save: self.physical_save.unwrap_or(default.physical_save),
+            spell_save: self.spell_save.unwrap_or(default.spell_save),
+            mind_save: self.mind_save.unwrap_or(default.mind_save),
+            armor: self.armor.unwrap_or(default.armor),
+            armor_pen: self.armor_pen.unwrap_or(default.armor_pen),
+            hardiness: self.hardiness.unwrap_or(default.hardiness),
+            crit_chance: self.crit_chance.unwrap_or(default.crit_chance),
+            crit_mult: self.crit_mult.unwrap_or(default.crit_mult),
+            speed: self.speed.unwrap_or(default.speed),
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -193,6 +246,22 @@ impl Scene for NpcComp {
                 let resources = CasterResources::new(props.max_mana, props.max_stamina);
                 bsn! { resources }.resolve(context, scene)
             }
+            NpcComp::CombatStats(props) => {
+                insert_component(scene, props.build());
+                Ok(())
+            }
+            NpcComp::Resistances(entries) => {
+                insert_component(scene, Resistances { entries });
+                Ok(())
+            }
+            NpcComp::Penetrations(entries) => {
+                insert_component(scene, Penetrations { entries });
+                Ok(())
+            }
+            NpcComp::DamageReduction(entries) => {
+                insert_component(scene, DamageReduction { entries });
+                Ok(())
+            }
         }
     }
 
@@ -220,7 +289,11 @@ impl Scene for NpcComp {
             | NpcComp::Health(_)
             | NpcComp::Attributes(_)
             | NpcComp::Faction(_)
-            | NpcComp::CasterResources(_) => {}
+            | NpcComp::CasterResources(_)
+            | NpcComp::CombatStats(_)
+            | NpcComp::Resistances(_)
+            | NpcComp::Penetrations(_)
+            | NpcComp::DamageReduction(_) => {}
         }
     }
 }
@@ -245,13 +318,15 @@ impl AssetLoader for NpcSceneLoader {
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
         let components: Vec<NpcComp> = read_json(reader).await?;
-        // 框架组件：所有 NPC 都自动带 `StatusEffects`，否则效果域无处落地。
-        // 这是 NPC loader 的职责（配置只描述内容，不重复写基础设施）。
+        // 框架组件：所有 NPC 都自动带 `StatusEffects`（效果落点）与 `Facing`（朝向），
+        // 配置只描述内容，不重复写基础设施。
         let status_effects = crate::components::StatusEffects::default();
+        let facing = crate::components::Facing::default();
         Ok(ScenePatch::load_with(
             load_context,
             (
                 crate::asset::component_scene(status_effects),
+                crate::asset::component_scene(facing),
                 SceneComponents(components),
             ),
         ))

@@ -21,14 +21,17 @@ use content::asset::{
     workbench_path,
 };
 use content::combat::talent_book::TalentBook;
-use content::components::{AiBrain, Attributes, Faction, Health, Loadout, StatusEffects};
+use content::components::{
+    AiBrain, Attributes, CasterResources, CombatStats, Facing, Faction, Health, Loadout,
+    Penetrations, Resistances, StatusEffects,
+};
 use content::crafting::loader::{RecipeAsset, WorkbenchAsset};
 use content::loaders::ai_loader::AiProfileAsset;
 use content::loaders::damage_loader::DamageTypeAsset;
 use content::loaders::effect_loader::{EffectAsset, EffectTick};
 use content::loaders::object_loader::{ObjectAsset, ObjectKind};
 use content::loaders::talent_loader::{TalentAsset, TalentKind};
-use content::voxel::loader::{VoxelAsset, VoxelLoader};
+use content::voxel::loader::{VoxelAsset, VoxelLoader, VoxelMaterialClass};
 use content::voxel::query::VoxelWorld;
 use content::voxel::systems::VoxelSource;
 use prototype::spatial::TilePos;
@@ -123,7 +126,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     let recipe_ids = ids_in("crafting/recipes", ".recipe.scn.json");
     let workbench_ids = ids_in("crafting/workbenches", ".workbench.scn.json");
 
-    assert_eq!(talent_ids.len(), 19, "talents 数量");
+    assert_eq!(talent_ids.len(), 20, "talents 数量");
     assert_eq!(effect_ids.len(), 8, "effects 数量");
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
     assert_eq!(ai_ids.len(), 4, "ai 数量");
@@ -168,7 +171,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
 
     // --- 天赋：字段 + 跨引用
     let talent_assets = app.world().resource::<Assets<TalentAsset>>();
-    assert_eq!(talent_assets.len(), 19);
+    assert_eq!(talent_assets.len(), 20);
     let effect_assets = app.world().resource::<Assets<EffectAsset>>();
     let damage_assets = app.world().resource::<Assets<DamageTypeAsset>>();
     let ai_assets = app.world().resource::<Assets<AiProfileAsset>>();
@@ -263,6 +266,8 @@ fn spawns_npcs_from_real_scene_configs() {
 
     let wolf_handle: Handle<ScenePatch> = server.load(content::asset::npc_path("wolf"));
     let archer_handle: Handle<ScenePatch> = server.load(content::asset::npc_path("goblin_archer"));
+    let player_handle: Handle<ScenePatch> =
+        server.load(content::asset::npc_path("player_pyromancer"));
 
     drive(&mut app, "NPC ScenePatch 解析", |app| {
         let server = app.world().resource::<AssetServer>();
@@ -273,7 +278,7 @@ fn spawns_npcs_from_real_scene_configs() {
                     .get(handle)
                     .is_some_and(|patch| patch.resolved.is_some())
         };
-        ready(&wolf_handle) && ready(&archer_handle)
+        ready(&wolf_handle) && ready(&archer_handle) && ready(&player_handle)
     });
 
     let wolf = app.world_mut().spawn(ScenePatchInstance(wolf_handle)).id();
@@ -281,10 +286,16 @@ fn spawns_npcs_from_real_scene_configs() {
         .world_mut()
         .spawn(ScenePatchInstance(archer_handle))
         .id();
+    let player = app
+        .world_mut()
+        .spawn(ScenePatchInstance(player_handle))
+        .id();
 
     // ScenePlugin 在 SpawnScene 调度里把 patch 应用到根实体。
     drive(&mut app, "NPC 实体组件应用", |app| {
-        app.world().get::<Health>(wolf).is_some() && app.world().get::<Health>(archer).is_some()
+        app.world().get::<Health>(wolf).is_some()
+            && app.world().get::<Health>(archer).is_some()
+            && app.world().get::<Health>(player).is_some()
     });
 
     // 狼：health/attributes/faction/talent_book/ai/loadout/status_effects/name
@@ -327,6 +338,48 @@ fn spawns_npcs_from_real_scene_configs() {
         .expect("武器资产应已加载");
     assert_eq!(weapon_asset.id, "hunter_bow");
 
+    // 狼：M1 战斗数值 + 穿透（数据由 content-researcher 按 04-numbers 公式推导）。
+    let wolf_stats = app
+        .world()
+        .get::<CombatStats>(wolf)
+        .expect("wolf CombatStats");
+    assert_eq!(wolf_stats.accuracy, 23);
+    assert_eq!(wolf_stats.evasion, 15);
+    assert_eq!(wolf_stats.armor, 4);
+    let wolf_pen = app
+        .world()
+        .get::<Penetrations>(wolf)
+        .expect("wolf Penetrations");
+    assert!((wolf_pen.get("physical") - 0.05).abs() < 1e-6);
+
+    // 牌手：faction/资源/技能书/火抗/战斗数值/朝向（NPC loader 自动补 Facing）。
+    assert_eq!(app.world().get::<Faction>(player), Some(&Faction::Player));
+    let resources = app
+        .world()
+        .get::<CasterResources>(player)
+        .expect("player CasterResources");
+    assert_eq!(resources.max_mana, 80);
+    assert_eq!(
+        app.world()
+            .get::<content::combat::talent_book::TalentBook>(player)
+            .expect("player TalentBook")
+            .entries
+            .len(),
+        4
+    );
+    let player_stats = app
+        .world()
+        .get::<CombatStats>(player)
+        .expect("player CombatStats");
+    assert_eq!(player_stats.accuracy, 24);
+    assert!((player_stats.crit_chance - 0.10).abs() < 1e-6);
+    let player_res = app
+        .world()
+        .get::<Resistances>(player)
+        .expect("player Resistances");
+    assert!((player_res.get("fire") - 0.20).abs() < 1e-6);
+    assert!(app.world().get::<Facing>(player).is_some());
+
     // 把枪口抬高一寸：确认队友/数据作者写的场景配置能被消费。
     let _ = TilePos::new(0, 0);
 }
@@ -365,6 +418,26 @@ fn installs_voxel_world_from_real_assets() {
     let _ = world.line_of_sight(TilePos::new(0, 0), TilePos::new(7, 0));
     let _ = world.voxel_at(TilePos::new(0, 0));
     let _ = world.cover_at(TilePos::new(0, 0));
+
+    // 走位查询：液体（水）与 solid（树/岩石）都挡移动，草地可走。
+    let liquid = world
+        .cells()
+        .find(|(_, cell)| cell.material_class == VoxelMaterialClass::Liquid)
+        .map(|(pos, _)| *pos)
+        .expect("forest_clearing 应有水格");
+    assert!(!world.is_walkable(liquid), "水在 M1 不可走");
+    let solid = world
+        .cells()
+        .find(|(_, cell)| cell.solid)
+        .map(|(pos, _)| *pos)
+        .expect("forest_clearing 应有树/岩石");
+    assert!(!world.is_walkable(solid), "solid 不可走");
+    let grass = world
+        .cells()
+        .find(|(_, cell)| !cell.solid && cell.material_class == VoxelMaterialClass::Passable)
+        .map(|(pos, _)| *pos)
+        .expect("forest_clearing 应有草地");
+    assert!(world.is_walkable(grass), "草地可走");
 }
 
 // 未使用 import 的统一占位（编译期保留类型检查）。

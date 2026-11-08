@@ -19,11 +19,12 @@ use bevy::time::Fixed;
 
 use crate::combat::cast::{CastActivated, CastFinished, CastInterrupted, CastRequest, CastStarted};
 use crate::combat::interrupt::{InterruptEvent, interrupt_system};
+use crate::combat::projectile::{ProjectileImpact, projectile_system};
 use crate::combat::react::{CounterEvent, ReactChoice};
 use crate::combat::systems::{
     ApplyEffect, ContentSet, DamageApplied, DamageEvent, cast_start_system, cast_tick_system,
     cooldown_start_system, cooldown_tick_system, damage_system, react_choice_system, react_system,
-    status_system, talent_effect_system,
+    resource_regen_system, status_system, talent_effect_system,
 };
 use crate::combat::talent_book::{TalentLevelUp, sync_react_ready_system, talent_level_up_system};
 use crate::crafting::loader::{RecipeAsset, RecipeLoader, WorkbenchAsset, WorkbenchLoader};
@@ -34,6 +35,7 @@ use crate::loaders::npc_loader::NpcSceneLoader;
 use crate::loaders::object_loader::{ObjectAsset, ObjectLoader};
 use crate::loaders::talent_loader::{TalentAsset, TalentLoader};
 use crate::voxel::loader::{VoxelAsset, VoxelLoader};
+use prototype::random::Random;
 
 /// 配置化内容层插件。
 #[derive(Default)]
@@ -80,6 +82,10 @@ impl Plugin for ContentPlugin {
         if !app.world().contains_resource::<Time<Fixed>>() {
             app.insert_resource(Time::<Fixed>::from_hz(60.0));
         }
+        // 伤害管线需要随机源（命中/暴击）；宿主可自行插入/重播种覆盖。
+        if !app.world().contains_resource::<Random>() {
+            app.insert_resource(Random::from_seed(0xE6E0_0001));
+        }
 
         // 3. 施法管线消息（只观测/交接，不承载因果）。
         app.add_message::<CastRequest>()
@@ -93,7 +99,8 @@ impl Plugin for ContentPlugin {
             .add_message::<TalentLevelUp>()
             .add_message::<DamageEvent>()
             .add_message::<DamageApplied>()
-            .add_message::<ApplyEffect>();
+            .add_message::<ApplyEffect>()
+            .add_message::<ProjectileImpact>();
 
         // 4. 固定步长系统链（顺序显式；`Messages` 清理由 App 的 First 调度负责）。
         app.configure_sets(
@@ -104,6 +111,7 @@ impl Plugin for ContentPlugin {
                 ContentSet::React,
                 ContentSet::CastTick,
                 ContentSet::TalentEffect,
+                ContentSet::Projectile,
                 ContentSet::Status,
                 ContentSet::Damage,
                 ContentSet::ReactChoice,
@@ -122,11 +130,16 @@ impl Plugin for ContentPlugin {
                 react_system.in_set(ContentSet::React),
                 cast_tick_system.in_set(ContentSet::CastTick),
                 talent_effect_system.in_set(ContentSet::TalentEffect),
+                projectile_system.in_set(ContentSet::Projectile),
                 status_system.in_set(ContentSet::Status),
                 damage_system.in_set(ContentSet::Damage),
                 react_choice_system.in_set(ContentSet::ReactChoice),
                 interrupt_system.in_set(ContentSet::Interrupt),
-                (cooldown_start_system, cooldown_tick_system)
+                (
+                    resource_regen_system,
+                    cooldown_start_system,
+                    cooldown_tick_system,
+                )
                     .chain()
                     .in_set(ContentSet::Cooldown),
             ),

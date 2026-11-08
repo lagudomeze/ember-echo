@@ -107,6 +107,7 @@ fn cast_windup_active_recovery_applies_damage_once() {
         actor: caster,
         talent: talent.clone(),
         target: Some(target),
+        target_pos: None,
     });
 
     step(&mut world, &mut schedule);
@@ -149,6 +150,7 @@ fn cooldown_blocks_recast_until_expired() {
         actor: caster,
         talent: talent.clone(),
         target: Some(target),
+        target_pos: None,
     };
     world.write_message(request.clone());
     step_n(&mut world, &mut schedule, 40);
@@ -187,6 +189,7 @@ fn cast_request_is_rejected_while_busy() {
         actor: caster,
         talent: talent.clone(),
         target: Some(target),
+        target_pos: None,
     });
     step(&mut world, &mut schedule);
     let elapsed_before = cast_state(&world, caster).unwrap().elapsed;
@@ -195,6 +198,7 @@ fn cast_request_is_rejected_while_busy() {
         actor: caster,
         talent,
         target: Some(target),
+        target_pos: None,
     });
     step(&mut world, &mut schedule);
     let state = cast_state(&world, caster).unwrap();
@@ -254,6 +258,7 @@ fn high_level_react_opens_window_and_interrupts() {
         actor: caster,
         talent: fireball.clone(),
         target: Some(reactor),
+        target_pos: None,
     });
     step(&mut world, &mut schedule);
     assert!(
@@ -318,6 +323,7 @@ fn react_does_not_unlock_below_level() {
         actor: caster,
         talent: fireball,
         target: Some(reactor),
+        target_pos: None,
     });
     step(&mut world, &mut schedule);
     assert!(
@@ -341,6 +347,7 @@ fn interrupt_class_must_match() {
         actor: caster,
         talent: fireball,
         target: None,
+        target_pos: None,
     });
     step(&mut world, &mut schedule);
     assert_eq!(cast_state(&world, caster).unwrap().phase, CastPhase::Windup);

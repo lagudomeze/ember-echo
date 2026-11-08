@@ -20,19 +20,26 @@ use bevy::asset::Handle;
 use bevy::ecs::message::message_update_system;
 use bevy::prelude::*;
 use bevy::time::Fixed;
+use game::rules::{Accuracy, Evasion};
+use prototype::random::{Chance, Random};
 use prototype::spatial::{Footprint, chebyshev};
+use prototype::value::Value;
 
 use crate::combat::cast::{
     CastActivated, CastFinished, CastInterrupted, CastPhase, CastRequest, CastStarted, CastState,
     now_secs,
 };
 use crate::combat::interrupt::{InterruptClass, InterruptEvent, interrupt_system};
+use crate::combat::projectile::{ProjectileImpact, projectile_system, spawn_projectile};
 use crate::combat::react::{CounterEvent, ReactChoice, ReactKind};
 use crate::combat::talent_book::{
     TalentBook, TalentLevelUp, sync_react_ready_system, talent_level_up_system,
 };
-use crate::components::{Attributes, CasterResources, Faction, Health};
-use crate::loaders::damage_loader::DamageTypeAsset;
+use crate::components::{
+    Attributes, CasterResources, CombatStats, DamageReduction, Faction, Health, Penetrations,
+    Resistances,
+};
+use crate::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use crate::loaders::effect_loader::EffectAsset;
 use crate::loaders::talent_loader::{CooldownFrom, TalentAsset, TalentKind};
 
@@ -50,15 +57,19 @@ pub struct DamageEvent {
     pub target: Entity,
     pub amount: i32,
     pub damage_type: Option<Handle<DamageTypeAsset>>,
-    /// 真实/环境伤害跳过抗性（v1 保留字段；体素遮挡仍生效与否由这里控制）。
+    /// 攻击类伤害：走命中/暴击/护甲；DoT/环境 = false（跳过命中/暴击/护甲，仍吃抗性/平减）。
+    pub is_attack: bool,
+    /// 忽略体素掩体（环境/持续伤害）。
     pub ignores_cover: bool,
 }
 
-/// 伤害已落到 `Health` 上的观测消息。
+/// 伤害结算完成（含未命中的观测）。飘字/HUD 消费。
 #[derive(Message, Debug, Clone)]
 pub struct DamageApplied {
     pub target: Entity,
     pub amount: i32,
+    pub hit: bool,
+    pub crit: bool,
 }
 
 /// 施加状态效果的请求。由 status 模块消费（效果域怎么 tick，别处不管）。
@@ -81,6 +92,7 @@ pub enum ContentSet {
     React,
     CastTick,
     TalentEffect,
+    Projectile,
     Status,
     Damage,
     ReactChoice,
@@ -128,12 +140,18 @@ pub fn cast_start_system(
                 continue;
             }
         }
-        let state = CastState::from_talent(asset, request.talent.clone(), request.target);
+        let state = CastState::from_talent(
+            asset,
+            request.talent.clone(),
+            request.target,
+            request.target_pos,
+        );
         commands.entity(request.actor).insert(state);
         started.write(CastStarted {
             actor: request.actor,
             talent: request.talent.clone(),
             target: request.target,
+            target_pos: request.target_pos,
         });
     }
 }
@@ -218,6 +236,7 @@ pub fn cast_tick_system(
                                 actor: entity,
                                 talent,
                                 target: cast.target,
+                                target_pos: cast.target_pos,
                             });
                         }
                     } else {
@@ -251,14 +270,16 @@ pub fn cast_tick_system(
     }
 }
 
-/// 消费 `CastActivated`：伤害走 `DamageEvent`，状态走 `ApplyEffect`。
+/// 消费 `CastActivated`：投射物技能先发射，否则立即结算伤害/状态。
 ///
 /// 这里是唯一匹配 `TalentKind` 的行为点（反应技不产生效果）。
 pub fn talent_effect_system(
     mut activated: MessageReader<CastActivated>,
+    mut commands: Commands,
     assets: Res<Assets<TalentAsset>>,
     books: Query<&TalentBook>,
     attributes: Query<&Attributes>,
+    footprints: Query<&Footprint>,
     mut damage: MessageWriter<DamageEvent>,
     mut apply_effect: MessageWriter<ApplyEffect>,
 ) {
@@ -280,6 +301,38 @@ pub fn talent_effect_system(
             .get(event.actor)
             .map(|attributes| attributes.level)
             .unwrap_or(1);
+
+        // 投射物技能：飞行 → 命中时结算（伤害/效果在 projectile_system 里统一写）。
+        if asset.projectile.is_some() {
+            let Some(from) = footprints
+                .get(event.actor)
+                .ok()
+                .map(|footprint| footprint.origin)
+            else {
+                continue;
+            };
+            let to = event
+                .target_pos
+                .or_else(|| {
+                    event
+                        .target
+                        .and_then(|target| footprints.get(target).ok().map(|f| f.origin))
+                })
+                .unwrap_or(from);
+            spawn_projectile(
+                &mut commands,
+                event.actor,
+                event.talent.clone(),
+                asset,
+                caster_level,
+                talent_level,
+                from,
+                to,
+                event.target,
+            );
+            continue;
+        }
+
         let Some(target) = event.target else {
             continue;
         };
@@ -290,6 +343,7 @@ pub fn talent_effect_system(
                 target,
                 amount,
                 damage_type: asset.damage_type.clone(),
+                is_attack: true,
                 ignores_cover: false,
             });
         }
@@ -303,32 +357,184 @@ pub fn talent_effect_system(
     }
 }
 
-/// 把 `DamageEvent` 落到 `Health` 上。
+/// 伤害阶段纯计算结果（命中/暴击的随机判定在 `damage_system` 完成，便于单测顺序）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DamageOutcome {
+    pub amount: i32,
+    pub hit: bool,
+    pub crit: bool,
+}
+
+/// 纯函数：按固定顺序算最终伤害：
+/// 暴击倍率 → 护甲（仅物理，hardiness 封顶） → 抗性-穿透 → 平减 → 掩体。
 ///
-/// 与体素的唯一交点：掩体查询 **一行**（`VoxelWorld::cover_at`），不认识任何体素 enum。
+/// - `is_attack == false`（DoT/环境）：跳过暴击/护甲；
+/// - `damage_type.environmental == true`：跳过抗性阶段（只吃平减）；
+/// - 掩体只在 `ignores_cover == false` 时乘。
+#[expect(clippy::too_many_arguments, reason = "伤害管线阶段显式展开，便于单测")]
+pub fn damage_stages(
+    base_amount: i32,
+    hit: bool,
+    crit: bool,
+    is_attack: bool,
+    attacker: Option<&CombatStats>,
+    defender: Option<&CombatStats>,
+    damage_type: Option<&DamageTypeAsset>,
+    resistances: Option<&Resistances>,
+    penetrations: Option<&Penetrations>,
+    reductions: Option<&DamageReduction>,
+    cover: f32,
+    ignores_cover: bool,
+) -> DamageOutcome {
+    if !hit {
+        return DamageOutcome {
+            amount: 0,
+            hit: false,
+            crit: false,
+        };
+    }
+
+    let mut amount = base_amount.max(0) as f32;
+
+    // 暴击 + 护甲（攻击类伤害才走）。
+    if is_attack {
+        if let (Some(attacker), Some(defender)) = (attacker, defender) {
+            if crit {
+                amount *= attacker.crit_mult.max(1.0);
+            }
+            let physical = damage_type.map_or(true, |damage_type| {
+                damage_type.power_kind == PowerKind::Physical
+            });
+            if physical {
+                let armor = (defender.armor - attacker.armor_pen).max(0) as f32;
+                let cap = defender.hardiness.clamp(0.0, 1.0) * amount;
+                amount = (amount - armor.min(cap)).max(0.0);
+            }
+        }
+    }
+
+    let environmental = damage_type.is_some_and(|damage_type| damage_type.environmental);
+    let resist_key = damage_type
+        .and_then(|damage_type| damage_type.resist_key.as_deref())
+        .unwrap_or("physical");
+
+    // 抗性 - 穿透（环境/真实伤害跳过；上限 70%）。
+    if !environmental {
+        let resistance = resistances.map_or(0.0, |resistances| resistances.get(resist_key));
+        let penetration = penetrations.map_or(0.0, |penetrations| penetrations.get(resist_key));
+        let effective = (resistance - penetration).clamp(0.0, 0.70);
+        amount *= 1.0 - effective;
+    }
+
+    // 平减。
+    let reduction = reductions.map_or(0, |reductions| reductions.get(resist_key));
+    amount = (amount - reduction.max(0) as f32).max(0.0);
+
+    // 掩体（战斗与体素的唯一交点由调用方查表后传入，本函数不碰体素类型）。
+    if !ignores_cover {
+        amount *= 1.0 - cover.clamp(0.0, 1.0);
+    }
+
+    DamageOutcome {
+        amount: amount.round().max(0.0) as i32,
+        hit: true,
+        crit,
+    }
+}
+
+/// 伤害系统：命中/暴击掷骰 → `damage_stages` → 落到 `Health` → 发 `DamageApplied`。
 pub fn damage_system(
     mut events: MessageReader<DamageEvent>,
+    assets: Res<Assets<DamageTypeAsset>>,
+    attacker_stats: Query<&CombatStats>,
+    defender_stats: Query<&CombatStats>,
     mut healths: Query<&mut Health>,
+    resistances: Query<&Resistances>,
+    penetrations: Query<&Penetrations>,
+    reductions: Query<&DamageReduction>,
     footprints: Query<&Footprint>,
     voxel: Option<Res<crate::voxel::query::VoxelWorld>>,
+    mut random: Option<ResMut<Random>>,
     mut applied: MessageWriter<DamageApplied>,
 ) {
     for event in events.read() {
-        let mut amount = event.amount.max(0);
-        if !event.ignores_cover {
-            if let (Some(world), Ok(footprint)) = (voxel.as_deref(), footprints.get(event.target)) {
-                // ↓ 战斗与体素的唯一交点：只读查询，不 match 任何体素 enum。
-                let cover = world.cover_at(footprint.origin).clamp(0.0, 1.0);
-                amount = ((amount as f32) * (1.0 - cover)).round() as i32;
+        let damage_type = event
+            .damage_type
+            .as_ref()
+            .and_then(|handle| assets.get(handle));
+
+        // ① 命中 / ② 暴击（只有攻击类伤害掷骰）。
+        let mut hit = true;
+        let mut crit = false;
+        if event.is_attack {
+            if let (Some(source), Ok(defender)) = (event.source, defender_stats.get(event.target)) {
+                if let Ok(attacker) = attacker_stats.get(source) {
+                    let hit_chance = Accuracy::new(Value::from_int(attacker.accuracy))
+                        .chance(Evasion::new(Value::from_int(defender.evasion)));
+                    hit = match random.as_mut() {
+                        Some(rng) => hit_chance.roll(&mut ***rng),
+                        None => true,
+                    };
+                    if hit {
+                        let crit_percent =
+                            (attacker.crit_chance.clamp(0.0, 1.0) * 100.0).round() as i32;
+                        let crit_chance = Chance::from_percent(crit_percent);
+                        crit = match random.as_mut() {
+                            Some(rng) => crit_chance.roll(&mut ***rng),
+                            None => false,
+                        };
+                    }
+                }
             }
         }
-        let Ok(mut health) = healths.get_mut(event.target) else {
+
+        if !hit {
+            applied.write(DamageApplied {
+                target: event.target,
+                amount: 0,
+                hit: false,
+                crit: false,
+            });
             continue;
+        }
+
+        // ⑥ 掩体查询（战斗与体素的唯一交点就在这里）。
+        let cover = if event.ignores_cover {
+            0.0
+        } else {
+            match (voxel.as_deref(), footprints.get(event.target)) {
+                (Some(world), Ok(footprint)) => world.cover_at(footprint.origin),
+                _ => 0.0,
+            }
         };
-        let landed = health.take_damage(amount);
+
+        let attacker = event
+            .source
+            .and_then(|source| attacker_stats.get(source).ok());
+        let outcome = damage_stages(
+            event.amount,
+            hit,
+            crit,
+            event.is_attack,
+            attacker,
+            defender_stats.get(event.target).ok(),
+            damage_type,
+            resistances.get(event.target).ok(),
+            event.source.and_then(|s| penetrations.get(s).ok()),
+            reductions.get(event.target).ok(),
+            cover,
+            event.ignores_cover,
+        );
+
+        let landed = healths
+            .get_mut(event.target)
+            .map(|mut health| health.take_damage(outcome.amount))
+            .unwrap_or(0);
         applied.write(DamageApplied {
             target: event.target,
             amount: landed,
+            hit: outcome.hit,
+            crit: outcome.crit,
         });
     }
 }
@@ -470,6 +676,14 @@ fn set_cooldown(
     entry.cooldown_remaining = asset.cooldown_with_level(entry.level);
 }
 
+/// 资源回复：法力/耐力每秒按上限 3% 回复（设计文档"每回合 +3%"；实时下按 1s 结算）。
+pub fn resource_regen_system(time: Res<Time<Fixed>>, mut pools: Query<&mut CasterResources>) {
+    let dt = time.delta_secs();
+    for mut pool in &mut pools {
+        pool.regen(dt, 0.03, 0.03);
+    }
+}
+
 /// 冷却倒计时 + 反应技冷却。
 pub fn cooldown_tick_system(time: Res<Time<Fixed>>, mut books: Query<&mut TalentBook>) {
     let dt = time.delta_secs();
@@ -519,6 +733,8 @@ pub fn status_system(
                         target: entity,
                         amount,
                         damage_type: Some(damage_type),
+                        // 持续伤害不走命中/暴击/护甲，只吃抗性/平减。
+                        is_attack: false,
                         // 持续伤害/环境伤害不因掩体减伤（规则层决定；v1 固定）。
                         ignores_cover: true,
                     });
@@ -540,6 +756,7 @@ pub fn build_world() -> World {
     let mut world = World::new();
     world.insert_resource(prototype::time::fixed_clock());
     world.insert_resource(Time::<Virtual>::default());
+    world.insert_resource(Random::from_seed(0xE6E0_0001));
     world.init_resource::<Assets<TalentAsset>>();
     world.init_resource::<Assets<EffectAsset>>();
     world.init_resource::<Assets<DamageTypeAsset>>();
@@ -556,6 +773,7 @@ pub fn build_world() -> World {
     bevy::ecs::message::MessageRegistry::register_message::<DamageEvent>(&mut world);
     bevy::ecs::message::MessageRegistry::register_message::<DamageApplied>(&mut world);
     bevy::ecs::message::MessageRegistry::register_message::<ApplyEffect>(&mut world);
+    bevy::ecs::message::MessageRegistry::register_message::<ProjectileImpact>(&mut world);
     world
 }
 
@@ -569,6 +787,7 @@ pub fn build_schedule() -> Schedule {
             ContentSet::React,
             ContentSet::CastTick,
             ContentSet::TalentEffect,
+            ContentSet::Projectile,
             ContentSet::Status,
             ContentSet::Damage,
             ContentSet::ReactChoice,
@@ -588,12 +807,17 @@ pub fn build_schedule() -> Schedule {
     schedule.add_systems(react_system.in_set(ContentSet::React));
     schedule.add_systems(cast_tick_system.in_set(ContentSet::CastTick));
     schedule.add_systems(talent_effect_system.in_set(ContentSet::TalentEffect));
+    schedule.add_systems(projectile_system.in_set(ContentSet::Projectile));
     schedule.add_systems(status_system.in_set(ContentSet::Status));
     schedule.add_systems(damage_system.in_set(ContentSet::Damage));
     schedule.add_systems(react_choice_system.in_set(ContentSet::ReactChoice));
     schedule.add_systems(interrupt_system.in_set(ContentSet::Interrupt));
     schedule.add_systems(
-        (cooldown_start_system, cooldown_tick_system)
+        (
+            resource_regen_system,
+            cooldown_start_system,
+            cooldown_tick_system,
+        )
             .chain()
             .in_set(ContentSet::Cooldown),
     );

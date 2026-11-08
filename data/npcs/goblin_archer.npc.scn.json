@@ -39,5 +39,31 @@
       "armor": null,
       "accessory": null
     }
+  },
+  {
+    "combat_stats": {
+      "accuracy": 26,
+      "evasion": 17,
+      "armor": 2,
+      "hardiness": 0.3,
+      "crit_chance": 0.08,
+      "crit_mult": 1.6,
+      "speed": 1.0,
+      "physical_power": 14,
+      "spell_power": 13,
+      "mind_power": 13,
+      "physical_save": 14,
+      "spell_save": 13,
+      "mind_save": 13,
+      "armor_pen": 0
+    }
+  },
+  {
+    "penetrations": [
+      {
+        "key": "physical",
+        "percent": 0.1
+      }
+    ]
   }
 ]
