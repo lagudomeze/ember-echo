@@ -14,6 +14,9 @@ rand.workspace = true
 
 [dev-dependencies]
 bevy_app.workspace = true
+# 迁移期的差分测试：本 crate 的参考实现 vs `content` 的生产实现。
+# 方向是「夹具依赖生产」，合法；`content` 绝不反向依赖本 crate。
+content = { path = "../content" }
 
 [lints]
 workspace = true
