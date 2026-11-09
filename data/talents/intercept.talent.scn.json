@@ -21,7 +21,7 @@
   "recovery": 0.0,
   "cooldown": 4.0,
   "cooldown_from": "windup_start",
-  "interrupt_class": "none",
+  "interrupt_class": "physical",
   "interrupt_cooldown": 0.0,
   "react": {
     "kind": "interrupt",

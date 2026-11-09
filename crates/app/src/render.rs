@@ -1391,6 +1391,7 @@ mod tests {
 
         // 等森林空地 + 外部树/岩素材都加载并渲染（限时，不死循环）。
         // 真素材是异步 PNG 解码：每帧睡 1ms 让 IO/解码线程有机会完成，再 poll 结果。
+        // 地形 sprite 数量先到齐时，单位待机 sheet 可能仍在解码，所以两者都就绪才退出。
         let started = std::time::Instant::now();
         let mut rendered = false;
         while started.elapsed() < std::time::Duration::from_secs(15) {
@@ -1400,7 +1401,19 @@ mod tests {
                 let mut sprites = world.query::<&Sprite>();
                 sprites.iter(world).count()
             };
-            if sprite_count >= 384 {
+            let idle_sheets_ready = {
+                let visuals = app.world().resource::<VisualAssets>();
+                let images = app.world().resource::<Assets<Image>>();
+                [
+                    crate::visuals::UnitLook::Player,
+                    crate::visuals::UnitLook::Wolf,
+                    crate::visuals::UnitLook::GoblinArcher,
+                    crate::visuals::UnitLook::ShieldGuard,
+                ]
+                .into_iter()
+                .all(|look| visuals::loaded_size(images, visuals.idle_sheet(look)).is_some())
+            };
+            if sprite_count >= 384 && idle_sheets_ready {
                 rendered = true;
                 break;
             }

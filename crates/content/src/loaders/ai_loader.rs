@@ -22,7 +22,8 @@ pub struct AiSkill {
     pub talent: Handle<TalentAsset>,
     /// 优先级，越大越先考虑。
     pub priority: i32,
-    /// 期望施放距离（格）。
+    /// 已废弃：运行时以 `TalentAsset.targeting.range` 为准。
+    /// 保留字段只为兼容旧 JSON（loader 仍解析，但 AI 不再消费）。
     pub range: i32,
 }
 
@@ -34,6 +35,7 @@ pub struct AiProfileAsset {
     /// 中文显示名。
     pub name: String,
     /// 进攻性 0.0..=1.0（越高越主动接近/交战）。
+    /// 已解析未消费：当前走位只由 `preferred_range` / `flee_hp_pct` 决定。
     pub aggression: f32,
     /// 理想站位距离（格）。
     pub preferred_range: i32,
