@@ -1,0 +1,7 @@
+{
+  "id": "frost",
+  "name": "冰霜",
+  "power_kind": "spell",
+  "resist_key": "frost_res",
+  "environmental": false
+}

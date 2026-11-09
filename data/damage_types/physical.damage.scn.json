@@ -1,0 +1,7 @@
+{
+  "id": "physical",
+  "name": "物理",
+  "power_kind": "physical",
+  "resist_key": "physical_res",
+  "environmental": false
+}

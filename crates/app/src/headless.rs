@@ -1,0 +1,373 @@
+//! 无头 smoke：不建窗口，固定 60Hz 步长跑 N 帧，用脚本驱动战斗并打印统计。
+//!
+//! 硬验收命令：`cargo run --offline -p app -- --headless --frames 600`
+//! - 退出码 0 = 场景加载成功且跑完 N 帧；
+//! - 场景/体素/NPC 资产没加载出来 → 打印诊断后非 0 退出。
+//!
+//! 脚本 driver 只写**与窗口输入相同的意图消息**（`MoveRequest` / `PlayerCastIntent` /
+//! `SelectNearest` / `ReactChoice`），因此 headless 走的是真实玩法管线，不是旁路。
+//! 无渲染 / Gizmos / UI 依赖。
+
+use std::collections::HashSet;
+
+use bevy::asset::AssetPlugin;
+use bevy::prelude::*;
+use bevy::scene::ScenePlugin;
+use bevy::time::{Fixed, TimeUpdateStrategy};
+use content::ContentPlugin;
+use content::combat::cast::{CastInterrupted, CastStarted};
+use content::combat::react::{ReactChoice, ReactWindow};
+use content::combat::systems::DamageApplied;
+use content::components::Health;
+use content::voxel::query::VoxelWorld;
+use prototype::spatial::{Footprint, TilePos, chebyshev};
+
+use crate::ai::next_path_step;
+use crate::gameplay::{
+    AppSet, ArenaBounds, Dead, MoveRequest, PlayerCastIntent, PlayerReactIntent, SelectNearest,
+    direction_toward,
+};
+use crate::scene::{ArenaAssets, Enemy, SceneReady};
+use crate::{ArenaState, CombatLog, Player};
+
+/// 场景加载超时（帧）。数据正常时 2-3 帧就绪；超时说明资产/loader 出问题。
+pub const SCENE_READY_TIMEOUT_FRAMES: u32 = 240;
+/// 反应窗口出现后等几帧再提交（模拟玩家反应时间）。
+pub const REACT_DELAY_FRAMES: u32 = 6;
+
+/// 脚本状态。
+#[derive(Resource, Default)]
+pub struct HeadlessScript {
+    pub frame: u32,
+    /// 反应窗口出现后已等待的帧数。
+    pub react_hold: u32,
+    /// 观察到的反应窗口次数（上升沿）。
+    pub react_windows: u32,
+    /// 当前是否在反应窗口里（用于数上升沿）。
+    pub in_window: bool,
+    /// 被 `Time<Virtual>` 暂停的帧数（反应暂停生效的证据）。
+    pub paused_frames: u32,
+}
+
+/// 统计。
+#[derive(Resource, Default, Debug)]
+pub struct HeadlessStats {
+    pub damage_events: u32,
+    pub damage_total: i32,
+    pub crits: u32,
+    pub misses: u32,
+    pub casts_started: u32,
+    pub interrupts: u32,
+}
+
+/// 就绪帧。
+#[derive(Resource, Default)]
+pub struct HeadlessReport {
+    pub ready_frame: Option<u32>,
+}
+
+/// 无头入口：构建纯逻辑 App，跑 `frames` 帧后打印统计。
+pub fn run(frames: u32) {
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        AssetPlugin {
+            file_path: crate::data_dir_string(),
+            ..default()
+        },
+        ScenePlugin,
+        ContentPlugin,
+    ));
+    app.insert_resource(Time::<Fixed>::from_hz(60.0))
+        .insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
+    app.add_plugins(crate::EmberLogicPlugin);
+    app.init_resource::<HeadlessScript>()
+        .init_resource::<HeadlessStats>()
+        .init_resource::<HeadlessReport>()
+        .add_systems(
+            Update,
+            (
+                headless_driver_system.in_set(AppSet::Input),
+                headless_stats_system,
+            ),
+        );
+    app.finish();
+    app.cleanup();
+
+    for _ in 0..frames {
+        app.update();
+    }
+
+    let report = build_report(&mut app, frames);
+    for line in &report.lines {
+        println!("{line}");
+    }
+    if !report.ok {
+        eprintln!(
+            "headless 失败：场景未在 {} 帧内就绪（体素/ NPC 场景资产未加载）。\
+             检查 data/voxel/forest_clearing.voxel.scn.json 与 data/npcs/player_pyromancer.npc.scn.json",
+            SCENE_READY_TIMEOUT_FRAMES
+        );
+        std::process::exit(1);
+    }
+}
+
+/// 脚本 driver：只通过意图消息驱动（与窗口输入同一管线）。
+#[allow(clippy::too_many_arguments)]
+fn headless_driver_system(
+    mut script: ResMut<HeadlessScript>,
+    mut report: ResMut<HeadlessReport>,
+    ready: Res<SceneReady>,
+    virtual_time: Res<Time<Virtual>>,
+    players: Query<
+        (Entity, &Footprint, &Health, Option<&ReactWindow>),
+        (With<Player>, Without<Dead>),
+    >,
+    enemies: Query<(Entity, &Footprint), With<Enemy>>,
+    footprints: Query<&Footprint>,
+    world: Res<VoxelWorld>,
+    bounds: Option<Res<ArenaBounds>>,
+    mut moves: MessageWriter<MoveRequest>,
+    mut casts: MessageWriter<PlayerCastIntent>,
+    mut reacts: MessageWriter<PlayerReactIntent>,
+    mut choices: MessageWriter<ReactChoice>,
+    mut selects: MessageWriter<SelectNearest>,
+) {
+    script.frame += 1;
+    if virtual_time.is_paused() {
+        script.paused_frames += 1;
+    }
+    if !ready.ready {
+        return;
+    }
+    if report.ready_frame.is_none() {
+        report.ready_frame = Some(script.frame);
+    }
+    let Ok((actor, footprint, health, react_window)) = players.single() else {
+        return;
+    };
+    let in_window = react_window.is_some();
+    if in_window && !script.in_window {
+        script.react_windows += 1;
+    }
+    script.in_window = in_window;
+    if health.is_dead() {
+        return;
+    }
+
+    // 反应窗口：等几帧后按空格（intercept 打断敌人的前摇）。
+    if let Some(window) = react_window {
+        script.react_hold += 1;
+        if script.react_hold >= REACT_DELAY_FRAMES {
+            choices.write(ReactChoice {
+                actor,
+                kind: window.allowed,
+            });
+            reacts.write(PlayerReactIntent { actor });
+            script.react_hold = 0;
+        }
+        return;
+    }
+    script.react_hold = 0;
+
+    if script.frame % 90 == 0 {
+        selects.write(SelectNearest);
+    }
+
+    let mut nearest: Option<(Entity, TilePos, u32)> = None;
+    for (entity, enemy_footprint) in &enemies {
+        let distance = chebyshev(footprint.origin, enemy_footprint.origin);
+        if nearest.map_or(true, |(_, _, best)| distance < best) {
+            nearest = Some((entity, enemy_footprint.origin, distance));
+        }
+    }
+    let Some((_, target_pos, distance)) = nearest else {
+        return;
+    };
+    let pos = footprint.origin;
+
+    // 走到敌人身边（dist<=1）站桩，让敌人真的进入攻击距离，触发 AI 施法/反应窗口/打断。
+    // BFS 把树/石/水与其它单位当墙，避免直线走位卡在水池边。
+    if script.frame % 9 == 0 {
+        let desired = if distance > 1 {
+            bounds
+                .as_deref()
+                .and_then(|bounds| {
+                    let mut walls: HashSet<TilePos> = footprints
+                        .iter()
+                        .map(|footprint| footprint.origin)
+                        .collect();
+                    walls.remove(&pos);
+                    walls.remove(&target_pos);
+                    next_path_step(pos, target_pos, *bounds, &world, &walls)
+                        .map(|next| direction_toward(pos, next))
+                })
+                .filter(|dir| *dir != TilePos::new(0, 0))
+                .unwrap_or_else(|| direction_toward(pos, target_pos))
+        } else {
+            TilePos::new(0, 0)
+        };
+        if desired != TilePos::new(0, 0) {
+            moves.write(MoveRequest {
+                actor,
+                dir: desired,
+            });
+        }
+    }
+
+    // 施法优先级：引燃（DoT 伤害/法力比最高）→ 火花补刀 → 偶尔火球覆盖投射物管线。
+    if distance <= 5 && script.frame % 30 == 30 {
+        casts.write(PlayerCastIntent { slot: 2, at: None });
+    }
+    if distance <= 6 && script.frame % 30 == 15 {
+        casts.write(PlayerCastIntent { slot: 0, at: None });
+    }
+    if distance <= 8 && script.frame % 300 == 120 {
+        casts.write(PlayerCastIntent {
+            slot: 1,
+            at: Some(target_pos),
+        });
+    }
+}
+
+/// 观测 content 消息，累计统计（不写日志，日志由 gameplay 负责）。
+fn headless_stats_system(
+    mut stats: ResMut<HeadlessStats>,
+    mut applied: MessageReader<DamageApplied>,
+    mut started: MessageReader<CastStarted>,
+    mut interrupted: MessageReader<CastInterrupted>,
+) {
+    for event in applied.read() {
+        if event.hit && event.amount > 0 {
+            stats.damage_events += 1;
+            stats.damage_total += event.amount;
+        }
+        if event.crit {
+            stats.crits += 1;
+        }
+        if !event.hit {
+            stats.misses += 1;
+        }
+    }
+    for _ in started.read() {
+        stats.casts_started += 1;
+    }
+    for _ in interrupted.read() {
+        stats.interrupts += 1;
+    }
+}
+
+struct Report {
+    lines: Vec<String>,
+    ok: bool,
+}
+
+/// 从世界里读出最终统计。
+fn build_report(app: &mut App, frames: u32) -> Report {
+    let world = app.world_mut();
+
+    let ready = world.resource::<SceneReady>().ready;
+    let player_spawned = world.resource::<ArenaAssets>().player_spawned;
+    let voxel_cells = world.resource::<VoxelWorld>().len();
+    let sim_seconds = world.resource::<Time<Fixed>>().elapsed().as_secs_f32();
+    let (wave, total_waves, cleared, failed) = {
+        let state = world.resource::<ArenaState>();
+        (state.wave, state.total_waves, state.cleared, state.failed)
+    };
+    let ready_frame = world
+        .resource::<HeadlessReport>()
+        .ready_frame
+        .unwrap_or(u32::MAX);
+    let (react_windows, paused_frames) = {
+        let script = world.resource::<HeadlessScript>();
+        (script.react_windows, script.paused_frames)
+    };
+    let (damage_events, damage_total, crits, misses, casts_started, interrupts) = {
+        let stats = world.resource::<HeadlessStats>();
+        (
+            stats.damage_events,
+            stats.damage_total,
+            stats.crits,
+            stats.misses,
+            stats.casts_started,
+            stats.interrupts,
+        )
+    };
+    let log_lines: Vec<String> = world
+        .resource::<CombatLog>()
+        .lines
+        .iter()
+        .rev()
+        .take(5)
+        .cloned()
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+
+    let player_hp = {
+        let mut query = world.query_filtered::<&Health, With<Player>>();
+        query
+            .iter(world)
+            .next()
+            .map(|health| (health.current, health.max))
+    };
+    let player_pos = {
+        let mut query = world.query_filtered::<&Footprint, With<Player>>();
+        query.iter(world).next().map(|footprint| footprint.origin)
+    };
+    let enemy_positions = {
+        let mut query = world.query_filtered::<(&Footprint, &Name), With<Enemy>>();
+        query
+            .iter(world)
+            .map(|(footprint, name)| format!("{}@{:?}", name.as_str(), footprint.origin))
+            .collect::<Vec<_>>()
+    };
+    let enemies_alive = {
+        let mut query = world.query_filtered::<Entity, With<Enemy>>();
+        query.iter(world).count()
+    };
+
+    // 未就绪时给出资产诊断，方便定位数据/loader 问题。
+    let diagnostics = if ready {
+        String::new()
+    } else {
+        let assets = world.resource::<ArenaAssets>();
+        let server = world.resource::<AssetServer>();
+        let voxel_loaded = assets
+            .voxel
+            .as_ref()
+            .is_some_and(|handle| server.is_loaded_with_dependencies(handle));
+        let player_loaded = assets
+            .player
+            .as_ref()
+            .is_some_and(|handle| server.is_loaded_with_dependencies(handle));
+        format!(
+            " voxel_asset_loaded={voxel_loaded} player_patch_loaded={player_loaded} player_spawned={player_spawned}"
+        )
+    };
+
+    let player_hp_text = player_hp.map_or_else(
+        || "none".to_string(),
+        |(current, max)| format!("{current}/{max}"),
+    );
+    let lines = vec![
+        format!(
+            "headless: frames={frames} sim={sim_seconds:.2}s ready={ready} ready_frame={ready_frame} scene_ready={} voxel_cells={voxel_cells}{diagnostics}",
+            player_spawned,
+        ),
+        format!(
+            "headless: wave={wave}/{total_waves} enemies_alive={enemies_alive} player_hp={player_hp_text} cleared={cleared} failed={failed}",
+        ),
+        format!("headless: player_pos={player_pos:?} enemies={enemy_positions:?}",),
+        format!(
+            "headless: damage_events={damage_events} damage_total={damage_total} crits={crits} misses={misses} casts_started={casts_started} interrupts={interrupts}",
+        ),
+        format!("headless: react_windows={react_windows} paused_frames={paused_frames}",),
+        format!("headless: log={log_lines:?}"),
+    ];
+
+    let ok =
+        ready && player_spawned && voxel_cells > 0 && ready_frame <= SCENE_READY_TIMEOUT_FRAMES;
+    Report { lines, ok }
+}

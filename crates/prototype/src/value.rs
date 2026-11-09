@@ -119,7 +119,7 @@ impl Mul for Factor {
 // ---------------------------------------------------------------------------
 
 /// 定点值：`Value(1000)` = 1.0。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Value(i32);
 
 impl Value {
@@ -208,12 +208,6 @@ impl fmt::Display for Value {
             let digits = format!("{frac:03}");
             write!(f, "{sign}{whole}.{}", digits.trim_end_matches('0'))
         }
-    }
-}
-
-impl Default for Value {
-    fn default() -> Self {
-        Self::ZERO
     }
 }
 
@@ -969,4 +963,3 @@ mod tests {
         assert_eq!(acc.apply_bounded(&int(0)), int(-500));
     }
 }
-

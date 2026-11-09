@@ -1,0 +1,4 @@
+[
+  { "Health": { "max": 11.0 } },
+  { "TalentRef": { "path": "talents/bite.talent.json" } }
+]

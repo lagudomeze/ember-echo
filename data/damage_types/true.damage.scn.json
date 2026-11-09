@@ -1,0 +1,7 @@
+{
+  "id": "true",
+  "name": "真实/环境",
+  "power_kind": "physical",
+  "resist_key": null,
+  "environmental": true
+}

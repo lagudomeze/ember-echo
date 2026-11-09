@@ -1,0 +1,941 @@
+//! HUD：HP/MP 条、技能栏、前摇条、战斗日志、反应提示、飘字、胜负横幅、操作说明。
+//!
+//! 只用 `bevy_ui` + `Text2d`（`docs/design/M1-可玩切片-v1.md` §2/§6）：
+//!
+//! | 元素 | 位置 | 数据源 |
+//! |---|---|---|
+//! | HP/MP 条 + 数值 | 左上 | `Player` + `Health` + `CasterResources` |
+//! | 技能栏（4 格：数字键/真图标/冷却） | 底部中央 | `TalentBook.entries` + `Assets<TalentAsset>` + `data/visuals/icons/*.png` |
+//! | 前摇条 | 屏幕中上 | 玩家 `CastState` 的 `elapsed / windup` |
+//! | 战斗日志（最近 6 条） | 右侧 | `CombatLog` 资源 |
+//! | 反应提示（SPACE: …） | 屏幕中央偏下 | 玩家 `ReactWindow` |
+//! | 伤害飘字 | 世界空间 `Text2d` | `DamageApplied` 消息（crit 黄色大字、miss 灰色） |
+//! | 波次 / CLEAR / DEFEATED | 顶部 / 中央 | `ArenaState` |
+//! | 操作说明 | 左下 | 常量 |
+//!
+//! ## 约束
+//!
+//! - HUD 只**读**玩法状态，不写任何玩法组件/资源；`FloatingDamage` 只影响显示。
+//! - 资源缺失（例如玩法插件还没接线）时系统静默跳过，不 panic。
+//! - **素材回退（M1.1）**：技能图标用 PixelForge `icons/*.png`（`ImageNode`，约 40 高）；
+//!   图标缺失/未加载时隐藏图标并回退显示技能名（中文名再回退 ASCII id）。
+//! - **中文显示风险**：Bevy 0.20 默认字体是 `FiraMono-subset.ttf`（ASCII 子集），
+//!   中文技能名/日志在窗口里可能显示为空白/方块（不会 panic）。因此 HUD 自己生成的
+//!   文案全部用英文；技能名优先显示 ASCII 原文，否则回退到技能 id（`safe_label`）。
+//!   `CombatLog` 里的中文由玩法写入，这里原样显示（M1 接受方块风险）。
+
+use bevy::prelude::*;
+
+use content::combat::cast::{CastPhase, CastState};
+use content::combat::react::ReactWindow;
+use content::combat::systems::DamageApplied;
+use content::combat::talent_book::TalentBook;
+use content::components::{CasterResources, Health};
+use content::loaders::talent_loader::TalentAsset;
+use prototype::spatial::Footprint;
+
+use crate::render::tile_to_world;
+use crate::visuals::VisualAssets;
+use crate::{ArenaState, CombatLog, Player};
+
+/// HUD 插件（窗口版 App 才挂；headless 不加载 UI）。
+pub struct HudPlugin;
+
+impl Plugin for HudPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Startup, setup_hud).add_systems(
+            Update,
+            (
+                update_vitals,
+                update_skill_bar,
+                update_cast_bar,
+                update_reaction_prompt,
+                update_combat_log,
+                update_wave_text,
+                update_result_banner,
+                spawn_damage_texts,
+                update_floating_texts,
+            ),
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 样式常量
+// ---------------------------------------------------------------------------
+
+const GOLD: Color = Color::srgb(0.95, 0.78, 0.32);
+const WHITE: Color = Color::srgb(0.94, 0.94, 0.90);
+const DIM: Color = Color::srgb(0.55, 0.55, 0.52);
+const GREEN: Color = Color::srgb(0.55, 0.85, 0.45);
+const ORANGE: Color = Color::srgb(0.95, 0.60, 0.20);
+const HP_COLOR: Color = Color::srgb(0.78, 0.20, 0.16);
+const MP_COLOR: Color = Color::srgb(0.22, 0.42, 0.85);
+const HUD_PANEL: Color = Color::srgba(0.02, 0.03, 0.02, 0.70);
+const BAR_BG: Color = Color::srgba(0.10, 0.02, 0.02, 0.90);
+const PANEL_BORDER: Color = Color::srgba(0.55, 0.45, 0.20, 0.65);
+const SLOT_BORDER: Color = Color::srgba(0.62, 0.50, 0.22, 0.85);
+
+/// 战斗日志 HUD 显示的行数。
+const LOG_LINES: usize = 6;
+/// 技能栏格子数（数字键 1..=4）。
+const SKILL_SLOTS: usize = 4;
+
+// ---------------------------------------------------------------------------
+// 标记组件（HUD 内部）
+// ---------------------------------------------------------------------------
+
+#[derive(Component)]
+struct HudHpFill;
+
+#[derive(Component)]
+struct HudMpFill;
+
+#[derive(Component)]
+struct HudVitalsText;
+
+/// 技能栏格子的一部分（数字键 / 技能名 / 冷却）。
+#[derive(Component)]
+struct HudSkillPart {
+    slot: usize,
+    part: SkillPart,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SkillPart {
+    Key,
+    Name,
+    Cooldown,
+}
+
+/// 技能栏格子里的真图标（`ImageNode`；素材缺失时隐藏并回退到 [`SkillPart::Name`] 文字）。
+#[derive(Component)]
+struct HudSkillIcon(usize);
+
+#[derive(Component)]
+struct HudCastRoot;
+
+#[derive(Component)]
+struct HudCastFill;
+
+#[derive(Component)]
+struct HudCastLabel;
+
+#[derive(Component)]
+struct HudReactRoot;
+
+#[derive(Component)]
+struct HudReactText;
+
+#[derive(Component)]
+struct HudLogLine(usize);
+
+#[derive(Component)]
+struct HudWaveText;
+
+#[derive(Component)]
+struct HudResultRoot;
+
+#[derive(Component)]
+struct HudResultText;
+
+/// 世界空间飘字：TTL 内上飘 + 淡出（纯表现）。
+#[derive(Component)]
+struct FloatingDamage {
+    age: f32,
+    ttl: f32,
+    rise: f32,
+    base_color: Color,
+}
+
+// ---------------------------------------------------------------------------
+// 构建 UI（Startup）
+// ---------------------------------------------------------------------------
+
+/// 一行 UI 文本。
+fn label(size: f32, color: Color, content: impl Into<String>) -> impl Bundle {
+    (
+        Text::new(content),
+        TextFont::from_font_size(size),
+        TextColor(color),
+    )
+}
+
+fn setup_hud(mut commands: Commands) {
+    commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                ..default()
+            },
+            Name::new("hud_root"),
+        ))
+        .with_children(|root| {
+            spawn_status_panel(root);
+            spawn_skill_bar(root);
+            spawn_cast_bar(root);
+            spawn_reaction_prompt(root);
+            spawn_combat_log(root);
+            spawn_controls(root);
+            spawn_wave_banner(root);
+            spawn_result_banner(root);
+        });
+}
+
+/// 左上：玩家 HP/MP 条 + 数值。
+fn spawn_status_panel(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(16.0),
+            top: Val::Px(16.0),
+            width: Val::Px(300.0),
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(4.0),
+            padding: UiRect::all(Val::Px(8.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            ..default()
+        },
+        BackgroundColor(HUD_PANEL),
+        BorderColor::all(PANEL_BORDER),
+        Name::new("hud_status_panel"),
+    ))
+    .with_children(|panel| {
+        panel.spawn(label(14.0, GOLD, "PYROMANCER  Lv.1"));
+        // HP 条
+        panel
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(16.0),
+                    ..default()
+                },
+                BackgroundColor(BAR_BG),
+            ))
+            .with_children(|bar| {
+                bar.spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
+                        ..default()
+                    },
+                    BackgroundColor(HP_COLOR),
+                    HudHpFill,
+                ));
+            });
+        // MP 条
+        panel
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(12.0),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.02, 0.04, 0.12, 0.9)),
+            ))
+            .with_children(|bar| {
+                bar.spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
+                        ..default()
+                    },
+                    BackgroundColor(MP_COLOR),
+                    HudMpFill,
+                ));
+            });
+        panel.spawn((label(13.0, WHITE, "HP 60/60    MP 44/44"), HudVitalsText));
+    });
+}
+
+/// 底部中央：4 个技能格（数字键 / 真图标 / 冷却；图标缺失时回退技能名文字）。
+fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        bottom: Val::Px(14.0),
+        width: Val::Percent(100.0),
+        justify_content: JustifyContent::Center,
+        column_gap: Val::Px(8.0),
+        ..default()
+    })
+    .with_children(|bar| {
+        for slot in 0..SKILL_SLOTS {
+            bar.spawn((
+                Node {
+                    width: Val::Px(112.0),
+                    height: Val::Px(92.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    row_gap: Val::Px(1.0),
+                    border: UiRect::all(Val::Px(2.0)),
+                    ..default()
+                },
+                BackgroundColor(HUD_PANEL),
+                BorderColor::all(SLOT_BORDER),
+            ))
+            .with_children(|cell| {
+                cell.spawn((
+                    label(12.0, GOLD, format!("[{}]", slot + 1)),
+                    HudSkillPart {
+                        slot,
+                        part: SkillPart::Key,
+                    },
+                ));
+                // 真图标：PixelForge `icons/*.png`（约 40 高，等比宽）；默认隐藏，
+                // 由 `update_skill_bar` 在素材加载后显示。
+                cell.spawn((
+                    ImageNode::default(),
+                    Node {
+                        width: Val::Px(40.0),
+                        height: Val::Px(40.0),
+                        display: Display::None,
+                        ..default()
+                    },
+                    HudSkillIcon(slot),
+                ));
+                // 图标缺失时的文字兜底（技能名/ID）。
+                cell.spawn((
+                    label(11.0, WHITE, "-"),
+                    HudSkillPart {
+                        slot,
+                        part: SkillPart::Name,
+                    },
+                ));
+                cell.spawn((
+                    label(11.0, GREEN, ""),
+                    HudSkillPart {
+                        slot,
+                        part: SkillPart::Cooldown,
+                    },
+                ));
+            });
+        }
+    });
+}
+
+/// 屏幕中上：玩家前摇/施法进度条（空闲时隐藏）。
+fn spawn_cast_bar(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(28.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            display: Display::None,
+            ..default()
+        },
+        HudCastRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn(Node {
+            width: Val::Px(420.0),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(2.0),
+            ..default()
+        })
+        .with_children(|column| {
+            column.spawn((label(14.0, GOLD, "CASTING"), HudCastLabel));
+            column
+                .spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        height: Val::Px(12.0),
+                        ..default()
+                    },
+                    BackgroundColor(BAR_BG),
+                ))
+                .with_children(|bar| {
+                    bar.spawn((
+                        Node {
+                            width: Val::Percent(0.0),
+                            height: Val::Percent(100.0),
+                            ..default()
+                        },
+                        BackgroundColor(ORANGE),
+                        HudCastFill,
+                    ));
+                });
+        });
+    });
+}
+
+/// 屏幕中央偏下：反应窗口提示（无窗口时隐藏）。
+fn spawn_reaction_prompt(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(44.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            display: Display::None,
+            ..default()
+        },
+        HudReactRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((
+            Node {
+                padding: UiRect::all(Val::Px(8.0)),
+                border: UiRect::all(Val::Px(2.0)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.28, 0.10, 0.02, 0.92)),
+            BorderColor::all(GOLD),
+        ))
+        .with_children(|box_node| {
+            box_node.spawn((
+                label(20.0, Color::srgb(1.0, 0.92, 0.55), "SPACE: INTERRUPT"),
+                HudReactText,
+            ));
+        });
+    });
+}
+
+/// 右上：战斗日志（最近 6 条，新的在下面）。
+fn spawn_combat_log(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            right: Val::Px(16.0),
+            top: Val::Px(16.0),
+            width: Val::Px(340.0),
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(1.0),
+            padding: UiRect::all(Val::Px(8.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            ..default()
+        },
+        BackgroundColor(HUD_PANEL),
+        BorderColor::all(PANEL_BORDER),
+        Name::new("hud_combat_log"),
+    ))
+    .with_children(|panel| {
+        panel.spawn(label(13.0, GOLD, "COMBAT LOG"));
+        for index in 0..LOG_LINES {
+            panel.spawn((
+                label(12.0, Color::srgba(0.86, 0.86, 0.82, 0.9), ""),
+                HudLogLine(index),
+            ));
+        }
+    });
+}
+
+/// 左下：操作说明。
+fn spawn_controls(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(16.0),
+        bottom: Val::Px(14.0),
+        flex_direction: FlexDirection::Column,
+        row_gap: Val::Px(1.0),
+        ..default()
+    })
+    .with_children(|panel| {
+        for line in [
+            "WASD  move",
+            "1-4  cast",
+            "Tab  target",
+            "Space  react",
+            "Esc  pause",
+        ] {
+            panel.spawn(label(12.0, Color::srgba(0.84, 0.84, 0.80, 0.82), line));
+        }
+    });
+}
+
+/// 顶部中央：波次指示。
+fn spawn_wave_banner(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        top: Val::Px(14.0),
+        width: Val::Percent(100.0),
+        justify_content: JustifyContent::Center,
+        ..default()
+    })
+    .with_children(|wrap| {
+        wrap.spawn((label(16.0, GOLD, "WAVE 1 / 2"), HudWaveText));
+    });
+}
+
+/// 屏幕中央：CLEAR / DEFEATED（默认隐藏）。
+fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(32.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            display: Display::None,
+            ..default()
+        },
+        HudResultRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((label(64.0, GOLD, "CLEAR!"), HudResultText));
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 更新系统
+// ---------------------------------------------------------------------------
+
+/// 写回一行 UI 文本（值没变就不触发变更检测，省布局重排）。
+fn set_text(text: &mut Text, value: &str) {
+    if text.0 != value {
+        text.0.clear();
+        text.0.push_str(value);
+    }
+}
+
+/// 左上 HP/MP 条与数值。
+fn update_vitals(
+    player: Query<(&Health, &CasterResources), With<Player>>,
+    mut fills: Query<
+        (&mut Node, Option<&HudHpFill>, Option<&HudMpFill>),
+        Or<(With<HudHpFill>, With<HudMpFill>)>,
+    >,
+    mut texts: Query<&mut Text, With<HudVitalsText>>,
+) {
+    let Ok((health, resources)) = player.single() else {
+        return;
+    };
+    let hp_pct = percent(health.current, health.max);
+    let mp_pct = percent(resources.mana, resources.max_mana);
+    for (mut node, hp, mp) in &mut fills {
+        if hp.is_some() {
+            node.width = Val::Percent(hp_pct);
+        }
+        if mp.is_some() {
+            node.width = Val::Percent(mp_pct);
+        }
+    }
+    let value = format!(
+        "HP {}/{}    MP {}/{}",
+        health.current.max(0),
+        health.max.max(0),
+        resources.mana.max(0),
+        resources.max_mana.max(0)
+    );
+    for mut text in &mut texts {
+        set_text(&mut text, &value);
+    }
+}
+
+fn percent(current: i32, max: i32) -> f32 {
+    if max <= 0 {
+        return 0.0;
+    }
+    (current.max(0) as f32 / max as f32).clamp(0.0, 1.0) * 100.0
+}
+
+/// 底部技能栏：真图标（PixelForge `icons/*.png`）+ 冷却；图标不可用时回退技能名文字。
+fn update_skill_bar(
+    player: Query<&TalentBook, With<Player>>,
+    talents: Res<Assets<TalentAsset>>,
+    visuals: Res<VisualAssets>,
+    images: Res<Assets<Image>>,
+    mut nodes: Query<
+        (
+            &mut Node,
+            Option<&mut Text>,
+            Option<&mut TextColor>,
+            Option<&mut ImageNode>,
+            Option<&HudSkillPart>,
+            Option<&HudSkillIcon>,
+        ),
+        Or<(With<HudSkillPart>, With<HudSkillIcon>)>,
+    >,
+) {
+    /// 一个技能格解析后的展示数据。
+    struct SlotData {
+        name: String,
+        cooldown_remaining: f32,
+        icon: Option<Handle<Image>>,
+    }
+
+    // 先把玩家技能书解析成槽位数据，避免在查询循环里反复借 book/assets。
+    let mut slots: [Option<SlotData>; SKILL_SLOTS] = std::array::from_fn(|_| None);
+    if let Ok(book) = player.single() {
+        for (slot, data) in slots.iter_mut().enumerate() {
+            let Some(entry) = book.entries.get(slot) else {
+                continue;
+            };
+            let asset = talents.get(&entry.handle);
+            // 图标只在真素材已加载时用；否则回退文字（不 panic、不显示空白）。
+            let icon = asset
+                .and_then(|asset| visuals.icon_for_talent(&asset.id))
+                .filter(|handle| images.get(handle.id()).is_some())
+                .cloned();
+            *data = Some(SlotData {
+                name: asset.map_or_else(
+                    || "...".to_string(),
+                    |asset| safe_label(&asset.name, &asset.id),
+                ),
+                cooldown_remaining: entry.cooldown_remaining,
+                icon,
+            });
+        }
+    }
+
+    for (mut node, text, color, image_node, part, icon_marker) in &mut nodes {
+        // --- 图标实体 ---
+        if let Some(icon_marker) = icon_marker {
+            let icon = slots
+                .get(icon_marker.0)
+                .and_then(|slot| slot.as_ref())
+                .and_then(|data| data.icon.clone());
+            match icon {
+                Some(handle) => {
+                    if let Some(mut image_node) = image_node {
+                        image_node.image = handle.clone();
+                        image_node.image_mode = NodeImageMode::Stretch;
+                        image_node.color = Color::WHITE;
+                    }
+                    // 等比缩放到 40 高（不同图标宽高比不同）。
+                    let size = images
+                        .get(handle.id())
+                        .map_or(Vec2::new(60.0, 66.0), |image| image.size().as_vec2());
+                    let scale = 40.0 / size.y.max(1.0);
+                    node.width = Val::Px((size.x * scale).clamp(18.0, 88.0));
+                    node.height = Val::Px(40.0);
+                    if node.display != Display::Flex {
+                        node.display = Display::Flex;
+                    }
+                }
+                None => {
+                    if node.display != Display::None {
+                        node.display = Display::None;
+                    }
+                }
+            }
+            continue;
+        }
+
+        let Some(part) = part else {
+            continue;
+        };
+        let data = slots.get(part.slot).and_then(|slot| slot.as_ref());
+        match part.part {
+            SkillPart::Key => {
+                // 数字键在构建时已写好，这里只按是否学会调颜色。
+                if let Some(mut color) = color {
+                    color.0 = if data.is_some() { GOLD } else { DIM };
+                }
+            }
+            SkillPart::Name => {
+                let value = data.map_or_else(|| "--".to_string(), |data| data.name.clone());
+                if let Some(mut text) = text {
+                    set_text(&mut text, &value);
+                }
+                if let Some(mut color) = color {
+                    color.0 = if data.is_some() { WHITE } else { DIM };
+                }
+                // 有真图标时隐藏文字，否则显示（回退路径）。
+                let show = data.and_then(|data| data.icon.as_ref()).is_none();
+                let display = if show { Display::Flex } else { Display::None };
+                if node.display != display {
+                    node.display = display;
+                }
+            }
+            SkillPart::Cooldown => {
+                let on_cooldown = data.is_some_and(|data| data.cooldown_remaining > 0.05);
+                let value = match data {
+                    Some(data) if on_cooldown => format!("CD {:.1}s", data.cooldown_remaining),
+                    Some(_) => "READY".to_string(),
+                    None => String::new(),
+                };
+                if let Some(mut text) = text {
+                    set_text(&mut text, &value);
+                }
+                if let Some(mut color) = color {
+                    color.0 = if on_cooldown { ORANGE } else { GREEN };
+                }
+            }
+        }
+    }
+}
+
+/// 屏幕中上施法/前摇进度条。
+fn update_cast_bar(
+    player: Query<&CastState, With<Player>>,
+    talents: Res<Assets<TalentAsset>>,
+    mut roots: Query<&mut Node, With<HudCastRoot>>,
+    mut fills: Query<&mut Node, (With<HudCastFill>, Without<HudCastRoot>)>,
+    mut labels: Query<&mut Text, With<HudCastLabel>>,
+) {
+    let cast = player.single().ok().filter(|cast| cast.is_busy());
+    for mut root in &mut roots {
+        let display = if cast.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    match cast {
+        Some(cast) => {
+            let progress = if cast.windup > 0.0 {
+                (cast.elapsed / cast.windup).clamp(0.0, 1.0)
+            } else if cast.phase == CastPhase::Idle {
+                0.0
+            } else {
+                1.0
+            };
+            let name = cast
+                .talent
+                .as_ref()
+                .and_then(|handle| talents.get(handle))
+                .map(|asset| safe_label(&asset.name, &asset.id))
+                .unwrap_or_else(|| "-".to_string());
+            let width = if cast.phase == CastPhase::Windup {
+                progress * 100.0
+            } else {
+                100.0
+            };
+            for mut fill in &mut fills {
+                fill.width = Val::Percent(width);
+            }
+            let value = format!(
+                "{} {}  {}%",
+                phase_label(cast.phase),
+                name,
+                (progress * 100.0).round() as i32
+            );
+            for mut label in &mut labels {
+                set_text(&mut label, &value);
+            }
+        }
+        None => {
+            for mut fill in &mut fills {
+                fill.width = Val::Percent(0.0);
+            }
+        }
+    }
+}
+
+fn phase_label(phase: CastPhase) -> &'static str {
+    match phase {
+        CastPhase::Idle => "READY",
+        CastPhase::Windup => "CASTING",
+        CastPhase::Active => "HIT",
+        CastPhase::Recovery => "RECOVER",
+        CastPhase::Cooldown => "COOLDOWN",
+    }
+}
+
+/// 中央反应窗口提示。
+fn update_reaction_prompt(
+    player: Query<&ReactWindow, With<Player>>,
+    talents: Res<Assets<TalentAsset>>,
+    mut roots: Query<&mut Node, With<HudReactRoot>>,
+    mut texts: Query<&mut Text, With<HudReactText>>,
+) {
+    let window = player.single().ok();
+    for mut root in &mut roots {
+        let display = if window.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    if let Some(window) = window {
+        // `ReactKind` 是领域私有 enum，这里只 Debug 格式化用于显示，不 match。
+        let kind = format!("{:?}", window.allowed).to_ascii_uppercase();
+        let talent = talents
+            .get(&window.talent)
+            .map(|asset| safe_label(&asset.name, &asset.id))
+            .unwrap_or_else(|| "react".to_string());
+        let value = format!("SPACE: {kind} [{talent}]");
+        for mut text in &mut texts {
+            set_text(&mut text, &value);
+        }
+    }
+}
+
+/// 右侧战斗日志：新的在下。
+fn update_combat_log(log: Option<Res<CombatLog>>, mut lines: Query<(&HudLogLine, &mut Text)>) {
+    let Some(log) = log else {
+        return;
+    };
+    let total = log.lines.len();
+    let first = total.saturating_sub(LOG_LINES);
+    for (marker, mut text) in &mut lines {
+        let value = log
+            .lines
+            .get(first + marker.0)
+            .map(String::as_str)
+            .unwrap_or("");
+        set_text(&mut text, value);
+    }
+}
+
+/// 顶部波次。
+fn update_wave_text(
+    arena: Option<Res<ArenaState>>,
+    mut texts: Query<&mut Text, With<HudWaveText>>,
+) {
+    let Some(arena) = arena else {
+        return;
+    };
+    let value = format!("WAVE {} / {}", arena.wave.max(1), arena.total_waves.max(1));
+    for mut text in &mut texts {
+        set_text(&mut text, &value);
+    }
+}
+
+/// 中央胜负横幅。
+fn update_result_banner(
+    arena: Option<Res<ArenaState>>,
+    mut roots: Query<&mut Node, With<HudResultRoot>>,
+    mut texts: Query<(&mut Text, &mut TextColor), With<HudResultText>>,
+) {
+    let Some(arena) = arena else {
+        return;
+    };
+    let outcome = if arena.failed {
+        Some(("DEFEATED", Color::srgb(0.92, 0.26, 0.20)))
+    } else if arena.cleared {
+        Some(("CLEAR!", GOLD))
+    } else {
+        None
+    };
+    for mut root in &mut roots {
+        let display = if outcome.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    if let Some((value, color)) = outcome {
+        for (mut text, mut text_color) in &mut texts {
+            set_text(&mut text, value);
+            text_color.0 = color;
+        }
+    }
+}
+
+/// `DamageApplied` → 目标头顶 `Text2d` 飘字（crit 黄色大字、miss 灰色）。
+fn spawn_damage_texts(
+    mut commands: Commands,
+    mut messages: MessageReader<DamageApplied>,
+    footprints: Query<&Footprint>,
+    mut counter: Local<u32>,
+) {
+    for applied in messages.read() {
+        let Ok(footprint) = footprints.get(applied.target) else {
+            continue;
+        };
+        let world = tile_to_world(footprint.origin);
+        *counter = counter.wrapping_add(1);
+        // 同一目标连续受击时左右错开，避免数字完全重叠。
+        let jitter = ((*counter % 5) as f32 - 2.0) * 5.0;
+        let (value, size, color) = if !applied.hit {
+            ("MISS".to_string(), 18.0, Color::srgb(0.78, 0.78, 0.82))
+        } else if applied.crit {
+            (
+                format!("CRIT {}!", applied.amount),
+                30.0,
+                Color::srgb(1.0, 0.86, 0.18),
+            )
+        } else {
+            (
+                format!("-{}", applied.amount),
+                20.0,
+                Color::srgb(1.0, 0.44, 0.32),
+            )
+        };
+        commands.spawn((
+            Text2d::new(value),
+            TextFont::from_font_size(size),
+            TextColor(color),
+            Transform::from_xyz(world.x + jitter, world.y + 20.0, 6.0),
+            FloatingDamage {
+                age: 0.0,
+                ttl: 0.9,
+                rise: 34.0,
+                base_color: color,
+            },
+            Name::new("damage_text"),
+        ));
+    }
+}
+
+/// 飘字：上飘 + 淡出 + TTL despawn。
+fn update_floating_texts(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut texts: Query<(Entity, &mut FloatingDamage, &mut Transform, &mut TextColor)>,
+) {
+    let dt = time.delta_secs();
+    for (entity, mut floating, mut transform, mut color) in &mut texts {
+        floating.age += dt;
+        let t = (floating.age / floating.ttl).clamp(0.0, 1.0);
+        transform.translation.y += floating.rise * dt;
+        let base = floating.base_color.to_srgba();
+        color.0 = Color::srgba(base.red, base.green, base.blue, 1.0 - t);
+        if floating.age >= floating.ttl {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 文本兜底
+// ---------------------------------------------------------------------------
+
+/// 中文风险兜底：名字是纯 ASCII 就用名字，否则用 id（数据里的中文名在默认字体下是方块）。
+fn safe_label(name: &str, id: &str) -> String {
+    let trimmed = name.trim();
+    if !trimmed.is_empty() && trimmed.is_ascii() {
+        trimmed.to_string()
+    } else if !id.is_empty() {
+        id.to_string()
+    } else {
+        "?".to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_label_falls_back_to_id_for_non_ascii() {
+        assert_eq!(safe_label("spark", "spark"), "spark");
+        assert_eq!(safe_label("火花", "spark"), "spark");
+        assert_eq!(safe_label("", "fireball"), "fireball");
+        assert_eq!(safe_label("", ""), "?");
+    }
+
+    #[test]
+    fn percent_clamps() {
+        assert_eq!(percent(30, 60), 50.0);
+        assert_eq!(percent(-5, 60), 0.0);
+        assert_eq!(percent(90, 60), 100.0);
+        assert_eq!(percent(1, 0), 0.0);
+    }
+
+    #[test]
+    fn phase_labels_are_ascii() {
+        for phase in [
+            CastPhase::Idle,
+            CastPhase::Windup,
+            CastPhase::Active,
+            CastPhase::Recovery,
+            CastPhase::Cooldown,
+        ] {
+            assert!(phase_label(phase).is_ascii());
+        }
+    }
+}

@@ -1,0 +1,442 @@
+//! M1 战斗管线测试：命中/暴击/护甲/抗性/穿透/平减/掩体顺序 + 投射物飞行/命中。
+//!
+//! 伤害阶段用纯函数 `damage_stages` 直接测顺序（不受随机影响）；
+//! 命中/暴击的掷骰在 `damage_system` 里用种子随机测（同一 seed 可复现）。
+
+use bevy::asset::{Assets, Handle};
+use bevy::prelude::*;
+use content::combat::cast::{CastRequest, CastState};
+use content::combat::projectile::Projectile;
+use content::combat::systems::{
+    DamageApplied, DamageEvent, build_schedule, build_world, damage_stages, step, step_n,
+};
+use content::components::{
+    Attributes, CasterResources, CombatStats, DamageReduction, Health, Penetrations, Resistances,
+};
+use content::loaders::damage_loader::{DamageTypeAsset, PowerKind};
+use content::loaders::talent_loader::{
+    CooldownFrom, DistanceMetric, InterruptClass, ProjectileBehavior, ProjectileSpec, ResourceCost,
+    ScalingCurve, TalentAsset, TalentKind, TalentLevels, TargetShape, Targeting, TargetingSpec,
+};
+use prototype::spatial::{Footprint, TilePos};
+
+// ---------------------------------------------------------------------------
+// 纯伤害阶段测试
+// ---------------------------------------------------------------------------
+
+fn stats() -> CombatStats {
+    CombatStats::default()
+}
+
+fn physical_type() -> DamageTypeAsset {
+    DamageTypeAsset {
+        id: "physical".into(),
+        name: "物理".into(),
+        power_kind: PowerKind::Physical,
+        resist_key: Some("physical".into()),
+        environmental: false,
+    }
+}
+
+fn fire_type() -> DamageTypeAsset {
+    DamageTypeAsset {
+        id: "fire".into(),
+        name: "火焰".into(),
+        power_kind: PowerKind::Spell,
+        resist_key: Some("fire".into()),
+        environmental: false,
+    }
+}
+
+#[test]
+fn damage_stages_armor_uses_hardiness_cap() {
+    let attacker = CombatStats {
+        armor_pen: 0,
+        ..stats()
+    };
+    let mut defender = stats();
+    defender.armor = 50;
+    defender.hardiness = 0.30;
+    let outcome = damage_stages(
+        100,
+        true,
+        false,
+        true,
+        Some(&attacker),
+        Some(&defender),
+        Some(&physical_type()),
+        None,
+        None,
+        None,
+        0.0,
+        false,
+    );
+    assert_eq!(outcome.amount, 70, "护甲最多吸收 30% 伤害");
+}
+
+#[test]
+fn damage_stages_armor_penetration_reduces_armor() {
+    let attacker = CombatStats {
+        armor_pen: 40,
+        ..stats()
+    };
+    let mut defender = stats();
+    defender.armor = 50;
+    defender.hardiness = 1.0;
+    let outcome = damage_stages(
+        100,
+        true,
+        false,
+        true,
+        Some(&attacker),
+        Some(&defender),
+        Some(&physical_type()),
+        None,
+        None,
+        None,
+        0.0,
+        false,
+    );
+    assert_eq!(outcome.amount, 90, "50 护甲 - 40 穿透 = 吸收 10");
+}
+
+#[test]
+fn damage_stages_crit_then_armor_then_resist_then_reduction_then_cover() {
+    let attacker = CombatStats {
+        armor_pen: 0,
+        crit_mult: 1.5,
+        ..stats()
+    };
+    let mut defender = stats();
+    defender.armor = 20;
+    defender.hardiness = 1.0;
+    let resistances = Resistances::default().with("physical", 0.50);
+    let penetrations = Penetrations::default().with("physical", 0.10);
+    let reductions = DamageReduction::default().with("physical", 5);
+
+    // 100 → 暴击 150 → 护甲 -20 = 130 → 抗性(50%-10%=40%) = 78 → 平减 -5 = 73 → 掩体 50% = 36.5 → 37
+    let outcome = damage_stages(
+        100,
+        true,
+        true,
+        true,
+        Some(&attacker),
+        Some(&defender),
+        Some(&physical_type()),
+        Some(&resistances),
+        Some(&penetrations),
+        Some(&reductions),
+        0.5,
+        false,
+    );
+    assert_eq!(outcome.amount, 37);
+    assert!(outcome.hit && outcome.crit);
+}
+
+#[test]
+fn spell_damage_skips_armor_but_keeps_resist() {
+    let mut defender = stats();
+    defender.armor = 100;
+    defender.hardiness = 1.0;
+    let resistances = Resistances::default().with("fire", 0.30);
+    let outcome = damage_stages(
+        100,
+        true,
+        false,
+        true,
+        Some(&stats()),
+        Some(&defender),
+        Some(&fire_type()),
+        Some(&resistances),
+        None,
+        None,
+        0.0,
+        false,
+    );
+    assert_eq!(outcome.amount, 70, "法术不吃护甲，吃 30% 火抗");
+}
+
+#[test]
+fn dot_skips_hit_crit_and_armor_but_keeps_resist_and_reduction() {
+    let mut defender = stats();
+    defender.armor = 100;
+    defender.hardiness = 1.0;
+    let resistances = Resistances::default().with("fire", 0.50);
+    let reductions = DamageReduction::default().with("fire", 2);
+    let outcome = damage_stages(
+        100,
+        true,
+        false,
+        false, // DoT：不是攻击
+        Some(&stats()),
+        Some(&defender),
+        Some(&fire_type()),
+        Some(&resistances),
+        None,
+        Some(&reductions),
+        0.0,
+        true,
+    );
+    assert_eq!(outcome.amount, 48, "100 → 抗性 50% = 50 → 平减 2 = 48");
+}
+
+#[test]
+fn environmental_damage_skips_resist() {
+    let mut fire = fire_type();
+    fire.environmental = true;
+    let resistances = Resistances::default().with("fire", 0.90);
+    let outcome = damage_stages(
+        100,
+        true,
+        false,
+        false,
+        None,
+        None,
+        Some(&fire),
+        Some(&resistances),
+        None,
+        None,
+        0.0,
+        true,
+    );
+    assert_eq!(outcome.amount, 100, "环境伤害跳过抗性");
+}
+
+#[test]
+fn miss_deals_zero() {
+    let outcome = damage_stages(
+        100, false, false, true, None, None, None, None, None, None, 0.0, false,
+    );
+    assert_eq!(outcome.amount, 0);
+    assert!(!outcome.hit);
+}
+
+// ---------------------------------------------------------------------------
+// damage_system 掷骰测试
+// ---------------------------------------------------------------------------
+
+#[derive(Resource, Default)]
+struct AppliedLog(Vec<DamageApplied>);
+
+fn collect_applied(mut reader: MessageReader<DamageApplied>, mut log: ResMut<AppliedLog>) {
+    for applied in reader.read() {
+        log.0.push(applied.clone());
+    }
+}
+
+#[test]
+fn damage_system_rolls_hit_and_crit_deterministically() {
+    let mut world = build_world();
+    let mut schedule = Schedule::default();
+    schedule.add_systems((content::combat::systems::damage_system, collect_applied).chain());
+    world.init_resource::<AppliedLog>();
+
+    // 攻方命中 95%（Accuracy 极大），守方闪避 0；暴击 100%。
+    let attacker = world
+        .spawn(CombatStats {
+            accuracy: 10_000,
+            crit_chance: 1.0,
+            ..Default::default()
+        })
+        .id();
+    let target = world
+        .spawn((
+            Health::new(10_000),
+            CombatStats {
+                evasion: 0,
+                armor: 0,
+                hardiness: 0.0,
+                ..Default::default()
+            },
+        ))
+        .id();
+
+    for _ in 0..100 {
+        world.write_message(DamageEvent {
+            source: Some(attacker),
+            target,
+            amount: 10,
+            damage_type: None,
+            is_attack: true,
+            ignores_cover: true,
+        });
+    }
+    schedule.run(&mut world);
+
+    let log = world.resource::<AppliedLog>();
+    assert_eq!(log.0.len(), 100);
+    let hits = log.0.iter().filter(|applied| applied.hit).count();
+    assert!(hits > 80, "95% 命中率下 100 次应大多数命中，实际 {hits}");
+    assert!(
+        log.0.iter().any(|applied| applied.crit),
+        "暴击率 100% 应至少有一次暴击"
+    );
+    let crits: Vec<_> = log.0.iter().filter(|applied| applied.crit).collect();
+    assert_eq!(crits.len(), hits, "命中后全部暴击");
+}
+
+// ---------------------------------------------------------------------------
+// 投射物测试
+// ---------------------------------------------------------------------------
+
+fn projectile_talent(
+    id: &str,
+    behavior: ProjectileBehavior,
+    mode: Targeting,
+    shape: TargetShape,
+) -> TalentAsset {
+    TalentAsset {
+        id: id.into(),
+        name: id.into(),
+        class_id: "test".into(),
+        branch: "test".into(),
+        kind: TalentKind::Channel,
+        damage_type: None,
+        base_damage: 10,
+        scaling: ScalingCurve::None,
+        levels: TalentLevels {
+            max_level: 1,
+            damage_curve: vec![1.0],
+            cooldown_curve: vec![1.0],
+        },
+        windup: 0.0,
+        active: 0.0,
+        recovery: 0.0,
+        cooldown: 0.0,
+        cooldown_from: CooldownFrom::WindupStart,
+        interrupt_class: InterruptClass::None,
+        interrupt_cooldown: 0.0,
+        react: None,
+        resource_cost: ResourceCost::default(),
+        targeting: TargetingSpec {
+            mode,
+            shape,
+            range: 10,
+            metric: DistanceMetric::Chebyshev,
+        },
+        projectile: Some(ProjectileSpec {
+            behavior,
+            speed: 120.0,
+        }),
+        applies: vec![],
+        variants: vec![],
+        requires_chain: None,
+    }
+}
+
+fn spawn_caster(world: &mut World, talent: Handle<TalentAsset>) -> Entity {
+    world
+        .spawn((
+            Attributes::default(),
+            CasterResources::new(100, 100),
+            content::combat::talent_book::TalentBook::from_handles([talent]),
+            Footprint::single(TilePos::new(0, 0)),
+        ))
+        .id()
+}
+
+#[test]
+fn projectile_flies_and_aoe_falls_off() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+
+    let talent = world
+        .resource_mut::<Assets<TalentAsset>>()
+        .add(projectile_talent(
+            "fireball",
+            ProjectileBehavior::Lobbed,
+            Targeting::Ground,
+            TargetShape::Circle { radius: 1 },
+        ));
+    let caster = spawn_caster(&mut world, talent.clone());
+    let center = world
+        .spawn((Health::new(100), Footprint::single(TilePos::new(2, 0))))
+        .id();
+    let ring = world
+        .spawn((Health::new(100), Footprint::single(TilePos::new(2, 1))))
+        .id();
+    let outside = world
+        .spawn((Health::new(100), Footprint::single(TilePos::new(5, 5))))
+        .id();
+
+    world.write_message(CastRequest {
+        actor: caster,
+        talent: talent.clone(),
+        target: None,
+        target_pos: Some(TilePos::new(2, 0)),
+    });
+
+    // 起飞 + 飞行 + 命中：最多 10 步足够（speed=120）。
+    step_n(&mut world, &mut schedule, 10);
+    assert_eq!(projectile_count(&mut world), 0, "投射物应已命中并 despawn");
+
+    let health = |entity| world.get::<Health>(entity).unwrap().current;
+    assert_eq!(health(center), 90, "中心 100% 伤害");
+    assert_eq!(health(ring), 95, "外围 50% 衰减");
+    assert_eq!(health(outside), 100, "范围外不命中");
+}
+
+#[test]
+fn unit_projectile_hits_locked_target_outside_shape() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+
+    let talent = world
+        .resource_mut::<Assets<TalentAsset>>()
+        .add(projectile_talent(
+            "magic_missile",
+            ProjectileBehavior::Locked,
+            Targeting::Unit,
+            TargetShape::Point,
+        ));
+    let caster = spawn_caster(&mut world, talent.clone());
+    let target = world
+        .spawn((Health::new(100), Footprint::single(TilePos::new(6, 6))))
+        .id();
+
+    world.write_message(CastRequest {
+        actor: caster,
+        talent: talent.clone(),
+        target: Some(target),
+        target_pos: None,
+    });
+    step_n(&mut world, &mut schedule, 20);
+    assert_eq!(world.get::<Health>(target).unwrap().current, 90);
+}
+
+#[test]
+fn cast_request_with_projectile_creates_projectile_then_cleans_up() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let talent = world
+        .resource_mut::<Assets<TalentAsset>>()
+        .add(projectile_talent(
+            "slow_bolt",
+            ProjectileBehavior::Lobbed,
+            Targeting::Ground,
+            TargetShape::Point,
+        ));
+    // speed 120 → 距离 5 约 0.042s；windup 0 → 第一步起手，第二步后仍在飞或已命中。
+    let caster = spawn_caster(&mut world, talent.clone());
+    world.write_message(CastRequest {
+        actor: caster,
+        talent,
+        target: None,
+        target_pos: Some(TilePos::new(5, 0)),
+    });
+    step(&mut world, &mut schedule);
+    let cast = world.get::<CastState>(caster).expect("CastState");
+    assert_eq!(
+        cast.phase,
+        content::combat::cast::CastPhase::Idle,
+        "0 时长动作立即结束"
+    );
+    // 投射物可能已在同一帧命中；能量守恒地断言最终没有残留。
+    step_n(&mut world, &mut schedule, 5);
+    assert_eq!(projectile_count(&mut world), 0);
+}
+
+fn projectile_count(world: &mut World) -> usize {
+    let mut query = world.query::<&Projectile>();
+    query.iter(world).count()
+}

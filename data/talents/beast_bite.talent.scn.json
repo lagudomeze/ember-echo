@@ -1,0 +1,44 @@
+{
+  "id": "beast_bite",
+  "name": "撕咬",
+  "class_id": "monster",
+  "branch": "monster",
+  "kind": "instant",
+  "damage_type": "physical",
+  "base_damage": 5,
+  "scaling": "monster_dpr",
+  "levels": {
+    "max_level": 1,
+    "damage_curve": [
+      1.0
+    ],
+    "cooldown_curve": [
+      1.0
+    ]
+  },
+  "windup": 0.2,
+  "active": 0.0,
+  "recovery": 0.5,
+  "cooldown": 0.0,
+  "cooldown_from": "windup_start",
+  "interrupt_class": "physical",
+  "interrupt_cooldown": 0.0,
+  "react": null,
+  "resource_cost": {
+    "kind": "stamina",
+    "base": 0,
+    "per_level": 0.0
+  },
+  "targeting": {
+    "mode": "unit",
+    "shape": {
+      "kind": "point"
+    },
+    "range": 1,
+    "metric": "chebyshev"
+  },
+  "projectile": null,
+  "applies": [],
+  "variants": [],
+  "requires_chain": null
+}

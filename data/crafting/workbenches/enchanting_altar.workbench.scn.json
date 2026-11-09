@@ -1,0 +1,9 @@
+{
+  "id": "enchanting_altar",
+  "name": "附魔祭坛",
+  "kind": "enchanting_altar",
+  "tier": 2,
+  "recipe_kinds": ["enchanting"],
+  "interaction_radius": 1.0,
+  "craft_speed": 0.8
+}

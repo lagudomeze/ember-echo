@@ -1,0 +1,16 @@
+{
+  "id": "recipe_minor_healing_potion",
+  "name": "调配初级治疗药水",
+  "kind": "alchemy",
+  "tier": 1,
+  "target": null,
+  "inputs": [
+    { "slot": "essence", "object": "life_essence", "count": 2 }
+  ],
+  "output": { "object": "minor_healing_potion", "count": 1 },
+  "byproducts": [],
+  "workbench": "alchemy_table",
+  "skill": { "kind": "alchemy", "level": 1 },
+  "time": 3.0,
+  "description": "生命精华兑水，回 30% 最大生命。"
+}
