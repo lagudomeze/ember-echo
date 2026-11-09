@@ -14,11 +14,13 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use bevy::prelude::*;
 use content::combat::cast::{CastRequest, CastState};
+use content::combat::react::{ReactChoice, ReactWindow};
 use content::combat::talent_book::TalentBook;
 use content::components::{AiBrain, Health};
 use content::loaders::ai_loader::AiProfileAsset;
 use content::loaders::talent_loader::TalentAsset;
 use content::voxel::query::VoxelWorld;
+use prototype::random::{Chance, Random};
 use prototype::spatial::{Footprint, TilePos, chebyshev};
 
 use crate::Player;
@@ -40,6 +42,8 @@ pub struct AiTimers {
     pub blocked_streak: HashMap<Entity, u32>,
     /// 正在执行的侧向绕行：(方向, 剩余拍数)。
     pub detour: HashMap<Entity, (TilePos, u32)>,
+    /// 每个单位已经对哪个反应窗口掷过骰（`source_cast` + 到期时刻，避免同一窗口逐帧重复判定）。
+    pub react_attempted: HashMap<Entity, (Entity, f32)>,
 }
 
 pub struct AiPlugin;
@@ -47,7 +51,66 @@ pub struct AiPlugin;
 impl Plugin for AiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<AiTimers>()
-            .add_systems(FixedUpdate, ai_decide_system.in_set(AppSet::Decide));
+            .add_systems(FixedUpdate, ai_decide_system.in_set(AppSet::Decide))
+            // 反应判定放 `Update`：反应窗口暂停期间 `FixedUpdate` 整条冻结，
+            // 若挂在固定步长上，怪物会跟着玩家一起被冻住、永远等不到选择。
+            // 这里写出的 `ReactChoice` 是缓冲消息，暂停解除后由 content 统一消费。
+            .add_systems(Update, ai_react_system);
+    }
+}
+
+/// 怪物反应：窗口对应的反应技可用时，按 `reaction_chance` 掷骰写 `ReactChoice`。
+///
+/// 每个窗口只掷一次（`AiTimers::react_attempted`），避免按帧重复判定把概率放大。
+fn ai_react_system(
+    mut timers: ResMut<AiTimers>,
+    brains: Query<(Entity, &AiBrain, &TalentBook, Option<&ReactWindow>), Without<Player>>,
+    profiles: Res<Assets<AiProfileAsset>>,
+    mut random: Option<ResMut<Random>>,
+    mut choices: MessageWriter<ReactChoice>,
+) {
+    for (entity, brain, book, window) in &brains {
+        let Some(window) = window else {
+            timers.react_attempted.remove(&entity);
+            continue;
+        };
+        let Some(profile) = profiles.get(&brain.profile) else {
+            continue;
+        };
+        // 只对档案里登记过、且当前可用的反应技掷骰。
+        if !profile
+            .reaction_talents
+            .iter()
+            .any(|talent| talent.id() == window.talent.id())
+        {
+            continue;
+        }
+        let Some(entry) = book.entry(&window.talent) else {
+            continue;
+        };
+        if !entry.react_ready || entry.cooldown_remaining > 0.0 {
+            continue;
+        }
+        if timers.react_attempted.get(&entity) == Some(&(window.source_cast, window.expires_at)) {
+            continue;
+        }
+        timers
+            .react_attempted
+            .insert(entity, (window.source_cast, window.expires_at));
+
+        let chance =
+            Chance::from_percent((profile.reaction_chance.clamp(0.0, 1.0) * 100.0).round() as i32);
+        let reacts = match random.as_mut() {
+            Some(rng) => chance.roll(&mut ***rng),
+            // 无随机源（极简测试）时只有必定触发才反应，保持确定性。
+            None => profile.reaction_chance >= 1.0,
+        };
+        if reacts {
+            choices.write(ReactChoice {
+                actor: entity,
+                kind: window.allowed,
+            });
+        }
     }
 }
 
@@ -192,20 +255,20 @@ fn ai_decide_system(
             continue;
         }
 
-        // 2) 技能：距离在技能 range 内、冷却好、资产已加载 → 取 priority 最高者。
+        // 2) 技能：距离在天赋资产射程内、冷却好、资产已加载 → 取 priority 最高者。
+        // 射程以 `TalentAsset.targeting.range` 为准，避免 AI 与权威侧各用一份数据。
         let mut best_skill: Option<usize> = None;
         for (index, skill) in profile.skills.iter().enumerate() {
-            let skill_range = skill.range.max(1) as u32;
-            if distance > skill_range {
+            let Some(talent_asset) = talents.get(&skill.talent) else {
+                continue;
+            };
+            if distance > talent_asset.targeting.range.max(1) {
                 continue;
             }
             let Some(entry) = book.entry(&skill.talent) else {
                 continue;
             };
             if entry.cooldown_remaining > 0.0 {
-                continue;
-            }
-            if talents.get(&skill.talent).is_none() {
                 continue;
             }
             let better =
@@ -285,4 +348,146 @@ fn issue_move(
 ) {
     timers.pending_move_pos.insert(entity, pos);
     moves.write(MoveRequest { actor: entity, dir });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use content::combat::cast::{CastPhase, CastRequest, CastState};
+    use content::combat::react::ReactKind;
+    use content::components::{Attributes, CasterResources, Faction};
+    use content::loaders::talent_loader::{
+        CooldownFrom, InterruptClass, ReactSpec, ResourceCost, ScalingCurve, TalentKind,
+        TalentLevels, TargetingSpec,
+    };
+
+    fn talent(
+        id: &str,
+        kind: TalentKind,
+        windup: f32,
+        interrupt_class: InterruptClass,
+    ) -> TalentAsset {
+        TalentAsset {
+            id: id.into(),
+            name: id.into(),
+            class_id: "test".into(),
+            branch: "test".into(),
+            kind,
+            damage_type: None,
+            base_damage: 0,
+            scaling: ScalingCurve::None,
+            levels: TalentLevels {
+                max_level: 5,
+                damage_curve: vec![1.0; 5],
+                cooldown_curve: vec![1.0; 5],
+            },
+            windup,
+            active: 0.0,
+            recovery: 0.0,
+            cooldown: 0.0,
+            cooldown_from: CooldownFrom::WindupStart,
+            interrupt_class,
+            interrupt_cooldown: 0.0,
+            react: None,
+            resource_cost: ResourceCost::default(),
+            targeting: TargetingSpec {
+                range: 10,
+                ..Default::default()
+            },
+            projectile: None,
+            applies: vec![],
+            variants: vec![],
+            requires_chain: None,
+        }
+    }
+
+    fn spawn_actor(
+        world: &mut World,
+        talent: TalentAsset,
+        faction: Faction,
+    ) -> (Entity, Handle<TalentAsset>) {
+        let handle = world.resource_mut::<Assets<TalentAsset>>().add(talent);
+        let entity = world
+            .spawn((
+                Attributes::default(),
+                CasterResources::new(100, 100),
+                TalentBook::from_handles([handle.clone()]),
+                faction,
+                Footprint::single(TilePos::new(0, 0)),
+            ))
+            .id();
+        (entity, handle)
+    }
+
+    #[test]
+    fn monster_with_full_reaction_chance_interrupts_player_cast() {
+        let mut world = content::combat::build_world();
+        world.init_resource::<Assets<AiProfileAsset>>();
+        world.init_resource::<AiTimers>();
+        let mut content_schedule = content::combat::build_schedule();
+
+        // 玩家施法（法术，可被 magical 打断）。
+        let mut fireball = talent(
+            "fireball",
+            TalentKind::Channel,
+            1.0,
+            InterruptClass::Magical,
+        );
+        fireball.base_damage = 0;
+        let (caster, fireball_handle) = spawn_actor(&mut world, fireball, Faction::Player);
+
+        // 怪物反应技：magical 打断。
+        let mut block = talent("block", TalentKind::Reaction, 0.5, InterruptClass::Magical);
+        block.react = Some(ReactSpec {
+            kind: ReactKind::Interrupt,
+            unlock_level: 1,
+            window: 0.5,
+            cost: ResourceCost::default(),
+            cooldown: 3.0,
+        });
+        let (reactor, block_handle) = spawn_actor(&mut world, block, Faction::Hostile);
+
+        let profile = world
+            .resource_mut::<Assets<AiProfileAsset>>()
+            .add(AiProfileAsset {
+                id: "test".into(),
+                name: "测试怪".into(),
+                aggression: 1.0,
+                preferred_range: 1,
+                flee_hp_pct: 0.0,
+                reaction_chance: 1.0,
+                skills: vec![],
+                reaction_talents: vec![block_handle],
+            });
+        world.entity_mut(reactor).insert(AiBrain { profile });
+
+        // 玩家起手 → react_system 给怪物开窗口。
+        world.write_message(CastRequest {
+            actor: caster,
+            talent: fireball_handle,
+            target: Some(reactor),
+            target_pos: None,
+        });
+        content::combat::step(&mut world, &mut content_schedule);
+        assert!(
+            world.get::<ReactWindow>(reactor).is_some(),
+            "怪物应获得反应窗口"
+        );
+
+        // AI 反应系统（Update 语义）写 ReactChoice。
+        let mut ai_schedule = Schedule::default();
+        ai_schedule.add_systems(ai_react_system);
+        ai_schedule.run(&mut world);
+
+        // content 消费选择并执行打断。
+        content::combat::step(&mut world, &mut content_schedule);
+
+        let state = world.get::<CastState>(caster).expect("CastState");
+        assert_eq!(state.phase, CastPhase::Idle, "怪物反应应真正打断玩家施法");
+        assert!(state.talent.is_none());
+        assert!(
+            world.get::<ReactWindow>(reactor).is_none(),
+            "反应窗口应被消费"
+        );
+    }
 }
