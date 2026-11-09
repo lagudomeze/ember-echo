@@ -223,7 +223,8 @@ fn high_level_react_opens_window_and_interrupts() {
 
     let mut block = base_talent("block");
     block.kind = TalentKind::Reaction;
-    block.interrupt_class = InterruptClass::None;
+    // 打断类别来自反应技自身：必须与被反应法术（fireball 的 magical）匹配。
+    block.interrupt_class = InterruptClass::Magical;
     block.react = Some(ReactSpec {
         kind: ReactKind::Interrupt,
         unlock_level: 2,
@@ -423,4 +424,168 @@ fn duration_fields_match_contract() {
     let ticks = (0.2_f64 * 60.0).ceil() as u32;
     assert_eq!(ticks, 12);
     let _ = Duration::ZERO;
+}
+
+fn spawn_at(world: &mut World, x: i32, faction: Faction) -> Entity {
+    world
+        .spawn((
+            Health::new(100),
+            faction,
+            Footprint::single(prototype::spatial::TilePos::new(x, 0)),
+        ))
+        .id()
+}
+
+#[test]
+fn react_window_expires_and_same_unit_can_open_another() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+
+    let mut fireball = base_talent("fireball");
+    fireball.windup = 2.0;
+    let fireball = add_talent(&mut world, fireball);
+
+    let mut block = base_talent("block");
+    block.kind = TalentKind::Reaction;
+    block.react = Some(ReactSpec {
+        kind: ReactKind::Interrupt,
+        unlock_level: 1,
+        window: 0.5,
+        cost: ResourceCost::default(),
+        cooldown: 3.0,
+    });
+    block.interrupt_class = InterruptClass::Magical;
+    let block = add_talent(&mut world, block);
+
+    let first_caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
+    let reactor = spawn_caster(&mut world, vec![block], Faction::Player);
+
+    world.write_message(CastRequest {
+        actor: first_caster,
+        talent: fireball.clone(),
+        target: Some(reactor),
+        target_pos: None,
+    });
+    step(&mut world, &mut schedule);
+    assert!(world.get::<ReactWindow>(reactor).is_some(), "首帧应开窗口");
+
+    // 窗口 0.5s；施法前摇 2s，过期后施法仍在进行。
+    step_n(&mut world, &mut schedule, 40);
+    assert!(
+        world.get::<ReactWindow>(reactor).is_none(),
+        "过期窗口应被移除"
+    );
+
+    let second_caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
+    world.write_message(CastRequest {
+        actor: second_caster,
+        talent: fireball,
+        target: Some(reactor),
+        target_pos: None,
+    });
+    step(&mut world, &mut schedule);
+    assert!(
+        world.get::<ReactWindow>(reactor).is_some(),
+        "窗口过期后同一单位应能再次获得新窗口"
+    );
+}
+
+#[test]
+fn cast_request_out_of_range_is_rejected() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+
+    let talent = add_talent(&mut world, base_talent("blast"));
+    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+    let target = spawn_at(&mut world, 5, Faction::Hostile);
+
+    world.write_message(CastRequest {
+        actor: caster,
+        talent,
+        target: Some(target),
+        target_pos: None,
+    });
+    step(&mut world, &mut schedule);
+
+    assert!(
+        cast_state(&world, caster).is_none(),
+        "超距请求不应产生 CastState"
+    );
+    assert_eq!(health(&world, target), 100);
+}
+
+#[test]
+fn cast_request_at_exact_range_is_accepted() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+
+    let talent = add_talent(&mut world, base_talent("blast"));
+    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+    let target = spawn_at(&mut world, 1, Faction::Hostile);
+
+    world.write_message(CastRequest {
+        actor: caster,
+        talent,
+        target: Some(target),
+        target_pos: None,
+    });
+    step(&mut world, &mut schedule);
+
+    assert_eq!(
+        cast_state(&world, caster).map(|state| state.phase),
+        Some(CastPhase::Windup),
+        "临界距离（range = 1）应允许施法"
+    );
+}
+
+#[test]
+fn reaction_interrupt_class_comes_from_reaction_talent() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+
+    let mut fireball = base_talent("fireball");
+    fireball.windup = 1.0;
+    fireball.interrupt_class = InterruptClass::Magical;
+    let fireball = add_talent(&mut world, fireball);
+
+    let mut block = base_talent("block");
+    block.kind = TalentKind::Reaction;
+    // 物理反应技打不断法术：类别来自反应技自身，而非目标施法。
+    block.interrupt_class = InterruptClass::Physical;
+    block.react = Some(ReactSpec {
+        kind: ReactKind::Interrupt,
+        unlock_level: 1,
+        window: 0.5,
+        cost: ResourceCost::default(),
+        cooldown: 3.0,
+    });
+    let block = add_talent(&mut world, block);
+
+    let caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
+    let reactor = spawn_caster(&mut world, vec![block], Faction::Player);
+
+    world.write_message(CastRequest {
+        actor: caster,
+        talent: fireball,
+        target: Some(reactor),
+        target_pos: None,
+    });
+    step(&mut world, &mut schedule);
+    assert!(world.get::<ReactWindow>(reactor).is_some());
+
+    world.write_message(ReactChoice {
+        actor: reactor,
+        kind: ReactKind::Interrupt,
+    });
+    step(&mut world, &mut schedule);
+
+    assert_eq!(
+        cast_state(&world, caster).map(|state| state.phase),
+        Some(CastPhase::Windup),
+        "物理打断不应打断法术前摇"
+    );
+    assert!(
+        world.get::<ReactWindow>(reactor).is_none(),
+        "反应选择已消费，窗口应移除"
+    );
 }

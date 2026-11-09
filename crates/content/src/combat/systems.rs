@@ -10,7 +10,7 @@
 //! TalentEffect CastActivated -> DamageEvent / ApplyEffect
 //! Status      效果 tick（status 模块）
 //! Damage      DamageEvent -> Health
-//! ReactChoice ReactChoice + ReactWindow -> InterruptEvent / CounterEvent
+//! ReactChoice ReactChoice + ReactWindow -> InterruptEvent / CounterEvent（先移除过期窗口）
 //! Interrupt   InterruptEvent -> 取消施法 + 惩罚冷却
 //! Cooldown    冷却锚点与倒计时
 //! Messages    双缓冲清理（本步最后）
@@ -29,9 +29,11 @@ use crate::combat::cast::{
     CastActivated, CastFinished, CastInterrupted, CastPhase, CastRequest, CastStarted, CastState,
     now_secs,
 };
-use crate::combat::interrupt::{InterruptClass, InterruptEvent, interrupt_system};
-use crate::combat::projectile::{ProjectileImpact, projectile_system, spawn_projectile};
-use crate::combat::react::{CounterEvent, ReactChoice, ReactKind};
+use crate::combat::interrupt::{InterruptEvent, interrupt_system};
+use crate::combat::projectile::{
+    HitCandidate, ProjectileImpact, projectile_system, resolve_target_hits, spawn_projectile,
+};
+use crate::combat::react::{CounterEvent, ReactChoice, ReactKind, ReactWindow};
 use crate::combat::talent_book::{
     TalentBook, TalentLevelUp, sync_react_ready_system, talent_level_up_system,
 };
@@ -112,6 +114,7 @@ pub fn cast_start_system(
     mut started: MessageWriter<CastStarted>,
     assets: Res<Assets<TalentAsset>>,
     books: Query<(&TalentBook, Option<&CastState>)>,
+    footprints: Query<&Footprint>,
     mut resources: Query<&mut CasterResources>,
 ) {
     for request in requests.read() {
@@ -133,6 +136,19 @@ pub fn cast_start_system(
         // 反应技只能由反应窗口触发，不能主动施放。
         if asset.kind == TalentKind::Reaction {
             continue;
+        }
+        // 权威侧距离校验：表现层/AI 的射程只是意图过滤，最终以天赋资产为准。
+        // 缺 `Footprint`（无头测试/木桩）时无法度量，保持不拦截以向后兼容。
+        if let Ok(caster_footprint) = footprints.get(request.actor) {
+            let destination = request
+                .target
+                .and_then(|target| footprints.get(target).ok().map(|footprint| footprint.origin))
+                .or(request.target_pos);
+            if let Some(destination) = destination {
+                if chebyshev(caster_footprint.origin, destination) > asset.targeting.range {
+                    continue;
+                }
+            }
         }
         // 有资源池就扣，没有资源池视为免费（木桩/测试单位可以没有池子）。
         if let Ok(mut pool) = resources.get_mut(request.actor) {
@@ -210,6 +226,23 @@ pub fn react_system(
     }
 }
 
+/// 清理已过期的反应窗口。
+///
+/// 窗口只在 `ReactChoice` 被消费时才会移除，若玩家/AI 不反应就会永久挂着，
+/// 使该单位再也开不出新窗口。这里按 `Time<Fixed>` 累计时间统一回收。
+pub fn expire_react_windows(
+    time: Res<Time<Fixed>>,
+    windows: Query<(Entity, &ReactWindow)>,
+    mut commands: Commands,
+) {
+    let now = now_secs(&time);
+    for (entity, window) in &windows {
+        if now > window.expires_at {
+            commands.entity(entity).remove::<ReactWindow>();
+        }
+    }
+}
+
 /// 推进施法相位；到点发 `CastActivated` / `CastFinished`。
 pub fn cast_tick_system(
     time: Res<Time<Fixed>>,
@@ -273,6 +306,11 @@ pub fn cast_tick_system(
 /// 消费 `CastActivated`：投射物技能先发射，否则立即结算伤害/状态。
 ///
 /// 这里是唯一匹配 `TalentKind` 的行为点（反应技不产生效果）。
+/// 非投射物技能也按 `targeting.shape` 结算（单体/地面/位移共用同一套形状逻辑）。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "天赋结算需要同时读取资产/施法者/目标/阵营，参数显式展开便于系统排序"
+)]
 pub fn talent_effect_system(
     mut activated: MessageReader<CastActivated>,
     mut commands: Commands,
@@ -280,6 +318,8 @@ pub fn talent_effect_system(
     books: Query<&TalentBook>,
     attributes: Query<&Attributes>,
     footprints: Query<&Footprint>,
+    factions: Query<&Faction>,
+    targets: Query<(Entity, &Health, Option<&Faction>)>,
     mut damage: MessageWriter<DamageEvent>,
     mut apply_effect: MessageWriter<ApplyEffect>,
 ) {
@@ -301,6 +341,7 @@ pub fn talent_effect_system(
             .get(event.actor)
             .map(|attributes| attributes.level)
             .unwrap_or(1);
+        let base = asset.damage_with_levels(caster_level, talent_level);
 
         // 投射物技能：飞行 → 命中时结算（伤害/效果在 projectile_system 里统一写）。
         if asset.projectile.is_some() {
@@ -333,26 +374,57 @@ pub fn talent_effect_system(
             continue;
         }
 
-        let Some(target) = event.target else {
+        // 非投射物：按目标形状取命中列表（点形状/单体目标仍等价于只打锁定目标）。
+        let center = event
+            .target_pos
+            .or_else(|| {
+                event
+                    .target
+                    .and_then(|target| footprints.get(target).ok().map(|f| f.origin))
+            })
+            .or_else(|| {
+                footprints
+                    .get(event.actor)
+                    .ok()
+                    .map(|footprint| footprint.origin)
+            });
+        let Some(center) = center else {
             continue;
         };
-        let amount = asset.damage_with_levels(caster_level, talent_level);
-        if amount > 0 {
-            damage.write(DamageEvent {
-                source: Some(event.actor),
-                target,
-                amount,
-                damage_type: asset.damage_type.clone(),
-                is_attack: true,
-                ignores_cover: false,
-            });
-        }
-        for apply in &asset.applies {
-            apply_effect.write(ApplyEffect {
-                target,
-                effect: apply.effect.clone(),
-                stacks: apply.stacks,
-            });
+        let hits = resolve_target_hits(
+            event.actor,
+            factions.get(event.actor).ok().copied(),
+            asset.targeting,
+            center,
+            event.target,
+            targets
+                .iter()
+                .map(|(entity, health, faction)| HitCandidate {
+                    entity,
+                    pos: footprints.get(entity).ok().map(|f| f.origin),
+                    dead: health.is_dead(),
+                    faction: faction.copied(),
+                }),
+        );
+        for (target, factor) in hits {
+            let amount = ((base as f32) * factor).round().max(0.0) as i32;
+            if amount > 0 {
+                damage.write(DamageEvent {
+                    source: Some(event.actor),
+                    target,
+                    amount,
+                    damage_type: asset.damage_type.clone(),
+                    is_attack: true,
+                    ignores_cover: false,
+                });
+            }
+            for apply in &asset.applies {
+                apply_effect.write(ApplyEffect {
+                    target,
+                    effect: apply.effect.clone(),
+                    stacks: apply.stacks,
+                });
+            }
         }
     }
 }
@@ -365,11 +437,24 @@ pub struct DamageOutcome {
     pub crit: bool,
 }
 
+/// 抗性倍率：正抗性最多 70%，负抗性视为易伤且最多 +50%；
+/// 穿透只抵消正抗性，不会把伤害抬到 100% 以上（易伤时也不叠加穿透）。
+fn resist_multiplier(resistance: f32, penetration: f32) -> f32 {
+    if resistance >= 0.0 {
+        let capped = resistance.min(0.70);
+        let effective = (capped - penetration.max(0.0)).max(0.0);
+        1.0 - effective
+    } else {
+        let vulnerability = (-resistance).min(0.50);
+        1.0 + vulnerability
+    }
+}
+
 /// 纯函数：按固定顺序算最终伤害：
-/// 暴击倍率 → 护甲（仅物理，hardiness 封顶） → 抗性-穿透 → 平减 → 掩体。
+/// 暴击倍率 → 护甲（仅物理且非环境，hardiness 封顶） → 抗性-穿透 → 平减 → 掩体。
 ///
 /// - `is_attack == false`（DoT/环境）：跳过暴击/护甲；
-/// - `damage_type.environmental == true`：跳过抗性阶段（只吃平减）；
+/// - `damage_type.environmental == true`：跳过护甲与抗性阶段（只吃平减）；
 /// - 掩体只在 `ignores_cover == false` 时乘。
 #[expect(clippy::too_many_arguments, reason = "伤害管线阶段显式展开，便于单测")]
 pub fn damage_stages(
@@ -396,15 +481,19 @@ pub fn damage_stages(
 
     let mut amount = base_amount.max(0) as f32;
 
-    // 暴击 + 护甲（攻击类伤害才走）。
+    // 环境/真实伤害跳过一切百分比减伤（护甲与抗性）。
+    let environmental = damage_type.is_some_and(|damage_type| damage_type.environmental);
+
+    // 暴击 + 护甲（攻击类且非环境伤害才走）。
     if is_attack {
         if let (Some(attacker), Some(defender)) = (attacker, defender) {
             if crit {
                 amount *= attacker.crit_mult.max(1.0);
             }
-            let physical = damage_type.map_or(true, |damage_type| {
-                damage_type.power_kind == PowerKind::Physical
-            });
+            let physical = !environmental
+                && damage_type.map_or(true, |damage_type| {
+                    damage_type.power_kind == PowerKind::Physical
+                });
             if physical {
                 let armor = (defender.armor - attacker.armor_pen).max(0) as f32;
                 let cap = defender.hardiness.clamp(0.0, 1.0) * amount;
@@ -413,17 +502,15 @@ pub fn damage_stages(
         }
     }
 
-    let environmental = damage_type.is_some_and(|damage_type| damage_type.environmental);
     let resist_key = damage_type
         .and_then(|damage_type| damage_type.resist_key.as_deref())
         .unwrap_or("physical");
 
-    // 抗性 - 穿透（环境/真实伤害跳过；上限 70%）。
+    // 抗性 - 穿透（环境/真实伤害跳过）。
     if !environmental {
         let resistance = resistances.map_or(0.0, |resistances| resistances.get(resist_key));
         let penetration = penetrations.map_or(0.0, |penetrations| penetrations.get(resist_key));
-        let effective = (resistance - penetration).clamp(0.0, 0.70);
-        amount *= 1.0 - effective;
+        amount *= resist_multiplier(resistance, penetration);
     }
 
     // 平减。
@@ -547,7 +634,6 @@ pub fn react_choice_system(
     assets: Res<Assets<TalentAsset>>,
     mut books: Query<&mut TalentBook>,
     mut resources: Query<&mut CasterResources>,
-    sources: Query<&CastState>,
     mut commands: Commands,
     mut interrupts: MessageWriter<InterruptEvent>,
     mut counters: MessageWriter<CounterEvent>,
@@ -592,14 +678,11 @@ pub fn react_choice_system(
         let source = window.source_cast;
         match window.allowed {
             ReactKind::Interrupt => {
-                // 反应技的打断类别跟随目标施法：类别匹配成功由语义决定。
-                let class = sources
-                    .get(source)
-                    .map(|cast| cast.interrupt_class)
-                    .unwrap_or(InterruptClass::None);
+                // 打断类别来自**发起反应的技能**（`window.talent`），不是被打断的目标。
+                // `interrupt_system` 会拿它和目标前摇的 `interrupt_class` 比对。
                 interrupts.write(InterruptEvent {
                     target: source,
-                    class,
+                    class: asset.interrupt_class,
                     power: 3,
                 });
             }
@@ -810,7 +893,11 @@ pub fn build_schedule() -> Schedule {
     schedule.add_systems(projectile_system.in_set(ContentSet::Projectile));
     schedule.add_systems(status_system.in_set(ContentSet::Status));
     schedule.add_systems(damage_system.in_set(ContentSet::Damage));
-    schedule.add_systems(react_choice_system.in_set(ContentSet::ReactChoice));
+    schedule.add_systems(
+        (expire_react_windows, react_choice_system)
+            .chain()
+            .in_set(ContentSet::ReactChoice),
+    );
     schedule.add_systems(interrupt_system.in_set(ContentSet::Interrupt));
     schedule.add_systems(
         (
