@@ -71,9 +71,10 @@ pub struct EffectModifier {
 /// 效果的周期/持续行为。JSON 里是 internally tagged 的 `{ "kind": ... }`。
 ///
 /// 变体顺序即匹配边界：新增效果种类 = 加变体 + 改本文件（解析）+ status_system（解释）。
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub enum EffectTick {
     /// 没有周期行为（纯标记/纯修正类效果，如 `wet` / `frozen`）。
+    #[default]
     None,
     /// 周期伤害：`damage_type` 在资产里是句柄，结算时直接查 `DamageTypeAsset`。
     DamageOverTime {
@@ -97,12 +98,6 @@ pub enum EffectTick {
     },
     /// 控制类效果，`control` 是行为标签（如 `stun` / `root` / `frozen`）。
     Control { control: String },
-}
-
-impl Default for EffectTick {
-    fn default() -> Self {
-        Self::None
-    }
 }
 
 // ---------------------------------------------------------------------------

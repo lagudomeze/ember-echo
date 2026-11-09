@@ -1,0 +1,309 @@
+//! 分层约束的机器检查（见 `docs/design/工程约束-v1.md` §3/§5.3）。
+//!
+//! 这里的断言都是"扫源码文本"级别的粗检查，目的不是完备，而是让**最容易被悄悄破坏**
+//! 的那几条规则在 CI 里变红：领域 enum 的 match 边界、依赖方向、`#[allow]` 静默压制。
+
+use std::path::{Path, PathBuf};
+
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
+}
+
+/// 递归收集 `dir` 下的 `.rs` 文件（跳过 `target/`）。
+fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        if name == "target" || name == ".git" {
+            continue;
+        }
+        if path.is_dir() {
+            rust_files(&path, out);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+fn all_rust_files() -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    rust_files(&repo_root().join("crates"), &mut files);
+    files.sort();
+    files
+}
+
+/// 去掉行注释与块注释，避免文档里举例的 `EffectTick::Damage` 被当成代码。
+fn strip_comments(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut chars = source.chars().peekable();
+    let mut in_line = false;
+    let mut block_depth = 0usize;
+
+    while let Some(ch) = chars.next() {
+        if in_line {
+            if ch == '\n' {
+                in_line = false;
+                out.push(ch);
+            }
+            continue;
+        }
+        if block_depth > 0 {
+            if ch == '*' && chars.peek() == Some(&'/') {
+                chars.next();
+                block_depth -= 1;
+            } else if ch == '/' && chars.peek() == Some(&'*') {
+                chars.next();
+                block_depth += 1;
+            }
+            continue;
+        }
+        if ch == '/' && chars.peek() == Some(&'/') {
+            chars.next();
+            in_line = true;
+            continue;
+        }
+        if ch == '/' && chars.peek() == Some(&'*') {
+            chars.next();
+            block_depth = 1;
+            continue;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn rel(path: &Path) -> String {
+    path.strip_prefix(repo_root())
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+/// 只保留被测 crate 的生产代码：跳过测试夹具与测试文件，并截掉 `#[cfg(test)]` 之后的部分。
+///
+/// 测试里构造资产、断言 enum 取值是正常写法，不属于"跨领域 match"。
+fn production_source(path: &Path) -> Option<String> {
+    let path_text = rel(path);
+    if path_text.contains("/combat-flows/") || path_text.contains("/test_config/") {
+        return None;
+    }
+    if path_text.contains("/tests/") {
+        return None;
+    }
+    let source = std::fs::read_to_string(path).ok()?;
+    let code = match source.find("#[cfg(test)]") {
+        Some(index) => source[..index].to_string(),
+        None => source,
+    };
+    Some(code)
+}
+
+// ---------------------------------------------------------------------------
+// 1. 领域私有 enum 只允许在"定义文件的 loader"和"它的运行时解释处"被 match
+// ---------------------------------------------------------------------------
+
+/// (enum 名, 允许出现 `Enum::` 的文件后缀白名单)
+const DOMAIN_ENUMS: &[(&str, &[&str])] = &[
+    (
+        "TalentKind",
+        &[
+            "content/src/loaders/talent_loader.rs",
+            "content/src/combat/systems.rs",
+        ],
+    ),
+    ("ScalingCurve", &["content/src/loaders/talent_loader.rs"]),
+    (
+        "InterruptClass",
+        &[
+            "content/src/loaders/talent_loader.rs",
+            "content/src/combat/interrupt.rs",
+        ],
+    ),
+    (
+        "ReactKind",
+        &[
+            "content/src/loaders/talent_loader.rs",
+            "content/src/combat/systems.rs",
+        ],
+    ),
+    (
+        "TargetShape",
+        &[
+            "content/src/loaders/talent_loader.rs",
+            "content/src/combat/projectile.rs",
+        ],
+    ),
+    (
+        "ProjectileBehavior",
+        &[
+            "content/src/loaders/talent_loader.rs",
+            "content/src/combat/projectile.rs",
+        ],
+    ),
+    (
+        "EffectTick",
+        &[
+            "content/src/loaders/effect_loader.rs",
+            "content/src/combat/effect_runtime.rs",
+        ],
+    ),
+    (
+        "Stacking",
+        &[
+            "content/src/loaders/effect_loader.rs",
+            "content/src/combat/effect_runtime.rs",
+        ],
+    ),
+    (
+        "AmountKind",
+        &[
+            "content/src/loaders/effect_loader.rs",
+            "content/src/combat/effect_runtime.rs",
+        ],
+    ),
+    ("ObjectKind", &["content/src/loaders/object_loader.rs"]),
+    ("EquipSlot", &["content/src/loaders/object_loader.rs"]),
+    (
+        "VoxelShape",
+        &[
+            "content/src/voxel/loader.rs",
+            "content/src/voxel/systems.rs",
+        ],
+    ),
+    (
+        "RecipeKind",
+        &[
+            "content/src/crafting/loader.rs",
+            "content/src/crafting/systems.rs",
+        ],
+    ),
+    ("WorkbenchKind", &["content/src/crafting/loader.rs"]),
+];
+
+#[test]
+fn domain_enums_are_only_matched_where_they_are_interpreted() {
+    let files = all_rust_files();
+    let mut violations = Vec::new();
+
+    for (name, allowed) in DOMAIN_ENUMS {
+        let needle = format!("{name}::");
+        for file in &files {
+            let Some(source) = production_source(file) else {
+                continue;
+            };
+            let code = strip_comments(&source);
+            if !code.contains(&needle) {
+                continue;
+            }
+            let path = rel(file);
+            if allowed.iter().any(|suffix| path.ends_with(suffix)) {
+                continue;
+            }
+            violations.push(format!("{path} 使用了 {needle}"));
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "领域私有 enum 只允许在定义处与解释处被 match（工程约束 §3）：\n  {}",
+        violations.join("\n  ")
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 2. 依赖方向：测试夹具不参与生产，机制层不依赖表现层
+// ---------------------------------------------------------------------------
+
+#[test]
+fn test_fixture_crates_are_not_production_dependencies() {
+    let manifests = [
+        "crates/prototype/Cargo.toml",
+        "crates/content/Cargo.toml",
+        "crates/app/Cargo.toml",
+    ];
+    let fixtures = ["combat-flows", "test_config"];
+    let mut violations = Vec::new();
+
+    for manifest in manifests {
+        let text = std::fs::read_to_string(repo_root().join(manifest)).unwrap_or_default();
+        for fixture in fixtures {
+            if text.contains(fixture) {
+                violations.push(format!("{manifest} 依赖了测试夹具 {fixture}"));
+            }
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "测试夹具不得被生产 crate 依赖（工程约束 §1）：\n  {}",
+        violations.join("\n  ")
+    );
+}
+
+#[test]
+fn prototype_stays_on_the_mechanism_dependency_allowlist() {
+    let text = std::fs::read_to_string(repo_root().join("crates/prototype/Cargo.toml"))
+        .unwrap_or_default();
+    let allowed = [
+        "bevy_ecs",
+        "bevy_time",
+        "rand",
+        "variadics_please",
+        "bevy_app",
+    ];
+    let mut violations = Vec::new();
+    let mut in_deps = false;
+
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_deps = line == "[dependencies]" || line == "[dev-dependencies]";
+            continue;
+        }
+        if !in_deps || line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some(name) = line.split(['.', ' ', '=']).next() else {
+            continue;
+        };
+        if !allowed.contains(&name) {
+            violations.push(name.to_string());
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "prototype 只允许依赖 {allowed:?}，发现：{violations:?}（工程约束 §1）"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 3. 源码里禁止 `#[allow]` 静默压制（统一用带 reason 的 `#[expect]`）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn source_uses_expect_not_allow() {
+    let mut violations = Vec::new();
+    for file in all_rust_files() {
+        let path = rel(&file);
+        if path.ends_with("tests/layering.rs") || !path.contains("/src/") {
+            continue;
+        }
+        let source = std::fs::read_to_string(&file).unwrap_or_default();
+        for (index, line) in source.lines().enumerate() {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("#[allow(") || trimmed.starts_with("#![allow(") {
+                violations.push(format!("{path}:{}", index + 1));
+            }
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "禁止用 #[allow] 静默压制 lint，改用 `#[expect(lint, reason = \"...\")]`（工程约束 §5.2）：\n  {}",
+        violations.join("\n  ")
+    );
+}

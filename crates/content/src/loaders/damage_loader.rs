@@ -26,7 +26,7 @@ pub enum PowerKind {
 }
 
 /// 伤害类型资产。
-#[derive(Asset, TypePath, Debug, Clone, Deserialize)]
+#[derive(Asset, TypePath, Debug, Clone, Deserialize, Default)]
 pub struct DamageTypeAsset {
     /// 稳定英文 id（= 文件名前缀）。
     pub id: String,
@@ -40,18 +40,6 @@ pub struct DamageTypeAsset {
     /// 环境伤害：跳过抗性与命中判定，只吃平减/环境管线。
     #[serde(default)]
     pub environmental: bool,
-}
-
-impl Default for DamageTypeAsset {
-    fn default() -> Self {
-        Self {
-            id: String::new(),
-            name: String::new(),
-            power_kind: PowerKind::default(),
-            resist_key: None,
-            environmental: false,
-        }
-    }
 }
 
 /// `data/damage_types/{id}.damage.scn.json` 的 loader（复合扩展名精确匹配）。

@@ -59,7 +59,7 @@ fn byproduct(object: Handle<ObjectAsset>, count: u32, chance: f32) -> RecipeBypr
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "测试辅助函数显式列出场景组成")]
 fn make_recipe(
     id: &str,
     kind: RecipeKind,

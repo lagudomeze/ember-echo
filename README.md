@@ -11,10 +11,9 @@
 .
 ├── crates/
 │   ├── prototype/       # 抽象机制层：不定义任何游戏内容
-│   ├── game/            # 具体规则层：语义类型 + 规则常量 + 调度
-│   ├── content/         # 配置化内容层：data/ 资产 + loader + 施法/体素/制造运行时
+│   ├── content/         # 唯一的规则+内容运行时：data/ 资产 + loader + 战斗/体素/制造
 │   ├── app/             # 表现层 M1：窗口/像素渲染/输入/HUD/AI 编排（可玩切片）
-│   ├── combat-flows/    # 流程验证：用 ToME4 战斗场景检验 prototype 完备性
+│   ├── combat-flows/    # 测试夹具：用 ToME4 战斗场景检验 prototype 完备性（不参与生产）
 │   └── test_config/     # 配置化 BSN 示例（配置 → 私有 enum → ScenePatch）
 ├── data/                # 游戏内容配置（77 个 .scn.json）+ visuals/ 像素素材（PixelForge 生成）
 ├── docs/                # 设计文档
@@ -24,30 +23,38 @@
 └── research-env-sim/    # 外部仓库克隆（Brogue 源码），仅本地研究，不纳入版本库
 ```
 
-## 三块分工
+## 分层
+
+**只有一条运行时**：`content`。`prototype` 是它依赖的机制库，`app` 是它的表现层；
+`combat-flows` / `test_config` 是测试夹具，不参与生产。详见
+[`docs/design/工程约束-v1.md`](docs/design/工程约束-v1.md)。
 
 | crate | 只允许出现 | 不能出现 |
 |---|---|---|
-| `prototype` | trait、泛型、常量模板、通用系统 | 命中/闪避/HP/具体技能 |
-| `game` | 语义 NewType、规则常量、具体动作与状态 | 通用机制的重复实现 |
-| `content` | 资产类型、领域 loader、`data/` 配置、内容域运行时系统 | 通用机制的重复实现 |
+| `prototype` | trait、泛型、常量模板、通用系统 | 游戏内容、资产、具体技能 |
+| `content` | 语义类型、规则常量、资产类型、loader、`data/` 配置、内容运行时系统 | 通用机制的重复实现（改用 `prototype`） |
+| `app` | 窗口、渲染、输入、HUD、AI 编排 | 权威游戏状态（全部来自 `content`） |
 
-`prototype` 依赖：`bevy_ecs` + `bevy_time` + `rand` + `variadics_please`。
+`prototype` 依赖：`bevy_ecs` + `bevy_time` + `rand` + `variadics_please`；
+`content` 依赖 `bevy`（asset/scene/ecs）+ `prototype` + `serde`。
 
 `content` 是配置化内容层的生产实现（`crates/test_config` 只保留为 BSN 用法示例）：
 **新领域 = 新资产目录 + 新 loader + 私有 enum**，详细规范见
 [`docs/design/配置化内容层-v1.md`](docs/design/配置化内容层-v1.md)。
 
-`combat-flows` 是一次性流程验证 crate：只依赖 `prototype`，用 ToME4 风格的
-命中 / 四层减伤 / 动作 / 状态 / 投射物 / 反制场景检验机制层是否够用；
-它**不是**最终规则层。完备性结论写在该 crate 的 `lib.rs` 文档里。
+`combat-flows` 是**测试夹具**：只依赖 `prototype`，用 ToME4 风格的
+命中 / 四层减伤 / 动作 / 状态 / 投射物 / 反制场景检验机制层是否够用。
+它**不产生任何被生产依赖的类型**，也不得重复定义 `content` 已有的组件——
+新功能一律落在 `content`。
 
 ## 机制模块
 
 | 模块 | 内容 |
 |---|---|
 | `value` | 定点 `Value`（1.0 = 1000）/ `Factor`（1.0 = 100）、四种修正、`Accumulator`、属性规格 |
-| `stats` | `Stat`（基础属性 + 关系修正 + 缓存）、`Derived`（二级属性，不存 base） |
+| `base` | `BaseStat`（存 `Raw` + 缓存 `Final` + 关系修正 `Adjust`） |
+| `computed` | `Computed`（不存 base，只由上游 `Final` 派生出 `Final`） |
+| `resource` | `Pool`（当前值 + 派生上限 + 自动截断）/ `Gauge`（current/target/diff）；`PoolView` / `PoolViewMut` |
 | `time` | `ExpiresAt(Duration)` + 到期系统；模拟跑在 Bevy `Time<Fixed>` |
 | `spatial` | `TilePos` / `Shape` / `Footprint` / 视线 |
 | `random` | `Random`（`rand::StdRng`）/ `Dice` / `Chance` |
@@ -74,9 +81,11 @@ cargo doc --offline --open -p prototype
 - ✅ 机制层：值 / 属性 / 二级属性 / 时间 / 空间 / 随机 / 对抗 / 关系 / 动作调度
 - ✅ 配置化内容层：8 个数据领域 + NPC 场景生成 + 施法/反应/打断 + 体素查询 + 制造系统
   （`data/` 74 个配置全量加载；规范见 `docs/design/配置化内容层-v1.md`）
-- ✅ 225 个测试全绿（prototype 100 / game 10 / combat-flows 65 / content 50），零警告
-- ⬜ 规则层：伤害抗性/护甲/部位、投射物飞行、AI 行为树（配置已就绪，系统待接）
-- ⬜ 表现层：渲染、输入、UI、动画插值
+- ✅ 275 个测试全绿（prototype 100 / content 105 / app 33 / combat-flows 65），3 个 ignored
+- ✅ `cargo fmt --check` 通过、`clippy --workspace --all-targets -- -D warnings` 零警告，CI 强制
+- ✅ 分层约束有机器检查（`crates/content/tests/layering.rs`），规则见 `docs/design/工程约束-v1.md`
+- ⬜ 规则层：`Attributes → CombatStats` 派生链、装备生效、`Potency` 接入、行动调度
+- ⬜ 表现层：动画插值、UI 打磨
 
 ## 许可
 

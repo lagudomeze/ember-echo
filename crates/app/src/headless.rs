@@ -112,17 +112,30 @@ pub fn run(frames: u32) {
     }
 }
 
+/// 存活玩家及其位置/生命/反应窗口（无头脚本据此决定下一步意图）。
+type PlayerScriptState<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Footprint,
+        &'static Health,
+        Option<&'static ReactWindow>,
+    ),
+    (With<Player>, Without<Dead>),
+>;
+
 /// 脚本 driver：只通过意图消息驱动（与窗口输入同一管线）。
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "无头脚本要驱动完整的移动/施法/反应管线"
+)]
 fn headless_driver_system(
     mut script: ResMut<HeadlessScript>,
     mut report: ResMut<HeadlessReport>,
     ready: Res<SceneReady>,
     virtual_time: Res<Time<Virtual>>,
-    players: Query<
-        (Entity, &Footprint, &Health, Option<&ReactWindow>),
-        (With<Player>, Without<Dead>),
-    >,
+    players: PlayerScriptState,
     enemies: Query<(Entity, &Footprint), With<Enemy>>,
     footprints: Query<&Footprint>,
     world: Res<VoxelWorld>,
@@ -170,14 +183,14 @@ fn headless_driver_system(
     }
     script.react_hold = 0;
 
-    if script.frame % 90 == 0 {
+    if script.frame.is_multiple_of(90) {
         selects.write(SelectNearest);
     }
 
     let mut nearest: Option<(Entity, TilePos, u32)> = None;
     for (entity, enemy_footprint) in &enemies {
         let distance = chebyshev(footprint.origin, enemy_footprint.origin);
-        if nearest.map_or(true, |(_, _, best)| distance < best) {
+        if nearest.is_none_or(|(_, _, best)| distance < best) {
             nearest = Some((entity, enemy_footprint.origin, distance));
         }
     }
@@ -188,7 +201,7 @@ fn headless_driver_system(
 
     // 走到敌人身边（dist<=1）站桩，让敌人真的进入攻击距离，触发 AI 施法/反应窗口/打断。
     // BFS 把树/石/水与其它单位当墙，避免直线走位卡在水池边。
-    if script.frame % 9 == 0 {
+    if script.frame.is_multiple_of(9) {
         let desired = if distance > 1 {
             bounds
                 .as_deref()

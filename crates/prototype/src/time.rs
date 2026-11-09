@@ -129,10 +129,7 @@ mod tests {
         for _ in 0..5 {
             step(&mut world, &mut schedule);
         }
-        assert!(
-            world.get::<Expired>(entity).is_none(),
-            "83ms 时不该到期"
-        );
+        assert!(world.get::<Expired>(entity).is_none(), "83ms 时不该到期");
 
         // 第 6 步 ≈ 100ms：到期
         step(&mut world, &mut schedule);
@@ -152,4 +149,3 @@ mod tests {
         assert_eq!(a.elapsed(), b.elapsed());
     }
 }
-

@@ -515,7 +515,7 @@ pub fn canopy_image() -> Image {
             }
             // 中心亮、边缘暗；再叠确定性"叶簇"噪点
             let shade = (1.0 - d / 8.0).clamp(0.35, 1.0);
-            let noise = ((hash2(x as i32, y as i32) % 40) as f32 / 40.0 - 0.5) * 0.18;
+            let noise = ((hash2(x, y) % 40) as f32 / 40.0 - 0.5) * 0.18;
             let v = (shade + noise).clamp(0.0, 1.0);
             canvas.set(x, y, Color::srgba(v, v, v, 1.0));
         }
@@ -532,12 +532,12 @@ pub fn rock_image() -> Image {
             let nx = (x as f32 + 0.5 - cx) / 7.6;
             let ny = (y as f32 + 0.5 - cy) / 5.6;
             // 用 hash 把边缘打碎，做出不规则轮廓
-            let edge = 0.82 + (hash2(x as i32, y as i32) % 30) as f32 / 100.0;
+            let edge = 0.82 + (hash2(x, y) % 30) as f32 / 100.0;
             if nx * nx + ny * ny > edge {
                 continue;
             }
             let shade = (0.95 - ny * 0.30).clamp(0.4, 1.0);
-            let noise = ((hash2(x as i32 + 7, y as i32 + 3) % 36) as f32 / 36.0 - 0.5) * 0.22;
+            let noise = ((hash2(x + 7, y + 3) % 36) as f32 / 36.0 - 0.5) * 0.22;
             let v = (shade + noise).clamp(0.0, 1.0);
             canvas.set(x, y, Color::srgba(v, v, v, 1.0));
         }
@@ -559,8 +559,8 @@ fn draw_ground(canvas: &mut Canvas, base: Color, variant: u32) {
     for y in 0..TEX as i32 {
         for x in 0..TEX as i32 {
             let h = hash2(
-                x as i32 ^ (variant as i32) * 7919,
-                y as i32 ^ (variant as i32) * 104729,
+                x ^ ((variant as i32) * 7919),
+                y ^ ((variant as i32) * 104729),
             );
             let r = (h % 1000) as f32 / 1000.0;
             // ±8% 明度抖动 + 少量深色斑点
@@ -593,7 +593,7 @@ fn draw_water(canvas: &mut Canvas, base: Color, variant: u32) {
     let srgb = base.to_srgba();
     for y in 0..TEX as i32 {
         for x in 0..TEX as i32 {
-            let h = hash2(x as i32 ^ (variant as i32) * 3571, y as i32 + 13);
+            let h = hash2(x ^ ((variant as i32) * 3571), y + 13);
             let r = (h % 1000) as f32 / 1000.0;
             let shade = 0.90 + r * 0.12;
             canvas.set(x, y, scale_srgb(srgb, shade));
@@ -603,7 +603,7 @@ fn draw_water(canvas: &mut Canvas, base: Color, variant: u32) {
     let light = scale_srgb(srgb, 1.45);
     for (row, phase) in [(4i32, 0i32), (10, 3)] {
         for x in 0..TEX as i32 {
-            let y = row + (((x + phase) / 4) % 2) as i32;
+            let y = row + (((x + phase) / 4) % 2);
             canvas.set_exact(x, y, light);
             canvas.set_exact(x, y + 1, scale_srgb(srgb, 1.18));
         }
@@ -827,7 +827,7 @@ pub fn hash2(x: i32, y: i32) -> u32 {
 }
 
 /// sRGB 明度缩放（保持 alpha）。
-fn scale_srgb(color: bevy::color::Srgba, factor: f32) -> Color {
+fn scale_srgb(color: Srgba, factor: f32) -> Color {
     Color::srgba(
         (color.red * factor).clamp(0.0, 1.0),
         (color.green * factor).clamp(0.0, 1.0),
@@ -944,7 +944,9 @@ mod tests {
             .data
             .as_ref()
             .expect("data")
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|px| px[3] as u64)
             .sum()
     }
@@ -1041,7 +1043,9 @@ mod tests {
             let data = image.data.as_ref().unwrap();
             // 灰阶：RGB 相等（tint 由 Sprite color 提供）
             assert!(
-                data.chunks_exact(4)
+                data.as_chunks::<4>()
+                    .0
+                    .iter()
                     .all(|px| px[0] == px[1] && px[1] == px[2])
             );
             assert!(alpha_sum(&image) > 0);
@@ -1215,7 +1219,7 @@ mod tests {
         let dump = |name: &str, image: Image| {
             let data = image.data.as_ref().expect("纹理数据");
             let mut rgb = Vec::with_capacity(data.len() / 4 * 3);
-            for px in data.chunks_exact(4) {
+            for px in data.as_chunks::<4>().0 {
                 let alpha = px[3] as f32 / 255.0;
                 for channel in &px[..3] {
                     let composited = *channel as f32 * alpha + 24.0 * (1.0 - alpha);

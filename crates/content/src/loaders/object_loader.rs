@@ -20,20 +20,15 @@ use serde::Deserialize;
 /// 物品大类：`weapon` / `armor` / `accessory` / `consumable` / `material` / `quest`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[derive(Default)]
 pub enum ObjectKind {
     Weapon,
     Armor,
     Accessory,
     Consumable,
+    #[default]
     Material,
     Quest,
-}
-
-impl Default for ObjectKind {
-    fn default() -> Self {
-        // 默认给 Material：没有 kind 的资产本来就不该被当作装备读取。
-        Self::Material
-    }
 }
 
 /// 装备槽位：`main_hand` / `off_hand` / `head` / `body` / `hands` / `feet` /
@@ -85,7 +80,7 @@ pub struct ModifierSpec {
 // ---------------------------------------------------------------------------
 
 /// 物品资产（装备 + 消耗品 + 材料 + 任务物品共用）。
-#[derive(Asset, TypePath, Debug, Clone, Deserialize)]
+#[derive(Asset, TypePath, Debug, Clone, Deserialize, Default)]
 pub struct ObjectAsset {
     /// 稳定英文 id（= 文件名前缀）。
     pub id: String,
@@ -129,28 +124,6 @@ pub struct ObjectAsset {
     /// 描述文本。
     #[serde(default)]
     pub description: String,
-}
-
-impl Default for ObjectAsset {
-    fn default() -> Self {
-        Self {
-            id: String::new(),
-            name: String::new(),
-            kind: ObjectKind::default(),
-            slot: EquipSlot::default(),
-            tier: 0,
-            requires_level: 0,
-            damage: 0,
-            armor: 0,
-            accuracy: 0,
-            evasion: 0,
-            modifiers: Vec::new(),
-            material_tag: None,
-            quality: 0,
-            magic_tag: None,
-            description: String::new(),
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------

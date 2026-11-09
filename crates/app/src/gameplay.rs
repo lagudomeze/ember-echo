@@ -263,7 +263,7 @@ fn select_nearest_system(
             continue;
         }
         let distance = chebyshev(player_footprint.origin, footprint.origin);
-        if best.map_or(true, |(_, best_distance)| distance < best_distance) {
+        if best.is_none_or(|(_, best_distance)| distance < best_distance) {
             best = Some((entity, distance));
         }
     }
@@ -300,14 +300,12 @@ fn player_cast_intent_system(
 
         // 优先锁定目标；失效/超距则回退到射程内最近的敌人。
         let mut best: Option<(Entity, TilePos)> = None;
-        if let Some(selected) = selection.selected {
-            if let Ok((_, faction, selected_footprint, health)) = hostiles.get(selected) {
-                if hostile_alive(faction, health)
-                    && chebyshev(player_pos, selected_footprint.origin) <= range
-                {
-                    best = Some((selected, selected_footprint.origin));
-                }
-            }
+        if let Some(selected) = selection.selected
+            && let Ok((_, faction, selected_footprint, health)) = hostiles.get(selected)
+            && hostile_alive(faction, health)
+            && chebyshev(player_pos, selected_footprint.origin) <= range
+        {
+            best = Some((selected, selected_footprint.origin));
         }
         if best.is_none() {
             let mut best_distance = u32::MAX;
@@ -347,7 +345,10 @@ fn player_cast_intent_system(
 // ---------------------------------------------------------------------------
 
 /// 反应窗口出现 → 暂停整个固定步长世界；提交选择 → 先解除暂停再让 content 消费。
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "暂停控制要同时观察玩家/反应窗口/竞技场状态"
+)]
 fn pause_control_system(
     mut time: ResMut<Time<Virtual>>,
     mut pause: ResMut<PauseState>,
@@ -407,7 +408,10 @@ fn pause_control_system(
 // ---------------------------------------------------------------------------
 
 /// 把 content 的结算消息翻译成中文短句（HUD 日志面板）。
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "战斗日志要同时读四类 content 消息"
+)]
 fn combat_log_system(
     mut applied: MessageReader<DamageApplied>,
     mut interrupted: MessageReader<CastInterrupted>,
@@ -464,10 +468,14 @@ fn combat_log_system(
     }
 }
 
+/// 存活玩家及其生命值。
+type AlivePlayerHealth<'w, 's> =
+    Query<'w, 's, (Entity, &'static Health), (With<Player>, Without<Dead>)>;
+
 /// 玩家死亡：写 `failed`（敌人清理在 scene 的 `despawn_defeated_enemies`）。
 fn handle_player_death(
     mut commands: Commands,
-    players: Query<(Entity, &Health), (With<Player>, Without<Dead>)>,
+    players: AlivePlayerHealth,
     mut arena: ResMut<ArenaState>,
     mut log: ResMut<CombatLog>,
 ) {

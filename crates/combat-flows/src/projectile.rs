@@ -388,12 +388,12 @@ pub fn intercept_projectile(world: &mut World, entity: Entity) -> bool {
 mod tests {
     use super::*;
     use crate::actor::{ActorConfig, DamageType, Faction, Health, HealthPool, spawn_actor};
-    use prototype::base::Final;
-    use prototype::resource::Max;
     use bevy_ecs::schedule::Schedule;
     use prototype::action::{Due, collect_due};
+    use prototype::base::Final;
     use prototype::prelude::fixed_clock;
     use prototype::random::Random;
+    use prototype::resource::Max;
 
     fn world(seed: u64) -> World {
         let mut world = World::new();
@@ -438,7 +438,7 @@ mod tests {
         entity
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "测试辅助函数显式列出场景组成")]
     fn test_projectile(
         source: Entity,
         target: Option<Entity>,

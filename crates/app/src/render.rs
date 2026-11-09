@@ -85,10 +85,7 @@ impl Plugin for RenderPlugin {
         app.insert_resource(ClearColor(Color::srgb(0.035, 0.075, 0.045)))
             .init_resource::<VisualAssets>()
             .init_resource::<TerrainState>()
-            .add_systems(
-                Startup,
-                (setup_camera, crate::visuals::setup_visuals).chain(),
-            )
+            .add_systems(Startup, (setup_camera, visuals::setup_visuals).chain())
             .add_systems(
                 Update,
                 (
@@ -171,6 +168,10 @@ struct TerrainState {
 ///
 /// 地面/水始终程序化；树/岩石优先用 `data/visuals/props/*.png` 真素材，
 /// 最多等 [`PROP_ART_WAIT_SECS`] 秒，超时回退程序化装饰（素材缺失也能跑，不 panic）。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "地形渲染一次性要读资产/图像/时间/相机，参数显式展开便于核对初始化顺序"
+)]
 fn render_terrain(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -444,6 +445,10 @@ fn spawn_ground_at(commands: &mut Commands, texture: Handle<Image>, world: Vec2,
 
 /// 树：**优先 PixelForge 真素材**（`visuals/props/tree.png`，底边中点锚在格中心），
 /// 真素材未就绪时回退程序化「树干 + 两层树冠」。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "单个装饰 sprite 的绘制参数（位置/层级/抖动/种类/颜色），拆结构体只在两个调用点间传递"
+)]
 fn spawn_prop(
     commands: &mut Commands,
     visuals: &VisualAssets,
@@ -1338,15 +1343,15 @@ mod tests {
 
         let mut app = App::new();
         app.add_plugins((
-            bevy::app::TaskPoolPlugin::default(),
+            TaskPoolPlugin::default(),
             bevy::time::TimePlugin,
-            bevy::asset::AssetPlugin {
+            AssetPlugin {
                 file_path: crate::data_dir_string(),
                 ..default()
             },
             // PixelForge 真素材是 PNG，需要 ImageLoader（窗口版由 DefaultPlugins 的
             // `ImagePlugin::default_nearest()` 提供；headless 测试自己挂一个）。
-            bevy::image::ImagePlugin::default_nearest(),
+            ImagePlugin::default_nearest(),
             content::ContentPlugin,
         ));
         // 窗口版真正的 `ImageLoader` 由 bevy_render 的 `RenderPlugin::finish` 注册；
@@ -1372,7 +1377,7 @@ mod tests {
         let unit = app
             .world_mut()
             .spawn((
-                crate::visuals::RenderUnit(crate::visuals::UnitLook::Player),
+                RenderUnit(UnitLook::Player),
                 Footprint::single(TilePos::new(3, 12)),
             ))
             .id();
@@ -1405,10 +1410,10 @@ mod tests {
                 let visuals = app.world().resource::<VisualAssets>();
                 let images = app.world().resource::<Assets<Image>>();
                 [
-                    crate::visuals::UnitLook::Player,
-                    crate::visuals::UnitLook::Wolf,
-                    crate::visuals::UnitLook::GoblinArcher,
-                    crate::visuals::UnitLook::ShieldGuard,
+                    UnitLook::Player,
+                    UnitLook::Wolf,
+                    UnitLook::GoblinArcher,
+                    UnitLook::ShieldGuard,
                 ]
                 .into_iter()
                 .all(|look| visuals::loaded_size(images, visuals.idle_sheet(look)).is_some())
@@ -1444,11 +1449,11 @@ mod tests {
                 "impact_ring",
             );
             expect(
-                visuals.art_unit(crate::visuals::UnitLook::Wolf),
+                visuals.art_unit(UnitLook::Wolf),
                 Vec2::new(62.0, 66.0),
                 "wolf",
             );
-            for id in crate::visuals::ICON_TALENT_IDS {
+            for id in visuals::ICON_TALENT_IDS {
                 let icon = visuals.icon_for_talent(id).expect("图标槽位");
                 assert!(
                     visuals::loaded_size(images, icon).is_some(),
@@ -1463,10 +1468,10 @@ mod tests {
             let images = app.world().resource::<Assets<Image>>();
             let layouts = app.world().resource::<Assets<TextureAtlasLayout>>();
             let expected = [
-                (crate::visuals::UnitLook::Player, (344, 132)),
-                (crate::visuals::UnitLook::Wolf, (528, 132)),
-                (crate::visuals::UnitLook::GoblinArcher, (448, 198)),
-                (crate::visuals::UnitLook::ShieldGuard, (472, 132)),
+                (UnitLook::Player, (344, 132)),
+                (UnitLook::Wolf, (528, 132)),
+                (UnitLook::GoblinArcher, (448, 198)),
+                (UnitLook::ShieldGuard, (472, 132)),
             ];
             for (look, (width, height)) in expected {
                 let anim = look.idle_anim().expect("应有待机动画");
@@ -1490,11 +1495,7 @@ mod tests {
                 assert_eq!(layout.textures[0].size(), anim.cell);
             }
             // 木桩没有动画：sheet/布局都是默认句柄，不参与图集。
-            assert!(
-                crate::visuals::UnitLook::TrainingDummy
-                    .idle_anim()
-                    .is_none()
-            );
+            assert!(UnitLook::TrainingDummy.idle_anim().is_none());
         }
 
         // 树/岩石真的用真素材画进场景（外圈 + 内部树 79 棵、岩石 3 块）。
@@ -1532,13 +1533,11 @@ mod tests {
         }
 
         // ---- 单位表现：占位 token → 待机动画（body 用 sheet + 图集，native 1:1 单帧） ----
-        let player_anim = crate::visuals::UnitLook::Player
-            .idle_anim()
-            .expect("玩家应有待机动画");
+        let player_anim = UnitLook::Player.idle_anim().expect("玩家应有待机动画");
         let player_sheet = app
             .world()
             .resource::<VisualAssets>()
-            .idle_sheet(crate::visuals::UnitLook::Player)
+            .idle_sheet(UnitLook::Player)
             .clone();
         app.update();
         let expected_feet = tile_to_world(TilePos::new(3, 12)) + Vec2::new(0.0, -TILE * 0.5 + 6.0);
@@ -1572,7 +1571,7 @@ mod tests {
             let atlas = atlas.expect("动画 body 应带 TextureAtlas");
             let expected_layout = world
                 .resource::<VisualAssets>()
-                .idle_layout(crate::visuals::UnitLook::Player)
+                .idle_layout(UnitLook::Player)
                 .clone();
             assert_eq!(
                 atlas.layout, expected_layout,
@@ -1657,7 +1656,7 @@ mod tests {
             let world = app.world_mut();
             let mut rings = world.query::<(&ImpactRing, &Sprite)>();
             let ring = rings.iter(world).next().expect("应生成命中环");
-            assert_eq!(ring.0.external, true, "命中环应使用真素材");
+            assert!(ring.0.external, "命中环应使用真素材");
             assert_eq!(ring.1.image, ring_art, "命中环应使用 fx/impact_ring.png");
         }
 
@@ -1783,17 +1782,17 @@ mod tests {
         let wolf_anim_sheet = app
             .world()
             .resource::<VisualAssets>()
-            .idle_sheet(crate::visuals::UnitLook::Wolf)
+            .idle_sheet(UnitLook::Wolf)
             .clone();
         let wolf_art = app
             .world()
             .resource::<VisualAssets>()
-            .art_unit(crate::visuals::UnitLook::Wolf)
+            .art_unit(UnitLook::Wolf)
             .clone();
         let wolf_token = app
             .world()
             .resource::<VisualAssets>()
-            .unit(crate::visuals::UnitLook::Wolf)
+            .unit(UnitLook::Wolf)
             .clone();
         let body_of = |app: &mut App, unit: Entity| -> (Handle<Image>, Option<Vec2>, bool) {
             let world = app.world_mut();
@@ -1818,7 +1817,7 @@ mod tests {
         let wolf_static = app
             .world_mut()
             .spawn((
-                crate::visuals::RenderUnit(crate::visuals::UnitLook::Wolf),
+                RenderUnit(UnitLook::Wolf),
                 Footprint::single(TilePos::new(21, 8)),
             ))
             .id();
@@ -1837,7 +1836,7 @@ mod tests {
         let wolf_token_unit = app
             .world_mut()
             .spawn((
-                crate::visuals::RenderUnit(crate::visuals::UnitLook::Wolf),
+                RenderUnit(UnitLook::Wolf),
                 Footprint::single(TilePos::new(20, 8)),
             ))
             .id();
@@ -1853,7 +1852,7 @@ mod tests {
         let dummy = app
             .world_mut()
             .spawn((
-                crate::visuals::RenderUnit(crate::visuals::UnitLook::TrainingDummy),
+                RenderUnit(UnitLook::TrainingDummy),
                 Footprint::single(TilePos::new(12, 5)),
             ))
             .id();
@@ -1861,7 +1860,7 @@ mod tests {
         let dummy_art = app
             .world()
             .resource::<VisualAssets>()
-            .art_unit(crate::visuals::UnitLook::TrainingDummy)
+            .art_unit(UnitLook::TrainingDummy)
             .clone();
         let (image, size, has_atlas) = body_of(&mut app, dummy);
         assert_eq!(image, dummy_art, "木桩应保持静态立绘");

@@ -102,7 +102,7 @@ fn drive(app: &mut App, what: &str, mut done: impl FnMut(&App) -> bool) {
     }
 }
 
-fn loaded<T: bevy::asset::Asset>(app: &App, handles: &[Handle<T>]) -> bool {
+fn loaded<T: Asset>(app: &App, handles: &[Handle<T>]) -> bool {
     let server = app.world().resource::<AssetServer>();
     handles
         .iter()
@@ -373,7 +373,7 @@ fn spawns_npcs_from_real_scene_configs() {
     assert_eq!(resources.max_mana, 80);
     assert_eq!(
         app.world()
-            .get::<content::combat::talent_book::TalentBook>(player)
+            .get::<TalentBook>(player)
             .expect("player TalentBook")
             .entries
             .len(),
@@ -416,7 +416,7 @@ fn installs_voxel_world_from_real_assets() {
         .extend(handles.iter().cloned());
 
     drive(&mut app, "体素资产装载", |app| {
-        app.world().resource::<VoxelWorld>().len() > 0
+        !app.world().resource::<VoxelWorld>().is_empty()
     });
 
     let world = app.world().resource::<VoxelWorld>();

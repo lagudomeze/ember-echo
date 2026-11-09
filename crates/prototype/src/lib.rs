@@ -83,7 +83,7 @@ mod integration {
             .spawn(ExpiresAt::after(Duration::ZERO, Duration::from_millis(50)))
             .id();
 
-        let mut schedule = bevy_ecs::schedule::Schedule::default();
+        let mut schedule = Schedule::default();
         schedule.add_systems(expire_deadlines);
 
         // 推 3 步 ≈ 50ms

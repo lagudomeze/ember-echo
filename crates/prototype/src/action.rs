@@ -307,4 +307,3 @@ mod tests {
         assert!(world.resource::<SimFlow>().is_advancing());
     }
 }
-

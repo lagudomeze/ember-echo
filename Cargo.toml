@@ -25,6 +25,28 @@ variadics_please = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.154"
 
+# ---------------------------------------------------------------------------
+# 工程约束（crate 里写 `[lints] workspace = true` 生效）
+#
+# 约定是"零警告"：CI 用 `clippy -- -D warnings` 把这里的 warn 提升为错误，
+# 因此新增代码必须要么修掉、要么在调用点用 `#[expect(..., reason = "...")]`
+# 说明为什么这里必须例外——不允许 `#[allow]` 静默压制。
+# ---------------------------------------------------------------------------
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+# 调试残留一律禁止：见到就让 CI 红。
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+# 下面几条是"提醒"而不是"禁令"，用于提示常见误用。
+clone_on_ref_ptr = "warn"
+wildcard_dependencies = "warn"
+
 [profile.dev]
 opt-level = 1
 
