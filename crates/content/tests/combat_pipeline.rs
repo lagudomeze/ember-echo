@@ -5,14 +5,14 @@
 
 use bevy::asset::{Assets, Handle};
 use bevy::prelude::*;
+use content::attributes::Level;
 use content::combat::cast::{CastRequest, CastState};
 use content::combat::projectile::Projectile;
 use content::combat::systems::{
     DamageApplied, DamageEvent, build_schedule, build_world, damage_stages, step, step_n,
 };
 use content::components::{
-    Attributes, CasterResources, CombatStats, DamageReduction, Faction, Health, Penetrations,
-    Resistances,
+    CasterResources, CombatStats, DamageReduction, Faction, Health, Penetrations, Resistances,
 };
 use content::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content::loaders::talent_loader::{
@@ -328,7 +328,7 @@ fn projectile_talent(
 fn spawn_caster(world: &mut World, talent: Handle<TalentAsset>) -> Entity {
     world
         .spawn((
-            Attributes::default(),
+            Level::default(),
             CasterResources::new(100, 100),
             content::combat::talent_book::TalentBook::from_handles([talent]),
             Faction::Player,

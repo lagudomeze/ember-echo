@@ -20,10 +20,11 @@ use content::asset::{
     ai_path, damage_path, effect_path, object_path, recipe_path, talent_path, voxel_path,
     workbench_path,
 };
+use content::attributes::Level;
 use content::combat::talent_book::TalentBook;
 use content::components::{
-    AiBrain, Attributes, CasterResources, CombatStats, Facing, Faction, Health, Loadout,
-    Penetrations, Resistances, StatusEffects,
+    AiBrain, CasterResources, CombatStats, Facing, Faction, Health, Loadout, Penetrations,
+    Resistances, StatusEffects,
 };
 use content::crafting::loader::{RecipeAsset, WorkbenchAsset};
 use content::loaders::ai_loader::AiProfileAsset;
@@ -74,8 +75,11 @@ fn ids_in(dir: &str, suffix: &str) -> Vec<String> {
 
 fn build_app() -> App {
     let mut app = App::new();
+    // `TimePlugin` 提供 `Time<Virtual>/Time<Fixed>`：属性派生链跑在 FixedUpdate，
+    // 没有它 `app.update()` 不会推进固定步长。
     app.add_plugins((
         TaskPoolPlugin::default(),
+        bevy::time::TimePlugin,
         AssetPlugin {
             file_path: repo_data_dir(),
             ..default()
@@ -302,11 +306,8 @@ fn spawns_npcs_from_real_scene_configs() {
     let health = app.world().get::<Health>(wolf).expect("wolf Health");
     assert_eq!(health.max, 43);
     assert_eq!(health.current, 43);
-    let attributes = app
-        .world()
-        .get::<Attributes>(wolf)
-        .expect("wolf Attributes");
-    assert_eq!(attributes.level, 1);
+    let level = app.world().get::<Level>(wolf).expect("wolf Level");
+    assert_eq!(level.0, 1);
     assert_eq!(app.world().get::<Faction>(wolf), Some(&Faction::Hostile));
     let book = app
         .world()
@@ -324,12 +325,18 @@ fn spawns_npcs_from_real_scene_configs() {
     assert!(app.world().get::<Loadout>(wolf).is_some());
     assert!(app.world().get::<StatusEffects>(wolf).is_some());
     // 走 `SceneComponent::scene` 的配置指令：组合数值与按 key 的条目表。
+    // 派生链跑在 FixedUpdate 的 `ContentSet::Recompute` 段，需要推进固定步长。
+    drive(&mut app, "属性派生链", |app| {
+        app.world()
+            .get::<CombatStats>(wolf)
+            .is_some_and(|stats| stats.accuracy != 15)
+    });
     let stats = app
         .world()
         .get::<CombatStats>(wolf)
         .expect("wolf CombatStats");
-    assert_eq!(stats.accuracy, 23);
-    assert_eq!(stats.armor, 4);
+    assert_eq!(stats.accuracy, 22, "15 + 0.6×12 = 22.2 → 22");
+    assert_eq!(stats.armor, 4, "0.3×14 = 4.2 → 4");
     let penetrations = app
         .world()
         .get::<Penetrations>(wolf)
@@ -350,14 +357,15 @@ fn spawns_npcs_from_real_scene_configs() {
         .expect("武器资产应已加载");
     assert_eq!(weapon_asset.id, "hunter_bow");
 
-    // 狼：M1 战斗数值 + 穿透（数据由 content-researcher 按 04-numbers 公式推导）。
+    // 狼：派生战斗数值 + 穿透。数值全部由主属性算出（`attributes` 模块），
+    // 数据里只写了 STR14/DEX12/CON10/MAG10/WIL6/CUN10。
     let wolf_stats = app
         .world()
         .get::<CombatStats>(wolf)
         .expect("wolf CombatStats");
-    assert_eq!(wolf_stats.accuracy, 23);
-    assert_eq!(wolf_stats.evasion, 15);
-    assert_eq!(wolf_stats.armor, 4);
+    assert_eq!(wolf_stats.accuracy, 22, "15 + 0.6×12 = 22.2 → 22");
+    assert_eq!(wolf_stats.evasion, 14, "8 + 0.5×12 = 14");
+    assert_eq!(wolf_stats.armor, 4, "0.3×14 = 4.2 → 4");
     let wolf_pen = app
         .world()
         .get::<Penetrations>(wolf)
@@ -383,7 +391,7 @@ fn spawns_npcs_from_real_scene_configs() {
         .world()
         .get::<CombatStats>(player)
         .expect("player CombatStats");
-    assert_eq!(player_stats.accuracy, 24);
+    assert_eq!(player_stats.accuracy, 22, "15 + 0.6×12 = 22.2 → 22");
     assert!((player_stats.crit_chance - 0.10).abs() < 1e-6);
     let player_res = app
         .world()

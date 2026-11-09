@@ -3,6 +3,7 @@
 //! 顺序（因果靠系统顺序，不靠事件）：
 //!
 //! ```text
+//! Recompute   主属性 -> 二级属性派生链 -> CombatStats 快照（attributes 模块）
 //! TalentBook  升级/反应解锁缓存
 //! CastStart   CastRequest -> CastState{Windup} + CastStarted
 //! React       CastStarted -> 给附近单位挂 ReactWindow
@@ -24,6 +25,7 @@ use prototype::random::{Chance, Random};
 use prototype::spatial::{Footprint, chebyshev};
 use prototype::value::Value;
 
+use crate::attributes::Level;
 use crate::combat::cast::{
     CastActivated, CastFinished, CastInterrupted, CastPhase, CastRequest, CastStarted, CastState,
     now_secs,
@@ -38,8 +40,7 @@ use crate::combat::talent_book::{
     TalentBook, TalentLevelUp, sync_react_ready_system, talent_level_up_system,
 };
 use crate::components::{
-    Attributes, CasterResources, CombatStats, DamageReduction, Faction, Health, Penetrations,
-    Resistances,
+    CasterResources, CombatStats, DamageReduction, Faction, Health, Penetrations, Resistances,
 };
 use crate::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use crate::loaders::effect_loader::EffectAsset;
@@ -89,6 +90,8 @@ pub struct ApplyEffect {
 /// 内容层系统集：顺序显式声明，不依赖注册顺序。
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ContentSet {
+    /// 属性派生链（必须在所有读取 `CombatStats` 的系统之前）。
+    Recompute,
     TalentBook,
     CastStart,
     React,
@@ -316,7 +319,7 @@ pub fn talent_effect_system(
     mut commands: Commands,
     assets: Res<Assets<TalentAsset>>,
     books: Query<&TalentBook>,
-    attributes: Query<&Attributes>,
+    levels: Query<&Level>,
     footprints: Query<&Footprint>,
     factions: Query<&Faction>,
     targets: Query<(Entity, &Health, Option<&Faction>)>,
@@ -337,10 +340,7 @@ pub fn talent_effect_system(
             .and_then(|book| book.entry(&event.talent))
             .map(|entry| entry.level)
             .unwrap_or(1);
-        let caster_level = attributes
-            .get(event.actor)
-            .map(|attributes| attributes.level)
-            .unwrap_or(1);
+        let caster_level = levels.get(event.actor).map(|level| level.0).unwrap_or(1);
         let base = asset.damage_with_levels(caster_level, talent_level);
 
         // 投射物技能：飞行 → 命中时结算（伤害/效果在 projectile_system 里统一写）。
@@ -836,6 +836,7 @@ pub fn build_world() -> World {
     world.insert_resource(prototype::time::fixed_clock());
     world.insert_resource(Time::<Virtual>::default());
     world.insert_resource(Random::from_seed(0xE6E0_0001));
+    crate::attributes::ensure_params(&mut world);
     world.init_resource::<Assets<TalentAsset>>();
     world.init_resource::<Assets<EffectAsset>>();
     world.init_resource::<Assets<DamageTypeAsset>>();
@@ -861,6 +862,7 @@ pub fn build_schedule() -> Schedule {
     let mut schedule = Schedule::default();
     schedule.configure_sets(
         (
+            ContentSet::Recompute,
             ContentSet::TalentBook,
             ContentSet::CastStart,
             ContentSet::React,
@@ -877,6 +879,7 @@ pub fn build_schedule() -> Schedule {
             .chain(),
     );
 
+    schedule.add_systems(crate::attributes::recompute_systems().in_set(ContentSet::Recompute));
     schedule.add_systems(
         (sync_react_ready_system, talent_level_up_system)
             .chain()

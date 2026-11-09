@@ -18,7 +18,7 @@ use bevy::app::TaskPoolPlugin;
 use bevy::asset::{AssetApp, AssetPlugin, AssetServer, Assets, Handle};
 use bevy::prelude::*;
 use content::asset::{recipe_path, workbench_path};
-use content::components::Attributes;
+use content::attributes::Level;
 use content::crafting::components::{CraftingJob, Inventory, KnownRecipes, Workbench};
 use content::crafting::loader::{IngredientSlot, RecipeByproduct, RecipeLoader, WorkbenchLoader};
 use content::crafting::{
@@ -183,7 +183,7 @@ fn craft_flow_start_progress_completed() {
             KnownRecipes {
                 unlocked: vec![recipe_handle.clone()],
             },
-            Attributes::default(),
+            Level::default(),
         ))
         .id();
     let bench = world.spawn(Workbench::new(WorkbenchKind::Forge, 1)).id();
@@ -275,7 +275,7 @@ fn craft_fails_when_ingredients_missing() {
             KnownRecipes {
                 unlocked: vec![recipe_handle.clone()],
             },
-            Attributes::default(),
+            Level::default(),
         ))
         .id();
     let bench = world.spawn(Workbench::new(WorkbenchKind::Forge, 1)).id();
@@ -337,7 +337,7 @@ fn craft_fails_on_workbench_kind_mismatch() {
             KnownRecipes {
                 unlocked: vec![recipe_handle.clone()],
             },
-            Attributes::default(),
+            Level::default(),
         ))
         .id();
     // 放到锻炉上做炼金。
@@ -388,7 +388,7 @@ fn craft_fails_when_workbench_tier_too_low() {
             KnownRecipes {
                 unlocked: vec![recipe_handle.clone()],
             },
-            Attributes::default(),
+            Level::default(),
         ))
         .id();
     // 祭坛 tier 1 < 配方 tier 2。
@@ -463,7 +463,7 @@ fn craft_fails_when_enchant_target_missing() {
             KnownRecipes {
                 unlocked: vec![recipe_a.clone(), recipe_b.clone()],
             },
-            Attributes::default(),
+            Level::default(),
         ))
         .id();
     // 祭坛 tier 2 足够。
@@ -528,7 +528,7 @@ fn craft_fails_when_recipe_not_known_or_skill_too_low() {
         .spawn((
             Inventory::from_stacks([(ore.clone(), 5)]),
             KnownRecipes::default(),
-            Attributes::default(),
+            Level::default(),
         ))
         .id();
     // B：知道配方，但等级 1 < 技能需求 3。
@@ -538,10 +538,7 @@ fn craft_fails_when_recipe_not_known_or_skill_too_low() {
             KnownRecipes {
                 unlocked: vec![recipe_handle.clone()],
             },
-            Attributes {
-                level: 1,
-                ..default()
-            },
+            Level(1),
         ))
         .id();
 
@@ -571,10 +568,7 @@ fn craft_fails_when_recipe_not_known_or_skill_too_low() {
             KnownRecipes {
                 unlocked: vec![recipe_handle.clone()],
             },
-            Attributes {
-                level: 3,
-                ..default()
-            },
+            Level(3),
         ))
         .id();
     world.write_message(CraftRequest {

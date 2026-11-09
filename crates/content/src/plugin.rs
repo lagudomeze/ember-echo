@@ -78,6 +78,9 @@ impl Plugin for ContentPlugin {
             .register_asset_loader(WorkbenchLoader)
             .register_asset_loader(NpcSceneLoader);
 
+        // 派生链（`Computed::recompute`）需要 `NoParams` 资源。
+        crate::attributes::ensure_params(app.world_mut());
+
         // 2. 默认 60Hz；宿主没配固定步长时补一个（不覆盖宿主配置）。
         if !app.world().contains_resource::<Time<Fixed>>() {
             app.insert_resource(Time::<Fixed>::from_hz(60.0));
@@ -106,6 +109,7 @@ impl Plugin for ContentPlugin {
         app.configure_sets(
             FixedUpdate,
             (
+                ContentSet::Recompute,
                 ContentSet::TalentBook,
                 ContentSet::CastStart,
                 ContentSet::React,
@@ -123,6 +127,7 @@ impl Plugin for ContentPlugin {
         app.add_systems(
             FixedUpdate,
             (
+                crate::attributes::recompute_systems().in_set(ContentSet::Recompute),
                 (sync_react_ready_system, talent_level_up_system)
                     .chain()
                     .in_set(ContentSet::TalentBook),
