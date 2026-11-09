@@ -16,9 +16,11 @@ use content::combat::cast::{CastInterrupted, CastRequest, CastStarted};
 use content::combat::react::{CounterEvent, ReactWindow};
 use content::combat::systems::{ContentSet, DamageApplied};
 use content::combat::talent_book::TalentBook;
-use content::components::{Facing, Faction, Health};
+use content::components::{Facing, Faction};
 use content::loaders::talent_loader::TalentAsset;
+use content::vitals::Health;
 use content::voxel::query::VoxelWorld;
+use prototype::resource::{PoolView, PoolViewItem};
 use prototype::spatial::{Footprint, TilePos, chebyshev};
 
 use crate::display::{display_name, display_talent};
@@ -239,8 +241,8 @@ fn apply_moves(
 // ---------------------------------------------------------------------------
 
 /// 敌人是否敌对且活着。
-fn hostile_alive(faction: &Faction, health: &Health) -> bool {
-    faction.is_hostile_to(Faction::Player) && !health.is_dead()
+fn hostile_alive(faction: &Faction, health: &PoolViewItem<'_, '_, Health>) -> bool {
+    faction.is_hostile_to(Faction::Player) && !health.is_empty()
 }
 
 /// Tab：锁定最近的敌人。
@@ -248,7 +250,7 @@ fn select_nearest_system(
     mut requests: MessageReader<SelectNearest>,
     mut selection: ResMut<Selection>,
     players: Query<&Footprint, With<Player>>,
-    hostiles: Query<(Entity, &Faction, &Footprint, &Health)>,
+    hostiles: Query<(Entity, &Faction, &Footprint, PoolView<Health>)>,
 ) {
     if requests.is_empty() {
         return;
@@ -259,7 +261,7 @@ fn select_nearest_system(
     };
     let mut best: Option<(Entity, u32)> = None;
     for (entity, faction, footprint, health) in &hostiles {
-        if !hostile_alive(faction, health) {
+        if !hostile_alive(faction, &health) {
             continue;
         }
         let distance = chebyshev(player_footprint.origin, footprint.origin);
@@ -276,7 +278,7 @@ fn player_cast_intent_system(
     mut requests: MessageWriter<CastRequest>,
     mut selection: ResMut<Selection>,
     players: Query<(Entity, &TalentBook, &Footprint), With<Player>>,
-    hostiles: Query<(Entity, &Faction, &Footprint, &Health)>,
+    hostiles: Query<(Entity, &Faction, &Footprint, PoolView<Health>)>,
     assets: Res<Assets<TalentAsset>>,
     mut log: ResMut<CombatLog>,
 ) {
@@ -302,7 +304,7 @@ fn player_cast_intent_system(
         let mut best: Option<(Entity, TilePos)> = None;
         if let Some(selected) = selection.selected
             && let Ok((_, faction, selected_footprint, health)) = hostiles.get(selected)
-            && hostile_alive(faction, health)
+            && hostile_alive(faction, &health)
             && chebyshev(player_pos, selected_footprint.origin) <= range
         {
             best = Some((selected, selected_footprint.origin));
@@ -310,7 +312,7 @@ fn player_cast_intent_system(
         if best.is_none() {
             let mut best_distance = u32::MAX;
             for (entity, faction, enemy_footprint, health) in &hostiles {
-                if !hostile_alive(faction, health) {
+                if !hostile_alive(faction, &health) {
                     continue;
                 }
                 let distance = chebyshev(player_pos, enemy_footprint.origin);
@@ -470,7 +472,7 @@ fn combat_log_system(
 
 /// 存活玩家及其生命值。
 type AlivePlayerHealth<'w, 's> =
-    Query<'w, 's, (Entity, &'static Health), (With<Player>, Without<Dead>)>;
+    Query<'w, 's, (Entity, PoolView<Health>), (With<Player>, Without<Dead>)>;
 
 /// 玩家死亡：写 `failed`（敌人清理在 scene 的 `despawn_defeated_enemies`）。
 fn handle_player_death(
@@ -480,7 +482,7 @@ fn handle_player_death(
     mut log: ResMut<CombatLog>,
 ) {
     for (entity, health) in &players {
-        if !health.is_dead() {
+        if !health.is_empty() {
             continue;
         }
         arena.failed = true;

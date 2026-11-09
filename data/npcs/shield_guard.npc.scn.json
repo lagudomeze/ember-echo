@@ -3,16 +3,11 @@
     "name": "盾卫"
   },
   {
-    "health": {
-      "max": 138
-    }
-  },
-  {
     "attributes": {
       "level": 1,
       "strength": 15,
       "dexterity": 10,
-      "constitution": 14,
+      "constitution": 22,
       "willpower": 8
     }
   },

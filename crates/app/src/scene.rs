@@ -14,10 +14,11 @@ use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance};
 use content::asset::{npc_path, voxel_path};
 use content::combat::talent_book::TalentBook;
-use content::components::Health;
+use content::vitals::Health;
 use content::voxel::loader::VoxelAsset;
 use content::voxel::query::VoxelWorld;
 use content::voxel::systems::{VoxelSource, install_loaded_voxels};
+use prototype::resource::PoolView;
 use prototype::spatial::{Footprint, TilePos};
 
 use crate::display::display_name;
@@ -274,7 +275,7 @@ fn wave_progress(
 fn check_scene_ready(
     assets: Res<ArenaAssets>,
     world: Res<VoxelWorld>,
-    players: Query<(&Health, &TalentBook), With<Player>>,
+    players: Query<(PoolView<Health>, &TalentBook), With<Player>>,
     mut ready: ResMut<SceneReady>,
     mut log: ResMut<CombatLog>,
 ) {
@@ -292,14 +293,18 @@ fn check_scene_ready(
 // 死亡清理
 // ---------------------------------------------------------------------------
 
+/// 待检查阵亡的敌人：实体 + 生命池 + 显示名。
+type DefeatedEnemies<'w, 's> =
+    Query<'w, 's, (Entity, PoolView<Health>, Option<&'static Name>), With<Enemy>>;
+
 /// 敌人 HP 归零 → 写日志并 despawn（玩家死亡由 gameplay 的 `handle_player_death` 处理）。
 fn despawn_defeated_enemies(
     mut commands: Commands,
-    enemies: Query<(Entity, &Health, Option<&Name>), With<Enemy>>,
+    enemies: DefeatedEnemies,
     mut log: ResMut<CombatLog>,
 ) {
     for (entity, health, name) in &enemies {
-        if !health.is_dead() {
+        if !health.is_empty() {
             continue;
         }
         let name = name.map_or_else(|| "Enemy".to_string(), |name| display_name(name.as_str()));
@@ -319,6 +324,8 @@ mod tests {
     use bevy::asset::AssetPlugin;
     use bevy::scene::ScenePlugin;
     use bevy::time::TimeUpdateStrategy;
+    use prototype::resource::Current;
+    use prototype::value::Value;
 
     use super::*;
     use crate::gameplay::Dead;
@@ -360,10 +367,25 @@ mod tests {
         query.iter(app.world()).collect()
     }
 
+    /// 等这些单位的生命池初始化完成（生成后的第一个固定步会填满）。
+    fn wait_until_alive(app: &mut App, entities: &[Entity]) {
+        drive_until(app, Duration::from_secs(5), |app| {
+            entities.iter().all(|entity| {
+                app.world()
+                    .get::<Current<Health>>(*entity)
+                    .is_some_and(|health| health.current().raw() > 0)
+            })
+        });
+    }
+
     fn zero_health(app: &mut App, entities: &[Entity]) {
         for entity in entities {
-            if let Some(mut health) = app.world_mut().entity_mut(*entity).get_mut::<Health>() {
-                health.current = 0;
+            if let Some(mut health) = app
+                .world_mut()
+                .entity_mut(*entity)
+                .get_mut::<Current<Health>>()
+            {
+                health.mut_current().set(Value::ZERO);
             }
         }
     }
@@ -378,6 +400,7 @@ mod tests {
         // 波 1：2 只狼。
         let wave1 = enemy_entities(&mut app);
         assert_eq!(wave1.len(), 2, "第 1 波应生成 2 只狼");
+        wait_until_alive(&mut app, &wave1);
         zero_health(&mut app, &wave1);
 
         drive_until(&mut app, Duration::from_secs(5), |app| {
@@ -386,6 +409,7 @@ mod tests {
         let wave2 = enemy_entities(&mut app);
         assert_eq!(wave2.len(), 2, "第 2 波应生成哥布林弓手 + 盾卫");
 
+        wait_until_alive(&mut app, &wave2);
         zero_health(&mut app, &wave2);
         drive_until(&mut app, Duration::from_secs(5), |app| {
             app.world().resource::<ArenaState>().cleared
@@ -409,9 +433,10 @@ mod tests {
         };
         app.world_mut()
             .entity_mut(player)
-            .get_mut::<Health>()
+            .get_mut::<Current<Health>>()
             .expect("玩家 Health 应由 NPC loader 补齐")
-            .current = 0;
+            .mut_current()
+            .set(Value::ZERO);
 
         drive_until(&mut app, Duration::from_secs(5), |app| {
             app.world().resource::<ArenaState>().failed

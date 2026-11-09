@@ -18,8 +18,9 @@ use content::ContentPlugin;
 use content::combat::cast::{CastInterrupted, CastStarted};
 use content::combat::react::{ReactChoice, ReactWindow};
 use content::combat::systems::DamageApplied;
-use content::components::Health;
+use content::vitals::Health;
 use content::voxel::query::VoxelWorld;
+use prototype::resource::PoolView;
 use prototype::spatial::{Footprint, TilePos, chebyshev};
 
 use crate::ai::next_path_step;
@@ -119,7 +120,7 @@ type PlayerScriptState<'w, 's> = Query<
     (
         Entity,
         &'static Footprint,
-        &'static Health,
+        PoolView<Health>,
         Option<&'static ReactWindow>,
     ),
     (With<Player>, Without<Dead>),
@@ -164,7 +165,7 @@ fn headless_driver_system(
         script.react_windows += 1;
     }
     script.in_window = in_window;
-    if health.is_dead() {
+    if health.is_empty() {
         return;
     }
 
@@ -319,11 +320,11 @@ fn build_report(app: &mut App, frames: u32) -> Report {
         .collect();
 
     let player_hp = {
-        let mut query = world.query_filtered::<&Health, With<Player>>();
+        let mut query = world.query_filtered::<PoolView<Health>, With<Player>>();
         query
             .iter(world)
             .next()
-            .map(|health| (health.current, health.max))
+            .map(|health| (health.current().to_int(), health.max().to_int()))
     };
     let player_pos = {
         let mut query = world.query_filtered::<&Footprint, With<Player>>();

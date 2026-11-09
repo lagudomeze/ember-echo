@@ -3,16 +3,11 @@
     "name": "哥布林弓手"
   },
   {
-    "health": {
-      "max": 43
-    }
-  },
-  {
     "attributes": {
       "level": 1,
       "strength": 8,
       "dexterity": 15,
-      "constitution": 8,
+      "constitution": 6,
       "willpower": 6
     }
   },

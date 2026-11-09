@@ -4,6 +4,7 @@
 //!
 //! ```text
 //! Recompute   主属性 -> 二级属性派生链 -> CombatStats 快照（attributes 模块）
+//! Vitals      生命/耐力/法力上限重算 + 新池填满（vitals 模块）
 //! TalentBook  升级/反应解锁缓存
 //! CastStart   CastRequest -> CastState{Windup} + CastStarted
 //! React       CastStarted -> 给附近单位挂 ReactWindow
@@ -22,6 +23,7 @@ use bevy::ecs::message::message_update_system;
 use bevy::prelude::*;
 use bevy::time::Fixed;
 use prototype::random::{Chance, Random};
+use prototype::resource::{PoolView, PoolViewMut};
 use prototype::spatial::{Footprint, chebyshev};
 use prototype::value::Value;
 
@@ -39,12 +41,12 @@ use crate::combat::react::{CounterEvent, ReactChoice, ReactKind, ReactWindow};
 use crate::combat::talent_book::{
     TalentBook, TalentLevelUp, sync_react_ready_system, talent_level_up_system,
 };
-use crate::components::{
-    CasterResources, CombatStats, DamageReduction, Faction, Health, Penetrations, Resistances,
-};
+use crate::components::{CombatStats, DamageReduction, Faction, Penetrations, Resistances};
+use crate::components::{RegenKind, ResourceRegen};
 use crate::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use crate::loaders::effect_loader::EffectAsset;
 use crate::loaders::talent_loader::{CooldownFrom, TalentAsset, TalentKind};
+use crate::vitals::{Health, Mana, Stamina};
 
 /// 反应窗口的有效距离（格）。v1 固定值；以后可挪进 ai/talent 数据。
 pub const REACT_RANGE_TILES: u32 = 10;
@@ -92,6 +94,8 @@ pub struct ApplyEffect {
 pub enum ContentSet {
     /// 属性派生链（必须在所有读取 `CombatStats` 的系统之前）。
     Recompute,
+    /// 生命/耐力/法力池：上限重算 + 新池填满（必须在 `Recompute` 之后）。
+    Vitals,
     TalentBook,
     CastStart,
     React,
@@ -111,6 +115,10 @@ pub enum ContentSet {
 // ---------------------------------------------------------------------------
 
 /// 校验并开始施法。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "施法校验要同时读技能书/资产/位置/两个资源池，参数显式展开便于核对先后顺序"
+)]
 pub fn cast_start_system(
     mut commands: Commands,
     mut requests: MessageReader<CastRequest>,
@@ -118,7 +126,8 @@ pub fn cast_start_system(
     assets: Res<Assets<TalentAsset>>,
     books: Query<(&TalentBook, Option<&CastState>)>,
     footprints: Query<&Footprint>,
-    mut resources: Query<&mut CasterResources>,
+    mut manas: Query<PoolViewMut<Mana>>,
+    mut staminas: Query<PoolViewMut<Stamina>>,
 ) {
     for request in requests.read() {
         let Ok((book, cast)) = books.get(request.actor) else {
@@ -159,8 +168,11 @@ pub fn cast_start_system(
             }
         }
         // 有资源池就扣，没有资源池视为免费（木桩/测试单位可以没有池子）。
-        if let Ok(mut pool) = resources.get_mut(request.actor)
-            && !asset.resource_cost.try_spend(&mut pool, entry.level)
+        let mut mana = manas.get_mut(request.actor).ok();
+        let mut stamina = staminas.get_mut(request.actor).ok();
+        if !asset
+            .resource_cost
+            .try_spend(mana.as_mut(), stamina.as_mut(), entry.level)
         {
             continue;
         }
@@ -322,7 +334,7 @@ pub fn talent_effect_system(
     levels: Query<&Level>,
     footprints: Query<&Footprint>,
     factions: Query<&Faction>,
-    targets: Query<(Entity, &Health, Option<&Faction>)>,
+    targets: Query<(Entity, PoolView<Health>, Option<&Faction>)>,
     mut damage: MessageWriter<DamageEvent>,
     mut apply_effect: MessageWriter<ApplyEffect>,
 ) {
@@ -402,7 +414,7 @@ pub fn talent_effect_system(
                 .map(|(entity, health, faction)| HitCandidate {
                     entity,
                     pos: footprints.get(entity).ok().map(|f| f.origin),
-                    dead: health.is_dead(),
+                    dead: health.is_empty(),
                     faction: faction.copied(),
                 }),
         );
@@ -535,7 +547,7 @@ pub fn damage_system(
     assets: Res<Assets<DamageTypeAsset>>,
     attacker_stats: Query<&CombatStats>,
     defender_stats: Query<&CombatStats>,
-    mut healths: Query<&mut Health>,
+    mut healths: Query<PoolViewMut<Health>>,
     resistances: Query<&Resistances>,
     penetrations: Query<&Penetrations>,
     reductions: Query<&DamageReduction>,
@@ -611,10 +623,23 @@ pub fn damage_system(
             event.ignores_cover,
         );
 
-        let landed = healths
-            .get_mut(event.target)
-            .map(|mut health| health.take_damage(outcome.amount))
-            .unwrap_or(0);
+        let landed = match healths.get_mut(event.target) {
+            Ok(mut health) => {
+                let before = health.current();
+                let next = Value::from_raw(
+                    before
+                        .raw()
+                        .saturating_sub(Value::from_int(outcome.amount).raw()),
+                );
+                health.set_current(next);
+                health
+                    .current()
+                    .raw()
+                    .saturating_sub(before.raw())
+                    .saturating_neg()
+            }
+            Err(_) => 0,
+        };
         applied.write(DamageApplied {
             target: event.target,
             amount: landed,
@@ -635,7 +660,8 @@ pub fn react_choice_system(
     windows: Query<&ReactWindow>,
     assets: Res<Assets<TalentAsset>>,
     mut books: Query<&mut TalentBook>,
-    mut resources: Query<&mut CasterResources>,
+    mut manas: Query<PoolViewMut<Mana>>,
+    mut staminas: Query<PoolViewMut<Stamina>>,
     mut commands: Commands,
     mut interrupts: MessageWriter<InterruptEvent>,
     mut counters: MessageWriter<CounterEvent>,
@@ -662,9 +688,9 @@ pub fn react_choice_system(
         let Some(react) = asset.react_at(level) else {
             continue;
         };
-        if let Ok(mut pool) = resources.get_mut(choice.actor)
-            && !react.cost.try_spend(&mut pool, level)
-        {
+        let mut mana = manas.get_mut(choice.actor).ok();
+        let mut stamina = staminas.get_mut(choice.actor).ok();
+        if !react.cost.try_spend(mana.as_mut(), stamina.as_mut(), level) {
             commands.entity(choice.actor).remove::<ReactWindow>();
             continue;
         }
@@ -755,11 +781,43 @@ fn set_cooldown(
     entry.cooldown_remaining = asset.cooldown_with_level(entry.level);
 }
 
+/// 回复目标：带回复余数的单位可选的耐力/法力池。
+type RegenTargets<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        Option<PoolViewMut<Mana>>,
+        Option<PoolViewMut<Stamina>>,
+    ),
+    With<ResourceRegen>,
+>;
+
 /// 资源回复：法力/耐力每秒按上限 3% 回复（设计文档"每回合 +3%"；实时下按 1s 结算）。
-pub fn resource_regen_system(time: Res<Time<Fixed>>, mut pools: Query<&mut CasterResources>) {
+///
+/// 池只存"当前值 / 上限"，回复速率是规则层的策略：这里结算余数再写回池。
+pub fn resource_regen_system(
+    time: Res<Time<Fixed>>,
+    mut actors: RegenTargets,
+    mut regens: Query<&mut ResourceRegen>,
+) {
     let dt = time.delta_secs();
-    for mut pool in &mut pools {
-        pool.regen(dt, 0.03, 0.03);
+    for (entity, mana, stamina) in &mut actors {
+        let Ok(mut regen) = regens.get_mut(entity) else {
+            continue;
+        };
+        if let Some(mut mana) = mana {
+            let point = regen.accrue(dt, mana.max().to_int(), 0.03, RegenKind::Mana);
+            if point > 0 {
+                mana.restore(Value::from_int(point));
+            }
+        }
+        if let Some(mut stamina) = stamina {
+            let point = regen.accrue(dt, stamina.max().to_int(), 0.03, RegenKind::Stamina);
+            if point > 0 {
+                stamina.restore(Value::from_int(point));
+            }
+        }
     }
 }
 
@@ -780,7 +838,11 @@ pub fn status_system(
     mut requests: MessageReader<ApplyEffect>,
     time: Res<Time<Fixed>>,
     assets: Res<Assets<EffectAsset>>,
-    mut actors: Query<(Entity, &mut crate::components::StatusEffects, &mut Health)>,
+    mut actors: Query<(
+        Entity,
+        &mut crate::components::StatusEffects,
+        PoolViewMut<Health>,
+    )>,
     mut damage: MessageWriter<DamageEvent>,
 ) {
     let dt = time.delta_secs();
@@ -799,8 +861,13 @@ pub fn status_system(
         );
     }
     for (entity, mut statuses, mut health) in &mut actors {
-        let events =
-            crate::combat::effect_runtime::tick_effects(&mut statuses, &assets, dt, &health);
+        let events = crate::combat::effect_runtime::tick_effects(
+            &mut statuses,
+            &assets,
+            dt,
+            health.current().to_int(),
+            health.max().to_int(),
+        );
         for event in events {
             match event {
                 crate::combat::effect_runtime::StatusTickEvent::Damage {
@@ -819,7 +886,7 @@ pub fn status_system(
                     });
                 }
                 crate::combat::effect_runtime::StatusTickEvent::Heal { amount } => {
-                    health.heal(amount);
+                    health.restore(Value::from_int(amount));
                 }
             }
         }
@@ -863,6 +930,7 @@ pub fn build_schedule() -> Schedule {
     schedule.configure_sets(
         (
             ContentSet::Recompute,
+            ContentSet::Vitals,
             ContentSet::TalentBook,
             ContentSet::CastStart,
             ContentSet::React,
@@ -880,6 +948,7 @@ pub fn build_schedule() -> Schedule {
     );
 
     schedule.add_systems(crate::attributes::recompute_systems().in_set(ContentSet::Recompute));
+    schedule.add_systems(crate::vitals::systems().in_set(ContentSet::Vitals));
     schedule.add_systems(
         (sync_react_ready_system, talent_level_up_system)
             .chain()

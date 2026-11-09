@@ -11,12 +11,14 @@ use std::io;
 use bevy::asset::io::Reader;
 use bevy::asset::{Asset, AssetLoader, Handle, LoadContext};
 use bevy::reflect::TypePath;
+use prototype::resource::PoolViewMutItem;
+use prototype::value::Value;
 use serde::Deserialize;
 
 use crate::asset::{damage_path, effect_path, read_json};
-use crate::components::CasterResources;
 use crate::loaders::damage_loader::DamageTypeAsset;
 use crate::loaders::effect_loader::EffectAsset;
+use crate::vitals::{Mana, Stamina};
 
 // 兼容旧契约：路径 helper 集中定义在 `crate::asset`。
 pub use crate::asset::talent_path;
@@ -173,11 +175,18 @@ impl ResourceCost {
     }
 
     /// 尝试扣资源；不够返回 false（不扣）。`ReactionPoints` v1 不建模，永远够。
-    pub fn try_spend(&self, resources: &mut CasterResources, level: u8) -> bool {
-        let amount = self.amount(level);
+    ///
+    /// 两个池分别传入：单位可能只有其中一个（木桩没有资源池）。
+    pub fn try_spend(
+        &self,
+        mana: Option<&mut PoolViewMutItem<'_, '_, Mana>>,
+        stamina: Option<&mut PoolViewMutItem<'_, '_, Stamina>>,
+        level: u8,
+    ) -> bool {
+        let amount = Value::from_int(self.amount(level));
         match self.kind {
-            ResourceKind::Mana => resources.spend_mana(amount),
-            ResourceKind::Stamina => resources.spend_stamina(amount),
+            ResourceKind::Mana => mana.is_some_and(|pool| pool.spend(amount)),
+            ResourceKind::Stamina => stamina.is_some_and(|pool| pool.spend(amount)),
             ResourceKind::ReactionPoints => true,
         }
     }

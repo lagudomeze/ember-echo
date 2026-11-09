@@ -27,8 +27,8 @@ use crate::asset::{
 use crate::attributes::{self, AttributesProps};
 use crate::combat::talent_book::TalentBook;
 use crate::components::{
-    AiBrain, CasterResources, CasterResourcesProps, CombatStats, CombatStatsProps, DamageReduction,
-    Faction, Health, HealthProps, Loadout, Penetrations, ReductionEntry, ResistEntry, Resistances,
+    AiBrain, CombatStats, CombatStatsProps, DamageReduction, Faction, Loadout, Penetrations,
+    ReductionEntry, ResistEntry, Resistances,
 };
 use crate::loaders::ai_loader::AiProfileAsset;
 use crate::loaders::object_loader::ObjectAsset;
@@ -48,13 +48,11 @@ pub fn npc_asset_path(id: &str) -> AssetPath<'static> {
 #[serde(rename_all = "snake_case")]
 enum NpcComp {
     Name(String),
-    Health(HealthProps),
     Attributes(AttributesProps),
     Faction(FactionProps),
     TalentBook(TalentBookProps),
     AiBrain(AiBrainProps),
     Loadout(LoadoutProps),
-    CasterResources(CasterResourcesProps),
     /// M1 战斗数值（字段均可省略，省略项用 `CombatStats::default()`）。
     CombatStats(CombatStatsProps),
     /// `[{ "key": "fire", "percent": 0.2 }]`
@@ -108,7 +106,6 @@ impl Scene for NpcComp {
                 let name = Name::new(text);
                 bsn! { name }.resolve(context, scene)
             }
-            NpcComp::Health(props) => Health::scene(props).resolve(context, scene),
             NpcComp::Attributes(props) => attributes::scene(props).resolve(context, scene),
             NpcComp::Faction(props) => {
                 let faction = props.kind;
@@ -155,9 +152,6 @@ impl Scene for NpcComp {
                 );
                 Ok(())
             }
-            NpcComp::CasterResources(props) => {
-                CasterResources::scene(props).resolve(context, scene)
-            }
             NpcComp::CombatStats(props) => CombatStats::scene(props).resolve(context, scene),
             NpcComp::Resistances(entries) => Resistances::scene(entries).resolve(context, scene),
             NpcComp::Penetrations(entries) => Penetrations::scene(entries).resolve(context, scene),
@@ -188,10 +182,8 @@ impl Scene for NpcComp {
                 }
             }
             NpcComp::Name(_)
-            | NpcComp::Health(_)
             | NpcComp::Attributes(_)
             | NpcComp::Faction(_)
-            | NpcComp::CasterResources(_)
             | NpcComp::CombatStats(_)
             | NpcComp::Resistances(_)
             | NpcComp::Penetrations(_)
@@ -220,15 +212,20 @@ impl AssetLoader for NpcSceneLoader {
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
         let components: Vec<NpcComp> = read_json(reader).await?;
-        // 框架组件：所有 NPC 都自动带 `StatusEffects`（效果落点）与 `Facing`（朝向），
+        // 框架组件：所有 NPC 都自动带
+        // - `StatusEffects`（效果落点）与 `Facing`（朝向）；
+        // - 生命/耐力/法力三个池（上限由主属性派生，配置不写）。
         // 配置只描述内容，不重复写基础设施。
         let status_effects = crate::components::StatusEffects::default();
         let facing = crate::components::Facing::default();
+        let regen = crate::components::ResourceRegen::default();
         Ok(ScenePatch::load_with(
             load_context,
             (
                 crate::asset::component_scene(status_effects),
                 crate::asset::component_scene(facing),
+                crate::asset::component_scene(regen),
+                crate::asset::bundle_scene(crate::vitals::bundle()),
                 SceneComponents(components),
             ),
         ))

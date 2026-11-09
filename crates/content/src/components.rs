@@ -18,74 +18,8 @@ use crate::loaders::object_loader::ObjectAsset;
 // 生命 / 属性 / 阵营
 // ---------------------------------------------------------------------------
 
-/// 生命值。伤害结算的最终落点。
-///
-/// 配置侧只写 `max`（`current` 由 `Health::new` 补齐），见 [`HealthProps`]。
-#[derive(SceneComponent, Debug, Clone, Copy, PartialEq, Eq)]
-#[scene(HealthProps)]
-pub struct Health {
-    pub max: i32,
-    pub current: i32,
-}
-
-/// `health` 指令的配置形态。
-#[derive(Debug, Clone, Copy, Deserialize)]
-pub struct HealthProps {
-    #[serde(default = "HealthProps::default_max")]
-    pub max: i32,
-}
-
-impl Default for HealthProps {
-    fn default() -> Self {
-        Self {
-            max: Self::default_max(),
-        }
-    }
-}
-
-impl HealthProps {
-    fn default_max() -> i32 {
-        1
-    }
-}
-
-impl Health {
-    pub const fn new(max: i32) -> Self {
-        Self { max, current: max }
-    }
-
-    /// 从配置构建：`current` 总是由 `max` 补齐。
-    pub fn scene(props: HealthProps) -> impl Scene {
-        let health = Self::new(props.max);
-        bsn! { health }
-    }
-
-    /// 扣血并夹到 0，返回实际扣掉的值。
-    pub fn take_damage(&mut self, amount: i32) -> i32 {
-        let amount = amount.max(0);
-        let applied = amount.min(self.current);
-        self.current -= applied;
-        applied
-    }
-
-    /// 治疗并夹到上限，返回实际回复的值。
-    pub fn heal(&mut self, amount: i32) -> i32 {
-        let amount = amount.max(0);
-        let applied = amount.min(self.max - self.current);
-        self.current += applied;
-        applied
-    }
-
-    pub fn is_dead(&self) -> bool {
-        self.current <= 0
-    }
-}
-
-impl Default for Health {
-    fn default() -> Self {
-        Self::new(1)
-    }
-}
+// 生命/耐力/法力已迁到 `crate::vitals`（实现 `prototype::resource::Pool`）：
+// 上限由主属性派生，配置不再写 `health.max`。
 
 // 主属性与等级已移出本文件：六项主属性是 `attributes` 模块的 `BaseStat` 组件，
 // 等级是那里的 `Level`；派生值（命中/闪避/…）由 `attributes` 的 `Computed` 链算出。
@@ -117,87 +51,37 @@ impl Faction {
 // 施法资源
 // ---------------------------------------------------------------------------
 
-/// 施法/反应资源。`ResourceCost` 的运行时落点。
-#[derive(SceneComponent, Debug, Clone, Copy, PartialEq, Default)]
-#[scene(CasterResourcesProps)]
-pub struct CasterResources {
-    pub mana: i32,
-    pub max_mana: i32,
-    pub stamina: i32,
-    pub max_stamina: i32,
-    /// 回复的小数累加器（每帧回复不足 1 点时先攒着；不参与配置）。
+/// 资源回复的小数累加器（每帧回复不足 1 点时先攒着）。
+///
+/// 法力/耐力的**当前值与上限在 `crate::vitals` 的两个池里**；这里只存
+/// "这一帧还差多少点才够 1 点"的余数，不参与配置。
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq)]
+pub struct ResourceRegen {
     pub mana_frac: f32,
     pub stamina_frac: f32,
 }
 
-/// `caster_resources` 指令的配置形态：只写上限，当前值由 [`CasterResources::new`] 补齐。
-#[derive(Debug, Clone, Copy, Deserialize, Default)]
-pub struct CasterResourcesProps {
-    #[serde(default)]
-    pub max_mana: i32,
-    #[serde(default)]
-    pub max_stamina: i32,
-}
-
-impl CasterResources {
-    pub fn scene(props: CasterResourcesProps) -> impl Scene {
-        let resources = Self::new(props.max_mana, props.max_stamina);
-        bsn! { resources }
+impl ResourceRegen {
+    /// 按上限百分比累积并返回可以并入池的整数点数。
+    ///
+    /// `max` 是池的上限；`pct_per_sec = 0.03` 表示每秒回 3%。
+    pub fn accrue(&mut self, dt: f32, max: i32, pct_per_sec: f32, which: RegenKind) -> i32 {
+        let slot = match which {
+            RegenKind::Mana => &mut self.mana_frac,
+            RegenKind::Stamina => &mut self.stamina_frac,
+        };
+        *slot += max as f32 * pct_per_sec * dt;
+        let whole = slot.floor();
+        *slot -= whole;
+        whole as i32
     }
 }
 
-impl CasterResources {
-    pub const fn new(max_mana: i32, max_stamina: i32) -> Self {
-        Self {
-            mana: max_mana,
-            max_mana,
-            stamina: max_stamina,
-            max_stamina,
-            mana_frac: 0.0,
-            stamina_frac: 0.0,
-        }
-    }
-
-    /// 每秒按上限百分比回复（`mana_pct_per_sec = 0.03` 即 3%/秒）。
-    pub fn regen(&mut self, dt: f32, mana_pct_per_sec: f32, stamina_pct_per_sec: f32) {
-        self.mana_frac += self.max_mana as f32 * mana_pct_per_sec * dt;
-        let mana_whole = self.mana_frac.floor();
-        self.mana_frac -= mana_whole;
-        self.mana = (self.mana + mana_whole as i32).min(self.max_mana).max(0);
-
-        self.stamina_frac += self.max_stamina as f32 * stamina_pct_per_sec * dt;
-        let stamina_whole = self.stamina_frac.floor();
-        self.stamina_frac -= stamina_whole;
-        self.stamina = (self.stamina + stamina_whole as i32)
-            .min(self.max_stamina)
-            .max(0);
-    }
-
-    /// 花法力；不够返回 false 且不扣。
-    pub fn spend_mana(&mut self, amount: i32) -> bool {
-        if self.mana < amount {
-            return false;
-        }
-        self.mana -= amount;
-        true
-    }
-
-    /// 花耐力；不够返回 false 且不扣。
-    pub fn spend_stamina(&mut self, amount: i32) -> bool {
-        if self.stamina < amount {
-            return false;
-        }
-        self.stamina -= amount;
-        true
-    }
-
-    pub fn restore_mana(&mut self, amount: i32) {
-        self.mana = (self.mana + amount).min(self.max_mana);
-    }
-
-    pub fn restore_stamina(&mut self, amount: i32) {
-        self.stamina = (self.stamina + amount).min(self.max_stamina);
-    }
+/// [`ResourceRegen::accrue`] 的选择子。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegenKind {
+    Mana,
+    Stamina,
 }
 
 // ---------------------------------------------------------------------------
@@ -533,18 +417,27 @@ mod regen_tests {
     use super::*;
 
     #[test]
-    fn caster_resources_regen_accumulates_fractions() {
-        let mut resources = CasterResources::new(80, 40);
-        resources.mana = 10;
-        // 80 * 3%/s = 2.4/s；dt=1/60 → 0.04/帧，需要多帧才攒出 1 点。
+    fn regen_accumulates_fractions() {
+        let mut regen = ResourceRegen::default();
+        // 80 上限 × 3%/s = 2.4/s；dt=1/60 → 0.04/帧，要多帧才攒出 1 点。
+        let mut gained = 0;
         for _ in 0..25 {
-            resources.regen(1.0 / 60.0, 0.03, 0.03);
+            gained += regen.accrue(1.0 / 60.0, 80, 0.03, RegenKind::Mana);
         }
-        assert_eq!(resources.mana, 11, "25 帧 ≈ 1 点法力");
-        resources.mana = 0;
+        assert_eq!(gained, 1, "25 帧 ≈ 1 点法力");
+
+        let mut total = 0;
         for _ in 0..600 {
-            resources.regen(1.0 / 60.0, 0.03, 0.03);
+            total += regen.accrue(1.0 / 60.0, 80, 0.03, RegenKind::Mana);
         }
-        assert_eq!(resources.mana, 24, "80 法力上限 × 3%/s × 10s = 24 点");
+        assert_eq!(total, 24, "80 上限 × 3%/s × 10s = 24 点");
+    }
+
+    #[test]
+    fn mana_and_stamina_accumulate_independently() {
+        let mut regen = ResourceRegen::default();
+        let mana = regen.accrue(1.0, 100, 0.03, RegenKind::Mana);
+        let stamina = regen.accrue(1.0, 200, 0.03, RegenKind::Stamina);
+        assert_eq!((mana, stamina), (3, 6), "1 秒：3% × 100 / 3% × 200");
     }
 }

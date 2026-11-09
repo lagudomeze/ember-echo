@@ -23,8 +23,7 @@ use content::asset::{
 use content::attributes::Level;
 use content::combat::talent_book::TalentBook;
 use content::components::{
-    AiBrain, CasterResources, CombatStats, Facing, Faction, Health, Loadout, Penetrations,
-    Resistances, StatusEffects,
+    AiBrain, CombatStats, Facing, Faction, Loadout, Penetrations, Resistances, StatusEffects,
 };
 use content::crafting::loader::{RecipeAsset, WorkbenchAsset};
 use content::loaders::ai_loader::AiProfileAsset;
@@ -32,9 +31,12 @@ use content::loaders::damage_loader::DamageTypeAsset;
 use content::loaders::effect_loader::{EffectAsset, EffectTick};
 use content::loaders::object_loader::{ObjectAsset, ObjectKind};
 use content::loaders::talent_loader::{TalentAsset, TalentKind};
+use content::vitals::Health;
 use content::voxel::loader::{VoxelAsset, VoxelLoader, VoxelMaterialClass};
 use content::voxel::query::VoxelWorld;
 use content::voxel::systems::VoxelSource;
+use prototype::base::Final;
+use prototype::resource::{Current, Max};
 use prototype::spatial::TilePos;
 
 // ---------------------------------------------------------------------------
@@ -295,17 +297,28 @@ fn spawns_npcs_from_real_scene_configs() {
         .spawn(ScenePatchInstance(player_handle))
         .id();
 
-    // ScenePlugin 在 SpawnScene 调度里把 patch 应用到根实体。
-    drive(&mut app, "NPC 实体组件应用", |app| {
-        app.world().get::<Health>(wolf).is_some()
-            && app.world().get::<Health>(archer).is_some()
-            && app.world().get::<Health>(player).is_some()
+    // ScenePlugin 在 SpawnScene 调度里把 patch 应用到根实体；随后固定步长的
+    // `ContentSet::Recompute`/`Vitals` 才会把属性与生命上限派生出来。
+    drive(&mut app, "NPC 实体组件应用 + 派生链", |app| {
+        [wolf, archer, player].into_iter().all(|entity| {
+            app.world().get::<Current<Health>>(entity).is_some()
+                && app
+                    .world()
+                    .get::<Final<Max<Health>>>(entity)
+                    .is_some_and(|max| max.val().raw() > 0)
+        })
     });
 
-    // 狼：health/attributes/faction/talent_book/ai/loadout/status_effects/name
-    let health = app.world().get::<Health>(wolf).expect("wolf Health");
-    assert_eq!(health.max, 43);
-    assert_eq!(health.current, 43);
+    let health_max = app
+        .world()
+        .get::<Final<Max<Health>>>(wolf)
+        .expect("wolf 生命上限");
+    assert_eq!(health_max.val().to_int(), 46, "25 + 3.5×6");
+    let health = app
+        .world()
+        .get::<Current<Health>>(wolf)
+        .expect("wolf Health");
+    assert_eq!(health.current().to_int(), 46, "生成时池是满的");
     let level = app.world().get::<Level>(wolf).expect("wolf Level");
     assert_eq!(level.0, 1);
     assert_eq!(app.world().get::<Faction>(wolf), Some(&Faction::Hostile));
@@ -325,12 +338,6 @@ fn spawns_npcs_from_real_scene_configs() {
     assert!(app.world().get::<Loadout>(wolf).is_some());
     assert!(app.world().get::<StatusEffects>(wolf).is_some());
     // 走 `SceneComponent::scene` 的配置指令：组合数值与按 key 的条目表。
-    // 派生链跑在 FixedUpdate 的 `ContentSet::Recompute` 段，需要推进固定步长。
-    drive(&mut app, "属性派生链", |app| {
-        app.world()
-            .get::<CombatStats>(wolf)
-            .is_some_and(|stats| stats.accuracy != 15)
-    });
     let stats = app
         .world()
         .get::<CombatStats>(wolf)
@@ -374,11 +381,12 @@ fn spawns_npcs_from_real_scene_configs() {
 
     // 牌手：faction/资源/技能书/火抗/战斗数值/朝向（NPC loader 自动补 Facing）。
     assert_eq!(app.world().get::<Faction>(player), Some(&Faction::Player));
-    let resources = app
+    // 法力上限由 MAG/WIL 派生：`50 + 3×MAG + 2×WIL`，玩家 MAG 10 / WIL 12 → 104。
+    let mana_max = app
         .world()
-        .get::<CasterResources>(player)
-        .expect("player CasterResources");
-    assert_eq!(resources.max_mana, 80);
+        .get::<Final<Max<content::vitals::Mana>>>(player)
+        .expect("player 法力上限");
+    assert_eq!(mana_max.val().to_int(), 104, "50 + 3×10 + 2×12");
     assert_eq!(
         app.world()
             .get::<TalentBook>(player)
