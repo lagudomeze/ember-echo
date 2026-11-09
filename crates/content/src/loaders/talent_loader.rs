@@ -15,9 +15,10 @@ use prototype::resource::PoolViewMutItem;
 use prototype::value::Value;
 use serde::Deserialize;
 
-use crate::asset::{damage_path, effect_path, read_json};
+use crate::asset::{damage_path, effect_path, read_json, variant_path};
 use crate::loaders::damage_loader::DamageTypeAsset;
 use crate::loaders::effect_loader::EffectAsset;
+use crate::loaders::variant_loader::VariantAsset;
 use crate::vitals::{Mana, Stamina};
 
 // 兼容旧契约：路径 helper 集中定义在 `crate::asset`。
@@ -297,7 +298,8 @@ pub struct TalentAsset {
     pub targeting: TargetingSpec,
     pub projectile: Option<ProjectileSpec>,
     pub applies: Vec<EffectApply>,
-    pub variants: Vec<String>,
+    /// 变体（独立资产，只写 id 引用）。
+    pub variants: Vec<Handle<VariantAsset>>,
     pub requires_chain: Option<u32>,
 }
 
@@ -448,6 +450,11 @@ impl TalentFile {
                 stacks: apply.stacks,
             })
             .collect();
+        let variants = self
+            .variants
+            .iter()
+            .map(|id| load_context.load::<VariantAsset>(variant_path(id)))
+            .collect();
 
         let talent = TalentAsset {
             id: self.id,
@@ -471,7 +478,7 @@ impl TalentFile {
             targeting: self.targeting,
             projectile: self.projectile,
             applies,
-            variants: self.variants,
+            variants,
             requires_chain: self.requires_chain,
         };
         talent.validate().map_err(|message| {

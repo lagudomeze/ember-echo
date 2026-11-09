@@ -6,3 +6,4 @@ pub mod effect_loader;
 pub mod npc_loader;
 pub mod object_loader;
 pub mod talent_loader;
+pub mod variant_loader;

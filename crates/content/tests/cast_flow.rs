@@ -67,6 +67,7 @@ fn spawn_caster(world: &mut World, talents: Vec<Handle<TalentAsset>>, faction: F
     world
         .spawn((
             Level::default(),
+            fixed_health(100),
             content::vitals::fixed_mana(100),
             content::vitals::fixed_stamina(100),
             TalentBook::from_handles(talents),
@@ -366,6 +367,7 @@ fn interrupt_class_must_match() {
         target: caster,
         class: InterruptClass::Physical,
         power: 3,
+        ignore_class: false,
     });
     step(&mut world, &mut schedule);
     assert_eq!(
@@ -379,6 +381,7 @@ fn interrupt_class_must_match() {
         target: caster,
         class: InterruptClass::Magical,
         power: 3,
+        ignore_class: false,
     });
     step(&mut world, &mut schedule);
     assert_eq!(cast_state(&world, caster).unwrap().phase, CastPhase::Idle);
@@ -595,5 +598,77 @@ fn reaction_interrupt_class_comes_from_reaction_talent() {
     assert!(
         world.get::<ReactWindow>(reactor).is_none(),
         "反应选择已消费，窗口应移除"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 伤害打断阈值（单次实际伤害 ≥ 10% 最大生命）
+// ---------------------------------------------------------------------------
+
+/// 长前摇技能，方便在窗口内打击。
+fn long_channel_talent() -> TalentAsset {
+    TalentAsset {
+        windup: 2.0,
+        interrupt_class: InterruptClass::Physical,
+        ..base_talent("long_channel")
+    }
+}
+
+fn interrupt_with_damage(world: &mut World, schedule: &mut Schedule, target: Entity, amount: i32) {
+    world.write_message(content::combat::systems::DamageEvent {
+        source: None,
+        target,
+        amount,
+        damage_type: None,
+        is_attack: false,
+        ignores_cover: true,
+    });
+    step(world, schedule);
+}
+
+#[test]
+fn damage_above_ten_percent_interrupts_a_channel() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let talent = add_talent(&mut world, long_channel_talent());
+    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+    world.write_message(CastRequest {
+        actor: caster,
+        talent,
+        target: None,
+        target_pos: None,
+    });
+    step(&mut world, &mut schedule);
+    assert_eq!(cast_state(&world, caster).unwrap().phase, CastPhase::Windup);
+
+    // 目标 100 血，阈值 10 点；打 15 点。
+    interrupt_with_damage(&mut world, &mut schedule, caster, 15);
+    assert_eq!(
+        cast_state(&world, caster).unwrap().phase,
+        CastPhase::Idle,
+        "超过 10% 的伤害应打断施法"
+    );
+}
+
+#[test]
+fn damage_below_ten_percent_does_not_interrupt() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let talent = add_talent(&mut world, long_channel_talent());
+    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+    world.write_message(CastRequest {
+        actor: caster,
+        talent,
+        target: None,
+        target_pos: None,
+    });
+    step(&mut world, &mut schedule);
+
+    // 9 点 < 阈值 10 点。
+    interrupt_with_damage(&mut world, &mut schedule, caster, 9);
+    assert_eq!(
+        cast_state(&world, caster).unwrap().phase,
+        CastPhase::Windup,
+        "不足 10% 的伤害不该打断"
     );
 }

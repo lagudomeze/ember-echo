@@ -73,6 +73,12 @@ asset_path_helper!(
     "voxel.scn.json"
 );
 asset_path_helper!(
+    /// `variants/{id}.variant.scn.json`
+    variant_path,
+    "variants",
+    "variant.scn.json"
+);
+asset_path_helper!(
     /// `crafting/recipes/{id}.recipe.scn.json`
     recipe_path,
     "crafting/recipes",

@@ -1689,6 +1689,7 @@ mod tests {
         let projectile = app
             .world_mut()
             .spawn(Projectile {
+                variant: None,
                 source: unit,
                 target: Some(unit),
                 from: TilePos::new(1, 1),

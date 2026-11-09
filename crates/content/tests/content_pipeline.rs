@@ -17,8 +17,8 @@ use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance, ScenePlugin};
 use content::ContentPlugin;
 use content::asset::{
-    ai_path, damage_path, effect_path, object_path, recipe_path, talent_path, voxel_path,
-    workbench_path,
+    ai_path, damage_path, effect_path, object_path, recipe_path, talent_path, variant_path,
+    voxel_path, workbench_path,
 };
 use content::attributes::Level;
 use content::combat::talent_book::TalentBook;
@@ -31,6 +31,7 @@ use content::loaders::damage_loader::DamageTypeAsset;
 use content::loaders::effect_loader::{EffectAsset, EffectTick};
 use content::loaders::object_loader::{ObjectAsset, ObjectKind};
 use content::loaders::talent_loader::{TalentAsset, TalentKind};
+use content::loaders::variant_loader::VariantAsset;
 use content::vitals::Health;
 use content::voxel::loader::{VoxelAsset, VoxelLoader, VoxelMaterialClass};
 use content::voxel::query::VoxelWorld;
@@ -164,6 +165,12 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         .iter()
         .map(|id| server.load(workbench_path(id)))
         .collect();
+    let variant_ids = ids_in("variants", ".variant.scn.json");
+    assert_eq!(variant_ids.len(), 5, "variants 数量");
+    let variants: Vec<Handle<VariantAsset>> = variant_ids
+        .iter()
+        .map(|id| server.load(variant_path(id)))
+        .collect();
 
     drive(&mut app, "全部数据资产加载", |app| {
         loaded(app, &talents)
@@ -173,6 +180,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
             && loaded(app, &objects)
             && loaded(app, &recipes)
             && loaded(app, &workbenches)
+            && loaded(app, &variants)
     });
 
     // --- 天赋：字段 + 跨引用
@@ -182,6 +190,39 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     let damage_assets = app.world().resource::<Assets<DamageTypeAsset>>();
     let ai_assets = app.world().resource::<Assets<AiProfileAsset>>();
     let object_assets = app.world().resource::<Assets<ObjectAsset>>();
+
+    // 变体：字段与额外效果的句柄解析。
+    let variant_assets = app.world().resource::<Assets<VariantAsset>>();
+    assert_eq!(variant_assets.len(), 5, "变体资产应全部加载");
+    let decapitation = variant_assets
+        .iter()
+        .find(|(_, variant)| variant.id == "decapitation")
+        .map(|(_, variant)| variant)
+        .expect("decapitation");
+    assert!(decapitation.consume, "斩首要消耗层数");
+    assert!((decapitation.damage_mult - 2.0).abs() < f32::EPSILON);
+    assert_eq!(decapitation.applies.len(), 1, "额外上流血");
+    assert!(
+        effect_assets.get(&decapitation.applies[0].effect).is_some(),
+        "变体的 applies 应解析到 EffectAsset"
+    );
+    // 变体条件引用效果资产。
+    assert!(decapitation.requires.is_some(), "斩首需要目标身上的状态");
+
+    // 天赋引用的变体应解析成句柄。
+    let execution = talent_assets
+        .iter()
+        .find(|(_, talent)| talent.id == "execution_ember")
+        .map(|(_, talent)| talent)
+        .expect("execution_ember");
+    assert_eq!(execution.variants.len(), 1, "处决·烬带一个变体");
+    assert!(
+        app.world()
+            .resource::<Assets<VariantAsset>>()
+            .get(&execution.variants[0])
+            .is_some(),
+        "变体句柄应指向已加载的 VariantAsset"
+    );
 
     let fireball = talent_assets
         .iter()

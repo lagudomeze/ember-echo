@@ -18,6 +18,7 @@ use crate::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use crate::loaders::talent_loader::{
     ProjectileBehavior, TalentAsset, TargetShape, Targeting, TargetingSpec,
 };
+use crate::loaders::variant_loader::VariantAsset;
 use crate::vitals::Health;
 
 /// 正在飞行的投射物（运行时组件）。
@@ -35,6 +36,8 @@ pub struct Projectile {
     pub talent: Handle<TalentAsset>,
     pub caster_level: u32,
     pub talent_level: u8,
+    /// 施放时选定的变体（伤害倍率与额外效果在落地时生效）。
+    pub variant: Option<Handle<VariantAsset>>,
 }
 
 /// 投射物命中时的观测消息（表现层放命中特效）。
@@ -61,6 +64,7 @@ pub fn spawn_projectile(
     from: TilePos,
     to: TilePos,
     target: Option<Entity>,
+    variant: Option<Handle<VariantAsset>>,
 ) -> Entity {
     let distance = chebyshev(from, to) as f32;
     let duration = match asset.projectile {
@@ -83,6 +87,7 @@ pub fn spawn_projectile(
             talent,
             caster_level,
             talent_level,
+            variant,
         })
         .id()
 }
@@ -98,6 +103,7 @@ pub fn projectile_system(
     mut projectiles: Query<(Entity, &mut Projectile)>,
     assets: Res<Assets<TalentAsset>>,
     damage_types: Res<Assets<DamageTypeAsset>>,
+    variants: Res<Assets<VariantAsset>>,
     targets: Query<(Entity, &Footprint, PoolView<Health>, Option<&Faction>)>,
     casters: Query<&CombatStats>,
     factions: Query<&Faction>,
@@ -135,6 +141,11 @@ pub fn projectile_system(
             projectile.source,
             factions.get(projectile.source).ok().copied(),
             asset.targeting,
+            projectile
+                .variant
+                .as_ref()
+                .and_then(|handle| variants.get(handle))
+                .map_or(0, |variant| variant.radius_bonus),
             projectile.to,
             projectile.target,
             DEFAULT_RINGS,
@@ -147,9 +158,15 @@ pub fn projectile_system(
                     faction: faction.copied(),
                 }),
         );
+        // 变体在落地时生效：伤害倍率 + 额外效果。
+        let variant_asset = projectile
+            .variant
+            .as_ref()
+            .and_then(|handle| variants.get(handle));
+        let damage_mult = variant_asset.map_or(1.0, |variant| variant.damage_mult);
         for (target, factor) in hits {
             let base = asset.damage_with_levels(projectile.caster_level, projectile.talent_level);
-            let amount = ((base as f32) * factor).round().max(0.0) as i32;
+            let amount = ((base as f32) * damage_mult * factor).round().max(0.0) as i32;
             if amount > 0 {
                 damage.write(DamageEvent {
                     source: Some(projectile.source),
@@ -161,6 +178,15 @@ pub fn projectile_system(
                 });
             }
             for apply in &asset.applies {
+                apply_effect.write(ApplyEffect {
+                    target,
+                    effect: apply.effect.clone(),
+                    stacks: apply.stacks,
+                    power,
+                    kind: save_kind,
+                });
+            }
+            for apply in variant_asset.map_or(&[][..], |variant| &variant.applies) {
                 apply_effect.write(ApplyEffect {
                     target,
                     effect: apply.effect.clone(),
@@ -193,15 +219,22 @@ pub struct HitCandidate {
 ///
 /// - `Targeting::Unit` + `Point`：显式锁定单体，只打目标（不按阵营过滤）；
 /// - 其余情况：以 `center` 为形状原点，排除施法者、死亡单位与友军。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "形状结算要同时知道施法者/阵营/形状/变体加成/锁定目标/衰减/候选集合"
+)]
 pub fn resolve_target_hits(
     source: Entity,
     source_faction: Option<Faction>,
     targeting: TargetingSpec,
+    radius_bonus: u32,
     center: TilePos,
     locked_target: Option<Entity>,
     falloff: impl Falloff,
     candidates: impl IntoIterator<Item = HitCandidate>,
 ) -> Vec<(Entity, f32)> {
+    // 变体/装备可以扩大范围：形状本身由本文件解释（天赋领域 enum 只在这里 match）。
+    let targeting = with_radius_bonus(targeting, radius_bonus);
     let candidates: Vec<HitCandidate> = candidates.into_iter().collect();
 
     if targeting.mode == Targeting::Unit && targeting.shape == TargetShape::Point {
@@ -250,6 +283,22 @@ fn faction_allows(source: Option<Faction>, target: Option<Faction>) -> bool {
                 || target.is_hostile_to(source)
         }
         _ => true,
+    }
+}
+
+/// 给形状加半径（只影响 `Circle`；其它形状原样返回）。
+fn with_radius_bonus(targeting: TargetingSpec, bonus: u32) -> TargetingSpec {
+    if bonus == 0 {
+        return targeting;
+    }
+    match targeting.shape {
+        TargetShape::Circle { radius } => TargetingSpec {
+            shape: TargetShape::Circle {
+                radius: radius.saturating_add(bonus),
+            },
+            ..targeting
+        },
+        _ => targeting,
     }
 }
 

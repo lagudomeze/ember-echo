@@ -53,6 +53,7 @@ use crate::effects::{EffectInstance, EffectOf, Effects};
 use crate::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use crate::loaders::effect_loader::EffectAsset;
 use crate::loaders::talent_loader::{CooldownFrom, TalentAsset, TalentKind};
+use crate::loaders::variant_loader::VariantAsset;
 use crate::vitals::{Health, Mana, Stamina};
 
 /// 反应窗口的有效距离（格）。v1 固定值；以后可挪进 ai/talent 数据。
@@ -140,6 +141,9 @@ pub fn cast_start_system(
     assets: Res<Assets<TalentAsset>>,
     books: Query<(&TalentBook, Option<&CastState>)>,
     footprints: Query<&Footprint>,
+    variants: Res<Assets<VariantAsset>>,
+    effects: Query<&Effects>,
+    instances: Query<&EffectInstance>,
     mut manas: Query<PoolViewMut<Mana>>,
     mut staminas: Query<PoolViewMut<Stamina>>,
 ) {
@@ -190,14 +194,42 @@ pub fn cast_start_system(
         {
             continue;
         }
+        // 变体：按目标状态选第一个满足条件的；满足就**预扣除**所需层数
+        // （设计 B：施放时扣，被打断不返还）。
+        let variant = select_variant(
+            &asset.variants,
+            request.target,
+            &variants,
+            &effects,
+            &instances,
+        );
+        if let Some(handle) = &variant
+            && let Some(variant_asset) = variants.get(handle)
+            && variant_asset.consume
+            && let (Some(target), Some((effect, need))) =
+                (request.target, variant_asset.requires_stacks())
+            && let Some((instance, remaining)) =
+                find_stacks(target, effect, need, &effects, &instances)
+        {
+            if remaining == 0 {
+                commands.entity(instance).despawn();
+            } else {
+                commands.entity(instance).insert(EffectInstance {
+                    effect: effect.clone(),
+                    stacks: remaining,
+                });
+            }
+        }
+
         let now = time.elapsed();
-        let state = CastState::from_talent(
+        let mut state = CastState::from_talent(
             asset,
             request.talent.clone(),
             request.target,
             request.target_pos,
             now,
         );
+        state.variant = variant;
         // 第一个到点事件是前摇结束；之后每个相位结束都会改写这个 `Deadline`。
         let windup_end = now.saturating_add(state.windup);
         commands
@@ -210,6 +242,44 @@ pub fn cast_start_system(
             target_pos: request.target_pos,
         });
     }
+}
+
+/// 选出本次施法可用的变体：天赋列出的变体里，**第一个**目标满足条件的。
+///
+/// 条件 = 目标身上有该效果且层数够。没有目标或没有变体时返回 `None`。
+fn select_variant(
+    candidates: &[Handle<VariantAsset>],
+    target: Option<Entity>,
+    variants: &Assets<VariantAsset>,
+    effects: &Query<&Effects>,
+    instances: &Query<&EffectInstance>,
+) -> Option<Handle<VariantAsset>> {
+    let target = target?;
+    candidates.iter().find_map(|handle| {
+        let asset = variants.get(handle)?;
+        let available = match asset.requires_stacks() {
+            Some((effect, need)) => find_stacks(target, effect, need, effects, instances).is_some(),
+            None => true,
+        };
+        available.then(|| handle.clone())
+    })
+}
+
+/// 目标身上某个效果的实例 + 扣除 `need` 层后剩下的层数。
+fn find_stacks(
+    target: Entity,
+    effect: &Handle<EffectAsset>,
+    need: u8,
+    effects: &Query<&Effects>,
+    instances: &Query<&EffectInstance>,
+) -> Option<(Entity, u8)> {
+    let effect_id = effect.id();
+    let list = effects.get(target).ok()?;
+    list.collection().iter().copied().find_map(|entity| {
+        let instance = instances.get(entity).ok()?;
+        (instance.effect.id() == effect_id && instance.stacks >= need)
+            .then(|| (entity, instance.stacks - need))
+    })
 }
 
 /// 前摇中，给附近有反应能力的单位开窗口。
@@ -313,6 +383,7 @@ pub fn cast_tick_system(
                                 talent,
                                 target: cast.target,
                                 target_pos: cast.target_pos,
+                                variant: cast.variant.clone(),
                             });
                         }
                         None
@@ -375,6 +446,7 @@ pub fn talent_effect_system(
     mut commands: Commands,
     assets: Res<Assets<TalentAsset>>,
     damage_types: Res<Assets<DamageTypeAsset>>,
+    variants: Res<Assets<VariantAsset>>,
     books: Query<&TalentBook>,
     levels: Query<&Level>,
     footprints: Query<&Footprint>,
@@ -399,7 +471,14 @@ pub fn talent_effect_system(
             .map(|entry| entry.level)
             .unwrap_or(1);
         let caster_level = levels.get(event.actor).map(|level| level.0).unwrap_or(1);
-        let base = asset.damage_with_levels(caster_level, talent_level);
+        // 变体加成：伤害倍率与额外效果。
+        let variant_asset = event
+            .variant
+            .as_ref()
+            .and_then(|handle| variants.get(handle));
+        let damage_mult = variant_asset.map_or(1.0, |variant| variant.damage_mult);
+        let base = (asset.damage_with_levels(caster_level, talent_level) as f32 * damage_mult)
+            .round() as i32;
         // 效果的强度对抗：强度来自施法者的对应系，豁免类别来自伤害类型。
         let save_kind = asset
             .damage_type
@@ -437,6 +516,7 @@ pub fn talent_effect_system(
                 from,
                 to,
                 event.target,
+                event.variant.clone(),
             );
             continue;
         }
@@ -458,10 +538,14 @@ pub fn talent_effect_system(
         let Some(center) = center else {
             continue;
         };
+        // 变体可能扩大范围（`radius_bonus`）——形状怎么解释在 projectile 里，
+        // 这里只把加成传过去（领域 enum 不在本文件 match）。
+        let radius_bonus = variant_asset.map_or(0, |variant| variant.radius_bonus);
         let hits = resolve_target_hits(
             event.actor,
             factions.get(event.actor).ok().copied(),
             asset.targeting,
+            radius_bonus,
             center,
             event.target,
             DEFAULT_RINGS,
@@ -487,6 +571,16 @@ pub fn talent_effect_system(
                 });
             }
             for apply in &asset.applies {
+                apply_effect.write(ApplyEffect {
+                    target,
+                    effect: apply.effect.clone(),
+                    stacks: apply.stacks,
+                    power: attack_power,
+                    kind: save_kind,
+                });
+            }
+            // 变体额外施加的效果（例如"处决·烬"额外上流血）。
+            for apply in variant_asset.map_or(&[][..], |variant| &variant.applies) {
                 apply_effect.write(ApplyEffect {
                     target,
                     effect: apply.effect.clone(),
@@ -681,20 +775,17 @@ pub fn damage_system(
             event.ignores_cover,
         );
 
+        // 实际落地伤害用**整数**（`DamageApplied.amount` 的契约），
+        // 不能直接用定点 `Value::raw()`——那是 1000 倍。
         let landed = match healths.get_mut(event.target) {
             Ok(mut health) => {
                 let before = health.current();
-                let next = Value::from_raw(
+                health.set_current(Value::from_raw(
                     before
                         .raw()
                         .saturating_sub(Value::from_int(outcome.amount).raw()),
-                );
-                health.set_current(next);
-                health
-                    .current()
-                    .raw()
-                    .saturating_sub(before.raw())
-                    .saturating_neg()
+                ));
+                before.to_int() - health.current().to_int()
             }
             Err(_) => 0,
         };
@@ -704,6 +795,44 @@ pub fn damage_system(
             hit: outcome.hit,
             crit: outcome.crit,
         });
+    }
+}
+
+/// 单次伤害达到目标最大生命的一定比例就打断其施法（"够痛就打断"）。
+pub const DAMAGE_INTERRUPT_PERCENT: i32 = 10;
+
+/// 伤害打断：读 `DamageApplied`，对正在前摇且可打断的目标发 `InterruptEvent`。
+///
+/// 直接作用在**实际落地伤害**上（不是结算前的数值），所以抗性/护甲会削弱打断能力。
+/// 忽略类别匹配——伤害打断不看伤害系别，只看疼不疼。
+pub fn damage_interrupt_system(
+    mut applied: MessageReader<DamageApplied>,
+    casts: Query<&CastState>,
+    pools: Query<PoolView<Health>>,
+    mut interrupts: MessageWriter<InterruptEvent>,
+) {
+    for event in applied.read() {
+        if !event.hit || event.amount <= 0 {
+            continue;
+        }
+        let Ok(cast) = casts.get(event.target) else {
+            continue;
+        };
+        if cast.phase != CastPhase::Windup || !cast.interruptible {
+            continue;
+        }
+        let Ok(health) = pools.get(event.target) else {
+            continue;
+        };
+        let threshold = (health.max().to_int() * DAMAGE_INTERRUPT_PERCENT / 100).max(1);
+        if event.amount >= threshold {
+            interrupts.write(InterruptEvent {
+                target: event.target,
+                class: cast.interrupt_class,
+                power: event.amount,
+                ignore_class: true,
+            });
+        }
     }
 }
 
@@ -766,6 +895,7 @@ pub fn react_choice_system(
                     target: source,
                     class: asset.interrupt_class,
                     power: 3,
+                    ignore_class: false,
                 });
             }
             ReactKind::Counter | ReactKind::Dodge | ReactKind::Reflect => {
@@ -1063,6 +1193,7 @@ pub fn build_world() -> World {
     world.init_resource::<Assets<TalentAsset>>();
     world.init_resource::<Assets<EffectAsset>>();
     world.init_resource::<Assets<DamageTypeAsset>>();
+    world.init_resource::<Assets<VariantAsset>>();
 
     bevy::ecs::message::MessageRegistry::register_message::<CastRequest>(&mut world);
     bevy::ecs::message::MessageRegistry::register_message::<CastStarted>(&mut world);
@@ -1129,7 +1260,11 @@ pub fn build_schedule() -> Schedule {
             .chain()
             .in_set(ContentSet::Status),
     );
-    schedule.add_systems(damage_system.in_set(ContentSet::Damage));
+    schedule.add_systems(
+        (damage_system, damage_interrupt_system)
+            .chain()
+            .in_set(ContentSet::Damage),
+    );
     schedule.add_systems(
         (expire_react_windows, react_choice_system)
             .chain()
