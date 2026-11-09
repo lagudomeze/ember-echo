@@ -11,7 +11,8 @@ use content::combat::systems::{
     DamageApplied, DamageEvent, build_schedule, build_world, damage_stages, step, step_n,
 };
 use content::components::{
-    Attributes, CasterResources, CombatStats, DamageReduction, Health, Penetrations, Resistances,
+    Attributes, CasterResources, CombatStats, DamageReduction, Faction, Health, Penetrations,
+    Resistances,
 };
 use content::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content::loaders::talent_loader::{
@@ -330,9 +331,19 @@ fn spawn_caster(world: &mut World, talent: Handle<TalentAsset>) -> Entity {
             Attributes::default(),
             CasterResources::new(100, 100),
             content::combat::talent_book::TalentBook::from_handles([talent]),
+            Faction::Player,
+            Health::new(100),
             Footprint::single(TilePos::new(0, 0)),
         ))
         .id()
+}
+
+/// 非投射物天赋：沿用投射物天赋的字段，只去掉 `projectile`。
+fn instant_talent(id: &str, mode: Targeting, shape: TargetShape) -> TalentAsset {
+    let mut talent = projectile_talent(id, ProjectileBehavior::Instant, mode, shape);
+    talent.kind = TalentKind::Instant;
+    talent.projectile = None;
+    talent
 }
 
 #[test]
@@ -439,4 +450,187 @@ fn cast_request_with_projectile_creates_projectile_then_cleans_up() {
 fn projectile_count(world: &mut World) -> usize {
     let mut query = world.query::<&Projectile>();
     query.iter(world).count()
+}
+
+#[test]
+fn environmental_true_damage_skips_armor() {
+    let mut true_type = physical_type();
+    true_type.environmental = true;
+    let mut defender = stats();
+    defender.armor = 1_000;
+    defender.hardiness = 1.0;
+    let outcome = damage_stages(
+        100,
+        true,
+        false,
+        true,
+        Some(&stats()),
+        Some(&defender),
+        Some(&true_type),
+        None,
+        None,
+        None,
+        0.0,
+        false,
+    );
+    assert_eq!(outcome.amount, 100, "真伤/环境伤害不吃护甲");
+}
+
+#[test]
+fn negative_resistance_increases_damage_with_vulnerability_cap() {
+    let vulnerable = Resistances::default().with("fire", -0.20);
+    let outcome = damage_stages(
+        100,
+        true,
+        false,
+        true,
+        Some(&stats()),
+        Some(&stats()),
+        Some(&fire_type()),
+        Some(&vulnerable),
+        None,
+        None,
+        0.0,
+        false,
+    );
+    assert_eq!(outcome.amount, 120, "负抗性 = 易伤，伤害提升 20%");
+
+    let extreme = Resistances::default().with("fire", -0.90);
+    let outcome = damage_stages(
+        100,
+        true,
+        false,
+        true,
+        Some(&stats()),
+        Some(&stats()),
+        Some(&fire_type()),
+        Some(&extreme),
+        None,
+        None,
+        0.0,
+        false,
+    );
+    assert_eq!(outcome.amount, 150, "易伤最多 +50%");
+}
+
+#[test]
+fn penetration_cannot_amplify_positive_resistance_past_full_damage() {
+    let resistances = Resistances::default().with("fire", 0.10);
+    let penetrations = Penetrations::default().with("fire", 0.90);
+    let outcome = damage_stages(
+        100,
+        true,
+        false,
+        true,
+        Some(&stats()),
+        Some(&stats()),
+        Some(&fire_type()),
+        Some(&resistances),
+        Some(&penetrations),
+        None,
+        0.0,
+        false,
+    );
+    assert_eq!(
+        outcome.amount, 100,
+        "穿透最多抵消抗性，不会把伤害抬到 100% 以上"
+    );
+}
+
+#[test]
+fn non_projectile_ground_circle_hits_area_with_falloff() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let talent = world
+        .resource_mut::<Assets<TalentAsset>>()
+        .add(instant_talent(
+            "detonate",
+            Targeting::Ground,
+            TargetShape::Circle { radius: 1 },
+        ));
+    let caster = spawn_caster(&mut world, talent.clone());
+    let center = world
+        .spawn((
+            Health::new(100),
+            Faction::Hostile,
+            Footprint::single(TilePos::new(2, 0)),
+        ))
+        .id();
+    let ring = world
+        .spawn((
+            Health::new(100),
+            Faction::Hostile,
+            Footprint::single(TilePos::new(2, 1)),
+        ))
+        .id();
+    let outside = world
+        .spawn((
+            Health::new(100),
+            Faction::Hostile,
+            Footprint::single(TilePos::new(5, 5)),
+        ))
+        .id();
+
+    world.write_message(CastRequest {
+        actor: caster,
+        talent,
+        target: None,
+        target_pos: Some(TilePos::new(2, 0)),
+    });
+    step_n(&mut world, &mut schedule, 3);
+
+    let health = |entity| world.get::<Health>(entity).unwrap().current;
+    assert_eq!(health(center), 90, "中心全额");
+    assert_eq!(health(ring), 95, "环上 50% 衰减");
+    assert_eq!(health(outside), 100, "范围外不命中");
+}
+
+#[test]
+fn projectile_aoe_skips_self_and_allies_but_hits_hostile_and_neutral() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let talent = world
+        .resource_mut::<Assets<TalentAsset>>()
+        .add(projectile_talent(
+            "fireball",
+            ProjectileBehavior::Lobbed,
+            Targeting::Ground,
+            TargetShape::Circle { radius: 1 },
+        ));
+    let caster = spawn_caster(&mut world, talent.clone());
+    let ally = world
+        .spawn((
+            Health::new(100),
+            Faction::Player,
+            Footprint::single(TilePos::new(0, 1)),
+        ))
+        .id();
+    let hostile = world
+        .spawn((
+            Health::new(100),
+            Faction::Hostile,
+            Footprint::single(TilePos::new(1, 0)),
+        ))
+        .id();
+    let neutral = world
+        .spawn((
+            Health::new(100),
+            Faction::Neutral,
+            Footprint::single(TilePos::new(0, -1)),
+        ))
+        .id();
+
+    world.write_message(CastRequest {
+        actor: caster,
+        talent,
+        target: None,
+        target_pos: Some(TilePos::new(0, 0)),
+    });
+    step_n(&mut world, &mut schedule, 5);
+
+    let health = |entity| world.get::<Health>(entity).unwrap().current;
+    assert_eq!(health(caster), 100, "施法者自身不受 AoE 伤害");
+    assert_eq!(health(ally), 100, "友军不受 AoE 伤害");
+    assert_eq!(health(hostile), 95, "敌对单位受到环衰减伤害");
+    assert_eq!(health(neutral), 95, "玩家可攻击中性单位（木桩玩法）");
 }

@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use prototype::spatial::{Footprint, TilePos, chebyshev};
 
 use crate::combat::systems::{ApplyEffect, DamageEvent};
-use crate::components::Health;
+use crate::components::{Faction, Health};
 use crate::loaders::damage_loader::DamageTypeAsset;
 use crate::loaders::talent_loader::{
     ProjectileBehavior, TalentAsset, TargetShape, Targeting, TargetingSpec,
@@ -80,12 +80,17 @@ pub fn spawn_projectile(
 }
 
 /// 推进投射物；到达终点时结算伤害/效果并 despawn。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "投射物结算需要读写多类实体与消息，保持系统参数显式"
+)]
 pub fn projectile_system(
     time: Res<Time<Fixed>>,
     mut commands: Commands,
     mut projectiles: Query<(Entity, &mut Projectile)>,
     assets: Res<Assets<TalentAsset>>,
-    targets: Query<(Entity, &Footprint, &Health)>,
+    targets: Query<(Entity, &Footprint, &Health, Option<&Faction>)>,
+    factions: Query<&Faction>,
     mut damage: MessageWriter<DamageEvent>,
     mut apply_effect: MessageWriter<ApplyEffect>,
     mut impacts: MessageWriter<ProjectileImpact>,
@@ -105,8 +110,22 @@ pub fn projectile_system(
             continue;
         }
 
-        // 结算目标：单位锁定 → 只打目标；地面/自身/位移 → 目标格形状范围内所有带 Health 的单位。
-        let hits = resolve_hits(&projectile, asset, &targets);
+        // 结算目标：单位锁定 → 只打目标；否则按目标格形状取范围内的敌对单位。
+        let hits = resolve_target_hits(
+            projectile.source,
+            factions.get(projectile.source).ok().copied(),
+            asset.targeting,
+            projectile.to,
+            projectile.target,
+            targets
+                .iter()
+                .map(|(entity, footprint, health, faction)| HitCandidate {
+                    entity,
+                    pos: Some(footprint.origin),
+                    dead: health.is_dead(),
+                    faction: faction.copied(),
+                }),
+        );
         for (target, factor) in hits {
             let base = asset.damage_with_levels(projectile.caster_level, projectile.talent_level);
             let amount = ((base as f32) * factor).round().max(0.0) as i32;
@@ -138,37 +157,74 @@ pub fn projectile_system(
     }
 }
 
-/// 目标形状 → 命中列表（实体, 衰减系数）。
-fn resolve_hits(
-    projectile: &Projectile,
-    asset: &TalentAsset,
-    targets: &Query<(Entity, &Footprint, &Health)>,
+/// 目标形状结算的候选单位（由调用方的 ECS 查询投影得到）。
+#[derive(Debug, Clone, Copy)]
+pub struct HitCandidate {
+    pub entity: Entity,
+    pub pos: Option<TilePos>,
+    pub dead: bool,
+    pub faction: Option<Faction>,
+}
+
+/// 目标形状 → 命中列表（实体, 衰减系数）。投射物与非投射物天赋共用这一处解释。
+///
+/// - `Targeting::Unit` + `Point`：显式锁定单体，只打目标（不按阵营过滤）；
+/// - 其余情况：以 `center` 为形状原点，排除施法者、死亡单位与友军。
+pub fn resolve_target_hits(
+    source: Entity,
+    source_faction: Option<Faction>,
+    targeting: TargetingSpec,
+    center: TilePos,
+    locked_target: Option<Entity>,
+    candidates: impl IntoIterator<Item = HitCandidate>,
 ) -> Vec<(Entity, f32)> {
+    let candidates: Vec<HitCandidate> = candidates.into_iter().collect();
+
+    if targeting.mode == Targeting::Unit && targeting.shape == TargetShape::Point {
+        return match locked_target {
+            Some(target)
+                if candidates
+                    .iter()
+                    .any(|candidate| candidate.entity == target && !candidate.dead) =>
+            {
+                vec![(target, 1.0)]
+            }
+            _ => Vec::new(),
+        };
+    }
+
     let mut hits = Vec::new();
-    match asset.targeting.mode {
-        Targeting::Unit => {
-            if let Some(target) = projectile.target {
-                let alive = targets
-                    .get(target)
-                    .is_ok_and(|(_, _, health)| !health.is_dead());
-                if alive {
-                    hits.push((target, 1.0));
-                }
-            }
+    for candidate in candidates {
+        if candidate.entity == source || candidate.dead {
+            continue;
         }
-        Targeting::Ground | Targeting::SelfCast | Targeting::Move => {
-            for (entity, footprint, health) in targets.iter() {
-                if entity == projectile.source || health.is_dead() {
-                    continue;
-                }
-                if !shape_contains(asset.targeting.shape, projectile.to, footprint.origin) {
-                    continue;
-                }
-                hits.push((entity, falloff_factor(projectile.to, footprint.origin)));
-            }
+        let Some(pos) = candidate.pos else {
+            continue;
+        };
+        if !faction_allows(source_faction, candidate.faction) {
+            continue;
         }
+        if !shape_contains(targeting.shape, center, pos) {
+            continue;
+        }
+        hits.push((candidate.entity, falloff_factor(center, pos)));
     }
     hits
+}
+
+/// 命中阵营规则（以施法者视角）：
+/// - 同阵营（含自己）永不误伤；
+/// - 玩家可以攻击敌对与中性单位（M1 木桩的既有玩法）；
+/// - 其余按 [`Faction::is_hostile_to`] 判定；
+/// - 任一方缺 `Faction`（无头测试/旧数据）时不拦截。
+fn faction_allows(source: Option<Faction>, target: Option<Faction>) -> bool {
+    match (source, target) {
+        (Some(source), Some(target)) => {
+            (source == Faction::Player && target == Faction::Neutral)
+                || target.is_hostile_to(source)
+        }
+        _ => true,
+    }
 }
 
 /// 目标形状包含判定（天赋领域 enum 的运行时解释；`TilePos` 以 `origin` 为圆心）。
@@ -201,7 +257,11 @@ fn shape_contains(shape: TargetShape, origin: TilePos, point: TilePos) -> bool {
 /// 环形衰减：中心 100%，外围 50%（M1 固定；M2 可挪进天赋数据）。
 fn falloff_factor(center: TilePos, point: TilePos) -> f32 {
     let ring = chebyshev(center, point);
-    if ring == 0 { 1.0 } else { 0.5 }
+    if ring == 0 {
+        1.0
+    } else {
+        0.5
+    }
 }
 
 fn shape_radius(targeting: TargetingSpec) -> u32 {
