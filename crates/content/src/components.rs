@@ -11,7 +11,7 @@ use bevy::scene::SceneComponent;
 use serde::Deserialize;
 
 use crate::loaders::ai_loader::AiProfileAsset;
-use crate::loaders::effect_loader::EffectAsset;
+use crate::loaders::damage_loader::PowerKind;
 use crate::loaders::object_loader::ObjectAsset;
 
 // ---------------------------------------------------------------------------
@@ -88,60 +88,8 @@ pub enum RegenKind {
 // 状态效果
 // ---------------------------------------------------------------------------
 
-/// 一条挂在单位身上的状态。
-#[derive(Debug, Clone)]
-pub struct StatusEntry {
-    pub effect: Handle<EffectAsset>,
-    pub stacks: u8,
-    pub remaining: f32,
-    /// 周期 tick 的累加器（由 status_system 维护）。
-    pub tick_accum: f32,
-}
-
-/// 单位身上的状态效果列表。效果域的数据由 `EffectAsset` 提供，这里只存运行时状态。
-#[derive(Component, Debug, Clone, Default)]
-pub struct StatusEffects {
-    pub entries: Vec<StatusEntry>,
-}
-
-impl StatusEffects {
-    /// 施加/叠层：同一 `Handle` 按 `stacking`/`max_stacks` 规则合并（规则由 status_system 解释）。
-    pub fn apply(
-        &mut self,
-        effect: Handle<EffectAsset>,
-        stacks: u8,
-        stacking: StackRule,
-        max_stacks: u8,
-    ) {
-        if let Some(entry) = self
-            .entries
-            .iter_mut()
-            .find(|entry| entry.effect.id() == effect.id())
-        {
-            entry.stacks = match stacking {
-                StackRule::Refresh => stacks.max(entry.stacks),
-                StackRule::Stack => (entry.stacks + stacks).min(max_stacks),
-                StackRule::Replace => stacks.min(max_stacks),
-            };
-        } else {
-            self.entries.push(StatusEntry {
-                effect,
-                stacks: stacks.min(max_stacks),
-                remaining: 0.0,
-                tick_accum: 0.0,
-            });
-        }
-    }
-}
-
-/// `StatusEffects::apply` 用的叠层规则（与 effect 领域 `Stacking` 一一映射，
-/// 但**不跨领域 match**：由 status_system 在读取 `EffectAsset` 后翻译成本枚举）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StackRule {
-    Refresh,
-    Stack,
-    Replace,
-}
+// 状态效果已改为**实体**：见 `crate::effects`（`EffectInstance` + `EffectOf`/`Effects`）。
+// 到期用 `ExpiresAt`、周期用 `Deadline`，不再在目标身上存倒计时。
 
 // ---------------------------------------------------------------------------
 // 战斗数值（M1 新增，用户已确认）
@@ -176,6 +124,26 @@ pub struct CombatStats {
     pub crit_mult: f32,
     /// 行动速度倍率（1.0 = 正常；v1 仅存值，行动调度后续接）。
     pub speed: f32,
+}
+
+impl CombatStats {
+    /// 某一系强度（物理 / 法术 / 精神）。
+    pub const fn power(&self, kind: PowerKind) -> i32 {
+        match kind {
+            PowerKind::Physical => self.physical_power,
+            PowerKind::Spell => self.spell_power,
+            PowerKind::Mind => self.mind_power,
+        }
+    }
+
+    /// 某一系豁免。
+    pub const fn save(&self, kind: PowerKind) -> i32 {
+        match kind {
+            PowerKind::Physical => self.physical_save,
+            PowerKind::Spell => self.spell_save,
+            PowerKind::Mind => self.mind_save,
+        }
+    }
 }
 
 impl Default for CombatStats {

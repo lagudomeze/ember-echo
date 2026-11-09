@@ -22,9 +22,10 @@ use crate::combat::interrupt::{InterruptEvent, interrupt_system};
 use crate::combat::projectile::{ProjectileImpact, projectile_system};
 use crate::combat::react::{CounterEvent, ReactChoice};
 use crate::combat::systems::{
-    ApplyEffect, ContentSet, DamageApplied, DamageEvent, cast_start_system, cast_tick_system,
-    cooldown_start_system, cooldown_tick_system, damage_system, expire_react_windows,
-    react_choice_system, react_system, resource_regen_system, status_system, talent_effect_system,
+    ApplyEffect, ContentSet, DamageApplied, DamageEvent, apply_effects_system, cast_start_system,
+    cast_tick_system, cleanup_expired_effects, cooldown_start_system, cooldown_tick_system,
+    damage_system, expire_react_windows, react_choice_system, react_system, resource_regen_system,
+    talent_effect_system, tick_effects_system,
 };
 use crate::combat::talent_book::{TalentLevelUp, sync_react_ready_system, talent_level_up_system};
 use crate::crafting::loader::{RecipeAsset, RecipeLoader, WorkbenchAsset, WorkbenchLoader};
@@ -35,7 +36,9 @@ use crate::loaders::npc_loader::NpcSceneLoader;
 use crate::loaders::object_loader::{ObjectAsset, ObjectLoader};
 use crate::loaders::talent_loader::{TalentAsset, TalentLoader};
 use crate::voxel::loader::{VoxelAsset, VoxelLoader};
+use prototype::action::{Due, collect_due};
 use prototype::random::Random;
+use prototype::time::expire_deadlines;
 
 /// 配置化内容层插件。
 #[derive(Default)]
@@ -78,6 +81,10 @@ impl Plugin for ContentPlugin {
             .register_asset_loader(WorkbenchLoader)
             .register_asset_loader(NpcSceneLoader);
 
+        // `collect_due` 每步重建到期表；没有这张表施法与效果 tick 都不会推进。
+        if !app.world().contains_resource::<Due>() {
+            app.insert_resource(Due::default());
+        }
         // 派生链（`Computed::recompute`）需要 `NoParams` 资源。
         crate::attributes::ensure_params(app.world_mut());
 
@@ -113,6 +120,7 @@ impl Plugin for ContentPlugin {
                 ContentSet::Vitals,
                 ContentSet::TalentBook,
                 ContentSet::CastStart,
+                ContentSet::Due,
                 ContentSet::React,
                 ContentSet::CastTick,
                 ContentSet::TalentEffect,
@@ -128,6 +136,7 @@ impl Plugin for ContentPlugin {
         app.add_systems(
             FixedUpdate,
             (
+                collect_due.in_set(ContentSet::Due),
                 crate::attributes::recompute_systems().in_set(ContentSet::Recompute),
                 crate::vitals::systems().in_set(ContentSet::Vitals),
                 (sync_react_ready_system, talent_level_up_system)
@@ -138,7 +147,14 @@ impl Plugin for ContentPlugin {
                 cast_tick_system.in_set(ContentSet::CastTick),
                 talent_effect_system.in_set(ContentSet::TalentEffect),
                 projectile_system.in_set(ContentSet::Projectile),
-                status_system.in_set(ContentSet::Status),
+                (
+                    apply_effects_system,
+                    expire_deadlines,
+                    tick_effects_system,
+                    cleanup_expired_effects,
+                )
+                    .chain()
+                    .in_set(ContentSet::Status),
                 damage_system.in_set(ContentSet::Damage),
                 (expire_react_windows, react_choice_system)
                     .chain()

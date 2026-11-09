@@ -41,6 +41,7 @@
 use bevy::camera::ScalingMode;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
+use bevy::time::Fixed;
 
 use content::asset::voxel_path;
 use content::combat::cast::{CastPhase, CastState};
@@ -1096,15 +1097,20 @@ fn update_impact_rings(
 // ---------------------------------------------------------------------------
 
 /// 敌人吟唱时在脚下画进度圆环（黄 → 红）；玩家地面目标画一个准星圈。
-fn draw_cast_telegraphs(mut gizmos: Gizmos, casts: Query<(&CastState, &Faction, &Footprint)>) {
+fn draw_cast_telegraphs(
+    mut gizmos: Gizmos,
+    time: Res<Time<Fixed>>,
+    casts: Query<(&CastState, &Faction, &Footprint)>,
+) {
+    let now = time.elapsed();
     for (cast, faction, footprint) in &casts {
         if cast.phase != CastPhase::Windup {
             continue;
         }
-        let progress = if cast.windup > 0.0 {
-            (cast.elapsed / cast.windup).clamp(0.0, 1.0)
-        } else {
+        let progress = if cast.windup.is_zero() {
             1.0
+        } else {
+            cast.windup_progress(now)
         };
         let feet = tile_to_world(footprint.origin) + Vec2::new(0.0, -TILE * 0.5 + 6.0);
 

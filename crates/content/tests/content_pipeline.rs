@@ -23,7 +23,7 @@ use content::asset::{
 use content::attributes::Level;
 use content::combat::talent_book::TalentBook;
 use content::components::{
-    AiBrain, CombatStats, Facing, Faction, Loadout, Penetrations, Resistances, StatusEffects,
+    AiBrain, CombatStats, Facing, Faction, Loadout, Penetrations, Resistances,
 };
 use content::crafting::loader::{RecipeAsset, WorkbenchAsset};
 use content::loaders::ai_loader::AiProfileAsset;
@@ -336,7 +336,7 @@ fn spawns_npcs_from_real_scene_configs() {
         "AiBrain 应指向已加载的 AI 资产"
     );
     assert!(app.world().get::<Loadout>(wolf).is_some());
-    assert!(app.world().get::<StatusEffects>(wolf).is_some());
+    assert!(app.world().get::<content::effects::Effects>(wolf).is_some());
     // 走 `SceneComponent::scene` 的配置指令：组合数值与按 key 的条目表。
     let stats = app
         .world()

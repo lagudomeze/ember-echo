@@ -200,7 +200,7 @@ fn cast_request_is_rejected_while_busy() {
         target_pos: None,
     });
     step(&mut world, &mut schedule);
-    let elapsed_before = cast_state(&world, caster).unwrap().elapsed;
+    let started_before = cast_state(&world, caster).unwrap().started_at;
 
     world.write_message(CastRequest {
         actor: caster,
@@ -211,8 +211,8 @@ fn cast_request_is_rejected_while_busy() {
     step(&mut world, &mut schedule);
     let state = cast_state(&world, caster).unwrap();
     assert_eq!(state.phase, CastPhase::Windup);
-    assert!(
-        state.elapsed > elapsed_before,
+    assert_eq!(
+        state.started_at, started_before,
         "施法中重复请求不应把状态机重置"
     );
 }

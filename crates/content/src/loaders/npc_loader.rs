@@ -213,16 +213,16 @@ impl AssetLoader for NpcSceneLoader {
     ) -> Result<Self::Asset, Self::Error> {
         let components: Vec<NpcComp> = read_json(reader).await?;
         // 框架组件：所有 NPC 都自动带
-        // - `StatusEffects`（效果落点）与 `Facing`（朝向）；
+        // - `Effects`（效果列表，关系目标）与 `Facing`（朝向）；
         // - 生命/耐力/法力三个池（上限由主属性派生，配置不写）。
         // 配置只描述内容，不重复写基础设施。
-        let status_effects = crate::components::StatusEffects::default();
+        let effects = crate::effects::Effects::default();
         let facing = crate::components::Facing::default();
         let regen = crate::components::ResourceRegen::default();
         Ok(ScenePatch::load_with(
             load_context,
             (
-                crate::asset::component_scene(status_effects),
+                crate::asset::component_scene(effects),
                 crate::asset::component_scene(facing),
                 crate::asset::component_scene(regen),
                 crate::asset::bundle_scene(crate::vitals::bundle()),

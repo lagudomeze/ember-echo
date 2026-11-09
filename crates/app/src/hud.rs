@@ -25,6 +25,7 @@
 //!   `CombatLog` 里的中文由玩法写入，这里原样显示（M1 接受方块风险）。
 
 use bevy::prelude::*;
+use bevy::time::Fixed;
 
 use content::combat::cast::{CastPhase, CastState};
 use content::combat::react::ReactWindow;
@@ -677,11 +678,13 @@ fn update_skill_bar(
 /// 屏幕中上施法/前摇进度条。
 fn update_cast_bar(
     player: Query<&CastState, With<Player>>,
+    time: Res<Time<Fixed>>,
     talents: Res<Assets<TalentAsset>>,
     mut roots: Query<&mut Node, With<HudCastRoot>>,
     mut fills: Query<&mut Node, (With<HudCastFill>, Without<HudCastRoot>)>,
     mut labels: Query<&mut Text, With<HudCastLabel>>,
 ) {
+    let now = time.elapsed();
     let cast = player.single().ok().filter(|cast| cast.is_busy());
     for mut root in &mut roots {
         let display = if cast.is_some() {
@@ -695,8 +698,8 @@ fn update_cast_bar(
     }
     match cast {
         Some(cast) => {
-            let progress = if cast.windup > 0.0 {
-                (cast.elapsed / cast.windup).clamp(0.0, 1.0)
+            let progress = if !cast.windup.is_zero() {
+                cast.windup_progress(now)
             } else if cast.phase == CastPhase::Idle {
                 0.0
             } else {

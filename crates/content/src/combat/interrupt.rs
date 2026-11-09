@@ -3,6 +3,7 @@
 //! **不修改 `TalentBook` 的等级**，打断只影响本次施法；按资产的打断惩罚冷却进入冷却。
 
 use bevy::prelude::*;
+use prototype::action::Deadline;
 
 use crate::combat::cast::{CastInterrupted, CastPhase, CastState};
 use crate::combat::talent_book::TalentBook;
@@ -24,6 +25,7 @@ pub fn interrupt_system(
     mut casts: Query<&mut CastState>,
     mut books: Query<&mut TalentBook>,
     assets: Res<Assets<TalentAsset>>,
+    mut commands: Commands,
     mut interrupted: MessageWriter<CastInterrupted>,
 ) {
     for attempt in attempts.read() {
@@ -41,8 +43,8 @@ pub fn interrupt_system(
             continue;
         };
         cast.phase = CastPhase::Idle;
-        cast.elapsed = 0.0;
         cast.interruptible = false;
+        commands.entity(attempt.target).remove::<Deadline>();
 
         // 打断惩罚冷却（资产字段）；不改技能等级。
         if let Some(asset) = assets.get(&talent)

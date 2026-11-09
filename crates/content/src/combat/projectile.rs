@@ -7,12 +7,14 @@
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use prototype::combat::Falloff;
 use prototype::resource::PoolView;
 use prototype::spatial::{Footprint, TilePos, chebyshev};
+use prototype::value::Factor;
 
 use crate::combat::systems::{ApplyEffect, DamageEvent};
-use crate::components::Faction;
-use crate::loaders::damage_loader::DamageTypeAsset;
+use crate::components::{CombatStats, Faction};
+use crate::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use crate::loaders::talent_loader::{
     ProjectileBehavior, TalentAsset, TargetShape, Targeting, TargetingSpec,
 };
@@ -95,7 +97,9 @@ pub fn projectile_system(
     mut commands: Commands,
     mut projectiles: Query<(Entity, &mut Projectile)>,
     assets: Res<Assets<TalentAsset>>,
+    damage_types: Res<Assets<DamageTypeAsset>>,
     targets: Query<(Entity, &Footprint, PoolView<Health>, Option<&Faction>)>,
+    casters: Query<&CombatStats>,
     factions: Query<&Faction>,
     mut damage: MessageWriter<DamageEvent>,
     mut apply_effect: MessageWriter<ApplyEffect>,
@@ -116,6 +120,16 @@ pub fn projectile_system(
             continue;
         }
 
+        // 效果的强度对抗输入：强度来自施法者，豁免类别来自伤害类型。
+        let save_kind = asset
+            .damage_type
+            .as_ref()
+            .and_then(|handle| damage_types.get(handle))
+            .map_or(PowerKind::Physical, |damage_type| damage_type.power_kind);
+        let power = casters
+            .get(projectile.source)
+            .map_or(0, |stats| stats.power(save_kind));
+
         // 结算目标：单位锁定 → 只打目标；否则按目标格形状取范围内的敌对单位。
         let hits = resolve_target_hits(
             projectile.source,
@@ -123,6 +137,7 @@ pub fn projectile_system(
             asset.targeting,
             projectile.to,
             projectile.target,
+            DEFAULT_RINGS,
             targets
                 .iter()
                 .map(|(entity, footprint, health, faction)| HitCandidate {
@@ -150,6 +165,8 @@ pub fn projectile_system(
                     target,
                     effect: apply.effect.clone(),
                     stacks: apply.stacks,
+                    power,
+                    kind: save_kind,
                 });
             }
         }
@@ -182,6 +199,7 @@ pub fn resolve_target_hits(
     targeting: TargetingSpec,
     center: TilePos,
     locked_target: Option<Entity>,
+    falloff: impl Falloff,
     candidates: impl IntoIterator<Item = HitCandidate>,
 ) -> Vec<(Entity, f32)> {
     let candidates: Vec<HitCandidate> = candidates.into_iter().collect();
@@ -213,7 +231,9 @@ pub fn resolve_target_hits(
         if !shape_contains(targeting.shape, center, pos) {
             continue;
         }
-        hits.push((candidate.entity, falloff_factor(center, pos)));
+        // 距离衰减走 `prototype::combat::Falloff`：没有衰减时按全额。
+        let multiplier = falloff.factor(chebyshev(center, pos)).raw() as f32 / 100.0;
+        hits.push((candidate.entity, multiplier));
     }
     hits
 }
@@ -260,11 +280,27 @@ fn shape_contains(shape: TargetShape, origin: TilePos, point: TilePos) -> bool {
     }
 }
 
-/// 环形衰减：中心 100%，外围 50%（M1 固定；M2 可挪进天赋数据）。
-fn falloff_factor(center: TilePos, point: TilePos) -> f32 {
-    let ring = chebyshev(center, point);
-    if ring == 0 { 1.0 } else { 0.5 }
+/// 环表衰减：`rings[0]` 是中心，超出表长沿用最后一环。
+///
+/// 这是 `prototype::combat::Falloff` 的具体实现；形状（几环、每环多少）
+/// 以后可以随天赋数据下发，机制不变。
+#[derive(Debug, Clone, Copy)]
+pub struct Rings(pub &'static [Factor]);
+
+impl Falloff for Rings {
+    fn factor(&self, ring: u32) -> Factor {
+        if self.0.is_empty() {
+            return Factor::BASE;
+        }
+        self.0[(ring as usize).min(self.0.len() - 1)]
+    }
 }
+
+/// 默认衰减：中心 100%，其余 50%。
+pub static DEFAULT_FALLOFF: [Factor; 2] = [Factor::BASE, Factor::new(50)];
+
+/// 默认环表。
+pub const DEFAULT_RINGS: Rings = Rings(&DEFAULT_FALLOFF);
 
 fn shape_radius(targeting: TargetingSpec) -> u32 {
     match targeting.shape {
