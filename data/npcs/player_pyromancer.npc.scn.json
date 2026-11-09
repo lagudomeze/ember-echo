@@ -3,11 +3,6 @@
     "name": "余烬法师"
   },
   {
-    "health": {
-      "max": 60
-    }
-  },
-  {
     "attributes": {
       "level": 1,
       "strength": 8,
@@ -29,12 +24,6 @@
         "ignite",
         "intercept"
       ]
-    }
-  },
-  {
-    "caster_resources": {
-      "max_mana": 80,
-      "max_stamina": 40
     }
   },
   {

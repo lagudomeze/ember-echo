@@ -9,7 +9,7 @@
 
 use bevy::asset::{Assets, Handle};
 
-use crate::components::{Health, StackRule, StatusEffects};
+use crate::components::{StackRule, StatusEffects};
 use crate::loaders::damage_loader::DamageTypeAsset;
 use crate::loaders::effect_loader::{AmountKind, EffectAsset, EffectTick, Stacking};
 
@@ -35,12 +35,14 @@ fn stack_rule(stacking: Stacking) -> StackRule {
 }
 
 /// 按 `amount_kind` 把资产里的整数换算成实际数值。
-fn resolve_amount(amount: i32, amount_kind: AmountKind, health: &Health) -> i32 {
+///
+/// 只依赖 `(当前生命, 最大生命)` 两个整数，不认识生命池是怎么存的。
+fn resolve_amount(amount: i32, amount_kind: AmountKind, current_hp: i32, max_hp: i32) -> i32 {
     match amount_kind {
         AmountKind::Flat => amount,
-        AmountKind::MaxHpPct => ((health.max as f32) * (amount as f32 / 100.0)).round() as i32,
+        AmountKind::MaxHpPct => ((max_hp as f32) * (amount as f32 / 100.0)).round() as i32,
         AmountKind::CurrentHpPct => {
-            ((health.current.max(0) as f32) * (amount as f32 / 100.0)).round() as i32
+            ((current_hp.max(0) as f32) * (amount as f32 / 100.0)).round() as i32
         }
     }
 }
@@ -72,7 +74,8 @@ pub fn tick_effects(
     statuses: &mut StatusEffects,
     assets: &Assets<EffectAsset>,
     dt: f32,
-    health: &Health,
+    current_hp: i32,
+    max_hp: i32,
 ) -> Vec<StatusTickEvent> {
     let mut events = Vec::new();
     statuses.entries.retain_mut(|entry| {
@@ -97,7 +100,8 @@ pub fn tick_effects(
                 entry.tick_accum += dt;
                 while entry.tick_accum >= *interval {
                     entry.tick_accum -= *interval;
-                    let total = resolve_amount(*amount, *amount_kind, health) * entry.stacks as i32;
+                    let total = resolve_amount(*amount, *amount_kind, current_hp, max_hp)
+                        * entry.stacks as i32;
                     if total > 0 {
                         events.push(StatusTickEvent::Damage {
                             damage_type: damage_type.clone(),
@@ -118,7 +122,8 @@ pub fn tick_effects(
                 entry.tick_accum += dt;
                 while entry.tick_accum >= *interval {
                     entry.tick_accum -= *interval;
-                    let total = resolve_amount(*amount, *amount_kind, health) * entry.stacks as i32;
+                    let total = resolve_amount(*amount, *amount_kind, current_hp, max_hp)
+                        * entry.stacks as i32;
                     if total > 0 {
                         events.push(StatusTickEvent::Heal { amount: total });
                     }

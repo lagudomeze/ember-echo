@@ -7,14 +7,16 @@
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use prototype::resource::PoolView;
 use prototype::spatial::{Footprint, TilePos, chebyshev};
 
 use crate::combat::systems::{ApplyEffect, DamageEvent};
-use crate::components::{Faction, Health};
+use crate::components::Faction;
 use crate::loaders::damage_loader::DamageTypeAsset;
 use crate::loaders::talent_loader::{
     ProjectileBehavior, TalentAsset, TargetShape, Targeting, TargetingSpec,
 };
+use crate::vitals::Health;
 
 /// 正在飞行的投射物（运行时组件）。
 #[derive(Component, Debug, Clone)]
@@ -93,7 +95,7 @@ pub fn projectile_system(
     mut commands: Commands,
     mut projectiles: Query<(Entity, &mut Projectile)>,
     assets: Res<Assets<TalentAsset>>,
-    targets: Query<(Entity, &Footprint, &Health, Option<&Faction>)>,
+    targets: Query<(Entity, &Footprint, PoolView<Health>, Option<&Faction>)>,
     factions: Query<&Faction>,
     mut damage: MessageWriter<DamageEvent>,
     mut apply_effect: MessageWriter<ApplyEffect>,
@@ -126,7 +128,7 @@ pub fn projectile_system(
                 .map(|(entity, footprint, health, faction)| HitCandidate {
                     entity,
                     pos: Some(footprint.origin),
-                    dead: health.is_dead(),
+                    dead: health.is_empty(),
                     faction: faction.copied(),
                 }),
         );

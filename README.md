@@ -18,8 +18,8 @@
 ├── data/                # 游戏内容配置（77 个 .scn.json）+ visuals/ 像素素材（PixelForge 生成）
 ├── docs/                # 设计文档
 │   ├── design/          #   机制 / 空间 / 时间 / 内容 / 技术规格 / 配置化内容层
+│   ├── _research/       #   调研笔记（同类游戏、数值、环境交互）
 │   └── README.md        #   文档索引
-├── design/_research/    # 调研笔记（同类游戏、数值、环境交互）
 └── research-env-sim/    # 外部仓库克隆（Brogue 源码），仅本地研究，不纳入版本库
 ```
 
@@ -81,10 +81,11 @@ cargo doc --offline --open -p prototype
 - ✅ 机制层：值 / 属性 / 二级属性 / 时间 / 空间 / 随机 / 对抗 / 关系 / 动作调度
 - ✅ 配置化内容层：8 个数据领域 + NPC 场景生成 + 施法/反应/打断 + 体素查询 + 制造系统
   （`data/` 74 个配置全量加载；规范见 `docs/design/配置化内容层-v1.md`）
-- ✅ 279 个测试全绿（prototype 100 / content 109 / app 33 / combat-flows 65），3 个 ignored
+- ✅ 289 个测试全绿（prototype 100 / content 113 / app 33 / combat-flows 71 — 含 6 个迁移期差分测试），3 个 ignored
 - ✅ `cargo fmt --check` 通过、`clippy --workspace --all-targets -- -D warnings` 零警告，CI 强制
 - ✅ 分层约束有机器检查（`crates/content/tests/layering.rs`），规则见 `docs/design/工程约束-v1.md`
 - ✅ 规则层：六项主属性 → 九项二级属性的 `BaseStat → Computed → Final` 派生链（数据只写输入）
+- ✅ 资源层：生命/耐力/法力走 `prototype` 的 `Pool`，上限由主属性派生
 - ⬜ 规则层：装备生效、`Potency` 接入、行动调度
 - ⬜ 表现层：动画插值、UI 打磨
 

@@ -16,11 +16,13 @@ use bevy::prelude::*;
 use content::combat::cast::{CastRequest, CastState};
 use content::combat::react::{ReactChoice, ReactWindow};
 use content::combat::talent_book::TalentBook;
-use content::components::{AiBrain, Health};
+use content::components::AiBrain;
 use content::loaders::ai_loader::AiProfileAsset;
 use content::loaders::talent_loader::TalentAsset;
+use content::vitals::Health;
 use content::voxel::query::VoxelWorld;
 use prototype::random::{Chance, Random};
+use prototype::resource::PoolView;
 use prototype::spatial::{Footprint, TilePos, chebyshev};
 
 use crate::Player;
@@ -179,7 +181,7 @@ type EnemyAiSource<'w, 's> = Query<
         Entity,
         &'static AiBrain,
         &'static TalentBook,
-        &'static Health,
+        PoolView<Health>,
         &'static Footprint,
         Option<&'static CastState>,
     ),
@@ -188,7 +190,7 @@ type EnemyAiSource<'w, 's> = Query<
 
 /// 存活玩家的位置与生命（AI 的追击/施法目标）。
 type PlayerFootprints<'w, 's> =
-    Query<'w, 's, (Entity, &'static Footprint, &'static Health), (With<Player>, Without<Dead>)>;
+    Query<'w, 's, (Entity, &'static Footprint, PoolView<Health>), (With<Player>, Without<Dead>)>;
 
 /// 决策：撤退 / 施法 / 走位 三选一。
 #[expect(
@@ -212,7 +214,7 @@ fn ai_decide_system(
     let Ok((player_entity, player_footprint, player_health)) = players.single() else {
         return;
     };
-    if player_health.is_dead() {
+    if player_health.is_empty() {
         return;
     }
     let player_pos = player_footprint.origin;
@@ -224,7 +226,7 @@ fn ai_decide_system(
         .collect();
 
     for (entity, brain, book, health, footprint, cast) in &enemies {
-        if health.is_dead() {
+        if health.is_empty() {
             continue;
         }
         let next_decision = timers.next_decision.get(&entity).copied().unwrap_or(0.0);
@@ -238,8 +240,8 @@ fn ai_decide_system(
         };
         let pos = footprint.origin;
         let distance = chebyshev(pos, player_pos);
-        let hp_pct = if health.max > 0 {
-            health.current as f32 / health.max as f32
+        let hp_pct = if health.max().raw() > 0 {
+            health.current().raw() as f32 / health.max().raw() as f32
         } else {
             0.0
         };
@@ -368,7 +370,7 @@ mod tests {
     use content::attributes::Level;
     use content::combat::cast::{CastPhase, CastRequest, CastState};
     use content::combat::react::ReactKind;
-    use content::components::{CasterResources, Faction};
+    use content::components::Faction;
     use content::loaders::talent_loader::{
         CooldownFrom, InterruptClass, ReactSpec, ResourceCost, ScalingCurve, TalentKind,
         TalentLevels, TargetingSpec,
@@ -423,7 +425,8 @@ mod tests {
         let entity = world
             .spawn((
                 Level::default(),
-                CasterResources::new(100, 100),
+                content::vitals::fixed_mana(100),
+                content::vitals::fixed_stamina(100),
                 TalentBook::from_handles([handle.clone()]),
                 faction,
                 Footprint::single(TilePos::new(0, 0)),

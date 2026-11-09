@@ -4,7 +4,7 @@
 //!
 //! | 元素 | 位置 | 数据源 |
 //! |---|---|---|
-//! | HP/MP 条 + 数值 | 左上 | `Player` + `Health` + `CasterResources` |
+//! | HP/MP 条 + 数值 | 左上 | `Player` + `Health` + `Mana`（两个池） |
 //! | 技能栏（4 格：数字键/真图标/冷却） | 底部中央 | `TalentBook.entries` + `Assets<TalentAsset>` + `data/visuals/icons/*.png` |
 //! | 前摇条 | 屏幕中上 | 玩家 `CastState` 的 `elapsed / windup` |
 //! | 战斗日志（最近 6 条） | 右侧 | `CombatLog` 资源 |
@@ -30,8 +30,10 @@ use content::combat::cast::{CastPhase, CastState};
 use content::combat::react::ReactWindow;
 use content::combat::systems::DamageApplied;
 use content::combat::talent_book::TalentBook;
-use content::components::{CasterResources, Health};
 use content::loaders::talent_loader::TalentAsset;
+use content::vitals::Health;
+use content::vitals::Mana;
+use prototype::resource::PoolView;
 use prototype::spatial::Footprint;
 
 use crate::render::tile_to_world;
@@ -504,15 +506,15 @@ type VitalFills<'w, 's> = Query<
 
 /// 左上 HP/MP 条与数值。
 fn update_vitals(
-    player: Query<(&Health, &CasterResources), With<Player>>,
+    player: Query<(PoolView<Health>, PoolView<Mana>), With<Player>>,
     mut fills: VitalFills,
     mut texts: Query<&mut Text, With<HudVitalsText>>,
 ) {
-    let Ok((health, resources)) = player.single() else {
+    let Ok((health, mana)) = player.single() else {
         return;
     };
-    let hp_pct = percent(health.current, health.max);
-    let mp_pct = percent(resources.mana, resources.max_mana);
+    let hp_pct = percent(health.current().to_int(), health.max().to_int());
+    let mp_pct = percent(mana.current().to_int(), mana.max().to_int());
     for (mut node, hp, mp) in &mut fills {
         if hp.is_some() {
             node.width = Val::Percent(hp_pct);
@@ -523,10 +525,10 @@ fn update_vitals(
     }
     let value = format!(
         "HP {}/{}    MP {}/{}",
-        health.current.max(0),
-        health.max.max(0),
-        resources.mana.max(0),
-        resources.max_mana.max(0)
+        health.current().to_int().max(0),
+        health.max().to_int().max(0),
+        mana.current().to_int().max(0),
+        mana.max().to_int().max(0)
     );
     for mut text in &mut texts {
         set_text(&mut text, &value);

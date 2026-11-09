@@ -168,7 +168,9 @@ impl<P: Pool> Default for Max<P> {
 // ---------------------------------------------------------------------------
 
 /// 池初始化 Bundle：当前值 + 上限标记 + 上限缓存。
-#[derive(Bundle)]
+///
+/// 带 `Clone` 是为了能进场景模板（见 `content::asset::bundle_scene`）。
+#[derive(Bundle, Clone)]
 pub struct PoolBundle<P: Pool> {
     pub value: Current<P>,
     pub max: Max<P>,
@@ -181,6 +183,17 @@ impl<P: Pool> PoolBundle<P> {
             value: Current::new(current),
             max: Max::default(),
             resolved_max: Final::default(),
+        }
+    }
+
+    /// 上限已知时直接写入（测试 / 固定数值的工具单位）。
+    ///
+    /// 正常流程不要用：上限由 `Pool::recompute` 从公式算出。
+    /// 注意实体若带上了 `MaxInputSources` 里的属性，下一次重算会覆盖这里写的值。
+    pub fn with_max(self, max: Value) -> Self {
+        Self {
+            resolved_max: Final::from_value(max),
+            ..self
         }
     }
 }
@@ -203,6 +216,16 @@ impl<'w, 's, P: Pool> PoolViewItem<'w, 's, P> {
 
     pub fn ratio(&self) -> Value {
         ratio(self.current(), self.max())
+    }
+
+    /// 当前值为 0（"空了"）。
+    pub fn is_empty(&self) -> bool {
+        self.current().raw() <= 0
+    }
+
+    /// 当前值达到上限。
+    pub fn is_full(&self) -> bool {
+        self.current().raw() >= self.max().raw()
     }
 }
 

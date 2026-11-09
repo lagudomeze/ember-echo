@@ -13,11 +13,13 @@ use content::combat::interrupt::{InterruptClass, InterruptEvent};
 use content::combat::react::{ReactChoice, ReactKind, ReactWindow};
 use content::combat::talent_book::{TalentBook, TalentLevelUp};
 use content::combat::{build_schedule, build_world, step, step_n};
-use content::components::{CasterResources, Faction, Health};
+use content::components::Faction;
 use content::loaders::talent_loader::{
     CooldownFrom, ReactSpec, ResourceCost, ScalingCurve, TalentAsset, TalentKind, TalentLevels,
     TargetingSpec,
 };
+use content::vitals::{Health, fixed_health};
+use prototype::resource::Current;
 use prototype::spatial::Footprint;
 
 // ---------------------------------------------------------------------------
@@ -65,7 +67,8 @@ fn spawn_caster(world: &mut World, talents: Vec<Handle<TalentAsset>>, faction: F
     world
         .spawn((
             Level::default(),
-            CasterResources::new(100, 100),
+            content::vitals::fixed_mana(100),
+            content::vitals::fixed_stamina(100),
             TalentBook::from_handles(talents),
             faction,
             Footprint::single(prototype::spatial::TilePos::new(0, 0)),
@@ -76,7 +79,7 @@ fn spawn_caster(world: &mut World, talents: Vec<Handle<TalentAsset>>, faction: F
 fn spawn_target(world: &mut World) -> Entity {
     world
         .spawn((
-            Health::new(100),
+            fixed_health(100),
             Faction::Hostile,
             Footprint::single(prototype::spatial::TilePos::new(1, 0)),
         ))
@@ -88,7 +91,11 @@ fn cast_state(world: &World, actor: Entity) -> Option<&CastState> {
 }
 
 fn health(world: &World, entity: Entity) -> i32 {
-    world.get::<Health>(entity).expect("Health").current
+    world
+        .get::<Current<Health>>(entity)
+        .expect("Health")
+        .current()
+        .to_int()
 }
 
 // ---------------------------------------------------------------------------
@@ -430,7 +437,7 @@ fn duration_fields_match_contract() {
 fn spawn_at(world: &mut World, x: i32, faction: Faction) -> Entity {
     world
         .spawn((
-            Health::new(100),
+            fixed_health(100),
             faction,
             Footprint::single(prototype::spatial::TilePos::new(x, 0)),
         ))

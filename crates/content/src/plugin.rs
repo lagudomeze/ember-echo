@@ -110,6 +110,7 @@ impl Plugin for ContentPlugin {
             FixedUpdate,
             (
                 ContentSet::Recompute,
+                ContentSet::Vitals,
                 ContentSet::TalentBook,
                 ContentSet::CastStart,
                 ContentSet::React,
@@ -128,6 +129,7 @@ impl Plugin for ContentPlugin {
             FixedUpdate,
             (
                 crate::attributes::recompute_systems().in_set(ContentSet::Recompute),
+                crate::vitals::systems().in_set(ContentSet::Vitals),
                 (sync_react_ready_system, talent_level_up_system)
                     .chain()
                     .in_set(ContentSet::TalentBook),

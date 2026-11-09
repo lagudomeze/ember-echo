@@ -3,16 +3,11 @@
     "name": "狼"
   },
   {
-    "health": {
-      "max": 43
-    }
-  },
-  {
     "attributes": {
       "level": 1,
       "strength": 14,
       "dexterity": 12,
-      "constitution": 10,
+      "constitution": 6,
       "willpower": 6
     }
   },

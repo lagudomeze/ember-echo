@@ -3,16 +3,11 @@
     "name": "木桩"
   },
   {
-    "health": {
-      "max": 200
-    }
-  },
-  {
     "attributes": {
       "level": 1,
       "strength": 0,
       "dexterity": 0,
-      "constitution": 30,
+      "constitution": 40,
       "willpower": 0
     }
   },

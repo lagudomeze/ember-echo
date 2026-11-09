@@ -1745,11 +1745,8 @@ mod tests {
         // ---- 假玩家：HUD 的"有玩家"分支（HP/MP + 真技能图标）也应正常跑 ----
         app.world_mut().spawn((
             crate::Player,
-            content::components::Health {
-                max: 60,
-                current: 30,
-            },
-            content::components::CasterResources::new(44, 30),
+            content::vitals::pool_with(30, 60),
+            content::vitals::fixed_mana(44),
             content::combat::talent_book::TalentBook::from_handles([spark.clone()]),
         ));
         app.update();

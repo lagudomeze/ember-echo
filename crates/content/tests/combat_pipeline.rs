@@ -11,14 +11,14 @@ use content::combat::projectile::Projectile;
 use content::combat::systems::{
     DamageApplied, DamageEvent, build_schedule, build_world, damage_stages, step, step_n,
 };
-use content::components::{
-    CasterResources, CombatStats, DamageReduction, Faction, Health, Penetrations, Resistances,
-};
+use content::components::{CombatStats, DamageReduction, Faction, Penetrations, Resistances};
 use content::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content::loaders::talent_loader::{
     CooldownFrom, DistanceMetric, InterruptClass, ProjectileBehavior, ProjectileSpec, ResourceCost,
     ScalingCurve, TalentAsset, TalentKind, TalentLevels, TargetShape, Targeting, TargetingSpec,
 };
+use content::vitals::{Health, fixed_health};
+use prototype::resource::Current;
 use prototype::spatial::{Footprint, TilePos};
 
 // ---------------------------------------------------------------------------
@@ -242,7 +242,7 @@ fn damage_system_rolls_hit_and_crit_deterministically() {
         .id();
     let target = world
         .spawn((
-            Health::new(10_000),
+            fixed_health(10_000),
             CombatStats {
                 evasion: 0,
                 armor: 0,
@@ -329,10 +329,11 @@ fn spawn_caster(world: &mut World, talent: Handle<TalentAsset>) -> Entity {
     world
         .spawn((
             Level::default(),
-            CasterResources::new(100, 100),
+            content::vitals::fixed_mana(100),
+            content::vitals::fixed_stamina(100),
             content::combat::talent_book::TalentBook::from_handles([talent]),
             Faction::Player,
-            Health::new(100),
+            fixed_health(100),
             Footprint::single(TilePos::new(0, 0)),
         ))
         .id()
@@ -361,13 +362,13 @@ fn projectile_flies_and_aoe_falls_off() {
         ));
     let caster = spawn_caster(&mut world, talent.clone());
     let center = world
-        .spawn((Health::new(100), Footprint::single(TilePos::new(2, 0))))
+        .spawn((fixed_health(100), Footprint::single(TilePos::new(2, 0))))
         .id();
     let ring = world
-        .spawn((Health::new(100), Footprint::single(TilePos::new(2, 1))))
+        .spawn((fixed_health(100), Footprint::single(TilePos::new(2, 1))))
         .id();
     let outside = world
-        .spawn((Health::new(100), Footprint::single(TilePos::new(5, 5))))
+        .spawn((fixed_health(100), Footprint::single(TilePos::new(5, 5))))
         .id();
 
     world.write_message(CastRequest {
@@ -381,7 +382,13 @@ fn projectile_flies_and_aoe_falls_off() {
     step_n(&mut world, &mut schedule, 10);
     assert_eq!(projectile_count(&mut world), 0, "投射物应已命中并 despawn");
 
-    let health = |entity| world.get::<Health>(entity).unwrap().current;
+    let health = |entity| {
+        world
+            .get::<Current<Health>>(entity)
+            .unwrap()
+            .current()
+            .to_int()
+    };
     assert_eq!(health(center), 90, "中心 100% 伤害");
     assert_eq!(health(ring), 95, "外围 50% 衰减");
     assert_eq!(health(outside), 100, "范围外不命中");
@@ -402,7 +409,7 @@ fn unit_projectile_hits_locked_target_outside_shape() {
         ));
     let caster = spawn_caster(&mut world, talent.clone());
     let target = world
-        .spawn((Health::new(100), Footprint::single(TilePos::new(6, 6))))
+        .spawn((fixed_health(100), Footprint::single(TilePos::new(6, 6))))
         .id();
 
     world.write_message(CastRequest {
@@ -412,7 +419,14 @@ fn unit_projectile_hits_locked_target_outside_shape() {
         target_pos: None,
     });
     step_n(&mut world, &mut schedule, 20);
-    assert_eq!(world.get::<Health>(target).unwrap().current, 90);
+    assert_eq!(
+        world
+            .get::<Current<Health>>(target)
+            .unwrap()
+            .current()
+            .to_int(),
+        90
+    );
 }
 
 #[test]
@@ -551,21 +565,21 @@ fn non_projectile_ground_circle_hits_area_with_falloff() {
     let caster = spawn_caster(&mut world, talent.clone());
     let center = world
         .spawn((
-            Health::new(100),
+            fixed_health(100),
             Faction::Hostile,
             Footprint::single(TilePos::new(2, 0)),
         ))
         .id();
     let ring = world
         .spawn((
-            Health::new(100),
+            fixed_health(100),
             Faction::Hostile,
             Footprint::single(TilePos::new(2, 1)),
         ))
         .id();
     let outside = world
         .spawn((
-            Health::new(100),
+            fixed_health(100),
             Faction::Hostile,
             Footprint::single(TilePos::new(5, 5)),
         ))
@@ -579,7 +593,13 @@ fn non_projectile_ground_circle_hits_area_with_falloff() {
     });
     step_n(&mut world, &mut schedule, 3);
 
-    let health = |entity| world.get::<Health>(entity).unwrap().current;
+    let health = |entity| {
+        world
+            .get::<Current<Health>>(entity)
+            .unwrap()
+            .current()
+            .to_int()
+    };
     assert_eq!(health(center), 90, "中心全额");
     assert_eq!(health(ring), 95, "环上 50% 衰减");
     assert_eq!(health(outside), 100, "范围外不命中");
@@ -600,21 +620,21 @@ fn projectile_aoe_skips_self_and_allies_but_hits_hostile_and_neutral() {
     let caster = spawn_caster(&mut world, talent.clone());
     let ally = world
         .spawn((
-            Health::new(100),
+            fixed_health(100),
             Faction::Player,
             Footprint::single(TilePos::new(0, 1)),
         ))
         .id();
     let hostile = world
         .spawn((
-            Health::new(100),
+            fixed_health(100),
             Faction::Hostile,
             Footprint::single(TilePos::new(1, 0)),
         ))
         .id();
     let neutral = world
         .spawn((
-            Health::new(100),
+            fixed_health(100),
             Faction::Neutral,
             Footprint::single(TilePos::new(0, -1)),
         ))
@@ -628,7 +648,13 @@ fn projectile_aoe_skips_self_and_allies_but_hits_hostile_and_neutral() {
     });
     step_n(&mut world, &mut schedule, 5);
 
-    let health = |entity| world.get::<Health>(entity).unwrap().current;
+    let health = |entity| {
+        world
+            .get::<Current<Health>>(entity)
+            .unwrap()
+            .current()
+            .to_int()
+    };
     assert_eq!(health(caster), 100, "施法者自身不受 AoE 伤害");
     assert_eq!(health(ally), 100, "友军不受 AoE 伤害");
     assert_eq!(health(hostile), 95, "敌对单位受到环衰减伤害");
