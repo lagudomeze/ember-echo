@@ -3,6 +3,7 @@
 //! 顺序（因果靠系统顺序，不靠事件）：
 //!
 //! ```text
+//! Due         收集本步到期的 Deadline（collect_due，紧跟 CastStart）
 //! Recompute   主属性 -> 二级属性派生链 -> CombatStats 快照（attributes 模块）
 //! Vitals      生命/耐力/法力上限重算 + 新池填满（vitals 模块）
 //! TalentBook  升级/反应解锁缓存
@@ -22,20 +23,25 @@ use bevy::asset::Handle;
 use bevy::ecs::message::message_update_system;
 use bevy::prelude::*;
 use bevy::time::Fixed;
+use prototype::action::{Deadline, Due, collect_due};
+use prototype::combat::Potency;
 use prototype::random::{Chance, Random};
 use prototype::resource::{PoolView, PoolViewMut};
 use prototype::spatial::{Footprint, chebyshev};
-use prototype::value::Value;
+use prototype::time::{Expired, ExpiresAt, expire_deadlines};
+use prototype::value::{Factor, Value};
 
 use crate::attributes::Level;
 use crate::combat::cast::{
     CastActivated, CastFinished, CastInterrupted, CastPhase, CastRequest, CastStarted, CastState,
-    now_secs,
+    now_secs, secs,
 };
 use crate::combat::contest::{Accuracy, Evasion};
+use crate::combat::effect_runtime;
 use crate::combat::interrupt::{InterruptEvent, interrupt_system};
 use crate::combat::projectile::{
-    HitCandidate, ProjectileImpact, projectile_system, resolve_target_hits, spawn_projectile,
+    DEFAULT_RINGS, HitCandidate, ProjectileImpact, projectile_system, resolve_target_hits,
+    spawn_projectile,
 };
 use crate::combat::react::{CounterEvent, ReactChoice, ReactKind, ReactWindow};
 use crate::combat::talent_book::{
@@ -43,6 +49,7 @@ use crate::combat::talent_book::{
 };
 use crate::components::{CombatStats, DamageReduction, Faction, Penetrations, Resistances};
 use crate::components::{RegenKind, ResourceRegen};
+use crate::effects::{EffectInstance, EffectOf, Effects};
 use crate::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use crate::loaders::effect_loader::EffectAsset;
 use crate::loaders::talent_loader::{CooldownFrom, TalentAsset, TalentKind};
@@ -77,12 +84,16 @@ pub struct DamageApplied {
     pub crit: bool,
 }
 
-/// 施加状态效果的请求。由 status 模块消费（效果域怎么 tick，别处不管）。
+/// 施加状态效果的请求。由 `apply_effects_system` 消费（效果域怎么 tick，别处不管）。
 #[derive(Message, Debug, Clone)]
 pub struct ApplyEffect {
     pub target: Entity,
     pub effect: Handle<EffectAsset>,
     pub stacks: u8,
+    /// 施加者的强度（走 `Potency` 对抗目标该系豁免）。
+    pub power: i32,
+    /// 该效果吃哪一系豁免。
+    pub kind: PowerKind,
 }
 
 // ---------------------------------------------------------------------------
@@ -92,6 +103,8 @@ pub struct ApplyEffect {
 /// 内容层系统集：顺序显式声明，不依赖注册顺序。
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ContentSet {
+    /// 收集本步到期的 `Deadline`（施法相位、效果 tick 都消费这张表）。
+    Due,
     /// 属性派生链（必须在所有读取 `CombatStats` 的系统之前）。
     Recompute,
     /// 生命/耐力/法力池：上限重算 + 新池填满（必须在 `Recompute` 之后）。
@@ -120,6 +133,7 @@ pub enum ContentSet {
     reason = "施法校验要同时读技能书/资产/位置/两个资源池，参数显式展开便于核对先后顺序"
 )]
 pub fn cast_start_system(
+    time: Res<Time<Fixed>>,
     mut commands: Commands,
     mut requests: MessageReader<CastRequest>,
     mut started: MessageWriter<CastStarted>,
@@ -176,13 +190,19 @@ pub fn cast_start_system(
         {
             continue;
         }
+        let now = time.elapsed();
         let state = CastState::from_talent(
             asset,
             request.talent.clone(),
             request.target,
             request.target_pos,
+            now,
         );
-        commands.entity(request.actor).insert(state);
+        // 第一个到点事件是前摇结束；之后每个相位结束都会改写这个 `Deadline`。
+        let windup_end = now.saturating_add(state.windup);
+        commands
+            .entity(request.actor)
+            .insert((state, Deadline(windup_end)));
         started.write(CastStarted {
             actor: request.actor,
             talent: request.talent.clone(),
@@ -259,62 +279,86 @@ pub fn expire_react_windows(
 }
 
 /// 推进施法相位；到点发 `CastActivated` / `CastFinished`。
+///
+/// 只处理 `Due` 里到期的施法者（`collect_due` 已按时刻排好序），
+/// 每次到期推进一个相位并改写 `Deadline`；时间全是绝对时刻。
+/// 一个 tick 内允许连续穿过零时长的相位（`active = 0`、`recovery = 0`）。
 pub fn cast_tick_system(
     time: Res<Time<Fixed>>,
-    mut casts: Query<(Entity, &mut CastState)>,
+    due: Res<Due>,
+    mut casts: Query<&mut CastState>,
+    mut commands: Commands,
     mut activated: MessageWriter<CastActivated>,
     mut finished: MessageWriter<CastFinished>,
 ) {
-    let dt = time.delta_secs();
-    for (entity, mut cast) in &mut casts {
-        if cast.phase == CastPhase::Idle {
+    let now = time.elapsed();
+    for (_, entity) in &due.deadlines {
+        let Ok(mut cast) = casts.get_mut(*entity) else {
             continue;
-        }
-        cast.elapsed += dt;
-        // 一个 tick 内允许穿过多个零时长的相位（如 active=0）。
-        for _ in 0..4 {
-            match cast.phase {
+        };
+
+        for _ in 0..3 {
+            let next = match cast.phase {
+                CastPhase::Idle | CastPhase::Cooldown => break,
                 CastPhase::Windup => {
-                    cast.interruptible = true;
-                    if cast.elapsed + 1e-6 >= cast.windup {
+                    let windup_end = cast.started_at.saturating_add(cast.windup);
+                    if now < windup_end {
+                        Some(windup_end)
+                    } else {
                         cast.phase = CastPhase::Active;
                         cast.interruptible = false;
                         if let Some(talent) = cast.talent.clone() {
                             activated.write(CastActivated {
-                                actor: entity,
+                                actor: *entity,
                                 talent,
                                 target: cast.target,
                                 target_pos: cast.target_pos,
                             });
                         }
-                    } else {
-                        break;
+                        None
                     }
                 }
                 CastPhase::Active => {
-                    if cast.elapsed + 1e-6 >= cast.hit_at() {
-                        cast.phase = CastPhase::Recovery;
+                    if now < cast.hit_at {
+                        Some(cast.hit_at)
                     } else {
-                        break;
+                        cast.phase = CastPhase::Recovery;
+                        None
                     }
                 }
                 CastPhase::Recovery => {
-                    if cast.elapsed + 1e-6 >= cast.total_duration() {
-                        cast.phase = CastPhase::Idle;
-                        cast.interruptible = false;
-                        if let Some(talent) = cast.talent.clone() {
-                            finished.write(CastFinished {
-                                actor: entity,
-                                talent,
-                            });
-                        }
+                    if now < cast.ends_at {
+                        Some(cast.ends_at)
+                    } else {
+                        finish_cast(&mut cast, &mut commands, *entity, &mut finished);
+                        break;
                     }
-                    break;
                 }
-                // Cooldown 相位 v1 不使用（冷却在 TalentBook 上）。
-                CastPhase::Idle | CastPhase::Cooldown => break,
+            };
+
+            if let Some(next) = next {
+                commands.entity(*entity).insert(Deadline(next));
+                break;
             }
         }
+    }
+}
+
+/// 施法结束：清状态、清 `Deadline`、发 `CastFinished`。
+fn finish_cast(
+    cast: &mut CastState,
+    commands: &mut Commands,
+    entity: Entity,
+    finished: &mut MessageWriter<CastFinished>,
+) {
+    cast.phase = CastPhase::Idle;
+    cast.interruptible = false;
+    commands.entity(entity).remove::<Deadline>();
+    if let Some(talent) = cast.talent.take() {
+        finished.write(CastFinished {
+            actor: entity,
+            talent,
+        });
     }
 }
 
@@ -330,10 +374,12 @@ pub fn talent_effect_system(
     mut activated: MessageReader<CastActivated>,
     mut commands: Commands,
     assets: Res<Assets<TalentAsset>>,
+    damage_types: Res<Assets<DamageTypeAsset>>,
     books: Query<&TalentBook>,
     levels: Query<&Level>,
     footprints: Query<&Footprint>,
     factions: Query<&Faction>,
+    casters: Query<&CombatStats>,
     targets: Query<(Entity, PoolView<Health>, Option<&Faction>)>,
     mut damage: MessageWriter<DamageEvent>,
     mut apply_effect: MessageWriter<ApplyEffect>,
@@ -354,6 +400,15 @@ pub fn talent_effect_system(
             .unwrap_or(1);
         let caster_level = levels.get(event.actor).map(|level| level.0).unwrap_or(1);
         let base = asset.damage_with_levels(caster_level, talent_level);
+        // 效果的强度对抗：强度来自施法者的对应系，豁免类别来自伤害类型。
+        let save_kind = asset
+            .damage_type
+            .as_ref()
+            .and_then(|handle| damage_types.get(handle))
+            .map_or(PowerKind::Physical, |damage_type| damage_type.power_kind);
+        let attack_power = casters
+            .get(event.actor)
+            .map_or(0, |stats| stats.power(save_kind));
 
         // 投射物技能：飞行 → 命中时结算（伤害/效果在 projectile_system 里统一写）。
         if asset.projectile.is_some() {
@@ -409,6 +464,7 @@ pub fn talent_effect_system(
             asset.targeting,
             center,
             event.target,
+            DEFAULT_RINGS,
             targets
                 .iter()
                 .map(|(entity, health, faction)| HitCandidate {
@@ -435,6 +491,8 @@ pub fn talent_effect_system(
                     target,
                     effect: apply.effect.clone(),
                     stacks: apply.stacks,
+                    power: attack_power,
+                    kind: save_kind,
                 });
             }
         }
@@ -544,7 +602,7 @@ pub fn damage_stages(
 )]
 pub fn damage_system(
     mut events: MessageReader<DamageEvent>,
-    assets: Res<Assets<DamageTypeAsset>>,
+    damage_types: Res<Assets<DamageTypeAsset>>,
     attacker_stats: Query<&CombatStats>,
     defender_stats: Query<&CombatStats>,
     mut healths: Query<PoolViewMut<Health>>,
@@ -560,7 +618,7 @@ pub fn damage_system(
         let damage_type = event
             .damage_type
             .as_ref()
-            .and_then(|handle| assets.get(handle));
+            .and_then(|handle| damage_types.get(handle));
 
         // ① 命中 / ② 暴击（只有攻击类伤害掷骰）。
         let mut hit = true;
@@ -833,63 +891,160 @@ pub fn cooldown_tick_system(time: Res<Time<Fixed>>, mut books: Query<&mut Talent
     }
 }
 
-/// 应用状态效果（解释在 effect_runtime / effect 域；本系统只做接线与 Health 落点）。
-pub fn status_system(
-    mut requests: MessageReader<ApplyEffect>,
+/// 施加/叠加状态效果：**每个效果是一个实体**。
+///
+/// 流程：强度对抗（`Potency`）→ 叠层合并 → 刷新 `ExpiresAt` / 重排 `Deadline`。
+/// 完全抵抗时**不创建**效果；时长按倍率缩放（基准时长来自效果资产）。
+pub fn apply_effects_system(
     time: Res<Time<Fixed>>,
+    mut commands: Commands,
+    mut requests: MessageReader<ApplyEffect>,
     assets: Res<Assets<EffectAsset>>,
-    mut actors: Query<(
-        Entity,
-        &mut crate::components::StatusEffects,
-        PoolViewMut<Health>,
-    )>,
+    targets: Query<(&Effects, &CombatStats)>,
+    instances: Query<(&EffectInstance, Option<&Expired>)>,
+) {
+    let now = time.elapsed();
+    for request in requests.read() {
+        let Some(asset) = assets.get(&request.effect) else {
+            continue;
+        };
+        let target = request.target;
+
+        // ① 强度对抗：强度 vs 该系豁免；完全抵抗则不施加。
+        let factor = match targets.get(target) {
+            Ok((_, stats)) => effect_runtime::SaveCheck::factor(
+                Value::from_int(request.power),
+                Value::from_int(stats.save(request.kind)),
+            ),
+            // 目标没有战斗数值（测试木桩）时视为无豁免。
+            Err(_) => Factor::BASE,
+        };
+        if factor == <effect_runtime::SaveCheck as Potency>::MIN {
+            continue;
+        }
+
+        let duration = effect_runtime::scale_seconds(asset.duration, factor);
+        let stacks = request.stacks.max(1);
+        let interval = effect_runtime::interval_of(asset);
+
+        // ② 已有效果：合并层数并刷新时长。
+        let existing = targets.get(target).ok().and_then(|(effects, _)| {
+            effects
+                .collection()
+                .iter()
+                .find(|effect| {
+                    instances.get(**effect).is_ok_and(|(instance, expired)| {
+                        instance.effect.id() == request.effect.id() && expired.is_none()
+                    })
+                })
+                .copied()
+        });
+
+        if let Some(entity) = existing {
+            let current = instances
+                .get(entity)
+                .map_or(stacks, |(instance, _)| instance.stacks);
+            let merged =
+                effect_runtime::stack_rule(asset.stacking).merge(current, stacks, asset.max_stacks);
+            commands.entity(entity).insert((
+                EffectInstance {
+                    effect: request.effect.clone(),
+                    stacks: merged,
+                },
+                ExpiresAt::after(now, secs(duration)),
+            ));
+            if interval > 0.0 {
+                commands
+                    .entity(entity)
+                    .insert(Deadline::after(now, secs(interval)));
+            }
+            continue;
+        }
+
+        // ③ 新效果实体。
+        let mut entity = commands.spawn((
+            EffectInstance {
+                effect: request.effect.clone(),
+                stacks: stacks.min(asset.max_stacks.max(1)),
+            },
+            EffectOf(target),
+            ExpiresAt::after(now, secs(duration)),
+        ));
+        if interval > 0.0 {
+            entity.insert(Deadline::after(now, secs(interval)));
+        }
+    }
+}
+
+/// 周期 tick：消费 `Due`，对到期的效果实体结算一次并排下一拍。
+pub fn tick_effects_system(
+    time: Res<Time<Fixed>>,
+    due: Res<Due>,
+    assets: Res<Assets<EffectAsset>>,
+    mut effects: Query<(&EffectInstance, &EffectOf), Without<Expired>>,
+    mut pools: Query<PoolViewMut<Health>>,
+    mut commands: Commands,
     mut damage: MessageWriter<DamageEvent>,
 ) {
-    let dt = time.delta_secs();
-    for request in requests.read() {
-        let Some(effect) = assets.get(&request.effect) else {
+    let now = time.elapsed();
+    for (_, entity) in &due.deadlines {
+        let Ok((instance, effect_of)) = effects.get_mut(*entity) else {
             continue;
         };
-        let Ok((_, mut statuses, _)) = actors.get_mut(request.target) else {
+        let Some(asset) = assets.get(&instance.effect) else {
             continue;
         };
-        crate::combat::effect_runtime::apply_effect(
-            &mut statuses,
-            &request.effect,
-            effect,
-            request.stacks,
-        );
-    }
-    for (entity, mut statuses, mut health) in &mut actors {
-        let events = crate::combat::effect_runtime::tick_effects(
-            &mut statuses,
-            &assets,
-            dt,
-            health.current().to_int(),
-            health.max().to_int(),
-        );
-        for event in events {
+        let Ok(mut pool) = pools.get_mut(effect_of.0) else {
+            continue;
+        };
+
+        if let Some(event) = effect_runtime::tick_event(
+            asset,
+            instance.stacks,
+            pool.current().to_int(),
+            pool.max().to_int(),
+        ) {
             match event {
-                crate::combat::effect_runtime::StatusTickEvent::Damage {
+                effect_runtime::StatusTickEvent::Damage {
                     damage_type,
                     amount,
                 } => {
                     damage.write(DamageEvent {
                         source: None,
-                        target: entity,
+                        target: effect_of.0,
                         amount,
                         damage_type: Some(damage_type),
                         // 持续伤害不走命中/暴击/护甲，只吃抗性/平减。
                         is_attack: false,
-                        // 持续伤害/环境伤害不因掩体减伤（规则层决定；v1 固定）。
+                        // 持续伤害不因掩体减伤（规则层决定；v1 固定）。
                         ignores_cover: true,
                     });
                 }
-                crate::combat::effect_runtime::StatusTickEvent::Heal { amount } => {
-                    health.restore(Value::from_int(amount));
+                effect_runtime::StatusTickEvent::Heal { amount } => {
+                    pool.restore(Value::from_int(amount));
                 }
             }
         }
+
+        // 排下一拍：仍是绝对时刻，不会因漏步累积误差。
+        let interval = effect_runtime::interval_of(asset);
+        if interval > 0.0 {
+            commands
+                .entity(*entity)
+                .insert(Deadline::after(now, secs(interval)));
+        } else {
+            commands.entity(*entity).remove::<Deadline>();
+        }
+    }
+}
+
+/// 到期效果清场：`expire_deadlines` 打上 `Expired` 后由这里 despawn。
+pub fn cleanup_expired_effects(
+    mut commands: Commands,
+    expired: Query<Entity, (With<EffectInstance>, With<Expired>)>,
+) {
+    for entity in &expired {
+        commands.entity(entity).despawn();
     }
 }
 
@@ -904,6 +1059,7 @@ pub fn build_world() -> World {
     world.insert_resource(Time::<Virtual>::default());
     world.insert_resource(Random::from_seed(0xE6E0_0001));
     crate::attributes::ensure_params(&mut world);
+    world.insert_resource(Due::default());
     world.init_resource::<Assets<TalentAsset>>();
     world.init_resource::<Assets<EffectAsset>>();
     world.init_resource::<Assets<DamageTypeAsset>>();
@@ -933,6 +1089,9 @@ pub fn build_schedule() -> Schedule {
             ContentSet::Vitals,
             ContentSet::TalentBook,
             ContentSet::CastStart,
+            // `collect_due` 放在 `CastStart` 之后：本步新建的 `Deadline(now)`
+            // （零时长技能）能在同一步被收集，行为与"起手即结算"一致。
+            ContentSet::Due,
             ContentSet::React,
             ContentSet::CastTick,
             ContentSet::TalentEffect,
@@ -947,6 +1106,7 @@ pub fn build_schedule() -> Schedule {
             .chain(),
     );
 
+    schedule.add_systems(collect_due.in_set(ContentSet::Due));
     schedule.add_systems(crate::attributes::recompute_systems().in_set(ContentSet::Recompute));
     schedule.add_systems(crate::vitals::systems().in_set(ContentSet::Vitals));
     schedule.add_systems(
@@ -959,7 +1119,16 @@ pub fn build_schedule() -> Schedule {
     schedule.add_systems(cast_tick_system.in_set(ContentSet::CastTick));
     schedule.add_systems(talent_effect_system.in_set(ContentSet::TalentEffect));
     schedule.add_systems(projectile_system.in_set(ContentSet::Projectile));
-    schedule.add_systems(status_system.in_set(ContentSet::Status));
+    schedule.add_systems(
+        (
+            apply_effects_system,
+            expire_deadlines,
+            tick_effects_system,
+            cleanup_expired_effects,
+        )
+            .chain()
+            .in_set(ContentSet::Status),
+    );
     schedule.add_systems(damage_system.in_set(ContentSet::Damage));
     schedule.add_systems(
         (expire_react_windows, react_choice_system)

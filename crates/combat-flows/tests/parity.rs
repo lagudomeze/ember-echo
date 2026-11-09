@@ -228,3 +228,30 @@ fn full_stack_pipeline_matches_reference() {
     let (content, reference) = compare_pipeline(100, 30, 50, 0, 50, 0, 10);
     assert_close(content, reference, "完整管线", "100/30/50%/50%/10");
 }
+
+// ---------------------------------------------------------------------------
+// 3. 强度对抗：效果豁免（Power vs Save）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn effect_save_check_matches_reference() {
+    use combat_flows::effects::SaveCheck as RefSave;
+    use content::combat::effect_runtime::SaveCheck as ContentSave;
+    use prototype::combat::Potency;
+
+    for power in [0, 10, 50, 100, 300] {
+        for save in [0, 10, 50, 100, 300] {
+            let content = ContentSave::factor(Value::from_int(power), Value::from_int(save));
+            let reference = RefSave::factor(Value::from_int(power), Value::from_int(save));
+            assert_eq!(
+                content, reference,
+                "效果豁免倍率不一致：power={power} save={save}"
+            );
+            assert_eq!(
+                ContentSave::resisted(Value::from_int(power), Value::from_int(save)),
+                RefSave::resisted(Value::from_int(power), Value::from_int(save)),
+                "抵抗判定不一致：power={power} save={save}"
+            );
+        }
+    }
+}

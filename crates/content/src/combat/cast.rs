@@ -26,6 +26,13 @@ pub enum CastPhase {
 }
 
 /// 施法状态机（挂在施法者实体上）。
+///
+/// **时间用绝对时刻，不用倒计时**：`started_at` / `hit_at` / `ends_at` 都是
+/// `Time<Fixed>` 的累计时刻，配合 `Deadline` 由 `collect_due` 统一排队。
+/// 这样漏一步不会累积误差，也不需要每步 `elapsed += dt`。
+///
+/// 相位推进由 `cast_tick_system` 消费 `Due` 完成；`Deadline` 挂在施法者身上，
+/// 一个单位同时只有一次施法，所以不会与别的 deadline 冲突。
 #[derive(Component, Debug, Clone)]
 pub struct CastState {
     pub phase: CastPhase,
@@ -34,11 +41,14 @@ pub struct CastState {
     pub target: Option<Entity>,
     /// 本次施法的地面目标格（地面目标/投射物落点）。
     pub target_pos: Option<TilePos>,
-    /// 从开始施法累计的秒数。
-    pub elapsed: f32,
-    pub windup: f32,
-    pub active: f32,
-    pub recovery: f32,
+    /// 施法开始时刻。
+    pub started_at: Duration,
+    /// 前摇结束（发 `CastActivated`）的绝对时刻。
+    pub hit_at: Duration,
+    /// 后摇结束（回 `Idle`）的绝对时刻。
+    pub ends_at: Duration,
+    /// 前摇长度（表现层画进度条用）。
+    pub windup: Duration,
     pub interrupt_class: InterruptClass,
     /// 前摇期间为 true（可打断窗口）。
     pub interruptible: bool,
@@ -51,34 +61,48 @@ impl CastState {
         handle: Handle<TalentAsset>,
         target: Option<Entity>,
         target_pos: Option<TilePos>,
+        now: Duration,
     ) -> Self {
+        let windup = duration_of(talent.windup);
+        let active = duration_of(talent.active);
+        let recovery = duration_of(talent.recovery);
         Self {
             phase: CastPhase::Windup,
             talent: Some(handle),
             target,
             target_pos,
-            elapsed: 0.0,
-            windup: talent.windup,
-            active: talent.active,
-            recovery: talent.recovery,
+            started_at: now,
+            hit_at: now.saturating_add(windup).saturating_add(active),
+            ends_at: now
+                .saturating_add(windup)
+                .saturating_add(active)
+                .saturating_add(recovery),
+            windup,
             interrupt_class: talent.interrupt_class,
             interruptible: true,
         }
     }
 
-    /// 命中时点（秒）。
-    pub fn hit_at(&self) -> f32 {
-        self.windup + self.active
-    }
-
-    /// 总动作时长（秒）。
-    pub fn total_duration(&self) -> f32 {
-        self.hit_at() + self.recovery
+    /// 前摇进度 `0.0..=1.0`（表现层用）。
+    pub fn windup_progress(&self, now: Duration) -> f32 {
+        if self.windup.is_zero() {
+            return 1.0;
+        }
+        let elapsed = now.saturating_sub(self.started_at).as_secs_f32();
+        (elapsed / self.windup.as_secs_f32()).clamp(0.0, 1.0)
     }
 
     pub fn is_busy(&self) -> bool {
         self.phase != CastPhase::Idle
     }
+}
+
+/// 资产里的秒（f32）→ `Duration`；负数与 NaN 当 0。
+fn duration_of(seconds: f32) -> Duration {
+    if !seconds.is_finite() || seconds <= 0.0 {
+        return Duration::ZERO;
+    }
+    Duration::from_secs_f32(seconds)
 }
 
 // ---------------------------------------------------------------------------

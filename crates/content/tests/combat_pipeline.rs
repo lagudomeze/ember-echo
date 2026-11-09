@@ -20,6 +20,7 @@ use content::loaders::talent_loader::{
 use content::vitals::{Health, fixed_health};
 use prototype::resource::Current;
 use prototype::spatial::{Footprint, TilePos};
+use prototype::value::Factor;
 
 // ---------------------------------------------------------------------------
 // 纯伤害阶段测试
@@ -659,4 +660,25 @@ fn projectile_aoe_skips_self_and_allies_but_hits_hostile_and_neutral() {
     assert_eq!(health(ally), 100, "友军不受 AoE 伤害");
     assert_eq!(health(hostile), 95, "敌对单位受到环衰减伤害");
     assert_eq!(health(neutral), 95, "玩家可攻击中性单位（木桩玩法）");
+}
+
+// ---------------------------------------------------------------------------
+// 距离衰减：走 `prototype::combat::Falloff`
+// ---------------------------------------------------------------------------
+
+#[test]
+fn default_rings_fall_off_by_distance() {
+    use content::combat::projectile::{DEFAULT_RINGS, Rings};
+    use prototype::combat::Falloff;
+
+    // 中心全额，其余 50%，超出表长沿用最后一环。
+    assert_eq!(DEFAULT_RINGS.factor(0), Factor::BASE);
+    assert_eq!(DEFAULT_RINGS.factor(1), Factor::new(50));
+    assert_eq!(DEFAULT_RINGS.factor(9), Factor::new(50));
+
+    // 空表 = 不衰减（`Option<&F>` 的 None 行為一致）。
+    let empty = Rings(&[]);
+    assert_eq!(empty.factor(3), Factor::BASE);
+    let none: Option<&Rings> = None;
+    assert_eq!(none.factor(3), Factor::BASE);
 }

@@ -16,6 +16,7 @@ pub mod attributes;
 pub mod combat;
 pub mod components;
 pub mod crafting;
+pub mod effects;
 pub mod loaders;
 pub mod plugin;
 pub mod prelude;
