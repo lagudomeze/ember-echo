@@ -79,15 +79,6 @@ where
     }
 }
 
-/// [`Computed::bundle`] 的产物：marker + 最终值缓存。
-#[derive(Debug, Bundle, Clone, Copy)]
-pub struct ComputedBundle<T: Computed> {
-    /// 最终值缓存。
-    pub resolved: Final<T>,
-    /// ZST marker（同时也是过滤条件）。
-    pub marker: T,
-}
-
 pub trait Computed: Component + Sized {
     type AdjustSources: AdjustSources;
     /// 自身输入：一组属性缓存。
@@ -101,11 +92,13 @@ pub trait Computed: Component + Sized {
     ) -> Value;
 
     /// marker + 最终值缓存（初值 0，由 [`Computed::recompute`] 写入）。
-    fn bundle(self) -> ComputedBundle<Self> {
-        ComputedBundle {
-            resolved: Final::<Self>::default(),
-            marker: self,
-        }
+    ///
+    /// 带 `Clone` 的原因同 [`crate::base::BaseStat::bundle`]：场景模板需要克隆。
+    fn bundle(self) -> impl Bundle + Clone
+    where
+        Self: Clone,
+    {
+        (Final::<Self>::default(), self)
     }
 
     fn recompute(

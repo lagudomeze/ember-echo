@@ -439,7 +439,7 @@ mod tests {
     #[relationship_target(relationship = GearOf)]
     struct Gears(Vec<Entity>);
 
-    #[derive(Component, Default)]
+    #[derive(Component, Default, Clone)]
     struct Constitution;
 
     impl BaseStat for Constitution {
