@@ -323,6 +323,18 @@ fn spawns_npcs_from_real_scene_configs() {
     );
     assert!(app.world().get::<Loadout>(wolf).is_some());
     assert!(app.world().get::<StatusEffects>(wolf).is_some());
+    // 走 `SceneComponent::scene` 的配置指令：组合数值与按 key 的条目表。
+    let stats = app
+        .world()
+        .get::<CombatStats>(wolf)
+        .expect("wolf CombatStats");
+    assert_eq!(stats.accuracy, 23);
+    assert_eq!(stats.armor, 4);
+    let penetrations = app
+        .world()
+        .get::<Penetrations>(wolf)
+        .expect("wolf Penetrations");
+    assert_eq!(penetrations.get("physical"), 0.05);
     assert_eq!(
         app.world().get::<Name>(wolf).map(|name| name.as_str()),
         Some("狼")

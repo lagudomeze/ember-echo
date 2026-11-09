@@ -3,6 +3,12 @@
 //! 沿用 `crates/test_config` 的「配置 → 私有 enum → Scene → ScenePatch」模式：
 //! 顶层是组件指令数组，`NpcComp` 的 match 只允许出现在本文件；每个变体把一种配置
 //! 转成实体组件。跨领域引用只登记/加载句柄（talent / ai / object）。
+//!
+//! 可配置组件走 `SceneComponent`：配置形态（`*Props`）与构建方式（`C::scene`）都定义在
+//! 组件自己旁边，本文件的每个变体只有一行分发。含 `Handle` 的组件（`TalentBook` /
+//! `AiBrain` / `Loadout`）因为 `Handle` 不是 `Unpin`、拿不到 `bsn!` 的 blanket
+//! `Template`，改走 [`insert_component`]；`Name` 与枚举 `Faction` 是外部/枚举类型，
+//! 无法 impl `SceneComponent`，保持手写 `bsn!`。
 
 use std::io;
 
@@ -20,8 +26,9 @@ use crate::asset::{
 };
 use crate::combat::talent_book::TalentBook;
 use crate::components::{
-    AiBrain, Attributes, CasterResources, CombatStats, DamageReduction, Faction, Health, Loadout,
-    Penetrations, ReductionEntry, ResistEntry, Resistances,
+    AiBrain, Attributes, AttributesProps, CasterResources, CasterResourcesProps, CombatStats,
+    CombatStatsProps, DamageReduction, Faction, Health, HealthProps, Loadout, Penetrations,
+    ReductionEntry, ResistEntry, Resistances,
 };
 use crate::loaders::ai_loader::AiProfileAsset;
 use crate::loaders::object_loader::ObjectAsset;
@@ -59,38 +66,6 @@ enum NpcComp {
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
-struct HealthProps {
-    #[serde(default = "default_max")]
-    max: i32,
-}
-
-fn default_max() -> i32 {
-    1
-}
-
-#[derive(Debug, Clone, Copy, Deserialize)]
-struct AttributesProps {
-    #[serde(default = "default_level")]
-    level: u32,
-    #[serde(default = "default_attribute")]
-    strength: i32,
-    #[serde(default = "default_attribute")]
-    dexterity: i32,
-    #[serde(default = "default_attribute")]
-    constitution: i32,
-    #[serde(default = "default_attribute")]
-    willpower: i32,
-}
-
-fn default_level() -> u32 {
-    1
-}
-
-fn default_attribute() -> i32 {
-    10
-}
-
-#[derive(Debug, Clone, Copy, Deserialize)]
 struct FactionProps {
     #[serde(default)]
     kind: Faction,
@@ -118,56 +93,6 @@ struct LoadoutProps {
     accessory: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
-struct CasterResourcesProps {
-    #[serde(default)]
-    max_mana: i32,
-    #[serde(default)]
-    max_stamina: i32,
-}
-
-/// M1 战斗数值；未写的字段用默认值（不写 0，避免"忘了写"变成无属性木桩）。
-#[derive(Debug, Clone, Copy, Deserialize, Default)]
-#[serde(default)]
-struct CombatStatsProps {
-    accuracy: Option<i32>,
-    evasion: Option<i32>,
-    physical_power: Option<i32>,
-    spell_power: Option<i32>,
-    mind_power: Option<i32>,
-    physical_save: Option<i32>,
-    spell_save: Option<i32>,
-    mind_save: Option<i32>,
-    armor: Option<i32>,
-    armor_pen: Option<i32>,
-    hardiness: Option<f32>,
-    crit_chance: Option<f32>,
-    crit_mult: Option<f32>,
-    speed: Option<f32>,
-}
-
-impl CombatStatsProps {
-    fn build(self) -> CombatStats {
-        let default = CombatStats::default();
-        CombatStats {
-            accuracy: self.accuracy.unwrap_or(default.accuracy),
-            evasion: self.evasion.unwrap_or(default.evasion),
-            physical_power: self.physical_power.unwrap_or(default.physical_power),
-            spell_power: self.spell_power.unwrap_or(default.spell_power),
-            mind_power: self.mind_power.unwrap_or(default.mind_power),
-            physical_save: self.physical_save.unwrap_or(default.physical_save),
-            spell_save: self.spell_save.unwrap_or(default.spell_save),
-            mind_save: self.mind_save.unwrap_or(default.mind_save),
-            armor: self.armor.unwrap_or(default.armor),
-            armor_pen: self.armor_pen.unwrap_or(default.armor_pen),
-            hardiness: self.hardiness.unwrap_or(default.hardiness),
-            crit_chance: self.crit_chance.unwrap_or(default.crit_chance),
-            crit_mult: self.crit_mult.unwrap_or(default.crit_mult),
-            speed: self.speed.unwrap_or(default.speed),
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // 私有 enum → Scene
 // ---------------------------------------------------------------------------
@@ -183,20 +108,8 @@ impl Scene for NpcComp {
                 let name = Name::new(text);
                 bsn! { name }.resolve(context, scene)
             }
-            NpcComp::Health(props) => {
-                let health = Health::new(props.max);
-                bsn! { health }.resolve(context, scene)
-            }
-            NpcComp::Attributes(props) => {
-                let attributes = Attributes {
-                    level: props.level,
-                    strength: props.strength,
-                    dexterity: props.dexterity,
-                    constitution: props.constitution,
-                    willpower: props.willpower,
-                };
-                bsn! { attributes }.resolve(context, scene)
-            }
+            NpcComp::Health(props) => Health::scene(props).resolve(context, scene),
+            NpcComp::Attributes(props) => Attributes::scene(props).resolve(context, scene),
             NpcComp::Faction(props) => {
                 let faction = props.kind;
                 bsn! { faction }.resolve(context, scene)
@@ -243,24 +156,13 @@ impl Scene for NpcComp {
                 Ok(())
             }
             NpcComp::CasterResources(props) => {
-                let resources = CasterResources::new(props.max_mana, props.max_stamina);
-                bsn! { resources }.resolve(context, scene)
+                CasterResources::scene(props).resolve(context, scene)
             }
-            NpcComp::CombatStats(props) => {
-                insert_component(scene, props.build());
-                Ok(())
-            }
-            NpcComp::Resistances(entries) => {
-                insert_component(scene, Resistances { entries });
-                Ok(())
-            }
-            NpcComp::Penetrations(entries) => {
-                insert_component(scene, Penetrations { entries });
-                Ok(())
-            }
+            NpcComp::CombatStats(props) => CombatStats::scene(props).resolve(context, scene),
+            NpcComp::Resistances(entries) => Resistances::scene(entries).resolve(context, scene),
+            NpcComp::Penetrations(entries) => Penetrations::scene(entries).resolve(context, scene),
             NpcComp::DamageReduction(entries) => {
-                insert_component(scene, DamageReduction { entries });
-                Ok(())
+                DamageReduction::scene(entries).resolve(context, scene)
             }
         }
     }
