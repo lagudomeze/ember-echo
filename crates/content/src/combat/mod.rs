@@ -4,6 +4,7 @@
 //! 具体伤害由 talent 效果系统走 `DamageEvent`。
 
 pub mod cast;
+pub mod contest;
 pub mod effect_runtime;
 pub mod interrupt;
 
@@ -15,6 +16,7 @@ pub mod talent_book;
 pub use cast::{
     CastActivated, CastFinished, CastInterrupted, CastPhase, CastRequest, CastStarted, CastState,
 };
+pub use contest::{Accuracy, Evasion, Hit};
 pub use interrupt::{InterruptClass, InterruptEvent, interrupt_system};
 pub use projectile::{Projectile, ProjectileImpact, projectile_system, spawn_projectile};
 pub use react::{CounterEvent, ReactChoice, ReactKind, ReactWindow};

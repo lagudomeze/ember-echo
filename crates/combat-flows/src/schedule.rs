@@ -7,9 +7,9 @@
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedule, SystemSet};
 use prototype::action::{Due, SimFlow, collect_due, pause_when_slot_empty};
+use prototype::base::BaseStat;
 use prototype::computed::{Computed, NoParams};
 use prototype::prelude::{Fixed, Random, Time, Virtual, expire_deadlines, fixed_clock};
-use prototype::base::BaseStat;
 use prototype::resource::Pool;
 
 use crate::actor::{

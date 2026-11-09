@@ -126,11 +126,7 @@ pub trait Potency {
 
     /// 默认公式：`clamp(NEUTRAL + (强度 − 豁免) × PER_POINT, MIN, MAX)`。
     fn factor(power: Self::Offense, save: Self::Defense) -> Factor {
-        let diff_points = power
-            .as_ref()
-            .raw()
-            .saturating_sub(save.as_ref().raw())
-            / Value::SCALE;
+        let diff_points = power.as_ref().raw().saturating_sub(save.as_ref().raw()) / Value::SCALE;
 
         let raw = Self::NEUTRAL
             .raw()
@@ -421,7 +417,10 @@ mod tests {
             Duration::from_millis(1),
             "倍率 0 也要保留 1ms，避免当帧立即过期"
         );
-        assert_eq!(ShortShock::duration(Factor::new(0)), Duration::from_millis(1));
+        assert_eq!(
+            ShortShock::duration(Factor::new(0)),
+            Duration::from_millis(1)
+        );
         // ×0.01 → 40ms
         assert_eq!(Burn::duration(Factor::new(1)), Duration::from_millis(40));
     }
@@ -444,11 +443,7 @@ mod tests {
 
         let expires = world.get::<ExpiresAt>(entity).expect("应写入 ExpiresAt");
         let now = world.resource::<Time<Fixed>>().elapsed();
-        assert_eq!(
-            expires.0,
-            now + Duration::from_secs(6),
-            "4s × 1.5 = 6s"
-        );
+        assert_eq!(expires.0, now + Duration::from_secs(6), "4s × 1.5 = 6s");
         assert!(
             world.get::<DurationFactor>(entity).is_none(),
             "换算后应移除因子"
@@ -507,10 +502,3 @@ mod tests {
         );
     }
 }
-
-
-
-
-
-
-

@@ -43,6 +43,10 @@ pub struct ProjectileImpact {
 }
 
 /// 创建一枚投射物实体。飞行时长由 `ProjectileSpec.behavior/speed` 与距离决定。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "投射物参数是天赋快照的显式展开，便于调用处核对来源"
+)]
 pub fn spawn_projectile(
     commands: &mut Commands,
     source: Entity,
@@ -257,11 +261,7 @@ fn shape_contains(shape: TargetShape, origin: TilePos, point: TilePos) -> bool {
 /// 环形衰减：中心 100%，外围 50%（M1 固定；M2 可挪进天赋数据）。
 fn falloff_factor(center: TilePos, point: TilePos) -> f32 {
     let ring = chebyshev(center, point);
-    if ring == 0 {
-        1.0
-    } else {
-        0.5
-    }
+    if ring == 0 { 1.0 } else { 0.5 }
 }
 
 fn shape_radius(targeting: TargetingSpec) -> u32 {

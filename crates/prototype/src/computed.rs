@@ -169,11 +169,7 @@ mod tests {
             .id();
 
         let mut schedule = Schedule::default();
-        schedule.add_systems((
-            Strength::recompute,
-            Double::recompute,
-            Triple::recompute,
-        ).chain());
+        schedule.add_systems((Strength::recompute, Double::recompute, Triple::recompute).chain());
         schedule.run(&mut world);
 
         assert_eq!(

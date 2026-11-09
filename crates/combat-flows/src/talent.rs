@@ -24,8 +24,8 @@ use prototype::value::{Factor, Value};
 use rand::rngs::StdRng;
 
 use crate::actor::{
-    Affinity, CombatStats, DamageReduction, DamageType, Dead, Penetrations, Resistances, Stamina,
-    StaminaPool, DEFAULT_POOL_MAX,
+    Affinity, CombatStats, DEFAULT_POOL_MAX, DamageReduction, DamageType, Dead, Penetrations,
+    Resistances, Stamina, StaminaPool,
 };
 use crate::damage::{Attack, apply_outcome, resolve_attack};
 use crate::effects::{EffectKind, EffectRequest, apply_effect, consume_effect, has_effect};
@@ -285,9 +285,10 @@ pub fn start_talent(
             .entity_mut(actor)
             .insert(Stamina::bundle(DEFAULT_POOL_MAX));
     }
-    let stamina = world.get::<StaminaPool>(actor).copied().unwrap_or_else(|| {
-        StaminaPool::new(DEFAULT_POOL_MAX)
-    });
+    let stamina = world
+        .get::<StaminaPool>(actor)
+        .copied()
+        .unwrap_or_else(|| StaminaPool::new(DEFAULT_POOL_MAX));
     if stamina.current() < spec.cost {
         return Err(StartError::NotEnoughResource);
     }
@@ -417,7 +418,10 @@ pub fn resolve_actions(world: &mut World) {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "天赋结算需要同时读取资产/施法者/目标/随机源"
+)]
 fn damage_target(
     world: &mut World,
     source: Entity,
@@ -626,16 +630,14 @@ fn now(world: &World) -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::actor::{
-        ActorConfig, Faction, Health, HealthPool, StaminaPool, spawn_actor,
-    };
-    use prototype::base::Final;
-    use prototype::resource::Max;
+    use crate::actor::{ActorConfig, Faction, Health, HealthPool, StaminaPool, spawn_actor};
     use crate::effects::{effect_stacks, find_effect};
     use bevy_ecs::schedule::Schedule;
     use prototype::action::collect_due;
+    use prototype::base::Final;
     use prototype::prelude::fixed_clock;
     use prototype::random::Random;
+    use prototype::resource::Max;
 
     fn world(seed: u64) -> World {
         let mut world = World::new();
@@ -852,8 +854,7 @@ mod tests {
         world
             .entity_mut(player)
             .insert(Stamina::bundle(Value::from_int(100)));
-        *world.get_mut::<StaminaPool>(player).unwrap().mut_current() =
-            Value::from_int(3);
+        *world.get_mut::<StaminaPool>(player).unwrap().mut_current() = Value::from_int(3);
 
         assert_eq!(
             start_talent(&mut world, player, None, TalentId::Strike, false),

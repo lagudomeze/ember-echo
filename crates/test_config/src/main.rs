@@ -12,7 +12,6 @@ use serde::Deserialize;
 // ==========================================
 #[derive(Default, SceneComponent, Debug, Clone, Copy)]
 #[scene(HealthProps)]
-
 struct Health;
 
 #[derive(Default, Component, Debug, Clone, Copy)]

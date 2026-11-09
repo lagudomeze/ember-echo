@@ -10,9 +10,9 @@
 //! 本文件就是把这套顺序明确写出来的地方。
 
 use bevy_ecs::prelude::*;
+use prototype::base::Final;
 use prototype::combat::Contest;
 use prototype::random::Chance;
-use prototype::base::Final;
 use prototype::resource::{Max, PoolViewMut};
 use prototype::value::{Factor, Value};
 use rand::Rng;
@@ -120,7 +120,7 @@ pub fn apply_flat_reduction(damage: Value, reduction: Value) -> Value {
 }
 
 /// 结算一次攻击。**不修改世界**，只返回结果；随机数由调用方提供。
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "伤害管线阶段显式展开，便于单测")]
 pub fn resolve_attack(
     attacker: &CombatStats,
     defender: &CombatStats,
@@ -256,11 +256,7 @@ mod tests {
     }
 
     fn pool(max: Value) -> (HealthPool, Max<Health>, Final<Max<Health>>) {
-        (
-            HealthPool::new(max),
-            Max::default(),
-            Final::from_value(max),
-        )
+        (HealthPool::new(max), Max::default(), Final::from_value(max))
     }
 
     fn stats(accuracy: i32, evasion: i32) -> CombatStats {
@@ -424,7 +420,10 @@ mod tests {
             ..Default::default()
         };
         let applied = apply_outcome(&mut world, target, &outcome).unwrap();
-        assert_eq!(world.get::<HealthPool>(target).unwrap().current(), value(70));
+        assert_eq!(
+            world.get::<HealthPool>(target).unwrap().current(),
+            value(70)
+        );
         assert!(!applied.killed);
         assert!(world.get::<Dead>(target).is_none());
 
@@ -434,7 +433,10 @@ mod tests {
             ..Default::default()
         };
         let applied = apply_outcome(&mut world, target, &outcome).unwrap();
-        assert_eq!(world.get::<HealthPool>(target).unwrap().current(), Value::ZERO);
+        assert_eq!(
+            world.get::<HealthPool>(target).unwrap().current(),
+            Value::ZERO
+        );
         assert!(applied.killed);
         assert!(world.get::<Dead>(target).is_some());
     }
@@ -451,7 +453,10 @@ mod tests {
         };
 
         apply_outcome(&mut world, target, &outcome);
-        assert_eq!(world.get::<HealthPool>(target).unwrap().current(), value(60));
+        assert_eq!(
+            world.get::<HealthPool>(target).unwrap().current(),
+            value(60)
+        );
     }
 
     #[test]
@@ -464,7 +469,10 @@ mod tests {
             ..Default::default()
         };
         assert!(apply_outcome(&mut world, target, &outcome).is_none());
-        assert_eq!(world.get::<HealthPool>(target).unwrap().current(), value(100));
+        assert_eq!(
+            world.get::<HealthPool>(target).unwrap().current(),
+            value(100)
+        );
     }
 
     #[test]

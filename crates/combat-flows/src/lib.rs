@@ -1,6 +1,10 @@
-//! # combat-flows —— ToME4 战斗流程复现 / prototype 完备性验证
+//! # combat-flows —— ToME4 战斗流程复现 / prototype 完备性验证（**测试夹具**）
 //!
-//! 这不是最终规则层，而是一次“只用 `prototype` 能搭到什么程度”的验证。
+//! **定位**：这是一个测试夹具，不是运行时。生产代码在 `crates/content`，本 crate
+//! **不产生任何被生产依赖的类型**，也不得重复定义 `content` 已有的组件——
+//! 新功能一律落在 `content`。它存在的唯一理由是：用一套完整的 ToME4 战斗场景
+//! 反向检验 `prototype` 的机制是否够用。
+//!
 //! 它把 ToME4 的战斗流程按 60Hz 固定步长拼出来：
 //!
 //! ```text
@@ -132,7 +136,5 @@ pub mod prelude {
         ActionInProgress, Cooldowns, StartError, TalentAction, TalentId, TalentSpec,
         interrupt_action, start_talent,
     };
-    pub use prototype::resource::{
-        Max, PoolBundle, Current, PoolView, PoolViewMut,
-    };
+    pub use prototype::resource::{Current, Max, PoolBundle, PoolView, PoolViewMut};
 }

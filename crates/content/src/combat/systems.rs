@@ -20,7 +20,6 @@ use bevy::asset::Handle;
 use bevy::ecs::message::message_update_system;
 use bevy::prelude::*;
 use bevy::time::Fixed;
-use game::rules::{Accuracy, Evasion};
 use prototype::random::{Chance, Random};
 use prototype::spatial::{Footprint, chebyshev};
 use prototype::value::Value;
@@ -29,6 +28,7 @@ use crate::combat::cast::{
     CastActivated, CastFinished, CastInterrupted, CastPhase, CastRequest, CastStarted, CastState,
     now_secs,
 };
+use crate::combat::contest::{Accuracy, Evasion};
 use crate::combat::interrupt::{InterruptEvent, interrupt_system};
 use crate::combat::projectile::{
     HitCandidate, ProjectileImpact, projectile_system, resolve_target_hits, spawn_projectile,
@@ -142,19 +142,24 @@ pub fn cast_start_system(
         if let Ok(caster_footprint) = footprints.get(request.actor) {
             let destination = request
                 .target
-                .and_then(|target| footprints.get(target).ok().map(|footprint| footprint.origin))
+                .and_then(|target| {
+                    footprints
+                        .get(target)
+                        .ok()
+                        .map(|footprint| footprint.origin)
+                })
                 .or(request.target_pos);
-            if let Some(destination) = destination {
-                if chebyshev(caster_footprint.origin, destination) > asset.targeting.range {
-                    continue;
-                }
+            if let Some(destination) = destination
+                && chebyshev(caster_footprint.origin, destination) > asset.targeting.range
+            {
+                continue;
             }
         }
         // 有资源池就扣，没有资源池视为免费（木桩/测试单位可以没有池子）。
-        if let Ok(mut pool) = resources.get_mut(request.actor) {
-            if !asset.resource_cost.try_spend(&mut pool, entry.level) {
-                continue;
-            }
+        if let Ok(mut pool) = resources.get_mut(request.actor)
+            && !asset.resource_cost.try_spend(&mut pool, entry.level)
+        {
+            continue;
         }
         let state = CastState::from_talent(
             asset,
@@ -178,10 +183,7 @@ pub fn react_system(
     time: Res<Time<Fixed>>,
     assets: Res<Assets<TalentAsset>>,
     casters: Query<(&Faction, Option<&Footprint>)>,
-    mut reactors: Query<
-        (Entity, &TalentBook, &Faction, Option<&Footprint>),
-        Without<crate::combat::react::ReactWindow>,
-    >,
+    mut reactors: Query<(Entity, &TalentBook, &Faction, Option<&Footprint>), Without<ReactWindow>>,
     voxel: Option<Res<crate::voxel::query::VoxelWorld>>,
     mut commands: Commands,
 ) {
@@ -199,10 +201,10 @@ pub fn react_system(
                     continue;
                 }
                 // 反应窗口需要视线（体素只读查询；没有体素世界时视为通视）。
-                if let Some(world) = voxel.as_deref() {
-                    if !world.line_of_sight(reactor_pos.origin, caster_pos.origin) {
-                        continue;
-                    }
+                if let Some(world) = voxel.as_deref()
+                    && !world.line_of_sight(reactor_pos.origin, caster_pos.origin)
+                {
+                    continue;
                 }
             }
             for entry in book.reaction_entries() {
@@ -212,14 +214,12 @@ pub fn react_system(
                 let Some(react) = asset.react_at(entry.level) else {
                     continue;
                 };
-                commands
-                    .entity(entity)
-                    .insert(crate::combat::react::ReactWindow {
-                        source_cast: event.actor,
-                        expires_at: now + react.window,
-                        allowed: react.kind,
-                        talent: entry.handle.clone(),
-                    });
+                commands.entity(entity).insert(ReactWindow {
+                    source_cast: event.actor,
+                    expires_at: now + react.window,
+                    allowed: react.kind,
+                    talent: entry.handle.clone(),
+                });
                 break;
             }
         }
@@ -485,20 +485,16 @@ pub fn damage_stages(
     let environmental = damage_type.is_some_and(|damage_type| damage_type.environmental);
 
     // 暴击 + 护甲（攻击类且非环境伤害才走）。
-    if is_attack {
-        if let (Some(attacker), Some(defender)) = (attacker, defender) {
-            if crit {
-                amount *= attacker.crit_mult.max(1.0);
-            }
-            let physical = !environmental
-                && damage_type.map_or(true, |damage_type| {
-                    damage_type.power_kind == PowerKind::Physical
-                });
-            if physical {
-                let armor = (defender.armor - attacker.armor_pen).max(0) as f32;
-                let cap = defender.hardiness.clamp(0.0, 1.0) * amount;
-                amount = (amount - armor.min(cap)).max(0.0);
-            }
+    if is_attack && let (Some(attacker), Some(defender)) = (attacker, defender) {
+        if crit {
+            amount *= attacker.crit_mult.max(1.0);
+        }
+        let physical = !environmental
+            && damage_type.is_none_or(|damage_type| damage_type.power_kind == PowerKind::Physical);
+        if physical {
+            let armor = (defender.armor - attacker.armor_pen).max(0) as f32;
+            let cap = defender.hardiness.clamp(0.0, 1.0) * amount;
+            amount = (amount - armor.min(cap)).max(0.0);
         }
     }
 
@@ -530,6 +526,10 @@ pub fn damage_stages(
 }
 
 /// 伤害系统：命中/暴击掷骰 → `damage_stages` → 落到 `Health` → 发 `DamageApplied`。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "伤害结算要同时读攻守双方与抗性/穿透/平减/体素，参数显式展开便于核对管线顺序"
+)]
 pub fn damage_system(
     mut events: MessageReader<DamageEvent>,
     assets: Res<Assets<DamageTypeAsset>>,
@@ -553,25 +553,23 @@ pub fn damage_system(
         // ① 命中 / ② 暴击（只有攻击类伤害掷骰）。
         let mut hit = true;
         let mut crit = false;
-        if event.is_attack {
-            if let (Some(source), Ok(defender)) = (event.source, defender_stats.get(event.target)) {
-                if let Ok(attacker) = attacker_stats.get(source) {
-                    let hit_chance = Accuracy::new(Value::from_int(attacker.accuracy))
-                        .chance(Evasion::new(Value::from_int(defender.evasion)));
-                    hit = match random.as_mut() {
-                        Some(rng) => hit_chance.roll(&mut ***rng),
-                        None => true,
-                    };
-                    if hit {
-                        let crit_percent =
-                            (attacker.crit_chance.clamp(0.0, 1.0) * 100.0).round() as i32;
-                        let crit_chance = Chance::from_percent(crit_percent);
-                        crit = match random.as_mut() {
-                            Some(rng) => crit_chance.roll(&mut ***rng),
-                            None => false,
-                        };
-                    }
-                }
+        if event.is_attack
+            && let (Some(source), Ok(defender)) = (event.source, defender_stats.get(event.target))
+            && let Ok(attacker) = attacker_stats.get(source)
+        {
+            let hit_chance = Accuracy::new(Value::from_int(attacker.accuracy))
+                .chance(Evasion::new(Value::from_int(defender.evasion)));
+            hit = match random.as_mut() {
+                Some(rng) => hit_chance.roll(&mut ***rng),
+                None => true,
+            };
+            if hit {
+                let crit_percent = (attacker.crit_chance.clamp(0.0, 1.0) * 100.0).round() as i32;
+                let crit_chance = Chance::from_percent(crit_percent);
+                crit = match random.as_mut() {
+                    Some(rng) => crit_chance.roll(&mut ***rng),
+                    None => false,
+                };
             }
         }
 
@@ -627,10 +625,14 @@ pub fn damage_system(
 }
 
 /// 消费反应选择：校验窗口 → 扣资源/冷却 → 发打断或反制消息。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "反应结算要同时校验窗口/技能书/资源并发两类消息，参数显式展开"
+)]
 pub fn react_choice_system(
     mut choices: MessageReader<ReactChoice>,
     time: Res<Time<Fixed>>,
-    windows: Query<&crate::combat::react::ReactWindow>,
+    windows: Query<&ReactWindow>,
     assets: Res<Assets<TalentAsset>>,
     mut books: Query<&mut TalentBook>,
     mut resources: Query<&mut CasterResources>,
@@ -644,9 +646,7 @@ pub fn react_choice_system(
             continue;
         };
         if now > window.expires_at || window.allowed != choice.kind {
-            commands
-                .entity(choice.actor)
-                .remove::<crate::combat::react::ReactWindow>();
+            commands.entity(choice.actor).remove::<ReactWindow>();
             continue;
         }
         let Some(asset) = assets.get(&window.talent) else {
@@ -662,18 +662,16 @@ pub fn react_choice_system(
         let Some(react) = asset.react_at(level) else {
             continue;
         };
-        if let Ok(mut pool) = resources.get_mut(choice.actor) {
-            if !react.cost.try_spend(&mut pool, level) {
-                commands
-                    .entity(choice.actor)
-                    .remove::<crate::combat::react::ReactWindow>();
-                continue;
-            }
+        if let Ok(mut pool) = resources.get_mut(choice.actor)
+            && !react.cost.try_spend(&mut pool, level)
+        {
+            commands.entity(choice.actor).remove::<ReactWindow>();
+            continue;
         }
-        if let Ok(mut book) = books.get_mut(choice.actor) {
-            if let Some(entry) = book.entry_mut(&window.talent) {
-                entry.cooldown_remaining = react.cooldown;
-            }
+        if let Ok(mut book) = books.get_mut(choice.actor)
+            && let Some(entry) = book.entry_mut(&window.talent)
+        {
+            entry.cooldown_remaining = react.cooldown;
         }
         let source = window.source_cast;
         match window.allowed {
@@ -694,9 +692,7 @@ pub fn react_choice_system(
                 });
             }
         }
-        commands
-            .entity(choice.actor)
-            .remove::<crate::combat::react::ReactWindow>();
+        commands.entity(choice.actor).remove::<ReactWindow>();
     }
 }
 

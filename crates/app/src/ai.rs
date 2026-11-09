@@ -171,23 +171,35 @@ pub fn next_path_step(
     None
 }
 
+/// AI 决策需要读的敌人状态：档案、技能书、生命、位置、当前施法。
+type EnemyAiSource<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static AiBrain,
+        &'static TalentBook,
+        &'static Health,
+        &'static Footprint,
+        Option<&'static CastState>,
+    ),
+    Without<Player>,
+>;
+
+/// 存活玩家的位置与生命（AI 的追击/施法目标）。
+type PlayerFootprints<'w, 's> =
+    Query<'w, 's, (Entity, &'static Footprint, &'static Health), (With<Player>, Without<Dead>)>;
+
 /// 决策：撤退 / 施法 / 走位 三选一。
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "AI 决策要同时读时间/技能书/地形/边界并写两类消息"
+)]
 fn ai_decide_system(
     time: Res<Time<Fixed>>,
     mut timers: ResMut<AiTimers>,
-    enemies: Query<
-        (
-            Entity,
-            &AiBrain,
-            &TalentBook,
-            &Health,
-            &Footprint,
-            Option<&CastState>,
-        ),
-        Without<Player>,
-    >,
-    players: Query<(Entity, &Footprint, &Health), (With<Player>, Without<Dead>)>,
+    enemies: EnemyAiSource,
+    players: PlayerFootprints,
     profiles: Res<Assets<AiProfileAsset>>,
     talents: Res<Assets<TalentAsset>>,
     world: Res<VoxelWorld>,
@@ -272,7 +284,7 @@ fn ai_decide_system(
                 continue;
             }
             let better =
-                best_skill.map_or(true, |best| skill.priority > profile.skills[best].priority);
+                best_skill.is_none_or(|best| skill.priority > profile.skills[best].priority);
             if better {
                 best_skill = Some(index);
             }

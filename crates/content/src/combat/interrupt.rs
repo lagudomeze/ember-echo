@@ -45,12 +45,11 @@ pub fn interrupt_system(
         cast.interruptible = false;
 
         // 打断惩罚冷却（资产字段）；不改技能等级。
-        if let Some(asset) = assets.get(&talent) {
-            if let Ok(mut book) = books.get_mut(attempt.target) {
-                if let Some(entry) = book.entry_mut(&talent) {
-                    entry.cooldown_remaining = asset.interrupt_cooldown;
-                }
-            }
+        if let Some(asset) = assets.get(&talent)
+            && let Ok(mut book) = books.get_mut(attempt.target)
+            && let Some(entry) = book.entry_mut(&talent)
+        {
+            entry.cooldown_remaining = asset.interrupt_cooldown;
         }
         interrupted.write(CastInterrupted {
             actor: attempt.target,

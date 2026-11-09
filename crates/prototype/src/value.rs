@@ -100,12 +100,19 @@ impl Default for Factor {
     }
 }
 
+// 定点乘法：先按缩放后的整数相乘，再除回 `SCALE`。clippy 看到 `Mul` 里出现除法会
+// 怀疑写错了，这里正是定点数该有的做法规避浮点。
+#[expect(clippy::suspicious_op_assign_impl, reason = "定点乘法：先乘后除 SCALE")]
 impl MulAssign for Factor {
     fn mul_assign(&mut self, rhs: Self) {
         self.0 = self.0.saturating_mul(rhs.0) / Self::SCALE;
     }
 }
 
+#[expect(
+    clippy::suspicious_arithmetic_impl,
+    reason = "定点乘法：先乘后除 SCALE"
+)]
 impl Mul for Factor {
     type Output = Factor;
 

@@ -160,7 +160,6 @@ pub struct BaseStatMut<T: BaseStat> {
     pub final_value: FinalMut<T, <T as BaseStat>::AdjustSources>,
 }
 
-
 type BaseStatChanged<T> = Or<(
     Changed<Raw<T>>,
     <<T as BaseStat>::AdjustSources as AdjustSources>::QueryFilter,

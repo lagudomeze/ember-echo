@@ -62,12 +62,19 @@ fn digit_keys() -> [KeyCode; 4] {
     ]
 }
 
+/// 存活的玩家实体及其当前反应窗口。
+type PlayerWindows<'w, 's> =
+    Query<'w, 's, (Entity, Option<&'static ReactWindow>), (With<Player>, Without<Dead>)>;
+
 /// 键盘：移动 / 施法 / 选敌 / 反应 / 暂停。
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "键盘意图系统要同时接多个消息通道，参数显式展开便于核对输入映射"
+)]
 fn keyboard_intent_system(
     keys: Option<Res<ButtonInput<KeyCode>>>,
     time: Res<Time>,
-    players: Query<(Entity, Option<&ReactWindow>), (With<Player>, Without<Dead>)>,
+    players: PlayerWindows,
     cursor: Res<CursorTile>,
     mut repeat: ResMut<MoveRepeat>,
     mut moves: MessageWriter<MoveRequest>,
@@ -89,14 +96,14 @@ fn keyboard_intent_system(
     }
 
     // 反应窗口：空格提交 content 的 ReactChoice（暂停解除由 gameplay 统一处理）。
-    if keys.just_pressed(KeyCode::Space) {
-        if let Some(window) = react_window {
-            choices.write(ReactChoice {
-                actor,
-                kind: window.allowed,
-            });
-            reacts.write(PlayerReactIntent { actor });
-        }
+    if keys.just_pressed(KeyCode::Space)
+        && let Some(window) = react_window
+    {
+        choices.write(ReactChoice {
+            actor,
+            kind: window.allowed,
+        });
+        reacts.write(PlayerReactIntent { actor });
     }
 
     if keys.just_pressed(KeyCode::Tab) {
@@ -154,16 +161,14 @@ fn pointer_aim_system(
     let mut tile = None;
     if let (Ok(window), Some((camera, camera_transform))) =
         (windows.single(), cameras.iter().next())
+        && let Some(screen_pos) = window.cursor_position()
+        && let Ok(world_pos) = camera.viewport_to_world_2d(camera_transform, screen_pos)
     {
-        if let Some(screen_pos) = window.cursor_position() {
-            if let Ok(world_pos) = camera.viewport_to_world_2d(camera_transform, screen_pos) {
-                // 世界坐标 = (tile.x * TILE, -tile.y * TILE)（M1 文档 §2 的 2.5D 规则）。
-                tile = Some(TilePos::new(
-                    (world_pos.x / TILE).floor() as i32,
-                    (-world_pos.y / TILE).floor() as i32,
-                ));
-            }
-        }
+        // 世界坐标 = (tile.x * TILE, -tile.y * TILE)（M1 文档 §2 的 2.5D 规则）。
+        tile = Some(TilePos::new(
+            (world_pos.x / TILE).floor() as i32,
+            (-world_pos.y / TILE).floor() as i32,
+        ));
     }
     cursor.0 = tile;
 

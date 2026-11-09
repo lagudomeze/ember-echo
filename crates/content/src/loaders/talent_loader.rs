@@ -427,10 +427,10 @@ fn one_stack() -> u8 {
 
 impl TalentFile {
     fn resolve(self, load_context: &mut LoadContext<'_>) -> Result<TalentAsset, io::Error> {
-        let damage_type = match self.damage_type.as_deref() {
-            Some(id) => Some(load_context.load::<DamageTypeAsset>(damage_path(id))),
-            None => None,
-        };
+        let damage_type = self
+            .damage_type
+            .as_deref()
+            .map(|id| load_context.load::<DamageTypeAsset>(damage_path(id)));
         let applies = self
             .applies
             .iter()

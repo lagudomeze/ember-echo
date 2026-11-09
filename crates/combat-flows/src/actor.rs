@@ -19,11 +19,11 @@ use core::marker::PhantomData;
 use bevy_ecs::prelude::*;
 use bevy_ecs::query::QueryData;
 use prototype::action::DecisionSlot;
+use prototype::base::{Adjust, BaseStat, Final};
+use prototype::computed::{Computed, InputSources, NoParams};
 use prototype::random::Chance;
 use prototype::relationship::restore_empty;
-use prototype::computed::{Computed, InputSources, NoParams};
-use prototype::base::{Adjust, BaseStat, Final};
-use prototype::resource::{Gauge, Pool, Current};
+use prototype::resource::{Current, Gauge, Pool};
 use prototype::spatial::{Footprint, TilePos};
 use prototype::value::{Factor, Value};
 
@@ -863,11 +863,7 @@ mod tests {
                 .in_set(TestSet::Recompute),
         );
         schedule.add_systems(
-            (
-                Health::recompute,
-                Stamina::recompute,
-                Mana::recompute,
-            )
+            (Health::recompute, Stamina::recompute, Mana::recompute)
                 .chain()
                 .in_set(TestSet::Pools),
         );
@@ -937,7 +933,11 @@ mod tests {
             "10 + 0.4×10 + 0.2×10"
         );
 
-        assert_eq!(health_max(&world, actor), Value::from_int(60), "25 + 3.5×10");
+        assert_eq!(
+            health_max(&world, actor),
+            Value::from_int(60),
+            "25 + 3.5×10"
+        );
         assert_eq!(health_current(&world, actor), Value::from_int(60));
 
         assert_eq!(

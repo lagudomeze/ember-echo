@@ -490,13 +490,22 @@ fn set_text(text: &mut Text, value: &str) {
     }
 }
 
+/// HP / MP 填充条（用可选标记区分是哪一条，避免两套查询）。
+type VitalFills<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Node,
+        Option<&'static HudHpFill>,
+        Option<&'static HudMpFill>,
+    ),
+    Or<(With<HudHpFill>, With<HudMpFill>)>,
+>;
+
 /// 左上 HP/MP 条与数值。
 fn update_vitals(
     player: Query<(&Health, &CasterResources), With<Player>>,
-    mut fills: Query<
-        (&mut Node, Option<&HudHpFill>, Option<&HudMpFill>),
-        Or<(With<HudHpFill>, With<HudMpFill>)>,
-    >,
+    mut fills: VitalFills,
     mut texts: Query<&mut Text, With<HudVitalsText>>,
 ) {
     let Ok((health, resources)) = player.single() else {
@@ -531,23 +540,28 @@ fn percent(current: i32, max: i32) -> f32 {
     (current.max(0) as f32 / max as f32).clamp(0.0, 1.0) * 100.0
 }
 
+/// 技能栏里的一个槽位节点：父节点带 `HudSkillPart`，图标子节点带 `HudSkillIcon`。
+type SkillSlotNodes<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Node,
+        Option<&'static mut Text>,
+        Option<&'static mut TextColor>,
+        Option<&'static mut ImageNode>,
+        Option<&'static HudSkillPart>,
+        Option<&'static HudSkillIcon>,
+    ),
+    Or<(With<HudSkillPart>, With<HudSkillIcon>)>,
+>;
+
 /// 底部技能栏：真图标（PixelForge `icons/*.png`）+ 冷却；图标不可用时回退技能名文字。
 fn update_skill_bar(
     player: Query<&TalentBook, With<Player>>,
     talents: Res<Assets<TalentAsset>>,
     visuals: Res<VisualAssets>,
     images: Res<Assets<Image>>,
-    mut nodes: Query<
-        (
-            &mut Node,
-            Option<&mut Text>,
-            Option<&mut TextColor>,
-            Option<&mut ImageNode>,
-            Option<&HudSkillPart>,
-            Option<&HudSkillIcon>,
-        ),
-        Or<(With<HudSkillPart>, With<HudSkillIcon>)>,
-    >,
+    mut nodes: SkillSlotNodes,
 ) {
     /// 一个技能格解析后的展示数据。
     struct SlotData {

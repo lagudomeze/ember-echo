@@ -256,7 +256,6 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "content",
- "game",
  "prototype",
 ]
 
@@ -2292,7 +2291,6 @@ name = "content"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "game",
  "prototype",
  "serde",
  "serde_json",
@@ -2835,15 +2833,6 @@ dependencies = [
  "futures-task",
  "pin-project-lite",
  "slab",
-]
-
-[[package]]
-name = "game"
-version = "0.1.0"
-dependencies = [
- "bevy_app",
- "bevy_ecs",
- "prototype",
 ]
 
 [[package]]

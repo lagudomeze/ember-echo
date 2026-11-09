@@ -428,16 +428,16 @@ impl RawRecipe {
             )));
         }
         // 配方声明的工作台种类必须与配方种类一致（数据自检，避免运行时才发现）。
-        if let Some(expected) = self.kind.required_workbench() {
-            if self.workbench != expected {
-                return Err(invalid(format!(
-                    "配方 `{}`: kind = {} 需要工作台 `{}`，但声明的是 `{}`",
-                    self.id,
-                    self.kind.as_str(),
-                    expected.as_str(),
-                    self.workbench.as_str()
-                )));
-            }
+        if let Some(expected) = self.kind.required_workbench()
+            && self.workbench != expected
+        {
+            return Err(invalid(format!(
+                "配方 `{}`: kind = {} 需要工作台 `{}`，但声明的是 `{}`",
+                self.id,
+                self.kind.as_str(),
+                expected.as_str(),
+                self.workbench.as_str()
+            )));
         }
 
         // 附魔类配方必须声明被附魔目标槽（运行时 craft_start_system 会再校验一次）。

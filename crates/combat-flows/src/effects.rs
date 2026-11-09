@@ -469,10 +469,8 @@ pub fn tick_effects(
             let next = current.saturating_add(total.raw()).min(max.raw());
             target.pool.set_current(Value::from_raw(next));
         } else {
-            let multiplier = effective_resist_multiplier(
-                target.resistances.get(view.tick.kind),
-                Factor::ZERO,
-            );
+            let multiplier =
+                effective_resist_multiplier(target.resistances.get(view.tick.kind), Factor::ZERO);
             let dealt = Value::from_raw(multiplier.apply(total.raw()));
             let next = current.saturating_sub(dealt.raw()).max(0);
             target.pool.set_current(Value::from_raw(next));
@@ -499,8 +497,8 @@ pub fn cleanup_expired_effects(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy_ecs::schedule::Schedule;
     use crate::actor::HealthPool;
+    use bevy_ecs::schedule::Schedule;
     use prototype::action::Due;
     use prototype::action::collect_due;
     use prototype::base::Final;
