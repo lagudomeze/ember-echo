@@ -11,6 +11,7 @@ use bevy::prelude::*;
 use prototype::spatial::TilePos;
 
 use crate::loaders::talent_loader::{InterruptClass, TalentAsset};
+use crate::loaders::variant_loader::VariantAsset;
 
 /// 施法相位。
 ///
@@ -52,6 +53,8 @@ pub struct CastState {
     pub interrupt_class: InterruptClass,
     /// 前摇期间为 true（可打断窗口）。
     pub interruptible: bool,
+    /// 本次施法用到的变体（施放时按目标状态选定；`None` = 普通形态）。
+    pub variant: Option<Handle<VariantAsset>>,
 }
 
 impl CastState {
@@ -80,6 +83,7 @@ impl CastState {
             windup,
             interrupt_class: talent.interrupt_class,
             interruptible: true,
+            variant: None,
         }
     }
 
@@ -136,6 +140,8 @@ pub struct CastActivated {
     pub talent: Handle<TalentAsset>,
     pub target: Option<Entity>,
     pub target_pos: Option<TilePos>,
+    /// 本次生效使用的变体（施放时已选定并预扣除）。
+    pub variant: Option<Handle<VariantAsset>>,
 }
 
 /// 施法完整结束（后摇结束，冷却锚点之一）。

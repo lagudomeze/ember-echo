@@ -1,0 +1,9 @@
+{
+  "id": "ash_armor",
+  "name": "灰甲",
+  "requires": null,
+  "consume": false,
+  "damage_mult": 1.0,
+  "radius_bonus": 0,
+  "applies": []
+}

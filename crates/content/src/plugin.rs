@@ -24,8 +24,8 @@ use crate::combat::react::{CounterEvent, ReactChoice};
 use crate::combat::systems::{
     ApplyEffect, ContentSet, DamageApplied, DamageEvent, apply_effects_system, cast_start_system,
     cast_tick_system, cleanup_expired_effects, cooldown_start_system, cooldown_tick_system,
-    damage_system, expire_react_windows, react_choice_system, react_system, resource_regen_system,
-    talent_effect_system, tick_effects_system,
+    damage_interrupt_system, damage_system, expire_react_windows, react_choice_system,
+    react_system, resource_regen_system, talent_effect_system, tick_effects_system,
 };
 use crate::combat::talent_book::{TalentLevelUp, sync_react_ready_system, talent_level_up_system};
 use crate::crafting::loader::{RecipeAsset, RecipeLoader, WorkbenchAsset, WorkbenchLoader};
@@ -35,6 +35,7 @@ use crate::loaders::effect_loader::{EffectAsset, EffectLoader};
 use crate::loaders::npc_loader::NpcSceneLoader;
 use crate::loaders::object_loader::{ObjectAsset, ObjectLoader};
 use crate::loaders::talent_loader::{TalentAsset, TalentLoader};
+use crate::loaders::variant_loader::{VariantAsset, VariantLoader};
 use crate::voxel::loader::{VoxelAsset, VoxelLoader};
 use prototype::action::{Due, collect_due};
 use prototype::random::Random;
@@ -65,6 +66,8 @@ impl Plugin for ContentPlugin {
         // 1. 资产类型 + loader（一个领域一个 loader，互不抢扩展名）。
         app.init_asset::<TalentAsset>()
             .register_asset_loader(TalentLoader)
+            .init_asset::<VariantAsset>()
+            .register_asset_loader(VariantLoader)
             .init_asset::<EffectAsset>()
             .register_asset_loader(EffectLoader)
             .init_asset::<DamageTypeAsset>()
@@ -155,7 +158,9 @@ impl Plugin for ContentPlugin {
                 )
                     .chain()
                     .in_set(ContentSet::Status),
-                damage_system.in_set(ContentSet::Damage),
+                (damage_system, damage_interrupt_system)
+                    .chain()
+                    .in_set(ContentSet::Damage),
                 (expire_react_windows, react_choice_system)
                     .chain()
                     .in_set(ContentSet::ReactChoice),

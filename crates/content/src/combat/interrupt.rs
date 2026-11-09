@@ -17,6 +17,8 @@ pub struct InterruptEvent {
     pub class: InterruptClass,
     /// v1：保留数值，用于以后做「打断强度 vs 抗打断」；当前类别匹配即成功。
     pub power: i32,
+    /// 忽略类别匹配（伤害打断阈值用它：够痛就能打断，不看伤害系别）。
+    pub ignore_class: bool,
 }
 
 /// 打断系统：匹配目标 `CastState` 的类别，成功则取消施法 + 进入打断惩罚冷却。
@@ -35,8 +37,11 @@ pub fn interrupt_system(
         if cast.phase != CastPhase::Windup || !cast.interruptible {
             continue;
         }
-        // 类别匹配：None = 不可打断；其他必须完全一致。
-        if cast.interrupt_class == InterruptClass::None || cast.interrupt_class != attempt.class {
+        // 类别匹配：None = 不可打断；其他必须完全一致（除非显式要求忽略类别）。
+        if cast.interrupt_class == InterruptClass::None {
+            continue;
+        }
+        if !attempt.ignore_class && cast.interrupt_class != attempt.class {
             continue;
         }
         let Some(talent) = cast.talent.take() else {
@@ -67,6 +72,7 @@ pub fn interrupt_event(target: Entity, class: InterruptClass, power: i32) -> Int
         target,
         class,
         power,
+        ignore_class: false,
     }
 }
 

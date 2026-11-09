@@ -1,0 +1,17 @@
+{
+  "id": "detonation",
+  "name": "爆燃",
+  "requires": {
+    "effect": "burning",
+    "stacks": 2
+  },
+  "consume": true,
+  "damage_mult": 1.5,
+  "radius_bonus": 1,
+  "applies": [
+    {
+      "effect": "burning",
+      "stacks": 1
+    }
+  ]
+}
