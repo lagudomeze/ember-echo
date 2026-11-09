@@ -7,6 +7,7 @@
 use bevy::asset::{Handle, HandleTemplate};
 use bevy::ecs::template::{FromTemplate, OptionTemplate};
 use bevy::prelude::*;
+use bevy::scene::SceneComponent;
 use serde::Deserialize;
 
 use crate::loaders::ai_loader::AiProfileAsset;
@@ -18,15 +19,45 @@ use crate::loaders::object_loader::ObjectAsset;
 // ---------------------------------------------------------------------------
 
 /// 生命值。伤害结算的最终落点。
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+///
+/// 配置侧只写 `max`（`current` 由 `Health::new` 补齐），见 [`HealthProps`]。
+#[derive(SceneComponent, Debug, Clone, Copy, PartialEq, Eq)]
+#[scene(HealthProps)]
 pub struct Health {
     pub max: i32,
     pub current: i32,
 }
 
+/// `health` 指令的配置形态。
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct HealthProps {
+    #[serde(default = "HealthProps::default_max")]
+    pub max: i32,
+}
+
+impl Default for HealthProps {
+    fn default() -> Self {
+        Self {
+            max: Self::default_max(),
+        }
+    }
+}
+
+impl HealthProps {
+    fn default_max() -> i32 {
+        1
+    }
+}
+
 impl Health {
     pub const fn new(max: i32) -> Self {
         Self { max, current: max }
+    }
+
+    /// 从配置构建：`current` 总是由 `max` 补齐。
+    pub fn scene(props: HealthProps) -> impl Scene {
+        let health = Self::new(props.max);
+        bsn! { health }
     }
 
     /// 扣血并夹到 0，返回实际扣掉的值。
@@ -57,13 +88,64 @@ impl Default for Health {
 }
 
 /// 主属性 + 等级。技能伤害曲线、装备需求都从这里取输入。
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(SceneComponent, Debug, Clone, Copy, PartialEq, Eq)]
+#[scene(AttributesProps)]
 pub struct Attributes {
     pub level: u32,
     pub strength: i32,
     pub dexterity: i32,
     pub constitution: i32,
     pub willpower: i32,
+}
+
+/// `attributes` 指令的配置形态（省略项取职业默认 10 级 1）。
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct AttributesProps {
+    #[serde(default = "AttributesProps::default_level")]
+    pub level: u32,
+    #[serde(default = "AttributesProps::default_attribute")]
+    pub strength: i32,
+    #[serde(default = "AttributesProps::default_attribute")]
+    pub dexterity: i32,
+    #[serde(default = "AttributesProps::default_attribute")]
+    pub constitution: i32,
+    #[serde(default = "AttributesProps::default_attribute")]
+    pub willpower: i32,
+}
+
+impl Default for AttributesProps {
+    fn default() -> Self {
+        Self {
+            level: Self::default_level(),
+            strength: Self::default_attribute(),
+            dexterity: Self::default_attribute(),
+            constitution: Self::default_attribute(),
+            willpower: Self::default_attribute(),
+        }
+    }
+}
+
+impl AttributesProps {
+    fn default_level() -> u32 {
+        1
+    }
+
+    fn default_attribute() -> i32 {
+        10
+    }
+}
+
+impl Attributes {
+    pub fn scene(props: AttributesProps) -> impl Scene {
+        let attributes = Self {
+            level: props.level,
+            strength: props.strength,
+            dexterity: props.dexterity,
+            constitution: props.constitution,
+            willpower: props.willpower,
+        };
+        bsn! { attributes }
+    }
 }
 
 impl Default for Attributes {
@@ -105,7 +187,8 @@ impl Faction {
 // ---------------------------------------------------------------------------
 
 /// 施法/反应资源。`ResourceCost` 的运行时落点。
-#[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
+#[derive(SceneComponent, Debug, Clone, Copy, PartialEq, Default)]
+#[scene(CasterResourcesProps)]
 pub struct CasterResources {
     pub mana: i32,
     pub max_mana: i32,
@@ -114,6 +197,22 @@ pub struct CasterResources {
     /// 回复的小数累加器（每帧回复不足 1 点时先攒着；不参与配置）。
     pub mana_frac: f32,
     pub stamina_frac: f32,
+}
+
+/// `caster_resources` 指令的配置形态：只写上限，当前值由 [`CasterResources::new`] 补齐。
+#[derive(Debug, Clone, Copy, Deserialize, Default)]
+pub struct CasterResourcesProps {
+    #[serde(default)]
+    pub max_mana: i32,
+    #[serde(default)]
+    pub max_stamina: i32,
+}
+
+impl CasterResources {
+    pub fn scene(props: CasterResourcesProps) -> impl Scene {
+        let resources = Self::new(props.max_mana, props.max_stamina);
+        bsn! { resources }
+    }
 }
 
 impl CasterResources {
@@ -236,7 +335,8 @@ pub enum StackRule {
 /// 战斗数值快照：命中/闪避、三系强度/豁免、护甲、暴击、速度。
 ///
 /// 由场景配置（`combat_stats` 组件指令）或装备修正写入；伤害管线只读它。
-#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[derive(SceneComponent, Debug, Clone, Copy, PartialEq)]
+#[scene(CombatStatsProps)]
 pub struct CombatStats {
     pub accuracy: i32,
     pub evasion: i32,
@@ -279,6 +379,59 @@ impl Default for CombatStats {
     }
 }
 
+impl CombatStats {
+    /// 从配置构建：只覆盖写出来的字段，其余取 [`CombatStats::default`]。
+    pub fn scene(props: CombatStatsProps) -> impl Scene {
+        let stats = props.build();
+        bsn! { stats }
+    }
+}
+
+/// `combat_stats` 指令的配置形态：字段全可省略。
+///
+/// 用 `Option` 而不是 `#[serde(default)]` 直接落到最终值，是为了让"没写"与
+/// "显式写 0"含义不同——前者取默认值，后者就是 0（木桩常需要）。
+#[derive(Debug, Clone, Copy, Deserialize, Default)]
+#[serde(default)]
+pub struct CombatStatsProps {
+    pub accuracy: Option<i32>,
+    pub evasion: Option<i32>,
+    pub physical_power: Option<i32>,
+    pub spell_power: Option<i32>,
+    pub mind_power: Option<i32>,
+    pub physical_save: Option<i32>,
+    pub spell_save: Option<i32>,
+    pub mind_save: Option<i32>,
+    pub armor: Option<i32>,
+    pub armor_pen: Option<i32>,
+    pub hardiness: Option<f32>,
+    pub crit_chance: Option<f32>,
+    pub crit_mult: Option<f32>,
+    pub speed: Option<f32>,
+}
+
+impl CombatStatsProps {
+    fn build(self) -> CombatStats {
+        let default = CombatStats::default();
+        CombatStats {
+            accuracy: self.accuracy.unwrap_or(default.accuracy),
+            evasion: self.evasion.unwrap_or(default.evasion),
+            physical_power: self.physical_power.unwrap_or(default.physical_power),
+            spell_power: self.spell_power.unwrap_or(default.spell_power),
+            mind_power: self.mind_power.unwrap_or(default.mind_power),
+            physical_save: self.physical_save.unwrap_or(default.physical_save),
+            spell_save: self.spell_save.unwrap_or(default.spell_save),
+            mind_save: self.mind_save.unwrap_or(default.mind_save),
+            armor: self.armor.unwrap_or(default.armor),
+            armor_pen: self.armor_pen.unwrap_or(default.armor_pen),
+            hardiness: self.hardiness.unwrap_or(default.hardiness),
+            crit_chance: self.crit_chance.unwrap_or(default.crit_chance),
+            crit_mult: self.crit_mult.unwrap_or(default.crit_mult),
+            speed: self.speed.unwrap_or(default.speed),
+        }
+    }
+}
+
 /// 抗性/穿透条目：按伤害类型的 `resist_key` 字符串查表（不引入类型下标 enum）。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ResistEntry {
@@ -297,12 +450,19 @@ impl ResistEntry {
 }
 
 /// 抗性：按 key 乘法/加法解释由伤害管线决定（v1 取 抗性-穿透）。
-#[derive(Component, Debug, Clone, Default, PartialEq)]
+#[derive(SceneComponent, Debug, Clone, Default, PartialEq)]
+#[scene(Vec<ResistEntry>)]
 pub struct Resistances {
     pub entries: Vec<ResistEntry>,
 }
 
 impl Resistances {
+    /// 配置形态就是一个条目数组。
+    pub fn scene(entries: Vec<ResistEntry>) -> impl Scene {
+        let resistances = Self { entries };
+        bsn! { resistances }
+    }
+
     pub fn get(&self, key: &str) -> f32 {
         self.entries
             .iter()
@@ -318,12 +478,19 @@ impl Resistances {
 }
 
 /// 穿透：按 key 抵消目标抗性。
-#[derive(Component, Debug, Clone, Default, PartialEq)]
+#[derive(SceneComponent, Debug, Clone, Default, PartialEq)]
+#[scene(Vec<ResistEntry>)]
 pub struct Penetrations {
     pub entries: Vec<ResistEntry>,
 }
 
 impl Penetrations {
+    /// 配置形态就是一个条目数组。
+    pub fn scene(entries: Vec<ResistEntry>) -> impl Scene {
+        let penetrations = Self { entries };
+        bsn! { penetrations }
+    }
+
     pub fn get(&self, key: &str) -> f32 {
         self.entries
             .iter()
@@ -346,12 +513,19 @@ pub struct ReductionEntry {
 }
 
 /// 平减：抗性之后扣固定数值。
-#[derive(Component, Debug, Clone, Default, PartialEq)]
+#[derive(SceneComponent, Debug, Clone, Default, PartialEq)]
+#[scene(Vec<ReductionEntry>)]
 pub struct DamageReduction {
     pub entries: Vec<ReductionEntry>,
 }
 
 impl DamageReduction {
+    /// 配置形态就是一个条目数组。
+    pub fn scene(entries: Vec<ReductionEntry>) -> impl Scene {
+        let reduction = Self { entries };
+        bsn! { reduction }
+    }
+
     pub fn get(&self, key: &str) -> i32 {
         self.entries
             .iter()
