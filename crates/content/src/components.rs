@@ -87,78 +87,9 @@ impl Default for Health {
     }
 }
 
-/// 主属性 + 等级。技能伤害曲线、装备需求都从这里取输入。
-#[derive(SceneComponent, Debug, Clone, Copy, PartialEq, Eq)]
-#[scene(AttributesProps)]
-pub struct Attributes {
-    pub level: u32,
-    pub strength: i32,
-    pub dexterity: i32,
-    pub constitution: i32,
-    pub willpower: i32,
-}
-
-/// `attributes` 指令的配置形态（省略项取职业默认 10 级 1）。
-#[derive(Debug, Clone, Copy, Deserialize)]
-pub struct AttributesProps {
-    #[serde(default = "AttributesProps::default_level")]
-    pub level: u32,
-    #[serde(default = "AttributesProps::default_attribute")]
-    pub strength: i32,
-    #[serde(default = "AttributesProps::default_attribute")]
-    pub dexterity: i32,
-    #[serde(default = "AttributesProps::default_attribute")]
-    pub constitution: i32,
-    #[serde(default = "AttributesProps::default_attribute")]
-    pub willpower: i32,
-}
-
-impl Default for AttributesProps {
-    fn default() -> Self {
-        Self {
-            level: Self::default_level(),
-            strength: Self::default_attribute(),
-            dexterity: Self::default_attribute(),
-            constitution: Self::default_attribute(),
-            willpower: Self::default_attribute(),
-        }
-    }
-}
-
-impl AttributesProps {
-    fn default_level() -> u32 {
-        1
-    }
-
-    fn default_attribute() -> i32 {
-        10
-    }
-}
-
-impl Attributes {
-    pub fn scene(props: AttributesProps) -> impl Scene {
-        let attributes = Self {
-            level: props.level,
-            strength: props.strength,
-            dexterity: props.dexterity,
-            constitution: props.constitution,
-            willpower: props.willpower,
-        };
-        bsn! { attributes }
-    }
-}
-
-impl Default for Attributes {
-    fn default() -> Self {
-        Self {
-            level: 1,
-            strength: 10,
-            dexterity: 10,
-            constitution: 10,
-            willpower: 10,
-        }
-    }
-}
+// 主属性与等级已移出本文件：六项主属性是 `attributes` 模块的 `BaseStat` 组件，
+// 等级是那里的 `Level`；派生值（命中/闪避/…）由 `attributes` 的 `Computed` 链算出。
+// 这里只保留跨领域共享的语义状态与战斗快照。
 
 /// 阵营。react/打断/选敌只看这个。
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
@@ -334,7 +265,12 @@ pub enum StackRule {
 
 /// 战斗数值快照：命中/闪避、三系强度/豁免、护甲、暴击、速度。
 ///
-/// 由场景配置（`combat_stats` 组件指令）或装备修正写入；伤害管线只读它。
+/// **分两类字段**：
+/// - **派生值**（命中/闪避/护甲/三系强度/三系豁免）：由 [`crate::attributes`] 的
+///   `BaseStat → Computed → Final` 链算出，这里只是 `i32` 缓存（供伤害管线用整数算）。
+///   配置里**不允许**写这些字段。
+/// - **旋钮**（`armor_pen` / `hardiness` / `crit_chance` / `crit_mult` / `speed`）：
+///   没有公式，由 `combat_stats` 配置指令直接给。
 #[derive(SceneComponent, Debug, Clone, Copy, PartialEq)]
 #[scene(CombatStatsProps)]
 pub struct CombatStats {
@@ -387,22 +323,13 @@ impl CombatStats {
     }
 }
 
-/// `combat_stats` 指令的配置形态：字段全可省略。
+/// `combat_stats` 指令的配置形态：**只含旋钮**，派生值一律由主属性算出。
 ///
 /// 用 `Option` 而不是 `#[serde(default)]` 直接落到最终值，是为了让"没写"与
 /// "显式写 0"含义不同——前者取默认值，后者就是 0（木桩常需要）。
 #[derive(Debug, Clone, Copy, Deserialize, Default)]
 #[serde(default)]
 pub struct CombatStatsProps {
-    pub accuracy: Option<i32>,
-    pub evasion: Option<i32>,
-    pub physical_power: Option<i32>,
-    pub spell_power: Option<i32>,
-    pub mind_power: Option<i32>,
-    pub physical_save: Option<i32>,
-    pub spell_save: Option<i32>,
-    pub mind_save: Option<i32>,
-    pub armor: Option<i32>,
     pub armor_pen: Option<i32>,
     pub hardiness: Option<f32>,
     pub crit_chance: Option<f32>,
@@ -414,20 +341,13 @@ impl CombatStatsProps {
     fn build(self) -> CombatStats {
         let default = CombatStats::default();
         CombatStats {
-            accuracy: self.accuracy.unwrap_or(default.accuracy),
-            evasion: self.evasion.unwrap_or(default.evasion),
-            physical_power: self.physical_power.unwrap_or(default.physical_power),
-            spell_power: self.spell_power.unwrap_or(default.spell_power),
-            mind_power: self.mind_power.unwrap_or(default.mind_power),
-            physical_save: self.physical_save.unwrap_or(default.physical_save),
-            spell_save: self.spell_save.unwrap_or(default.spell_save),
-            mind_save: self.mind_save.unwrap_or(default.mind_save),
-            armor: self.armor.unwrap_or(default.armor),
             armor_pen: self.armor_pen.unwrap_or(default.armor_pen),
             hardiness: self.hardiness.unwrap_or(default.hardiness),
             crit_chance: self.crit_chance.unwrap_or(default.crit_chance),
             crit_mult: self.crit_mult.unwrap_or(default.crit_mult),
             speed: self.speed.unwrap_or(default.speed),
+            // 派生值先落默认，随后由 `attributes::sync_combat_stats` 覆盖。
+            ..default
         }
     }
 }

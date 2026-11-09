@@ -7,6 +7,7 @@ use std::io;
 
 use bevy::asset::io::Reader;
 use bevy::asset::{AssetPath, AsyncReadExt};
+use bevy::ecs::bundle::Bundle;
 use bevy::ecs::component::Component;
 use bevy::ecs::error::Result as BevyResult;
 use bevy::ecs::template::{Template, TemplateContext};
@@ -172,4 +173,46 @@ impl<C: Component + Clone> Scene for ComponentScene<C> {
 /// 构造一个「只插一个组件值」的 `Scene`。
 pub fn component_scene<C: Component + Clone>(value: C) -> ComponentScene<C> {
     ComponentScene(value)
+}
+
+// ---------------------------------------------------------------------------
+// 插入整个 Bundle（属性派生链需要一次挂多个组件）
+//
+// `BaseStat::bundle` / `Computed::bundle` 返回的是多个组件（marker + Raw + Final），
+// 它们不是单个 `Component`，`bsn!` 与 `insert_component` 都塞不进去。
+// `ResolvedScene::push_bundle_template` 正好要求 `Template<Output: Bundle>`。
+// ---------------------------------------------------------------------------
+
+/// 把一个 `Bundle` 值包成 `Template`（输出就是这个 bundle）。
+pub struct BundleValue<B: Bundle + Clone>(pub B);
+
+impl<B: Bundle + Clone> Template for BundleValue<B> {
+    type Output = B;
+
+    fn build_template(&self, _context: &mut TemplateContext) -> BevyResult<Self::Output> {
+        Ok(self.0.clone())
+    }
+
+    fn clone_template(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+/// 单 bundle 场景：把一组组件挂到当前实体。
+pub struct BundleScene<B: Bundle + Clone>(pub B);
+
+impl<B: Bundle + Clone> Scene for BundleScene<B> {
+    fn resolve(
+        self,
+        _context: &mut ResolveContext<'_>,
+        scene: &mut ResolvedScene,
+    ) -> Result<(), ResolveSceneError> {
+        scene.push_bundle_template(BundleValue(self.0));
+        Ok(())
+    }
+}
+
+/// 构造一个「挂一个 bundle」的 `Scene`。
+pub fn bundle_scene<B: Bundle + Clone>(bundle: B) -> BundleScene<B> {
+    BundleScene(bundle)
 }

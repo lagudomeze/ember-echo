@@ -23,19 +23,10 @@
   },
   {
     "combat_stats": {
-      "accuracy": 0,
-      "evasion": 0,
-      "armor": 0,
       "hardiness": 0.0,
       "crit_chance": 0.0,
       "crit_mult": 0.0,
       "speed": 0.0,
-      "physical_power": 0,
-      "spell_power": 0,
-      "mind_power": 0,
-      "physical_save": 0,
-      "spell_save": 0,
-      "mind_save": 0,
       "armor_pen": 0
     }
   }

@@ -7,12 +7,13 @@ use std::time::Duration;
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use content::attributes::Level;
 use content::combat::cast::{CastPhase, CastRequest, CastState};
 use content::combat::interrupt::{InterruptClass, InterruptEvent};
 use content::combat::react::{ReactChoice, ReactKind, ReactWindow};
 use content::combat::talent_book::{TalentBook, TalentLevelUp};
 use content::combat::{build_schedule, build_world, step, step_n};
-use content::components::{Attributes, CasterResources, Faction, Health};
+use content::components::{CasterResources, Faction, Health};
 use content::loaders::talent_loader::{
     CooldownFrom, ReactSpec, ResourceCost, ScalingCurve, TalentAsset, TalentKind, TalentLevels,
     TargetingSpec,
@@ -63,7 +64,7 @@ fn add_talent(world: &mut World, talent: TalentAsset) -> Handle<TalentAsset> {
 fn spawn_caster(world: &mut World, talents: Vec<Handle<TalentAsset>>, faction: Faction) -> Entity {
     world
         .spawn((
-            Attributes::default(),
+            Level::default(),
             CasterResources::new(100, 100),
             TalentBook::from_handles(talents),
             faction,

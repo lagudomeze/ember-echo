@@ -365,9 +365,10 @@ fn issue_move(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use content::attributes::Level;
     use content::combat::cast::{CastPhase, CastRequest, CastState};
     use content::combat::react::ReactKind;
-    use content::components::{Attributes, CasterResources, Faction};
+    use content::components::{CasterResources, Faction};
     use content::loaders::talent_loader::{
         CooldownFrom, InterruptClass, ReactSpec, ResourceCost, ScalingCurve, TalentKind,
         TalentLevels, TargetingSpec,
@@ -421,7 +422,7 @@ mod tests {
         let handle = world.resource_mut::<Assets<TalentAsset>>().add(talent);
         let entity = world
             .spawn((
-                Attributes::default(),
+                Level::default(),
                 CasterResources::new(100, 100),
                 TalentBook::from_handles([handle.clone()]),
                 faction,

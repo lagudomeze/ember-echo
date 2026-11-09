@@ -171,6 +171,17 @@ pub struct BaseStatFilter<T: BaseStat> {
     changed: BaseStatChanged<T>,
 }
 
+/// [`BaseStat::bundle`] 的产物：marker + 原始值 + 最终值。
+#[derive(Debug, Bundle, Clone, Copy)]
+pub struct BaseBundle<T: BaseStat> {
+    /// ZST marker（同时也是过滤条件）。
+    pub marker: T,
+    /// 原始值（装备/成长直接改这里）。
+    pub raw: Raw<T>,
+    /// 解析后的最终值（由 [`BaseStat::recompute`] 写）。
+    pub resolved: Final<T>,
+}
+
 /// 基础属性：自身是 ZST marker，原始值在 [`Raw<Self>`]，最终值在 [`Final<Self>`]。
 pub trait BaseStat: Component + Sized {
     type AdjustSources: AdjustSources;
@@ -188,15 +199,19 @@ pub trait BaseStat: Component + Sized {
     }
 
     /// marker + 原始值 + 最终值三个组件。
-    fn bundle(raw: Value) -> impl Bundle
+    ///
+    /// 返回具名类型而不是 `impl Bundle`：调用方需要它是 `Clone` 才能塞进
+    /// 场景模板（`ResolvedScene::push_bundle_template`），而 `impl Bundle`
+    /// 不携带 `Clone` 约束。
+    fn bundle(raw: Value) -> BaseBundle<Self>
     where
         Self: Default,
     {
-        (
-            Self::default(),
-            Raw::<Self>::new(raw),
-            Final::<Self>::from_value(raw),
-        )
+        BaseBundle {
+            marker: Self::default(),
+            raw: Raw::<Self>::new(raw),
+            resolved: Final::<Self>::from_value(raw),
+        }
     }
 
     fn recompute(

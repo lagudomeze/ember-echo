@@ -17,7 +17,7 @@
 use bevy::prelude::*;
 use prototype::prelude::{Chance, Random};
 
-use crate::components::Attributes;
+use crate::attributes::Level;
 use crate::crafting::components::{CraftingJob, Inventory, KnownRecipes, Workbench};
 use crate::crafting::loader::{RecipeAsset, RecipeKind};
 use crate::loaders::object_loader::ObjectAsset;
@@ -67,7 +67,7 @@ pub struct CraftFailed {
 pub enum CraftFailReason {
     /// `Assets<RecipeAsset>` 里没有这条配方（文件没加载 / 句柄不对）。
     MissingRecipe,
-    /// actor 缺 `Inventory` / `KnownRecipes` / `Attributes`。
+    /// actor 缺 `Inventory` / `KnownRecipes` / `Level`。
     ActorMissingComponents,
     /// 已经有一个 `CraftingJob`。
     JobInProgress,
@@ -81,7 +81,7 @@ pub enum CraftFailReason {
     WorkbenchTierTooLow,
     /// 附魔目标缺失：`Enchanting` 配方没声明 `target`，或 target 槽不在材料清单里。
     MissingTarget,
-    /// `Attributes.level` 低于配方技能需求（v1 用角色等级近似制造技能等级）。
+    /// `Level` 低于配方技能需求（v1 用角色等级近似制造技能等级）。
     SkillLevelTooLow,
     /// 材料数量不足。
     MissingIngredients,
@@ -121,13 +121,13 @@ pub fn craft_start_system(
     mut commands: Commands,
     mut requests: MessageReader<CraftRequest>,
     recipes: Res<Assets<RecipeAsset>>,
-    actors: Query<(&Inventory, &KnownRecipes, &Attributes, Option<&CraftingJob>)>,
+    actors: Query<(&Inventory, &KnownRecipes, &Level, Option<&CraftingJob>)>,
     workbenches: Query<&Workbench>,
     mut failures: MessageWriter<CraftFailed>,
 ) {
     for request in requests.read() {
         let actor = request.actor;
-        let Ok((inventory, known, attributes, job)) = actors.get(actor) else {
+        let Ok((inventory, known, level, job)) = actors.get(actor) else {
             failures.write(CraftFailed {
                 actor,
                 reason: CraftFailReason::ActorMissingComponents,
@@ -150,14 +150,7 @@ pub fn craft_start_system(
         };
 
         let workbench = workbenches.get(request.workbench).ok();
-        let verdict = validate_craft(
-            recipe,
-            &request.recipe,
-            inventory,
-            known,
-            attributes,
-            workbench,
-        );
+        let verdict = validate_craft(recipe, &request.recipe, inventory, known, level, workbench);
         match verdict {
             Ok(()) => {
                 commands
@@ -177,7 +170,7 @@ fn validate_craft(
     recipe_handle: &Handle<RecipeAsset>,
     inventory: &Inventory,
     known: &KnownRecipes,
-    attributes: &Attributes,
+    level: &Level,
     workbench: Option<&Workbench>,
 ) -> Result<(), CraftFailReason> {
     if !known.knows(recipe_handle) {
@@ -212,7 +205,7 @@ fn validate_craft(
         _ => {}
     }
 
-    if attributes.level < recipe.skill.level {
+    if level.0 < recipe.skill.level {
         return Err(CraftFailReason::SkillLevelTooLow);
     }
 

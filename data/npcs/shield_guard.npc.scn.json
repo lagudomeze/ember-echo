@@ -43,19 +43,10 @@
   },
   {
     "combat_stats": {
-      "accuracy": 22,
-      "evasion": 12,
-      "armor": 7,
       "hardiness": 0.45,
       "crit_chance": 0.05,
       "crit_mult": 1.6,
       "speed": 1.0,
-      "physical_power": 18,
-      "spell_power": 14,
-      "mind_power": 14,
-      "physical_save": 17,
-      "spell_save": 14,
-      "mind_save": 14,
       "armor_pen": 0
     }
   },

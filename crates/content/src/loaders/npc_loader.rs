@@ -24,11 +24,11 @@ use serde::Deserialize;
 use crate::asset::{
     SceneComponents, ai_path, insert_component, object_path, read_json, talent_path,
 };
+use crate::attributes::{self, AttributesProps};
 use crate::combat::talent_book::TalentBook;
 use crate::components::{
-    AiBrain, Attributes, AttributesProps, CasterResources, CasterResourcesProps, CombatStats,
-    CombatStatsProps, DamageReduction, Faction, Health, HealthProps, Loadout, Penetrations,
-    ReductionEntry, ResistEntry, Resistances,
+    AiBrain, CasterResources, CasterResourcesProps, CombatStats, CombatStatsProps, DamageReduction,
+    Faction, Health, HealthProps, Loadout, Penetrations, ReductionEntry, ResistEntry, Resistances,
 };
 use crate::loaders::ai_loader::AiProfileAsset;
 use crate::loaders::object_loader::ObjectAsset;
@@ -109,7 +109,7 @@ impl Scene for NpcComp {
                 bsn! { name }.resolve(context, scene)
             }
             NpcComp::Health(props) => Health::scene(props).resolve(context, scene),
-            NpcComp::Attributes(props) => Attributes::scene(props).resolve(context, scene),
+            NpcComp::Attributes(props) => attributes::scene(props).resolve(context, scene),
             NpcComp::Faction(props) => {
                 let faction = props.kind;
                 bsn! { faction }.resolve(context, scene)

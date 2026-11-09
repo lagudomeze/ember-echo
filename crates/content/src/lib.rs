@@ -5,11 +5,13 @@
 //!
 //! - 资产：`data/**.scn.json`（JSON + 复合扩展名）
 //! - loader：`loaders/`，每个领域一个文件，产出领域 `Asset` 或 `ScenePatch`
-//! - 运行时：`combat/`（施法/反应/打断）、`voxel/`（查询）、`crafting/`（制造）
+//! - 运行时：`attributes`（主属性→二级属性派生链）、`combat/`（施法/反应/打断）、
+//!   `voxel/`（查询）、`crafting/`（制造）
 //!
 //! 本 crate 不含渲染/窗口；`ContentPlugin` 只做资产与固定步长系统接线。
 
 pub mod asset;
+pub mod attributes;
 pub mod combat;
 pub mod components;
 pub mod crafting;
