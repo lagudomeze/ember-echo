@@ -1,0 +1,12 @@
+{
+  "id": "ranged",
+  "name": "远程风筝",
+  "aggression": 0.6,
+  "preferred_range": 6,
+  "flee_hp_pct": 0.25,
+  "reaction_chance": 0.4,
+  "skills": [
+    { "talent": "goblin_shot", "priority": 10, "range": 10 }
+  ],
+  "reaction_talents": [ "dodge" ]
+}

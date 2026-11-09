@@ -1,0 +1,7 @@
+{
+  "id": "acid",
+  "name": "酸蚀",
+  "power_kind": "spell",
+  "resist_key": "acid_res",
+  "environmental": false
+}

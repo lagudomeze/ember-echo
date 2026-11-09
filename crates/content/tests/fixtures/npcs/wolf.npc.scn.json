@@ -1,0 +1,5 @@
+[
+  { "Health": { "max": 32.0 } },
+  { "Npc": { "name": "wolf", "level": 3 } },
+  { "TalentRef": { "path": "talents/bite.talent.json" } }
+]

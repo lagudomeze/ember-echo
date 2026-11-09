@@ -1,0 +1,54 @@
+{
+  "id": "dodge",
+  "name": "闪避",
+  "class_id": "common",
+  "branch": "reaction",
+  "kind": "reaction",
+  "damage_type": "physical",
+  "base_damage": 0,
+  "scaling": "none",
+  "levels": {
+    "max_level": 1,
+    "damage_curve": [
+      1.0
+    ],
+    "cooldown_curve": [
+      1.0
+    ]
+  },
+  "windup": 0.5,
+  "active": 0.0,
+  "recovery": 0.0,
+  "cooldown": 3.0,
+  "cooldown_from": "windup_start",
+  "interrupt_class": "none",
+  "interrupt_cooldown": 0.0,
+  "react": {
+    "kind": "dodge",
+    "unlock_level": 3,
+    "window": 0.5,
+    "cost": {
+      "kind": "reaction_points",
+      "base": 1,
+      "per_level": 0.0
+    },
+    "cooldown": 3.0
+  },
+  "resource_cost": {
+    "kind": "reaction_points",
+    "base": 1,
+    "per_level": 0.0
+  },
+  "targeting": {
+    "mode": "self",
+    "shape": {
+      "kind": "point"
+    },
+    "range": 0,
+    "metric": "chebyshev"
+  },
+  "projectile": null,
+  "applies": [],
+  "variants": [],
+  "requires_chain": null
+}

@@ -1,0 +1,12 @@
+{
+  "id": "melee",
+  "name": "近战冲锋",
+  "aggression": 0.8,
+  "preferred_range": 1,
+  "flee_hp_pct": 0.1,
+  "reaction_chance": 0.3,
+  "skills": [
+    { "talent": "beast_bite", "priority": 10, "range": 1 }
+  ],
+  "reaction_talents": [ "block" ]
+}

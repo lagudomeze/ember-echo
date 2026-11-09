@@ -1,0 +1,4 @@
+[
+  { "Health": { "max": 20.0 } },
+  { "TalentRef": { "path": "talents/ember.talent.json" } }
+]

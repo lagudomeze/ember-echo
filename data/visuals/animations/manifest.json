@@ -1,0 +1,46 @@
+[
+  {
+    "name": "shield_guard",
+    "asset_id": 11,
+    "action_id": 8,
+    "frame_count": 16,
+    "duration_ms": 125,
+    "cell": "59x66",
+    "sheet_png": "animations/shield_guard/sheet.png",
+    "sheet_json": "animations/shield_guard/sheet.json",
+    "preview": "animations/shield_guard/preview.png"
+  },
+  {
+    "name": "goblin_archer",
+    "asset_id": 10,
+    "action_id": 7,
+    "frame_count": 17,
+    "duration_ms": 118,
+    "cell": "56x66",
+    "sheet_png": "animations/goblin_archer/sheet.png",
+    "sheet_json": "animations/goblin_archer/sheet.json",
+    "preview": "animations/goblin_archer/preview.png"
+  },
+  {
+    "name": "wolf",
+    "asset_id": 9,
+    "action_id": 6,
+    "frame_count": 14,
+    "duration_ms": 143,
+    "cell": "66x66",
+    "sheet_png": "animations/wolf/sheet.png",
+    "sheet_json": "animations/wolf/sheet.json",
+    "preview": "animations/wolf/preview.png"
+  },
+  {
+    "name": "player_pyromancer",
+    "asset_id": 8,
+    "action_id": 5,
+    "frame_count": 14,
+    "duration_ms": 143,
+    "cell": "43x66",
+    "sheet_png": "animations/player_pyromancer/sheet.png",
+    "sheet_json": "animations/player_pyromancer/sheet.json",
+    "preview": "animations/player_pyromancer/preview.png"
+  }
+]

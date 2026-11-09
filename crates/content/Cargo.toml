@@ -1,0 +1,15 @@
+[package]
+name = "content"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "配置化内容层：资产目录 + 领域 loader + 私有 enum，把游戏数值搬进 data/*.scn.json"
+
+[dependencies]
+bevy.workspace = true
+game = { path = "../game" }
+prototype = { path = "../prototype" }
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,17 @@
+{
+  "id": "ember_ore",
+  "name": "余烬矿石",
+  "kind": "material",
+  "slot": "none",
+  "tier": 1,
+  "requires_level": 1,
+  "damage": 0,
+  "armor": 0,
+  "accuracy": 0,
+  "evasion": 0,
+  "modifiers": [],
+  "material_tag": "ore",
+  "quality": 1,
+  "magic_tag": null,
+  "description": "火属性稀有矿石"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "mental",
+  "name": "精神",
+  "power_kind": "mind",
+  "resist_key": "mental_res",
+  "environmental": false
+}

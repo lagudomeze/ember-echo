@@ -1,0 +1,7 @@
+{
+  "id": "shock",
+  "name": "闪电",
+  "power_kind": "spell",
+  "resist_key": "shock_res",
+  "environmental": false
+}

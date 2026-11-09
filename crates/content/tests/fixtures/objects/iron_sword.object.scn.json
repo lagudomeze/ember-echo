@@ -1,0 +1,19 @@
+{
+  "id": "iron_sword",
+  "name": "铁剑",
+  "kind": "weapon",
+  "slot": "main_hand",
+  "tier": 1,
+  "requires_level": 1,
+  "damage": 11,
+  "armor": 0,
+  "accuracy": 2,
+  "evasion": 0,
+  "modifiers": [
+    { "stat": "strength", "op": "add", "value": 2 }
+  ],
+  "material_tag": null,
+  "quality": 1,
+  "magic_tag": null,
+  "description": "第一幕制式武器"
+}

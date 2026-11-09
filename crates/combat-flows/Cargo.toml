@@ -1,0 +1,16 @@
+[package]
+name = "combat-flows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "ToME4 风格战斗流程复现：验证 prototype 机制层是否够用"
+
+[dependencies]
+prototype = { path = "../prototype" }
+bevy_ecs.workspace = true
+rand.workspace = true
+
+[dev-dependencies]
+bevy_app.workspace = true

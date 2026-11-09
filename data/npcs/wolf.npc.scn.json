@@ -1,0 +1,69 @@
+[
+  {
+    "name": "狼"
+  },
+  {
+    "health": {
+      "max": 43
+    }
+  },
+  {
+    "attributes": {
+      "level": 1,
+      "strength": 14,
+      "dexterity": 12,
+      "constitution": 10,
+      "willpower": 6
+    }
+  },
+  {
+    "faction": {
+      "kind": "hostile"
+    }
+  },
+  {
+    "talent_book": {
+      "talents": [
+        "beast_bite"
+      ]
+    }
+  },
+  {
+    "ai_brain": {
+      "profile": "melee"
+    }
+  },
+  {
+    "loadout": {
+      "weapon": null,
+      "armor": null,
+      "accessory": null
+    }
+  },
+  {
+    "combat_stats": {
+      "accuracy": 23,
+      "evasion": 15,
+      "armor": 4,
+      "hardiness": 0.3,
+      "crit_chance": 0.05,
+      "crit_mult": 1.6,
+      "speed": 1.0,
+      "physical_power": 17,
+      "spell_power": 13,
+      "mind_power": 13,
+      "physical_save": 15,
+      "spell_save": 13,
+      "mind_save": 13,
+      "armor_pen": 0
+    }
+  },
+  {
+    "penetrations": [
+      {
+        "key": "physical",
+        "percent": 0.05
+      }
+    ]
+  }
+]

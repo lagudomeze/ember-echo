@@ -1,0 +1,54 @@
+{
+  "id": "execution_ember",
+  "name": "处决·烬",
+  "class_id": "pyromancer",
+  "branch": "scorched",
+  "kind": "channel",
+  "damage_type": "fire",
+  "base_damage": 33,
+  "scaling": "player_dpr",
+  "levels": {
+    "max_level": 5,
+    "damage_curve": [
+      1.0,
+      1.2,
+      1.4,
+      1.6,
+      1.8
+    ],
+    "cooldown_curve": [
+      1.0,
+      0.9,
+      0.9,
+      0.9,
+      0.9
+    ]
+  },
+  "windup": 2.1,
+  "active": 0.2,
+  "recovery": 0.0,
+  "cooldown": 6.0,
+  "cooldown_from": "windup_start",
+  "interrupt_class": "magical",
+  "interrupt_cooldown": 3.0,
+  "react": null,
+  "resource_cost": {
+    "kind": "mana",
+    "base": 20,
+    "per_level": 2.0
+  },
+  "targeting": {
+    "mode": "unit",
+    "shape": {
+      "kind": "point"
+    },
+    "range": 3,
+    "metric": "chebyshev"
+  },
+  "projectile": null,
+  "applies": [],
+  "variants": [
+    "decapitation"
+  ],
+  "requires_chain": 3
+}

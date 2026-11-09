@@ -1,0 +1,18 @@
+{
+  "id": "recipe_ember_heart",
+  "name": "附魔余烬之心",
+  "kind": "enchanting",
+  "tier": 2,
+  "target": "catalyst",
+  "inputs": [
+    { "slot": "essence", "object": "ember_essence", "count": 4 },
+    { "slot": "catalyst", "object": "ember_ring", "count": 1 },
+    { "slot": "leather", "object": "wolf_pelt", "count": 1 }
+  ],
+  "output": { "object": "ember_heart", "count": 1 },
+  "byproducts": [],
+  "workbench": "enchanting_altar",
+  "skill": { "kind": "enchanting", "level": 2 },
+  "time": 20.0,
+  "description": "以余烬指环为触媒的第一幕传说。"
+}

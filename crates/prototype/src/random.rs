@@ -25,7 +25,7 @@ use std::{
 };
 
 use bevy_ecs::resource::Resource;
-use rand::{rngs::StdRng, Rng, SeedableRng};
+use rand::{Rng, RngExt, SeedableRng, rngs::StdRng};
 
 // ---------------------------------------------------------------------------
 // Random：随机源
