@@ -24,7 +24,7 @@ mod units;
 use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance};
 
-use asset::{AssetType, SceneMeta};
+use asset::{AssetType, SceneLoader, SceneMeta};
 use items::{ItemDamage, ItemSlot};
 use units::{
     Constitution, Dexterity, DisplayName, Faction, HealthValue, ManaValue, Strength, Valo,
@@ -171,8 +171,8 @@ fn main() {
     App::new()
         .add_plugins(DefaultPlugins)
         .init_asset::<SceneMeta>()
-        .register_asset_loader(units::UnitLoader)
-        .register_asset_loader(items::ItemLoader)
+        .register_asset_loader(SceneLoader::<units::UnitComp>::default())
+        .register_asset_loader(SceneLoader::<items::ItemComp>::default())
         .init_resource::<DemoState>()
         .add_systems(Startup, load_assets)
         .add_systems(
@@ -216,8 +216,8 @@ mod runtime_tests {
             ScenePlugin,
         ));
         app.init_asset::<SceneMeta>()
-            .register_asset_loader(units::UnitLoader)
-            .register_asset_loader(items::ItemLoader)
+            .register_asset_loader(SceneLoader::<units::UnitComp>::default())
+            .register_asset_loader(SceneLoader::<items::ItemComp>::default())
             .init_resource::<DemoState>()
             .add_systems(Startup, load_assets)
             .add_systems(
