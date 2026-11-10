@@ -22,8 +22,9 @@ mod items;
 mod units;
 
 use bevy::prelude::*;
+use bevy::scene::ScenePatch;
 
-use asset::{AssetType, SceneAsset, SceneLayers, SceneMeta, apply_scene_layers};
+use asset::{AssetType, SceneLayers, SceneMeta, apply_scene_layers};
 use items::{ItemDamage, ItemSlot};
 use units::{
     Constitution, Dexterity, DisplayName, Faction, HealthValue, ManaValue, Strength, Valo,
@@ -35,7 +36,7 @@ const SPAWN_PLAN: [(AssetType, &str); 2] = [(AssetType::Unit, "hero"), (AssetTyp
 #[derive(Resource)]
 struct DemoScenes {
     /// 场景本体（主资产）。
-    scenes: Vec<Handle<SceneAsset>>,
+    scenes: Vec<Handle<ScenePatch>>,
     /// 展示信息（标记子资产）——单独保留句柄，避免资产被卸载。
     metas: Vec<Handle<SceneMeta>>,
 }
@@ -49,7 +50,7 @@ struct DemoState {
 fn load_assets(mut commands: Commands, assets: Res<AssetServer>) {
     let scenes = SPAWN_PLAN
         .iter()
-        .map(|(ty, id)| assets.load::<SceneAsset>(ty.path(id)))
+        .map(|(ty, id)| assets.load::<ScenePatch>(ty.path(id)))
         .collect();
     let metas = SPAWN_PLAN
         .iter()
@@ -62,7 +63,7 @@ fn load_assets(mut commands: Commands, assets: Res<AssetServer>) {
 fn spawn_when_ready(
     mut commands: Commands,
     server: Res<AssetServer>,
-    scenes: Res<Assets<SceneAsset>>,
+    scenes: Res<Assets<ScenePatch>>,
     demo: Res<DemoScenes>,
     mut state: ResMut<DemoState>,
 ) {
@@ -84,7 +85,7 @@ fn spawn_when_ready(
         {
             info!("🌱 生成 {}/{}", ty.dir(), id);
         }
-        commands.spawn(SceneLayers(vec![handle.clone()]));
+        commands.spawn(SceneLayers(handle.clone()));
     }
     state.spawned = true;
 }
@@ -169,7 +170,6 @@ fn verify_item(items: ItemParts) {
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins)
-        .init_asset::<SceneAsset>()
         .init_asset::<SceneMeta>()
         .register_asset_loader(units::UnitLoader)
         .register_asset_loader(items::ItemLoader)
@@ -221,8 +221,7 @@ mod runtime_tests {
             },
             ScenePlugin,
         ));
-        app.init_asset::<SceneAsset>()
-            .init_asset::<SceneMeta>()
+        app.init_asset::<SceneMeta>()
             .register_asset_loader(units::UnitLoader)
             .register_asset_loader(items::ItemLoader)
             .init_resource::<DemoState>()
@@ -327,7 +326,7 @@ mod runtime_tests {
         let mut app = build_app();
         drive(&mut app, "scene 资产", |app| {
             let demo = app.world().resource::<DemoScenes>();
-            let scenes = app.world().resource::<Assets<SceneAsset>>();
+            let scenes = app.world().resource::<Assets<ScenePatch>>();
             demo.scenes
                 .iter()
                 .all(|handle| scenes.get(handle).is_some())

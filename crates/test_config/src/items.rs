@@ -87,7 +87,7 @@ const EXTENSIONS: [&str; 1] = [AssetType::Item.suffix()];
 pub(crate) struct ItemLoader;
 
 impl AssetLoader for ItemLoader {
-    type Asset = crate::asset::SceneAsset;
+    type Asset = bevy::scene::ScenePatch;
     type Settings = ();
     type Error = std::io::Error;
 
