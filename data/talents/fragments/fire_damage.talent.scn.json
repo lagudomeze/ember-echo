@@ -1,0 +1,6 @@
+{
+  "meta": { "id": "fire_damage", "name": "火焰伤害" },
+  "scenes": [
+    { "damage": { "type": "fire", "base": 13, "scaling": "player_dpr" } }
+  ]
+}

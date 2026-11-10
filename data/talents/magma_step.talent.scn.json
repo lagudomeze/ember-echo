@@ -1,59 +1,81 @@
 {
-  "id": "magma_step",
-  "name": "熔岩步",
-  "class_id": "pyromancer",
-  "branch": "scorched",
-  "kind": "instant",
-  "damage_type": "fire",
-  "base_damage": 6,
-  "scaling": "player_dpr",
-  "levels": {
-    "max_level": 5,
-    "damage_curve": [
-      1.0,
-      1.2,
-      1.4,
-      1.6,
-      1.8
-    ],
-    "cooldown_curve": [
-      1.0,
-      0.9,
-      0.9,
-      0.9,
-      0.9
-    ]
+  "meta": {
+    "id": "magma_step",
+    "name": "熔岩步",
+    "class_id": "pyromancer",
+    "branch": "scorched"
   },
-  "windup": 0.2,
-  "active": 0.0,
-  "recovery": 0.4,
-  "cooldown": 5.0,
-  "cooldown_from": "windup_start",
-  "interrupt_class": "magical",
-  "interrupt_cooldown": 2.5,
-  "react": null,
-  "resource_cost": {
-    "kind": "mana",
-    "base": 8,
-    "per_level": 2.0
-  },
-  "targeting": {
-    "mode": "move",
-    "shape": {
-      "kind": "line",
-      "len": 2,
-      "width": 1
-    },
-    "range": 2,
-    "metric": "chebyshev"
-  },
-  "projectile": null,
-  "applies": [
+  "scenes": [
     {
-      "effect": "burning",
-      "stacks": 1
+      "kind": "instant"
+    },
+    {
+      "damage": {
+        "type": "fire",
+        "base": 6,
+        "scaling": "player_dpr"
+      }
+    },
+    {
+      "timing": {
+        "windup": 0.2,
+        "active": 0.0,
+        "recovery": 0.4
+      }
+    },
+    {
+      "cooldown": {
+        "seconds": 5.0,
+        "from": "windup_start",
+        "interrupt": 2.5,
+        "interrupt_class": "magical"
+      }
+    },
+    {
+      "cost": {
+        "kind": "mana",
+        "base": 8,
+        "per_level": 2.0
+      }
+    },
+    {
+      "targeting": {
+        "mode": "move",
+        "shape": {
+          "kind": "line",
+          "len": 2,
+          "width": 1
+        },
+        "range": 2,
+        "metric": "chebyshev"
+      }
+    },
+    {
+      "applies": [
+        {
+          "effect": "burning",
+          "stacks": 1
+        }
+      ]
+    },
+    {
+      "levels": {
+        "max_level": 5,
+        "damage_curve": [
+          1.0,
+          1.2,
+          1.4,
+          1.6,
+          1.8
+        ],
+        "cooldown_curve": [
+          1.0,
+          0.9,
+          0.9,
+          0.9,
+          0.9
+        ]
+      }
     }
-  ],
-  "variants": [],
-  "requires_chain": null
+  ]
 }

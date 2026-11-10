@@ -1,58 +1,86 @@
 {
-  "id": "meteor",
-  "name": "陨落",
-  "class_id": "pyromancer",
-  "branch": "ember",
-  "kind": "channel",
-  "damage_type": "fire",
-  "base_damage": 22,
-  "scaling": "player_dpr",
-  "levels": {
-    "max_level": 5,
-    "damage_curve": [
-      1.0,
-      1.2,
-      1.4,
-      1.6,
-      1.8
-    ],
-    "cooldown_curve": [
-      1.0,
-      0.9,
-      0.9,
-      0.9,
-      0.9
-    ]
+  "meta": {
+    "id": "meteor",
+    "name": "陨落",
+    "class_id": "pyromancer",
+    "branch": "ember"
   },
-  "windup": 2.4,
-  "active": 0.2,
-  "recovery": 0.0,
-  "cooldown": 8.0,
-  "cooldown_from": "windup_start",
-  "interrupt_class": "magical",
-  "interrupt_cooldown": 4.0,
-  "react": null,
-  "resource_cost": {
-    "kind": "mana",
-    "base": 24,
-    "per_level": 2.0
-  },
-  "targeting": {
-    "mode": "ground",
-    "shape": {
-      "kind": "circle",
-      "radius": 2
+  "scenes": [
+    {
+      "kind": "channel"
     },
-    "range": 10,
-    "metric": "chebyshev"
-  },
-  "projectile": {
-    "behavior": "lobbed",
-    "speed": 3.0
-  },
-  "applies": [],
-  "variants": [
-    "ashen_extinction"
-  ],
-  "requires_chain": 3
+    {
+      "damage": {
+        "type": "fire",
+        "base": 22,
+        "scaling": "player_dpr"
+      }
+    },
+    {
+      "timing": {
+        "windup": 2.4,
+        "active": 0.2,
+        "recovery": 0.0
+      }
+    },
+    {
+      "cooldown": {
+        "seconds": 8.0,
+        "from": "windup_start",
+        "interrupt": 4.0,
+        "interrupt_class": "magical"
+      }
+    },
+    {
+      "cost": {
+        "kind": "mana",
+        "base": 24,
+        "per_level": 2.0
+      }
+    },
+    {
+      "targeting": {
+        "mode": "ground",
+        "shape": {
+          "kind": "circle",
+          "radius": 2
+        },
+        "range": 10,
+        "metric": "chebyshev"
+      }
+    },
+    {
+      "projectile": {
+        "behavior": "lobbed",
+        "speed": 3.0
+      }
+    },
+    {
+      "levels": {
+        "max_level": 5,
+        "damage_curve": [
+          1.0,
+          1.2,
+          1.4,
+          1.6,
+          1.8
+        ],
+        "cooldown_curve": [
+          1.0,
+          0.9,
+          0.9,
+          0.9,
+          0.9
+        ]
+      }
+    },
+    {
+      "variants": [
+        "ashen_extinction"
+      ]
+    },
+    {
+      "requires_chain": 3
+    }
+  ]
 }

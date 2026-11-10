@@ -1,0 +1,6 @@
+{
+  "meta": { "id": "lobbed_projectile", "name": "抛射" },
+  "scenes": [
+    { "projectile": { "behavior": "lobbed", "speed": 3.0 } }
+  ]
+}

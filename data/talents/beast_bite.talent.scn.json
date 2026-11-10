@@ -1,44 +1,63 @@
 {
-  "id": "beast_bite",
-  "name": "撕咬",
-  "class_id": "monster",
-  "branch": "monster",
-  "kind": "instant",
-  "damage_type": "physical",
-  "base_damage": 5,
-  "scaling": "monster_dpr",
-  "levels": {
-    "max_level": 1,
-    "damage_curve": [
-      1.0
-    ],
-    "cooldown_curve": [
-      1.0
-    ]
+  "meta": {
+    "id": "beast_bite",
+    "name": "撕咬",
+    "class_id": "monster",
+    "branch": "monster"
   },
-  "windup": 0.2,
-  "active": 0.0,
-  "recovery": 0.5,
-  "cooldown": 0.0,
-  "cooldown_from": "windup_start",
-  "interrupt_class": "physical",
-  "interrupt_cooldown": 0.0,
-  "react": null,
-  "resource_cost": {
-    "kind": "stamina",
-    "base": 0,
-    "per_level": 0.0
-  },
-  "targeting": {
-    "mode": "unit",
-    "shape": {
-      "kind": "point"
+  "scenes": [
+    {
+      "kind": "instant"
     },
-    "range": 1,
-    "metric": "chebyshev"
-  },
-  "projectile": null,
-  "applies": [],
-  "variants": [],
-  "requires_chain": null
+    {
+      "damage": {
+        "type": "physical",
+        "base": 5,
+        "scaling": "monster_dpr"
+      }
+    },
+    {
+      "timing": {
+        "windup": 0.2,
+        "active": 0.0,
+        "recovery": 0.5
+      }
+    },
+    {
+      "cooldown": {
+        "seconds": 0.0,
+        "from": "windup_start",
+        "interrupt": 0.0,
+        "interrupt_class": "physical"
+      }
+    },
+    {
+      "cost": {
+        "kind": "stamina",
+        "base": 0,
+        "per_level": 0.0
+      }
+    },
+    {
+      "targeting": {
+        "mode": "unit",
+        "shape": {
+          "kind": "point"
+        },
+        "range": 1,
+        "metric": "chebyshev"
+      }
+    },
+    {
+      "levels": {
+        "max_level": 1,
+        "damage_curve": [
+          1.0
+        ],
+        "cooldown_curve": [
+          1.0
+        ]
+      }
+    }
+  ]
 }

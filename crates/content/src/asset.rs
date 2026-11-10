@@ -336,3 +336,130 @@ impl<B: Bundle + Clone> Scene for BundleScene<B> {
 pub fn bundle_scene<B: Bundle + Clone>(bundle: B) -> BundleScene<B> {
     BundleScene(bundle)
 }
+
+// ---------------------------------------------------------------------------
+// 配置信封：`{ meta, scenes }`
+//
+// `scenes` 里每条要么是一个「单键对象」（`{ "damage": {..} }`），要么是
+// `{"include": {"type": "talent", "id": "fragments/fire_damage"}}`。
+// include 在**类型化之前**展开，随后按 key 合并成一个对象——后出现的覆盖先出现的。
+// 这与实体场景的组合是同一套语义（声明顺序 = 覆盖顺序），只是产物是数据而不是组件。
+// ---------------------------------------------------------------------------
+
+/// include 的最大嵌套深度。
+pub const MAX_INCLUDE_DEPTH: usize = 16;
+
+/// 一个配置文件的内容。
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct SceneFile {
+    /// 领域自定义的元信息（id / name / …）；不参与合并。
+    #[serde(default)]
+    pub meta: serde_json::Value,
+    pub scenes: Vec<serde_json::Value>,
+}
+
+/// `{ "include": { "type": "talent", "id": "fragments/fire_damage" } }`
+#[derive(Debug, Deserialize)]
+struct IncludeSpec {
+    #[serde(rename = "type")]
+    kind: String,
+    id: String,
+}
+
+/// 读 `{ meta, scenes }`，展开 include 并把所有条目合并成**一个对象**。
+///
+/// 返回 `(meta, merged)`；`dir`/`suffix` 是领域的路径约定（如 `talents` +
+/// `talent.scn.json`），include 只能指向同领域文件。
+pub async fn compose_scene_file(
+    load_context: &mut LoadContext<'_>,
+    dir: &str,
+    suffix: &str,
+    reader: &mut dyn Reader,
+) -> io::Result<(serde_json::Value, serde_json::Value)> {
+    let kind = suffix.trim_end_matches(".scn.json");
+    let mut content = String::new();
+    reader.read_to_string(&mut content).await?;
+    let file: SceneFile = serde_json::from_str(&content).map_err(invalid_data)?;
+
+    let mut merged = serde_json::Map::new();
+    let mut stack = Vec::new();
+    expand_into(
+        load_context,
+        dir,
+        suffix,
+        kind,
+        &file.scenes,
+        &mut merged,
+        &mut stack,
+    )
+    .await?;
+    Ok((file.meta, serde_json::Value::Object(merged)))
+}
+
+async fn expand_into(
+    load_context: &mut LoadContext<'_>,
+    dir: &str,
+    suffix: &str,
+    kind: &str,
+    scenes: &[serde_json::Value],
+    merged: &mut serde_json::Map<String, serde_json::Value>,
+    stack: &mut Vec<String>,
+) -> io::Result<()> {
+    for entry in scenes {
+        if let Some(include) = entry.get("include") {
+            let spec: IncludeSpec =
+                serde_json::from_value(include.clone()).map_err(invalid_data)?;
+            if spec.kind != kind {
+                return Err(Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("{kind} 领域不能 include {} 领域的 `{}`", spec.kind, spec.id),
+                ));
+            }
+            if stack.iter().any(|id| id == &spec.id) {
+                let mut chain = stack.clone();
+                chain.push(spec.id.clone());
+                return Err(Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("include 成环：{}", chain.join(" → ")),
+                ));
+            }
+            if stack.len() >= MAX_INCLUDE_DEPTH {
+                return Err(Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("include 深度超过 {MAX_INCLUDE_DEPTH}（在 `{}`）", spec.id),
+                ));
+            }
+            let path = format!("{dir}/{}.{suffix}", spec.id);
+            let bytes = load_context
+                .read_asset_bytes(path.clone())
+                .await
+                .map_err(|error| Error::other(format!("读取 {path} 失败：{error}")))?;
+            let child: SceneFile = serde_json::from_slice(&bytes)
+                .map_err(|error| Error::other(format!("解析 {path} 失败：{error}")))?;
+            stack.push(spec.id);
+            Box::pin(expand_into(
+                load_context,
+                dir,
+                suffix,
+                kind,
+                &child.scenes,
+                merged,
+                stack,
+            ))
+            .await?;
+            stack.pop();
+        } else {
+            let object = entry.as_object().ok_or_else(|| {
+                Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("scenes 的条目必须是对象：{entry}"),
+                )
+            })?;
+            for (key, value) in object {
+                // 后出现的覆盖先出现的——与实体场景"后声明赢"一致。
+                merged.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    Ok(())
+}

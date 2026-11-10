@@ -15,7 +15,7 @@ use prototype::resource::PoolViewMutItem;
 use prototype::value::Value;
 use serde::Deserialize;
 
-use crate::asset::{damage_path, effect_path, read_json, variant_path};
+use crate::asset::{compose_scene_file, damage_path, effect_path, invalid_data, variant_path};
 use crate::loaders::damage_loader::DamageTypeAsset;
 use crate::loaders::effect_loader::EffectAsset;
 use crate::loaders::variant_loader::VariantAsset;
@@ -377,52 +377,58 @@ impl TalentAsset {
 // loader
 // ---------------------------------------------------------------------------
 
-/// JSON 原始形态：跨领域引用是 id 字符串，loader 里再解析成 `Handle`。
-#[derive(Debug, Deserialize)]
-struct TalentFile {
+/// `meta` 里的字段（不参与合并，也不进实体）。
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct TalentMeta {
     id: String,
     name: String,
-    #[serde(default)]
     class_id: String,
-    #[serde(default)]
     branch: String,
-    kind: TalentKind,
-    #[serde(default)]
-    damage_type: Option<String>,
-    #[serde(default)]
-    base_damage: i32,
-    #[serde(default)]
-    scaling: ScalingCurve,
-    #[serde(default)]
-    levels: TalentLevels,
-    #[serde(default)]
-    windup: f32,
-    #[serde(default)]
-    active: f32,
-    #[serde(default)]
-    recovery: f32,
-    #[serde(default)]
-    cooldown: f32,
-    #[serde(default)]
-    cooldown_from: CooldownFrom,
-    #[serde(default)]
-    interrupt_class: InterruptClass,
-    #[serde(default)]
-    interrupt_cooldown: Option<f32>,
-    #[serde(default)]
-    react: Option<ReactSpec>,
-    #[serde(default)]
-    resource_cost: ResourceCost,
-    #[serde(default)]
-    targeting: TargetingSpec,
-    #[serde(default)]
+}
+
+/// 合并后的字段组：每组对应 `scenes` 里的一条指令。
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct TalentFile {
+    kind: Option<TalentKind>,
+    damage: Option<DamageGroup>,
+    timing: Option<TimingGroup>,
+    cooldown: Option<CooldownGroup>,
+    cost: Option<ResourceCost>,
+    targeting: Option<TargetingSpec>,
     projectile: Option<ProjectileSpec>,
-    #[serde(default)]
-    applies: Vec<RawEffectApply>,
-    #[serde(default)]
-    variants: Vec<String>,
-    #[serde(default)]
+    applies: Option<Vec<RawEffectApply>>,
+    levels: Option<TalentLevels>,
+    react: Option<ReactSpec>,
+    variants: Option<Vec<String>>,
     requires_chain: Option<u32>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct DamageGroup {
+    #[serde(rename = "type")]
+    damage_type: Option<String>,
+    base: i32,
+    scaling: ScalingCurve,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct TimingGroup {
+    windup: f32,
+    active: f32,
+    recovery: f32,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct CooldownGroup {
+    seconds: f32,
+    from: CooldownFrom,
+    interrupt: Option<f32>,
+    interrupt_class: InterruptClass,
 }
 
 #[derive(Debug, Deserialize)]
@@ -437,13 +443,22 @@ fn one_stack() -> u8 {
 }
 
 impl TalentFile {
-    fn resolve(self, load_context: &mut LoadContext<'_>) -> Result<TalentAsset, io::Error> {
-        let damage_type = self
+    fn build(
+        self,
+        meta: TalentMeta,
+        load_context: &mut LoadContext<'_>,
+    ) -> Result<TalentAsset, io::Error> {
+        let damage = self.damage.unwrap_or_default();
+        let timing = self.timing.unwrap_or_default();
+        let cooldown = self.cooldown.unwrap_or_default();
+
+        let damage_type = damage
             .damage_type
             .as_deref()
             .map(|id| load_context.load::<DamageTypeAsset>(damage_path(id)));
         let applies = self
             .applies
+            .unwrap_or_default()
             .iter()
             .map(|apply| EffectApply {
                 effect: load_context.load::<EffectAsset>(effect_path(&apply.effect)),
@@ -452,30 +467,31 @@ impl TalentFile {
             .collect();
         let variants = self
             .variants
+            .unwrap_or_default()
             .iter()
             .map(|id| load_context.load::<VariantAsset>(variant_path(id)))
             .collect();
 
         let talent = TalentAsset {
-            id: self.id,
-            name: self.name,
-            class_id: self.class_id,
-            branch: self.branch,
-            kind: self.kind,
+            id: meta.id,
+            name: meta.name,
+            class_id: meta.class_id,
+            branch: meta.branch,
+            kind: self.kind.unwrap_or_default(),
             damage_type,
-            base_damage: self.base_damage,
-            scaling: self.scaling,
-            levels: self.levels,
-            windup: self.windup,
-            active: self.active,
-            recovery: self.recovery,
-            cooldown: self.cooldown,
-            cooldown_from: self.cooldown_from,
-            interrupt_class: self.interrupt_class,
-            interrupt_cooldown: self.interrupt_cooldown.unwrap_or(self.cooldown * 0.5),
+            base_damage: damage.base,
+            scaling: damage.scaling,
+            levels: self.levels.unwrap_or_default(),
+            windup: timing.windup,
+            active: timing.active,
+            recovery: timing.recovery,
+            cooldown: cooldown.seconds,
+            cooldown_from: cooldown.from,
+            interrupt_class: cooldown.interrupt_class,
+            interrupt_cooldown: cooldown.interrupt.unwrap_or(cooldown.seconds * 0.5),
             react: self.react,
-            resource_cost: self.resource_cost,
-            targeting: self.targeting,
+            resource_cost: self.cost.unwrap_or_default(),
+            targeting: self.targeting.unwrap_or_default(),
             projectile: self.projectile,
             applies,
             variants,
@@ -506,8 +522,11 @@ impl AssetLoader for TalentLoader {
         _settings: &Self::Settings,
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
-        let file: TalentFile = read_json(reader).await?;
-        file.resolve(load_context)
+        let (meta, merged) =
+            compose_scene_file(load_context, "talents", "talent.scn.json", reader).await?;
+        let meta: TalentMeta = serde_json::from_value(meta).map_err(invalid_data)?;
+        let file: TalentFile = serde_json::from_value(merged).map_err(invalid_data)?;
+        file.build(meta, load_context)
     }
 
     fn extensions(&self) -> &[&str] {
