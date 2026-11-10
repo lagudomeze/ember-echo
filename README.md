@@ -13,7 +13,6 @@
 │   ├── prototype/       # 抽象机制层：不定义任何游戏内容
 │   ├── content/         # 唯一的规则+内容运行时：data/ 资产 + loader + 战斗/体素/制造
 │   ├── app/             # 表现层 M1：窗口/像素渲染/输入/HUD/AI 编排（可玩切片）
-│   ├── combat-flows/    # 测试夹具：用 ToME4 战斗场景检验 prototype 完备性（不参与生产）
 │   └── test_config/     # 配置化 BSN 示例（配置 → 私有 enum → ScenePatch）
 ├── data/                # 游戏内容配置（77 个 .scn.json）+ visuals/ 像素素材（PixelForge 生成）
 ├── docs/                # 设计文档
@@ -26,7 +25,7 @@
 ## 分层
 
 **只有一条运行时**：`content`。`prototype` 是它依赖的机制库，`app` 是它的表现层；
-`combat-flows` / `test_config` 是测试夹具，不参与生产。详见
+`test_config` 是 BSN 用法示例，不参与生产。详见
 [`docs/design/工程约束-v1.md`](docs/design/工程约束-v1.md)。
 
 | crate | 只允许出现 | 不能出现 |
@@ -42,10 +41,9 @@
 **新领域 = 新资产目录 + 新 loader + 私有 enum**，详细规范见
 [`docs/design/配置化内容层-v1.md`](docs/design/配置化内容层-v1.md)。
 
-`combat-flows` 是**测试夹具**：只依赖 `prototype`，用 ToME4 风格的
-命中 / 四层减伤 / 动作 / 状态 / 投射物 / 反制场景检验机制层是否够用。
-它**不产生任何被生产依赖的类型**，也不得重复定义 `content` 已有的组件——
-新功能一律落在 `content`。
+`combat-flows`（ToME4 流程验证夹具）已于 2026-11-10 删除：它的机制全部迁进
+`content`，耐久断言搬成了 `content` 的测试（尤其 `tests/scene_flow.rs` 的全链路）。
+数值规格留在 [`docs/design/战斗数值契约-v1.md`](docs/design/战斗数值契约-v1.md)。
 
 ## 机制模块
 
@@ -81,7 +79,7 @@ cargo doc --offline --open -p prototype
 - ✅ 机制层：值 / 属性 / 二级属性 / 时间 / 空间 / 随机 / 对抗 / 关系 / 动作调度
 - ✅ 配置化内容层：9 个数据领域 + NPC 场景生成 + 施法/反应/打断 + 体素查询 + 制造系统
   （`data/` 79 个配置全量加载；规范见 `docs/design/配置化内容层-v1.md`）
-- ✅ 310 个测试全绿（含 7 个迁移期差分测试），3 个 ignored
+- ✅ 241 个测试全绿（prototype 100 / content 108 / app 33），3 个 ignored
 - ✅ `cargo fmt --check` 通过、`clippy --workspace --all-targets -- -D warnings` 零警告，CI 强制
 - ✅ 分层约束有机器检查（`crates/content/tests/layering.rs`），规则见 `docs/design/工程约束-v1.md`
 - ✅ 规则层：六项主属性 → 九项二级属性的 `BaseStat → Computed → Final` 派生链（数据只写输入）
