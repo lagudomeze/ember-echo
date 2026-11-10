@@ -83,7 +83,7 @@ fn spawn_when_ready(
         if let Some(path) = server.get_path(handle.id())
             && let Some((ty, id)) = AssetType::parse_path(&path)
         {
-            info!("🌱 生成 {}/{}", ty.dir(), id);
+            info!("🌱 生成 {ty}/{id}");
         }
         commands.spawn(ScenePatchInstance(handle.clone()));
     }

@@ -44,55 +44,66 @@ use serde::de::DeserializeOwned;
 // 领域
 // ---------------------------------------------------------------------------
 
-/// 领域 = 一组 `*.{type}.scn.json` 文件 + 一个 loader。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum AssetType {
-    Unit,
-    Item,
+/// 领域表：**加一个领域只改这里一行**。
+///
+/// 类型名同时是目录名和后缀：`unit` → `unit/{id}.unit.scn.json`。
+macro_rules! domains {
+    ($($variant:ident => $name:literal),* $(,)?) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        pub(crate) enum AssetType {
+            $($variant),*
+        }
+
+        impl AssetType {
+            /// 磁盘上的类型标记（= 目录名 = 后缀前缀）。
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $name),*
+                }
+            }
+
+            /// loader 的扩展名：`unit.scn.json`。
+            pub const fn suffix(self) -> &'static str {
+                match self {
+                    $(Self::$variant => ::core::concat!($name, ".scn.json")),*
+                }
+            }
+        }
+    };
+}
+
+domains! {
+    Unit => "unit",
+    Item => "item",
 }
 
 impl AssetType {
-    /// `include.type` 的合法取值。
-    pub(crate) fn parse(text: &str) -> Result<Self, String> {
-        match text {
-            "unit" => Ok(Self::Unit),
-            "item" => Ok(Self::Item),
-            other => Err(format!("未知领域 `{other}`，可用：unit / item")),
-        }
+    /// `unit/hero.unit.scn.json`
+    pub fn path(self, id: &str) -> String {
+        format!("{self}/{id}.{}", self.suffix())
     }
 
-    pub(crate) const fn dir(self) -> &'static str {
-        match self {
-            Self::Unit => "units",
-            Self::Item => "items",
-        }
-    }
-
-    pub(crate) const fn suffix(self) -> &'static str {
-        match self {
-            Self::Unit => "unit.scn.json",
-            Self::Item => "item.scn.json",
-        }
-    }
-
-    /// 场景资产路径：`{dir}/{id}.{suffix}`。
-    pub(crate) fn path(self, id: &str) -> String {
-        format!("{}/{}.{}", self.dir(), id, self.suffix())
-    }
-
-    /// 展示信息路径：同一个文件上的标记子资产。
-    pub(crate) fn meta_path(self, id: &str) -> AssetPath<'static> {
+    /// 展示信息的路径：同一个文件上的标记子资产。
+    pub fn meta_path(self, id: &str) -> AssetPath<'static> {
         AssetPath::from(self.path(id)).with_label(META_LABEL)
     }
 
-    /// 从资产路径反推 `(领域, id)` —— 路径本身就是身份。
-    pub(crate) fn parse_path(path: &AssetPath<'_>) -> Option<(Self, String)> {
-        let text = path.path().to_str()?;
-        [Self::Unit, Self::Item].into_iter().find_map(|ty| {
-            let rest = text.strip_prefix(&format!("{}/", ty.dir()))?;
-            let id = rest.strip_suffix(&format!(".{}", ty.suffix()))?;
-            Some((ty, id.to_string()))
-        })
+    /// `unit/hero.unit.scn.json` → `(Unit, "hero")`。
+    ///
+    /// 只解析文件名里的类型标记，不枚举变体——加领域不需要改这里。
+    pub fn parse_path(path: &AssetPath<'_>) -> Option<(Self, String)> {
+        let file = path.path().file_name()?.to_str()?;
+        let rest = file.strip_suffix(".scn.json")?;
+        let (id, kind) = rest.rsplit_once('.')?;
+        let kind: Self = serde_json::from_value(kind.into()).ok()?;
+        Some((kind, id.to_string()))
+    }
+}
+
+impl std::fmt::Display for AssetType {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.as_str())
     }
 }
 
@@ -119,7 +130,9 @@ pub(crate) struct IncludeSpec {
 
 impl IncludeSpec {
     pub(crate) fn path(&self) -> Result<String, String> {
-        Ok(AssetType::parse(&self.kind)?.path(&self.id))
+        let ty: AssetType = serde_json::from_value(serde_json::Value::String(self.kind.clone()))
+            .map_err(|_| format!("未知领域 `{}`", self.kind))?;
+        Ok(ty.path(&self.id))
     }
 }
 
@@ -226,7 +239,7 @@ pub(crate) async fn load_domain<C: SceneDomain>(
 
     info!(
         "{} · {}：{} 个 include，{} 条自有指令",
-        C::TYPE.dir(),
+        C::TYPE,
         raw.meta.id,
         includes.len(),
         units.len(),
@@ -344,7 +357,7 @@ mod tests {
         };
         assert_eq!(
             spec.path().expect("合法领域"),
-            "units/base_unit.unit.scn.json"
+            "unit/base_unit.unit.scn.json"
         );
     }
 
@@ -355,10 +368,7 @@ mod tests {
             kind: "item".into(),
             id: "sword".into(),
         };
-        assert_eq!(
-            spec.path().expect("跨领域合法"),
-            "items/sword.item.scn.json"
-        );
+        assert_eq!(spec.path().expect("跨领域合法"), "item/sword.item.scn.json");
     }
 
     #[test]
@@ -377,8 +387,13 @@ mod tests {
             let path = AssetPath::from(ty.path(id));
             assert_eq!(AssetType::parse_path(&path), Some((ty, id.to_string())));
         }
+        // 身份只看文件名里的类型标记，目录不参与（目录由 `path()` 生成，习惯上一致）。
         assert_eq!(
             AssetType::parse_path(&AssetPath::from("nope/hero.unit.scn.json")),
+            Some((AssetType::Unit, "hero".to_string()))
+        );
+        assert_eq!(
+            AssetType::parse_path(&AssetPath::from("unit/hero.json")),
             None
         );
     }
