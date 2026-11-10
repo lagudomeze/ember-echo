@@ -87,7 +87,7 @@ fn rel(path: &Path) -> String {
 /// 测试里构造资产、断言 enum 取值是正常写法，不属于"跨领域 match"。
 fn production_source(path: &Path) -> Option<String> {
     let path_text = rel(path);
-    if path_text.contains("/combat-flows/") || path_text.contains("/test_config/") {
+    if path_text.contains("/test_config/") {
         return None;
     }
     if path_text.contains("/tests/") {
@@ -224,7 +224,7 @@ fn test_fixture_crates_are_not_production_dependencies() {
         "crates/content/Cargo.toml",
         "crates/app/Cargo.toml",
     ];
-    let fixtures = ["combat-flows", "test_config"];
+    let fixtures = ["test_config"];
     let mut violations = Vec::new();
 
     for manifest in manifests {
