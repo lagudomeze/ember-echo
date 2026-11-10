@@ -3,7 +3,6 @@
 //! 与 `unit` 领域完全平行：自己的后缀、自己的目录、自己的指令 enum。
 //! `unit` 文件 include 一个 `item` 会在解析期被拒绝（见 `asset.rs` 的测试）。
 
-use bevy::asset::AssetLoader;
 use bevy::prelude::*;
 use bevy::scene::{
     ResolveContext, ResolveSceneError, Scene, SceneComponent, SceneDependencies, bsn,
@@ -50,7 +49,7 @@ impl SlotComp {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, TypePath)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ItemComp {
     Damage(DamageProps),
@@ -79,28 +78,4 @@ impl Scene for ItemComp {
 
 impl SceneDomain for ItemComp {
     const TYPE: AssetType = AssetType::Item;
-}
-
-/// `items/{id}.item.scn.json` 的 loader。
-const EXTENSIONS: [&str; 1] = [AssetType::Item.suffix()];
-#[derive(Default, TypePath)]
-pub(crate) struct ItemLoader;
-
-impl AssetLoader for ItemLoader {
-    type Asset = bevy::scene::ScenePatch;
-    type Settings = ();
-    type Error = std::io::Error;
-
-    async fn load(
-        &self,
-        reader: &mut dyn bevy::asset::io::Reader,
-        _settings: &Self::Settings,
-        load_context: &mut bevy::asset::LoadContext<'_>,
-    ) -> Result<Self::Asset, Self::Error> {
-        crate::asset::load_domain::<ItemComp>(load_context, reader).await
-    }
-
-    fn extensions(&self) -> &[&str] {
-        &EXTENSIONS
-    }
 }

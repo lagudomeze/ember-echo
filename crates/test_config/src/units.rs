@@ -11,7 +11,6 @@
 //! | `name` | 含 `String` 的组件 |
 //! | `faction` | 含枚举的组件 |
 
-use bevy::asset::AssetLoader;
 use bevy::prelude::*;
 use bevy::scene::{
     ResolveContext, ResolveSceneError, Scene, SceneComponent, SceneDependencies, bsn,
@@ -185,7 +184,7 @@ impl FactionComp {
 // ---------------------------------------------------------------------------
 
 /// 领域私有 enum：`include` 不在这里——它在类型化之前已被展开掉。
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, TypePath)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum UnitComp {
     Health(HealthProps),
@@ -233,29 +232,6 @@ impl SceneDomain for UnitComp {
 }
 
 /// `units/{id}.unit.scn.json` 的 loader。
-const EXTENSIONS: [&str; 1] = [AssetType::Unit.suffix()];
-#[derive(Default, TypePath)]
-pub(crate) struct UnitLoader;
-
-impl AssetLoader for UnitLoader {
-    type Asset = bevy::scene::ScenePatch;
-    type Settings = ();
-    type Error = std::io::Error;
-
-    async fn load(
-        &self,
-        reader: &mut dyn bevy::asset::io::Reader,
-        _settings: &Self::Settings,
-        load_context: &mut bevy::asset::LoadContext<'_>,
-    ) -> Result<Self::Asset, Self::Error> {
-        crate::asset::load_domain::<UnitComp>(load_context, reader).await
-    }
-
-    fn extensions(&self) -> &[&str] {
-        &EXTENSIONS
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,10 +269,10 @@ mod tests {
     }
 
     #[test]
-    fn extends_is_not_a_domain_variant() {
-        // `extends` 是信封字段，不进 `scenes`；写进 scenes 会被当成未知指令。
-        let error = deserialize_all(&[json!({ "extends": { "type": "unit", "id": "x" } })])
-            .expect_err("extends 不应进入领域 enum");
-        assert!(error.to_string().contains("extends"), "实际：{error}");
+    fn include_is_not_a_domain_variant() {
+        // `include` 在类型化之前就被 loader 摘走了；领域 enum 不认识它。
+        let error = deserialize_all(&[json!({ "include": { "type": "unit", "id": "x" } })])
+            .expect_err("include 不应进入领域 enum");
+        assert!(error.to_string().contains("include"), "实际：{error}");
     }
 }

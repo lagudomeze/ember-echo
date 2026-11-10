@@ -23,8 +23,10 @@
 
 use std::collections::HashSet;
 use std::io;
+use std::marker::PhantomData;
 use std::sync::Arc;
 
+use bevy::asset::AssetLoader;
 use bevy::asset::io::Reader;
 use bevy::asset::{Asset, AssetId, AssetPath, AsyncReadExt, LoadContext};
 use bevy::ecs::bundle::BundleScratch;
@@ -158,8 +160,40 @@ pub(crate) struct SceneMeta {
 pub(crate) const META_LABEL: &str = "meta";
 
 /// 一个领域的指令类型。
-pub(crate) trait SceneDomain: Sized + Scene + DeserializeOwned {
+///
+/// 领域只需要声明 `TYPE`；扩展名由它推导（[`AssetType::suffix`] 是 `const fn`）。
+pub(crate) trait SceneDomain: Sized + Scene + DeserializeOwned + TypePath {
     const TYPE: AssetType;
+    const EXTENSIONS: &'static [&'static str] = &[Self::TYPE.suffix()];
+}
+
+/// 通用 loader：一个领域声明 `SceneDomain` 即可，不再手写 `AssetLoader`。
+#[derive(TypePath)]
+pub(crate) struct SceneLoader<C: SceneDomain>(PhantomData<C>);
+
+impl<C: SceneDomain> Default for SceneLoader<C> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<C: SceneDomain> AssetLoader for SceneLoader<C> {
+    type Asset = ScenePatch;
+    type Settings = ();
+    type Error = io::Error;
+
+    async fn load(
+        &self,
+        reader: &mut dyn Reader,
+        _settings: &Self::Settings,
+        load_context: &mut LoadContext<'_>,
+    ) -> Result<Self::Asset, Self::Error> {
+        load_domain::<C>(load_context, reader).await
+    }
+
+    fn extensions(&self) -> &[&str] {
+        C::EXTENSIONS
+    }
 }
 
 /// 把本文件的指令合并到同一个实体，并把被 include 的场景登记成依赖。
