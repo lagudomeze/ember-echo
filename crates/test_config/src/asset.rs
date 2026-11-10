@@ -21,7 +21,6 @@
 //!   按"依赖在前、自己最后"的顺序把每个场景 `apply` 到同一实体上——
 //!   同名组件是覆盖，所以**后声明的赢**。
 
-use std::any::TypeId;
 use std::collections::HashSet;
 use std::io;
 use std::sync::Arc;
@@ -29,12 +28,14 @@ use std::sync::Arc;
 use bevy::asset::io::Reader;
 use bevy::asset::{Asset, AssetId, AssetPath, AsyncReadExt, LoadContext};
 use bevy::ecs::bundle::BundleScratch;
-use bevy::log::{error, info};
+use bevy::ecs::error::BevyError;
+use bevy::ecs::template::{Template, TemplateContext};
+use bevy::log::info;
 use bevy::prelude::*;
 use bevy::reflect::TypePath;
 use bevy::scene::{
-    ResolveContext, ResolveSceneError, ResolvedScene, ResolvedSceneRoot, Scene, SceneDependencies,
-    ScenePatch,
+    EmptySceneEffect, ResolveContext, ResolveSceneError, ResolvedScene, ResolvedSceneRoot, Scene,
+    SceneDependencies, ScenePatch,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -165,6 +166,17 @@ impl<C: Scene> Scene for MergeIntoEntity<C> {
         context: &mut ResolveContext<'_>,
         scene: &mut ResolvedScene,
     ) -> Result<(), ResolveSceneError> {
+        // 先挂"应用父场景"的模板：它在 apply 时立即执行，
+        // 而自己的组件走 BundleWriter 最后才写入，所以自己覆盖父。
+        if !self.includes.is_empty() {
+            scene.push_template(IncludeScenes {
+                handles: self
+                    .includes
+                    .iter()
+                    .filter_map(|path| context.assets.get_handle::<ScenePatch>(path))
+                    .collect(),
+            });
+        }
         for unit in self.units {
             unit.resolve(context, scene)?;
         }
@@ -238,112 +250,63 @@ fn invalid_message(message: String) -> io::Error {
 // 生成时组合
 // ---------------------------------------------------------------------------
 
-/// 生成实体时挂上它：这个实体要展开的根场景。
-///
-/// include 图存在 `ScenePatch::dependencies` 里，所以不需要额外的清单资产。
-#[derive(Component, Debug, Clone)]
-pub(crate) struct SceneLayers(pub(crate) Handle<ScenePatch>);
+/// 已经应用过的场景（同一个实体上，菱形引用不会重复应用）。
+#[derive(Component, Default)]
+struct AppliedScenes(HashSet<AssetId<ScenePatch>>);
 
-/// 已经处理完的标记（避免每帧重复计算）。
-#[derive(Component)]
-pub(crate) struct SceneLayersApplied;
-
-/// 按"依赖在前、自己最后"的顺序把场景叠到同一个实体上。
+/// 把一组场景在 apply 时**立即**打到当前实体上的模板。
 ///
-/// 每个场景是独立的一次 `apply`（内部 `entity.insert(bundle)`），
-/// 所以同名组件是**覆盖**而非重复 panic——这正是"后声明赢"的语义。
-pub(crate) fn apply_scene_layers(
-    mut commands: Commands,
-    patches: Res<Assets<ScenePatch>>,
-    pending: Query<(Entity, &SceneLayers), Without<SceneLayersApplied>>,
-) {
-    for (entity, layers) in &pending {
-        let mut order = Vec::new();
-        let mut visiting = HashSet::new();
-        let mut done = HashSet::new();
-        match resolve_order(&patches, &layers.0, &mut visiting, &mut done, &mut order) {
-            Ok(()) => {}
-            Err(OrderError::NotReady) => continue,
-            Err(OrderError::Cycle(chain)) => {
-                error!("include 成环：{chain}");
-                commands.entity(entity).insert(SceneLayersApplied);
+/// 它不产出组件（`EmptySceneEffect`），副作用就是"先应用父场景"。
+/// 关键在顺序：场景自身的组件走 `BundleWriter`，在 `apply_with` 的最后才写入，
+/// 所以**父场景先落地、自己的组件后写入并覆盖**——正是我们要的语义。
+struct IncludeScenes {
+    handles: Vec<Handle<ScenePatch>>,
+}
+
+impl Template for IncludeScenes {
+    type Output = EmptySceneEffect;
+
+    fn build_template(&self, context: &mut TemplateContext) -> Result<Self::Output, BevyError> {
+        let resolved: Vec<(AssetId<ScenePatch>, Arc<ResolvedSceneRoot>)> = {
+            let patches = context.resource::<Assets<ScenePatch>>();
+            self.handles
+                .iter()
+                .filter_map(|handle| {
+                    patches
+                        .get(handle)
+                        .and_then(|patch| patch.resolved.clone())
+                        .map(|resolved| (handle.id(), resolved))
+                })
+                .collect()
+        };
+
+        let mut scratch = BundleScratch::default();
+        for (id, scene) in resolved {
+            if context
+                .entity
+                .get::<AppliedScenes>()
+                .is_some_and(|applied| applied.0.contains(&id))
+            {
                 continue;
             }
-        }
-        if !order.iter().all(|handle| {
-            patches
-                .get(handle)
-                .is_some_and(|patch| patch.resolved.is_some())
-        }) {
-            continue;
-        }
-
-        commands.entity(entity).insert(SceneLayersApplied);
-        commands.queue(move |world: &mut World| {
-            let resolved: Vec<Arc<ResolvedSceneRoot>> = {
-                let patches = world.resource::<Assets<ScenePatch>>();
-                order
-                    .iter()
-                    .filter_map(|handle| {
-                        patches.get(handle).and_then(|patch| patch.resolved.clone())
-                    })
-                    .collect()
-            };
-            let Ok(mut entity) = world.get_entity_mut(entity) else {
-                return;
-            };
-            let mut scratch = BundleScratch::default();
-            for (index, scene) in resolved.iter().enumerate() {
-                if let Err(error) = scene.apply(&mut entity, &mut scratch) {
-                    error!("第 {index} 层场景应用失败：{error}");
-                    return;
+            scene.apply(context.entity, &mut scratch)?;
+            match context.entity.get_mut::<AppliedScenes>() {
+                Some(mut applied) => {
+                    applied.0.insert(id);
+                }
+                None => {
+                    context.entity.insert(AppliedScenes(HashSet::from([id])));
                 }
             }
-        });
-    }
-}
-
-enum OrderError {
-    NotReady,
-    Cycle(String),
-}
-
-/// 深度优先后序：先排被 include 的场景，再排自己。
-///
-/// include 图来自 [`ScenePatch::dependencies`]——只取 `ScenePatch` 类型的依赖，
-/// 这样领域组件自己登记的句柄（效果、天赋等）不会被误当成场景。
-///
-/// `done` 保证**同一个片段只应用一次**——菱形引用（A、B 都 include C）不会重复
-/// 生成 C 里的相关实体。
-fn resolve_order(
-    patches: &Assets<ScenePatch>,
-    handle: &Handle<ScenePatch>,
-    visiting: &mut HashSet<AssetId<ScenePatch>>,
-    done: &mut HashSet<AssetId<ScenePatch>>,
-    order: &mut Vec<Handle<ScenePatch>>,
-) -> Result<(), OrderError> {
-    let id = handle.id();
-    if done.contains(&id) {
-        return Ok(());
-    }
-    if !visiting.insert(id) {
-        return Err(OrderError::Cycle(format!("{:?}", handle.path())));
-    }
-    let Some(patch) = patches.get(handle) else {
-        visiting.remove(&id);
-        return Err(OrderError::NotReady);
-    };
-    for dependency in &patch.dependencies {
-        if dependency.type_id() != TypeId::of::<ScenePatch>() {
-            continue;
         }
-        let child: Handle<ScenePatch> = dependency.clone().typed_unchecked::<ScenePatch>();
-        resolve_order(patches, &child, visiting, done, order)?;
+        Ok(EmptySceneEffect)
     }
-    visiting.remove(&id);
-    done.insert(id);
-    order.push(handle.clone());
-    Ok(())
+
+    fn clone_template(&self) -> Self {
+        Self {
+            handles: self.handles.clone(),
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
