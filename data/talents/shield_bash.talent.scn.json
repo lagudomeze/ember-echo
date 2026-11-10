@@ -1,49 +1,71 @@
 {
-  "id": "shield_bash",
-  "name": "盾击",
-  "class_id": "monster",
-  "branch": "monster",
-  "kind": "instant",
-  "damage_type": "physical",
-  "base_damage": 7,
-  "scaling": "monster_dpr",
-  "levels": {
-    "max_level": 1,
-    "damage_curve": [
-      1.0
-    ],
-    "cooldown_curve": [
-      1.0
-    ]
+  "meta": {
+    "id": "shield_bash",
+    "name": "盾击",
+    "class_id": "monster",
+    "branch": "monster"
   },
-  "windup": 0.2,
-  "active": 0.0,
-  "recovery": 1.0,
-  "cooldown": 3.0,
-  "cooldown_from": "windup_start",
-  "interrupt_class": "physical",
-  "interrupt_cooldown": 1.5,
-  "react": null,
-  "resource_cost": {
-    "kind": "stamina",
-    "base": 0,
-    "per_level": 0.0
-  },
-  "targeting": {
-    "mode": "unit",
-    "shape": {
-      "kind": "point"
-    },
-    "range": 1,
-    "metric": "chebyshev"
-  },
-  "projectile": null,
-  "applies": [
+  "scenes": [
     {
-      "effect": "stagger",
-      "stacks": 1
+      "kind": "instant"
+    },
+    {
+      "damage": {
+        "type": "physical",
+        "base": 7,
+        "scaling": "monster_dpr"
+      }
+    },
+    {
+      "timing": {
+        "windup": 0.2,
+        "active": 0.0,
+        "recovery": 1.0
+      }
+    },
+    {
+      "cooldown": {
+        "seconds": 3.0,
+        "from": "windup_start",
+        "interrupt": 1.5,
+        "interrupt_class": "physical"
+      }
+    },
+    {
+      "cost": {
+        "kind": "stamina",
+        "base": 0,
+        "per_level": 0.0
+      }
+    },
+    {
+      "targeting": {
+        "mode": "unit",
+        "shape": {
+          "kind": "point"
+        },
+        "range": 1,
+        "metric": "chebyshev"
+      }
+    },
+    {
+      "applies": [
+        {
+          "effect": "stagger",
+          "stacks": 1
+        }
+      ]
+    },
+    {
+      "levels": {
+        "max_level": 1,
+        "damage_curve": [
+          1.0
+        ],
+        "cooldown_curve": [
+          1.0
+        ]
+      }
     }
-  ],
-  "variants": [],
-  "requires_chain": null
+  ]
 }

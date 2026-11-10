@@ -1,55 +1,77 @@
 {
-  "id": "detonate",
-  "name": "爆燃",
-  "class_id": "pyromancer",
-  "branch": "inferno",
-  "kind": "instant",
-  "damage_type": "fire",
-  "base_damage": 17,
-  "scaling": "player_dpr",
-  "levels": {
-    "max_level": 5,
-    "damage_curve": [
-      1.0,
-      1.2,
-      1.4,
-      1.6,
-      1.8
-    ],
-    "cooldown_curve": [
-      1.0,
-      0.9,
-      0.9,
-      0.9,
-      0.9
-    ]
+  "meta": {
+    "id": "detonate",
+    "name": "爆燃",
+    "class_id": "pyromancer",
+    "branch": "inferno"
   },
-  "windup": 0.2,
-  "active": 0.0,
-  "recovery": 1.0,
-  "cooldown": 4.0,
-  "cooldown_from": "windup_start",
-  "interrupt_class": "magical",
-  "interrupt_cooldown": 2.0,
-  "react": null,
-  "resource_cost": {
-    "kind": "mana",
-    "base": 12,
-    "per_level": 2.0
-  },
-  "targeting": {
-    "mode": "unit",
-    "shape": {
-      "kind": "circle",
-      "radius": 1
+  "scenes": [
+    {
+      "kind": "instant"
     },
-    "range": 4,
-    "metric": "chebyshev"
-  },
-  "projectile": null,
-  "applies": [],
-  "variants": [
-    "detonation"
-  ],
-  "requires_chain": null
+    {
+      "damage": {
+        "type": "fire",
+        "base": 17,
+        "scaling": "player_dpr"
+      }
+    },
+    {
+      "timing": {
+        "windup": 0.2,
+        "active": 0.0,
+        "recovery": 1.0
+      }
+    },
+    {
+      "cooldown": {
+        "seconds": 4.0,
+        "from": "windup_start",
+        "interrupt": 2.0,
+        "interrupt_class": "magical"
+      }
+    },
+    {
+      "cost": {
+        "kind": "mana",
+        "base": 12,
+        "per_level": 2.0
+      }
+    },
+    {
+      "targeting": {
+        "mode": "unit",
+        "shape": {
+          "kind": "circle",
+          "radius": 1
+        },
+        "range": 4,
+        "metric": "chebyshev"
+      }
+    },
+    {
+      "levels": {
+        "max_level": 5,
+        "damage_curve": [
+          1.0,
+          1.2,
+          1.4,
+          1.6,
+          1.8
+        ],
+        "cooldown_curve": [
+          1.0,
+          0.9,
+          0.9,
+          0.9,
+          0.9
+        ]
+      }
+    },
+    {
+      "variants": [
+        "detonation"
+      ]
+    }
+  ]
 }

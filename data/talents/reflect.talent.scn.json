@@ -1,54 +1,75 @@
 {
-  "id": "reflect",
-  "name": "反射",
-  "class_id": "common",
-  "branch": "reaction",
-  "kind": "reaction",
-  "damage_type": "physical",
-  "base_damage": 0,
-  "scaling": "none",
-  "levels": {
-    "max_level": 1,
-    "damage_curve": [
-      1.0
-    ],
-    "cooldown_curve": [
-      1.0
-    ]
+  "meta": {
+    "id": "reflect",
+    "name": "反射",
+    "class_id": "common",
+    "branch": "reaction"
   },
-  "windup": 1.0,
-  "active": 0.0,
-  "recovery": 0.0,
-  "cooldown": 8.0,
-  "cooldown_from": "windup_start",
-  "interrupt_class": "none",
-  "interrupt_cooldown": 0.0,
-  "react": {
-    "kind": "reflect",
-    "unlock_level": 9,
-    "window": 0.5,
-    "cost": {
-      "kind": "reaction_points",
-      "base": 2,
-      "per_level": 0.0
+  "scenes": [
+    {
+      "kind": "reaction"
     },
-    "cooldown": 8.0
-  },
-  "resource_cost": {
-    "kind": "reaction_points",
-    "base": 2,
-    "per_level": 0.0
-  },
-  "targeting": {
-    "mode": "self",
-    "shape": {
-      "kind": "point"
+    {
+      "damage": {
+        "type": "physical",
+        "scaling": "none"
+      }
     },
-    "range": 0,
-    "metric": "chebyshev"
-  },
-  "projectile": null,
-  "applies": [],
-  "variants": [],
-  "requires_chain": null
+    {
+      "timing": {
+        "windup": 1.0,
+        "active": 0.0,
+        "recovery": 0.0
+      }
+    },
+    {
+      "cooldown": {
+        "seconds": 8.0,
+        "from": "windup_start",
+        "interrupt": 0.0,
+        "interrupt_class": "none"
+      }
+    },
+    {
+      "cost": {
+        "kind": "reaction_points",
+        "base": 2,
+        "per_level": 0.0
+      }
+    },
+    {
+      "targeting": {
+        "mode": "self",
+        "shape": {
+          "kind": "point"
+        },
+        "range": 0,
+        "metric": "chebyshev"
+      }
+    },
+    {
+      "levels": {
+        "max_level": 1,
+        "damage_curve": [
+          1.0
+        ],
+        "cooldown_curve": [
+          1.0
+        ]
+      }
+    },
+    {
+      "react": {
+        "kind": "reflect",
+        "unlock_level": 9,
+        "window": 0.5,
+        "cost": {
+          "kind": "reaction_points",
+          "base": 2,
+          "per_level": 0.0
+        },
+        "cooldown": 8.0
+      }
+    }
+  ]
 }

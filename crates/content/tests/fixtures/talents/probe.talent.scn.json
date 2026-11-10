@@ -1,11 +1,9 @@
 {
-  "id": "probe",
-  "name": "探针技能",
-  "kind": "instant",
-  "damage_type": "physical",
-  "base_damage": 1,
-  "windup": 0.2,
-  "active": 0.0,
-  "recovery": 0.0,
-  "cooldown": 0.0
+  "meta": { "id": "probe", "name": "探针技能" },
+  "scenes": [
+    { "kind": "instant" },
+    { "damage": { "type": "physical", "base": 1 } },
+    { "timing": { "windup": 0.2, "active": 0.0, "recovery": 0.0 } },
+    { "cooldown": { "seconds": 0.0 } }
+  ]
 }
