@@ -22,9 +22,9 @@ mod items;
 mod units;
 
 use bevy::prelude::*;
-use bevy::scene::ScenePatch;
+use bevy::scene::{ScenePatch, ScenePatchInstance};
 
-use asset::{AssetType, SceneLayers, SceneMeta, apply_scene_layers};
+use asset::{AssetType, SceneMeta};
 use items::{ItemDamage, ItemSlot};
 use units::{
     Constitution, Dexterity, DisplayName, Faction, HealthValue, ManaValue, Strength, Valo,
@@ -85,7 +85,7 @@ fn spawn_when_ready(
         {
             info!("🌱 生成 {}/{}", ty.dir(), id);
         }
-        commands.spawn(SceneLayers(handle.clone()));
+        commands.spawn(ScenePatchInstance(handle.clone()));
     }
     state.spawned = true;
 }
@@ -177,13 +177,7 @@ fn main() {
         .add_systems(Startup, load_assets)
         .add_systems(
             Update,
-            (
-                spawn_when_ready,
-                apply_scene_layers,
-                log_meta,
-                verify_hero,
-                verify_item,
-            ),
+            (spawn_when_ready, log_meta, verify_hero, verify_item),
         )
         .run();
 }
@@ -228,13 +222,7 @@ mod runtime_tests {
             .add_systems(Startup, load_assets)
             .add_systems(
                 Update,
-                (
-                    spawn_when_ready,
-                    apply_scene_layers,
-                    log_meta,
-                    verify_hero,
-                    verify_item,
-                ),
+                (spawn_when_ready, log_meta, verify_hero, verify_item),
             );
         app.finish();
         app.cleanup();
