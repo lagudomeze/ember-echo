@@ -1,0 +1,7 @@
+{
+  "meta": { "id": "beast_race", "name": "野兽种族" },
+  "scenes": [
+    { "speed": { "val": 300.0 } },
+    { "mana": { "max": 60.0 } }
+  ]
+}

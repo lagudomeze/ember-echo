@@ -1,0 +1,26 @@
+{
+  "meta": {
+    "id": "mage",
+    "name": "法师"
+  },
+  "scenes": [
+    {
+      "include": {
+        "type": "unit",
+        "id": "base_unit"
+      }
+    },
+    {
+      "attributes": {
+        "strength": 6.0,
+        "dexterity": 8.0,
+        "constitution": 10.0
+      }
+    },
+    {
+      "mana": {
+        "max": 80.0
+      }
+    }
+  ]
+}

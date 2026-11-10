@@ -1,0 +1,25 @@
+{
+  "meta": {
+    "id": "base_unit",
+    "name": "基础单位"
+  },
+  "scenes": [
+    {
+      "health": {
+        "max": 100.0
+      }
+    },
+    {
+      "attributes": {
+        "strength": 10.0,
+        "dexterity": 10.0,
+        "constitution": 10.0
+      }
+    },
+    {
+      "speed": {
+        "val": 250.0
+      }
+    }
+  ]
+}
