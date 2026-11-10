@@ -1,0 +1,7 @@
+{
+  "meta": { "id": "sword", "name": "铁剑" },
+  "scenes": [
+    { "damage": { "base": 11 } },
+    { "slot": { "slot": "main_hand" } }
+  ]
+}

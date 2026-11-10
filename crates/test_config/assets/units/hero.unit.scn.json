@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "id": "hero",
+    "name": "勇者（资产展示名）"
+  },
+  "scenes": [
+    {
+      "include": {
+        "type": "unit",
+        "id": "mage"
+      }
+    },
+    {
+      "include": {
+        "type": "unit",
+        "id": "beast_race"
+      }
+    },
+    {
+      "name": {
+        "text": "英雄"
+      }
+    },
+    {
+      "faction": {
+        "kind": "player"
+      }
+    },
+    {
+      "health": {
+        "max": 200.0
+      }
+    }
+  ]
+}
