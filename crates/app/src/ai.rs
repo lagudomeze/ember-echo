@@ -16,9 +16,9 @@ use bevy::prelude::*;
 use content::combat::cast::{CastRequest, CastState};
 use content::combat::react::{ReactChoice, ReactWindow};
 use content::combat::talent_book::TalentBook;
+use content::combat::talent_defs::Talents;
 use content::components::AiBrain;
 use content::loaders::ai_loader::AiProfileAsset;
-use content::loaders::talent_loader::TalentAsset;
 use content::vitals::Health;
 use content::voxel::query::VoxelWorld;
 use prototype::random::{Chance, Random};
@@ -203,7 +203,7 @@ fn ai_decide_system(
     enemies: EnemyAiSource,
     players: PlayerFootprints,
     profiles: Res<Assets<AiProfileAsset>>,
-    talents: Res<Assets<TalentAsset>>,
+    talents: Talents,
     world: Res<VoxelWorld>,
     bounds: Option<Res<ArenaBounds>>,
     footprints: Query<&Footprint>,
@@ -269,14 +269,14 @@ fn ai_decide_system(
             continue;
         }
 
-        // 2) 技能：距离在天赋资产射程内、冷却好、资产已加载 → 取 priority 最高者。
-        // 射程以 `TalentAsset.targeting.range` 为准，避免 AI 与权威侧各用一份数据。
+        // 2) 技能：距离在定义实体射程内、冷却好、定义已就绪 → 取 priority 最高者。
+        // 射程以定义实体的 `targeting.range` 为准，避免 AI 与权威侧各用一份数据。
         let mut best_skill: Option<usize> = None;
         for (index, skill) in profile.skills.iter().enumerate() {
-            let Some(talent_asset) = talents.get(&skill.talent) else {
+            let Some(parts) = talents.get(&skill.talent) else {
                 continue;
             };
-            if distance > talent_asset.targeting.range.max(1) {
+            if distance > parts.targeting_spec().range.max(1) {
                 continue;
             }
             let Some(entry) = book.entry(&skill.talent) else {
@@ -367,61 +367,67 @@ fn issue_move(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::scene::ScenePatch;
     use content::attributes::Level;
     use content::combat::cast::{CastPhase, CastRequest, CastState};
     use content::combat::react::ReactKind;
+    use content::combat::talent_defs::spawn_talent_entity;
     use content::components::Faction;
     use content::loaders::talent_loader::{
-        CooldownFrom, InterruptClass, ReactSpec, ResourceCost, ScalingCurve, TalentKind,
-        TalentLevels, TargetingSpec,
+        CooldownFrom, InterruptClass, ReactSpec, ResourceCost, ScalingCurve, TalentCooldown,
+        TalentDamage, TalentKind, TalentKindComp, TalentLevels, TalentLevelsComp, TalentReact,
+        TalentTargeting, TalentTiming, TargetingSpec,
     };
 
-    fn talent(
+    /// 生成一份天赋定义（同步注册，测试不需要资产系统）+ 一个持有它的角色。
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "测试夹具把一份天赋参数逐项展开，便于用例直接对照"
+    )]
+    fn spawn_talent_actor(
+        world: &mut World,
         id: &str,
         kind: TalentKind,
         windup: f32,
         interrupt_class: InterruptClass,
-    ) -> TalentAsset {
-        TalentAsset {
-            id: id.into(),
-            name: id.into(),
-            class_id: "test".into(),
-            branch: "test".into(),
-            kind,
-            damage_type: None,
-            base_damage: 0,
-            scaling: ScalingCurve::None,
-            levels: TalentLevels {
-                max_level: 5,
-                damage_curve: vec![1.0; 5],
-                cooldown_curve: vec![1.0; 5],
-            },
-            windup,
-            active: 0.0,
-            recovery: 0.0,
-            cooldown: 0.0,
-            cooldown_from: CooldownFrom::WindupStart,
-            interrupt_class,
-            interrupt_cooldown: 0.0,
-            react: None,
-            resource_cost: ResourceCost::default(),
-            targeting: TargetingSpec {
-                range: 10,
-                ..Default::default()
-            },
-            projectile: None,
-            applies: vec![],
-            variants: vec![],
-            requires_chain: None,
-        }
-    }
-
-    fn spawn_actor(
-        world: &mut World,
-        talent: TalentAsset,
+        react: Option<ReactSpec>,
         faction: Faction,
-    ) -> (Entity, Handle<TalentAsset>) {
-        let handle = world.resource_mut::<Assets<TalentAsset>>().add(talent);
+    ) -> (Entity, Handle<ScenePatch>) {
+        let (handle, definition) = spawn_talent_entity(
+            world,
+            id,
+            (
+                TalentKindComp(kind),
+                TalentTiming {
+                    windup,
+                    active: 0.0,
+                    recovery: 0.0,
+                },
+                TalentDamage {
+                    damage_type: None,
+                    base: 0,
+                    scaling: ScalingCurve::None,
+                },
+                TalentCooldown {
+                    seconds: 0.0,
+                    from: CooldownFrom::WindupStart,
+                    interrupt: 0.0,
+                    interrupt_class,
+                },
+                TalentLevelsComp(TalentLevels {
+                    max_level: 5,
+                    damage_curve: vec![1.0; 5],
+                    cooldown_curve: vec![1.0; 5],
+                }),
+                TalentTargeting(TargetingSpec {
+                    range: 10,
+                    ..Default::default()
+                }),
+            ),
+        );
+        if let Some(react) = react {
+            world.entity_mut(definition).insert(TalentReact(react));
+        }
         let entity = world
             .spawn((
                 Level::default(),
@@ -443,25 +449,33 @@ mod tests {
         let mut content_schedule = content::combat::build_schedule();
 
         // 玩家施法（法术，可被 magical 打断）。
-        let mut fireball = talent(
+        let (caster, fireball_handle) = spawn_talent_actor(
+            &mut world,
             "fireball",
             TalentKind::Channel,
             1.0,
             InterruptClass::Magical,
+            None,
+            Faction::Player,
         );
-        fireball.base_damage = 0;
-        let (caster, fireball_handle) = spawn_actor(&mut world, fireball, Faction::Player);
 
         // 怪物反应技：magical 打断。
-        let mut block = talent("block", TalentKind::Reaction, 0.5, InterruptClass::Magical);
-        block.react = Some(ReactSpec {
+        let block_react = ReactSpec {
             kind: ReactKind::Interrupt,
             unlock_level: 1,
             window: 0.5,
             cost: ResourceCost::default(),
             cooldown: 3.0,
-        });
-        let (reactor, block_handle) = spawn_actor(&mut world, block, Faction::Hostile);
+        };
+        let (reactor, block_handle) = spawn_talent_actor(
+            &mut world,
+            "block",
+            TalentKind::Reaction,
+            0.5,
+            InterruptClass::Magical,
+            Some(block_react),
+            Faction::Hostile,
+        );
 
         let profile = world
             .resource_mut::<Assets<AiProfileAsset>>()

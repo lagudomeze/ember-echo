@@ -12,7 +12,7 @@
 //! 战斗/制造层**只允许**调用 `VoxelWorld::line_of_sight` / `cover_at` / `voxel_at`
 //! （破坏走 `damage_voxel` 或 `VoxelDamageRequest`），不认识 [`loader::VoxelShape`] /
 //! [`loader::VoxelMaterialClass`] 任何变体；本模块的任何文件也不引用
-//! `DamageTypeAsset` / `TalentAsset` / combat / crafting 类型。
+//! `DamageTypeAsset` / `talent_defs` / combat / crafting 类型。
 //!
 //! ## 装配顺序
 //!

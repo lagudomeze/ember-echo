@@ -22,6 +22,7 @@ use content::asset::{
 };
 use content::attributes::Level;
 use content::combat::talent_book::TalentBook;
+use content::combat::talent_defs::TalentDefs;
 use content::components::{
     AiBrain, CombatStats, Facing, Faction, Loadout, Penetrations, Resistances,
 };
@@ -30,7 +31,10 @@ use content::loaders::ai_loader::AiProfileAsset;
 use content::loaders::damage_loader::DamageTypeAsset;
 use content::loaders::effect_loader::{EffectAsset, EffectTick};
 use content::loaders::object_loader::{ObjectAsset, ObjectKind};
-use content::loaders::talent_loader::{TalentAsset, TalentKind};
+use content::loaders::talent_loader::{
+    TalentApplies, TalentDamage, TalentId, TalentKind, TalentKindComp, TalentLevelsComp,
+    TalentReact, TalentVariants,
+};
 use content::loaders::variant_loader::VariantAsset;
 use content::vitals::Health;
 use content::voxel::loader::{VoxelAsset, VoxelLoader, VoxelMaterialClass};
@@ -116,6 +120,17 @@ fn loaded<T: Asset>(app: &App, handles: &[Handle<T>]) -> bool {
         .all(|handle| server.is_loaded_with_dependencies(handle))
 }
 
+/// 已 apply 完组件（带 `TalentId`）的天赋定义实体。
+fn talent_entity(app: &mut App, id: &str) -> Entity {
+    let world = app.world_mut();
+    let mut query = world.query::<(Entity, &TalentId)>();
+    query
+        .iter(world)
+        .find(|(_, talent_id)| talent_id.0 == id)
+        .map(|(entity, _)| entity)
+        .unwrap_or_else(|| panic!("找不到天赋定义 {id}"))
+}
+
 // ---------------------------------------------------------------------------
 // 1. 数据资产全量加载 + 交叉引用
 // ---------------------------------------------------------------------------
@@ -139,7 +154,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     assert_eq!(ai_ids.len(), 4, "ai 数量");
     assert!(object_ids.len() >= 18, "objects 数量");
 
-    let talents: Vec<Handle<TalentAsset>> = talent_ids
+    let talents: Vec<Handle<ScenePatch>> = talent_ids
         .iter()
         .map(|id| server.load(talent_path(id)))
         .collect();
@@ -183,16 +198,27 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
             && loaded(app, &variants)
     });
 
-    // --- 天赋：字段 + 跨引用
-    let talent_assets = app.world().resource::<Assets<TalentAsset>>();
-    assert_eq!(talent_assets.len(), 20);
-    let effect_assets = app.world().resource::<Assets<EffectAsset>>();
-    let damage_assets = app.world().resource::<Assets<DamageTypeAsset>>();
-    let ai_assets = app.world().resource::<Assets<AiProfileAsset>>();
-    let object_assets = app.world().resource::<Assets<ObjectAsset>>();
+    // --- 天赋定义实体：注册表 + 组件
+    // 定义实体由 `track_talent_defs` 收到 `LoadedWithDependencies` 后 spawn，
+    // 再由 ScenePlugin 异步 apply 组件；20 个实体都带 `TalentId` 才算全部就绪。
+    let mut talent_query = app.world_mut().query::<&TalentId>();
+    drive(&mut app, "天赋定义实体组件应用", |app| {
+        app.world().resource::<TalentDefs>().len() == 20
+            && talent_query.iter(app.world()).count() == 20
+    });
+
+    let execution = talent_entity(&mut app, "execution_ember");
+    let fireball = talent_entity(&mut app, "fireball");
+    let block = talent_entity(&mut app, "block");
+
+    let world = app.world();
+    let effect_assets = world.resource::<Assets<EffectAsset>>();
+    let damage_assets = world.resource::<Assets<DamageTypeAsset>>();
+    let ai_assets = world.resource::<Assets<AiProfileAsset>>();
+    let object_assets = world.resource::<Assets<ObjectAsset>>();
+    let variant_assets = world.resource::<Assets<VariantAsset>>();
 
     // 变体：字段与额外效果的句柄解析。
-    let variant_assets = app.world().resource::<Assets<VariantAsset>>();
     assert_eq!(variant_assets.len(), 5, "变体资产应全部加载");
     let decapitation = variant_assets
         .iter()
@@ -210,47 +236,49 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     assert!(decapitation.requires.is_some(), "斩首需要目标身上的状态");
 
     // 天赋引用的变体应解析成句柄。
-    let execution = talent_assets
-        .iter()
-        .find(|(_, talent)| talent.id == "execution_ember")
-        .map(|(_, talent)| talent)
-        .expect("execution_ember");
-    assert_eq!(execution.variants.len(), 1, "处决·烬带一个变体");
+    let variants = world
+        .get::<TalentVariants>(execution)
+        .expect("execution_ember 的变体组件");
+    assert_eq!(variants.0.len(), 1, "处决·烬带一个变体");
     assert!(
-        app.world()
-            .resource::<Assets<VariantAsset>>()
-            .get(&execution.variants[0])
-            .is_some(),
+        variant_assets.get(&variants.0[0]).is_some(),
         "变体句柄应指向已加载的 VariantAsset"
     );
 
-    let fireball = talent_assets
-        .iter()
-        .find(|(_, talent)| talent.id == "fireball")
-        .map(|(_, talent)| talent)
-        .expect("fireball");
-    assert_eq!(fireball.kind, TalentKind::Channel);
-    assert_eq!(fireball.base_damage, 13);
-    assert_eq!(fireball.levels.max_level, 5);
-    assert!(fireball.damage_type.is_some());
-    assert_eq!(fireball.applies.len(), 1);
+    let fireball_kind = world
+        .get::<TalentKindComp>(fireball)
+        .expect("fireball 的 kind");
+    assert_eq!(fireball_kind.0, TalentKind::Channel);
+    let fireball_damage = world
+        .get::<TalentDamage>(fireball)
+        .expect("fireball 的 damage");
+    assert_eq!(fireball_damage.base, 13);
+    assert_eq!(
+        world
+            .get::<TalentLevelsComp>(fireball)
+            .expect("fireball 的 levels")
+            .0
+            .max_level,
+        5
+    );
+    assert!(fireball_damage.damage_type.is_some());
+    let applies = world
+        .get::<TalentApplies>(fireball)
+        .expect("fireball 的 applies");
+    assert_eq!(applies.0.len(), 1);
     assert!(
-        effect_assets.get(&fireball.applies[0].effect).is_some(),
+        effect_assets.get(&applies.0[0].effect).is_some(),
         "火球的 applied effect 应解析到 EffectAsset"
     );
     let fire = damage_assets
-        .get(fireball.damage_type.as_ref().unwrap())
+        .get(fireball_damage.damage_type.as_ref().unwrap())
         .expect("fire damage type");
     assert_eq!(fire.id, "fire");
 
-    let block = talent_assets
-        .iter()
-        .find(|(_, talent)| talent.id == "block")
-        .map(|(_, talent)| talent)
-        .expect("block");
-    assert_eq!(block.kind, TalentKind::Reaction);
-    let react = block.react.as_ref().expect("block 应有 react");
-    assert!(react.unlock_level >= 1);
+    let block_kind = world.get::<TalentKindComp>(block).expect("block 的 kind");
+    assert_eq!(block_kind.0, TalentKind::Reaction);
+    let react = world.get::<TalentReact>(block).expect("block 应有 react");
+    assert!(react.0.unlock_level >= 1);
 
     // --- 效果 tick 解释
     let burning = effect_assets
@@ -275,8 +303,11 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         .expect("melee ai");
     assert!(!melee.skills.is_empty());
     assert!(
-        talent_assets.get(&melee.skills[0].talent).is_some(),
-        "AI 技能句柄应解析到 TalentAsset"
+        world
+            .resource::<TalentDefs>()
+            .entity(&melee.skills[0].talent)
+            .is_some(),
+        "AI 技能句柄应解析到天赋定义实体"
     );
 
     // --- 装备：材料/武器字段

@@ -30,7 +30,6 @@ use crate::components::{
 };
 use crate::loaders::ai_loader::AiProfileAsset;
 use crate::loaders::object_loader::ObjectAsset;
-use crate::loaders::talent_loader::TalentAsset;
 
 /// NPC 资产路径：`npcs/{id}.npc.scn.json`。
 pub fn npc_asset_path(id: &str) -> AssetPath<'static> {
@@ -110,7 +109,7 @@ impl Scene for NpcComp {
                 bsn! { faction }.resolve(context, scene)
             }
             NpcComp::TalentBook(props) => {
-                let handles: Vec<Handle<TalentAsset>> = props
+                let handles: Vec<Handle<ScenePatch>> = props
                     .talents
                     .iter()
                     .map(|id| context.assets.load(talent_path(id)))
@@ -163,7 +162,7 @@ impl Scene for NpcComp {
         match self {
             NpcComp::TalentBook(props) => {
                 for id in &props.talents {
-                    dependencies.register::<TalentAsset>(talent_path(id));
+                    dependencies.register::<ScenePatch>(talent_path(id));
                 }
             }
             NpcComp::AiBrain(props) => {
