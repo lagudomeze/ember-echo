@@ -1,22 +1,25 @@
 //! 施法管线集成测试：cast 状态机 / 等级 / 冷却 / 反应窗口 / 打断。
 //!
-//! 用裸 `World + Schedule`（与 `game` / `combat-flows` 的测试惯例一致），
-//! 手动把 `TalentAsset` 塞进 `Assets<TalentAsset>`，不依赖资产系统。
+//! 用裸 `World + Schedule`（与 `game` 的测试惯例一致），直接 spawn 天赋**定义实体**
+//! （组件直接 insert，不走资产系统）；定义实体是共享的，技能书只持句柄。
 
 use std::time::Duration;
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use bevy::scene::ScenePatch;
 use content::attributes::Level;
 use content::combat::cast::{CastPhase, CastRequest, CastState};
 use content::combat::interrupt::{InterruptClass, InterruptEvent};
 use content::combat::react::{ReactChoice, ReactKind, ReactWindow};
 use content::combat::talent_book::{TalentBook, TalentLevelUp};
+use content::combat::talent_defs::{TalentDefs, spawn_talent_entity};
 use content::combat::{build_schedule, build_world, step, step_n};
 use content::components::Faction;
 use content::loaders::talent_loader::{
-    CooldownFrom, ReactSpec, ResourceCost, ScalingCurve, TalentAsset, TalentKind, TalentLevels,
-    TargetingSpec,
+    CooldownFrom, ReactSpec, ResourceCost, ScalingCurve, TalentCooldown, TalentCost, TalentDamage,
+    TalentKind, TalentKindComp, TalentLevels, TalentLevelsComp, TalentReact, TalentTargeting,
+    TalentTiming, TargetingSpec,
 };
 use content::vitals::{Health, fixed_health};
 use prototype::resource::Current;
@@ -26,44 +29,58 @@ use prototype::spatial::Footprint;
 // 测试脚手架
 // ---------------------------------------------------------------------------
 
-fn base_talent(id: &str) -> TalentAsset {
-    TalentAsset {
-        id: id.to_string(),
-        name: id.to_string(),
-        class_id: "test".into(),
-        branch: "test".into(),
-        kind: TalentKind::Channel,
-        damage_type: None,
-        base_damage: 20,
-        scaling: ScalingCurve::None,
-        levels: TalentLevels {
-            max_level: 5,
-            damage_curve: vec![1.0, 1.2, 1.4, 1.6, 1.8],
-            cooldown_curve: vec![1.0; 5],
-        },
-        windup: 0.2,
-        active: 0.0,
-        recovery: 0.1,
-        cooldown: 5.0,
-        cooldown_from: CooldownFrom::WindupStart,
-        interrupt_class: InterruptClass::Magical,
-        interrupt_cooldown: 2.0,
-        react: None,
-        resource_cost: ResourceCost::default(),
-        targeting: TargetingSpec::default(),
-        projectile: None,
-        applies: vec![],
-        variants: vec![],
-        requires_chain: None,
-    }
+/// 生成基础天赋定义实体（1 级伤害 20、0.2s 前摇、5s 冷却），返回共享句柄。
+///
+/// `configure` 用于覆盖个别组件（例如反应技的 `TalentReact`）；直接 insert 到定义实体，
+/// 与生产路径写组件的方式一致。
+fn add_talent(
+    world: &mut World,
+    id: &str,
+    configure: impl FnOnce(&mut World, Entity),
+) -> Handle<ScenePatch> {
+    let (handle, definition) = spawn_talent_entity(
+        world,
+        id,
+        (
+            TalentKindComp(TalentKind::Channel),
+            TalentDamage {
+                damage_type: None,
+                base: 20,
+                scaling: ScalingCurve::None,
+            },
+            TalentTiming {
+                windup: 0.2,
+                active: 0.0,
+                recovery: 0.1,
+            },
+            TalentCooldown {
+                seconds: 5.0,
+                from: CooldownFrom::WindupStart,
+                interrupt: 2.0,
+                interrupt_class: InterruptClass::Magical,
+            },
+            TalentCost(ResourceCost::default()),
+            TalentTargeting(TargetingSpec::default()),
+            TalentLevelsComp(TalentLevels {
+                max_level: 5,
+                damage_curve: vec![1.0, 1.2, 1.4, 1.6, 1.8],
+                cooldown_curve: vec![1.0; 5],
+            }),
+        ),
+    );
+    configure(world, definition);
+    handle
 }
 
-fn add_talent(world: &mut World, talent: TalentAsset) -> Handle<TalentAsset> {
-    assert!(talent.levels.max_level >= 1);
-    world.resource_mut::<Assets<TalentAsset>>().add(talent)
+/// 句柄 → 定义实体（注册表在 `spawn_talent_entity` 时同步登记）。
+fn definition_of(world: &World, handle: &Handle<ScenePatch>) -> Entity {
+    world
+        .resource::<TalentDefs>()
+        .entity(handle)
+        .expect("定义实体应已登记")
 }
 
-fn spawn_caster(world: &mut World, talents: Vec<Handle<TalentAsset>>, faction: Faction) -> Entity {
+fn spawn_caster(world: &mut World, talents: Vec<Handle<ScenePatch>>, faction: Faction) -> Entity {
     world
         .spawn((
             Level::default(),
@@ -108,7 +125,7 @@ fn cast_windup_active_recovery_applies_damage_once() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let talent = add_talent(&mut world, base_talent("blast"));
+    let talent = add_talent(&mut world, "blast", |_, _| {});
     let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
     let target = spawn_target(&mut world);
 
@@ -151,7 +168,7 @@ fn cooldown_blocks_recast_until_expired() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let talent = add_talent(&mut world, base_talent("blast"));
+    let talent = add_talent(&mut world, "blast", |_, _| {});
     let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
     let target = spawn_target(&mut world);
 
@@ -190,7 +207,7 @@ fn cast_request_is_rejected_while_busy() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let talent = add_talent(&mut world, base_talent("blast"));
+    let talent = add_talent(&mut world, "blast", |_, _| {});
     let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
     let target = spawn_target(&mut world);
 
@@ -223,25 +240,27 @@ fn high_level_react_opens_window_and_interrupts() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let mut fireball = base_talent("fireball");
-    fireball.windup = 1.0;
-    fireball.active = 0.2;
-    fireball.recovery = 0.0;
-    fireball.interrupt_class = InterruptClass::Magical;
-    let fireball = add_talent(&mut world, fireball);
-
-    let mut block = base_talent("block");
-    block.kind = TalentKind::Reaction;
-    // 打断类别来自反应技自身：必须与被反应法术（fireball 的 magical）匹配。
-    block.interrupt_class = InterruptClass::Magical;
-    block.react = Some(ReactSpec {
-        kind: ReactKind::Interrupt,
-        unlock_level: 2,
-        window: 0.5,
-        cost: ResourceCost::default(),
-        cooldown: 3.0,
+    let fireball = add_talent(&mut world, "fireball", |world, entity| {
+        world.entity_mut(entity).insert(TalentTiming {
+            windup: 1.0,
+            active: 0.2,
+            recovery: 0.0,
+        });
     });
-    let block = add_talent(&mut world, block);
+
+    let block = add_talent(&mut world, "block", |world, entity| {
+        // 打断类别来自反应技自身：必须与被反应法术（fireball 的 magical）匹配。
+        world.entity_mut(entity).insert((
+            TalentKindComp(TalentKind::Reaction),
+            TalentReact(ReactSpec {
+                kind: ReactKind::Interrupt,
+                unlock_level: 2,
+                window: 0.5,
+                cost: ResourceCost::default(),
+                cooldown: 3.0,
+            }),
+        ));
+    });
 
     let caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
     let reactor = spawn_caster(&mut world, vec![block.clone()], Faction::Player);
@@ -312,20 +331,25 @@ fn react_does_not_unlock_below_level() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let mut fireball = base_talent("fireball");
-    fireball.windup = 1.0;
-    let fireball = add_talent(&mut world, fireball);
-
-    let mut block = base_talent("block");
-    block.kind = TalentKind::Reaction;
-    block.react = Some(ReactSpec {
-        kind: ReactKind::Interrupt,
-        unlock_level: 2,
-        window: 0.5,
-        cost: ResourceCost::default(),
-        cooldown: 3.0,
+    let fireball = add_talent(&mut world, "fireball", |world, entity| {
+        world.entity_mut(entity).insert(TalentTiming {
+            windup: 1.0,
+            ..Default::default()
+        });
     });
-    let block = add_talent(&mut world, block);
+
+    let block = add_talent(&mut world, "block", |world, entity| {
+        world.entity_mut(entity).insert((
+            TalentKindComp(TalentKind::Reaction),
+            TalentReact(ReactSpec {
+                kind: ReactKind::Interrupt,
+                unlock_level: 2,
+                window: 0.5,
+                cost: ResourceCost::default(),
+                cooldown: 3.0,
+            }),
+        ));
+    });
     let caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
     let reactor = spawn_caster(&mut world, vec![block], Faction::Player);
 
@@ -347,10 +371,12 @@ fn interrupt_class_must_match() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let mut fireball = base_talent("fireball");
-    fireball.windup = 1.0;
-    fireball.interrupt_class = InterruptClass::Magical;
-    let fireball = add_talent(&mut world, fireball);
+    let fireball = add_talent(&mut world, "fireball", |world, entity| {
+        world.entity_mut(entity).insert(TalentTiming {
+            windup: 1.0,
+            ..Default::default()
+        });
+    });
     let caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
 
     world.write_message(CastRequest {
@@ -392,7 +418,7 @@ fn level_up_only_changes_book_not_asset() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let talent = add_talent(&mut world, base_talent("blast"));
+    let talent = add_talent(&mut world, "blast", |_, _| {});
     let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
 
     world.write_message(TalentLevelUp {
@@ -410,26 +436,23 @@ fn level_up_only_changes_book_not_asset() {
         .level;
     assert_eq!(level, 4, "1 + 3 = 4，且不超过 max_level=5");
 
-    // 资产本身没有等级字段：曲线仍是 5 级。
-    let asset = world
-        .resource::<Assets<TalentAsset>>()
-        .get(&talent)
-        .unwrap();
-    assert_eq!(asset.levels.max_level, 5);
+    // 定义实体只提供曲线；等级是技能书里的运行时状态。
+    let levels = world
+        .get::<TalentLevelsComp>(definition_of(&world, &talent))
+        .expect("TalentLevelsComp");
+    assert_eq!(levels.0.max_level, 5);
 }
 
 #[test]
 fn duration_fields_match_contract() {
-    // 资产里 windup/active/recovery 之和就是动作总时长；CastState 快照一致。
+    // 定义实体的 windup/active/recovery 之和就是动作总时长；CastState 快照一致。
     let mut world = build_world();
-    let talent = add_talent(&mut world, base_talent("blast"));
-    let _ = cast_state(&world, Entity::PLACEHOLDER);
-    let asset = world
-        .resource::<Assets<TalentAsset>>()
-        .get(&talent)
-        .unwrap();
-    assert!((asset.total_duration() - 0.3).abs() < 1e-6);
-    assert!((asset.hit_at() - 0.2).abs() < 1e-6);
+    let talent = add_talent(&mut world, "blast", |_, _| {});
+    let timing = world
+        .get::<TalentTiming>(definition_of(&world, &talent))
+        .expect("TalentTiming");
+    assert!((timing.windup + timing.active + timing.recovery - 0.3).abs() < 1e-6);
+    assert!((timing.windup + timing.active - 0.2).abs() < 1e-6);
 
     // Tick 量化参考：0.2s @60Hz = 12 tick。
     let ticks = (0.2_f64 * 60.0).ceil() as u32;
@@ -452,21 +475,25 @@ fn react_window_expires_and_same_unit_can_open_another() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let mut fireball = base_talent("fireball");
-    fireball.windup = 2.0;
-    let fireball = add_talent(&mut world, fireball);
-
-    let mut block = base_talent("block");
-    block.kind = TalentKind::Reaction;
-    block.react = Some(ReactSpec {
-        kind: ReactKind::Interrupt,
-        unlock_level: 1,
-        window: 0.5,
-        cost: ResourceCost::default(),
-        cooldown: 3.0,
+    let fireball = add_talent(&mut world, "fireball", |world, entity| {
+        world.entity_mut(entity).insert(TalentTiming {
+            windup: 2.0,
+            ..Default::default()
+        });
     });
-    block.interrupt_class = InterruptClass::Magical;
-    let block = add_talent(&mut world, block);
+
+    let block = add_talent(&mut world, "block", |world, entity| {
+        world.entity_mut(entity).insert((
+            TalentKindComp(TalentKind::Reaction),
+            TalentReact(ReactSpec {
+                kind: ReactKind::Interrupt,
+                unlock_level: 1,
+                window: 0.5,
+                cost: ResourceCost::default(),
+                cooldown: 3.0,
+            }),
+        ));
+    });
 
     let first_caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
     let reactor = spawn_caster(&mut world, vec![block], Faction::Player);
@@ -506,7 +533,7 @@ fn cast_request_out_of_range_is_rejected() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let talent = add_talent(&mut world, base_talent("blast"));
+    let talent = add_talent(&mut world, "blast", |_, _| {});
     let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
     let target = spawn_at(&mut world, 5, Faction::Hostile);
 
@@ -530,7 +557,7 @@ fn cast_request_at_exact_range_is_accepted() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let talent = add_talent(&mut world, base_talent("blast"));
+    let talent = add_talent(&mut world, "blast", |_, _| {});
     let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
     let target = spawn_at(&mut world, 1, Faction::Hostile);
 
@@ -554,23 +581,32 @@ fn reaction_interrupt_class_comes_from_reaction_talent() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let mut fireball = base_talent("fireball");
-    fireball.windup = 1.0;
-    fireball.interrupt_class = InterruptClass::Magical;
-    let fireball = add_talent(&mut world, fireball);
-
-    let mut block = base_talent("block");
-    block.kind = TalentKind::Reaction;
-    // 物理反应技打不断法术：类别来自反应技自身，而非目标施法。
-    block.interrupt_class = InterruptClass::Physical;
-    block.react = Some(ReactSpec {
-        kind: ReactKind::Interrupt,
-        unlock_level: 1,
-        window: 0.5,
-        cost: ResourceCost::default(),
-        cooldown: 3.0,
+    let fireball = add_talent(&mut world, "fireball", |world, entity| {
+        world.entity_mut(entity).insert(TalentTiming {
+            windup: 1.0,
+            ..Default::default()
+        });
     });
-    let block = add_talent(&mut world, block);
+
+    let block = add_talent(&mut world, "block", |world, entity| {
+        // 物理反应技打不断法术：类别来自反应技自身，而非目标施法。
+        world.entity_mut(entity).insert((
+            TalentKindComp(TalentKind::Reaction),
+            TalentReact(ReactSpec {
+                kind: ReactKind::Interrupt,
+                unlock_level: 1,
+                window: 0.5,
+                cost: ResourceCost::default(),
+                cooldown: 3.0,
+            }),
+            TalentCooldown {
+                seconds: 5.0,
+                from: CooldownFrom::WindupStart,
+                interrupt: 2.0,
+                interrupt_class: InterruptClass::Physical,
+            },
+        ));
+    });
 
     let caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
     let reactor = spawn_caster(&mut world, vec![block], Faction::Player);
@@ -606,12 +642,21 @@ fn reaction_interrupt_class_comes_from_reaction_talent() {
 // ---------------------------------------------------------------------------
 
 /// 长前摇技能，方便在窗口内打击。
-fn long_channel_talent() -> TalentAsset {
-    TalentAsset {
-        windup: 2.0,
-        interrupt_class: InterruptClass::Physical,
-        ..base_talent("long_channel")
-    }
+fn long_channel_talent(world: &mut World) -> Handle<ScenePatch> {
+    add_talent(world, "long_channel", |world, entity| {
+        world.entity_mut(entity).insert((
+            TalentTiming {
+                windup: 2.0,
+                ..Default::default()
+            },
+            TalentCooldown {
+                seconds: 5.0,
+                from: CooldownFrom::WindupStart,
+                interrupt: 2.0,
+                interrupt_class: InterruptClass::Physical,
+            },
+        ));
+    })
 }
 
 fn interrupt_with_damage(world: &mut World, schedule: &mut Schedule, target: Entity, amount: i32) {
@@ -630,7 +675,7 @@ fn interrupt_with_damage(world: &mut World, schedule: &mut Schedule, target: Ent
 fn damage_above_ten_percent_interrupts_a_channel() {
     let mut world = build_world();
     let mut schedule = build_schedule();
-    let talent = add_talent(&mut world, long_channel_talent());
+    let talent = long_channel_talent(&mut world);
     let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
     world.write_message(CastRequest {
         actor: caster,
@@ -654,7 +699,7 @@ fn damage_above_ten_percent_interrupts_a_channel() {
 fn damage_below_ten_percent_does_not_interrupt() {
     let mut world = build_world();
     let mut schedule = build_schedule();
-    let talent = add_talent(&mut world, long_channel_talent());
+    let talent = long_channel_talent(&mut world);
     let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
     world.write_message(CastRequest {
         actor: caster,

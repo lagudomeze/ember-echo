@@ -5,7 +5,7 @@
 //! | 元素 | 位置 | 数据源 |
 //! |---|---|---|
 //! | HP/MP 条 + 数值 | 左上 | `Player` + `Health` + `Mana`（两个池） |
-//! | 技能栏（4 格：数字键/真图标/冷却） | 底部中央 | `TalentBook.entries` + `Assets<TalentAsset>` + `data/visuals/icons/*.png` |
+//! | 技能栏（4 格：数字键/真图标/冷却） | 底部中央 | `TalentBook.entries` + `Talents` + `data/visuals/icons/*.png` |
 //! | 前摇条 | 屏幕中上 | 玩家 `CastState` 的 `elapsed / windup` |
 //! | 战斗日志（最近 6 条） | 右侧 | `CombatLog` 资源 |
 //! | 反应提示（SPACE: …） | 屏幕中央偏下 | 玩家 `ReactWindow` |
@@ -31,7 +31,7 @@ use content::combat::cast::{CastPhase, CastState};
 use content::combat::react::ReactWindow;
 use content::combat::systems::DamageApplied;
 use content::combat::talent_book::TalentBook;
-use content::loaders::talent_loader::TalentAsset;
+use content::combat::talent_defs::Talents;
 use content::vitals::Health;
 use content::vitals::Mana;
 use prototype::resource::PoolView;
@@ -561,7 +561,7 @@ type SkillSlotNodes<'w, 's> = Query<
 /// 底部技能栏：真图标（PixelForge `icons/*.png`）+ 冷却；图标不可用时回退技能名文字。
 fn update_skill_bar(
     player: Query<&TalentBook, With<Player>>,
-    talents: Res<Assets<TalentAsset>>,
+    talents: Talents,
     visuals: Res<VisualAssets>,
     images: Res<Assets<Image>>,
     mut nodes: SkillSlotNodes,
@@ -580,16 +580,17 @@ fn update_skill_bar(
             let Some(entry) = book.entries.get(slot) else {
                 continue;
             };
-            let asset = talents.get(&entry.handle);
+            let parts = talents.get(&entry.handle);
             // 图标只在真素材已加载时用；否则回退文字（不 panic、不显示空白）。
-            let icon = asset
-                .and_then(|asset| visuals.icon_for_talent(&asset.id))
+            let icon = parts
+                .as_ref()
+                .and_then(|parts| visuals.icon_for_talent(parts.id()))
                 .filter(|handle| images.get(handle.id()).is_some())
                 .cloned();
             *data = Some(SlotData {
-                name: asset.map_or_else(
+                name: parts.map_or_else(
                     || "...".to_string(),
-                    |asset| safe_label(&asset.name, &asset.id),
+                    |parts| safe_label(parts.name(), parts.id()),
                 ),
                 cooldown_remaining: entry.cooldown_remaining,
                 icon,
@@ -679,7 +680,7 @@ fn update_skill_bar(
 fn update_cast_bar(
     player: Query<&CastState, With<Player>>,
     time: Res<Time<Fixed>>,
-    talents: Res<Assets<TalentAsset>>,
+    talents: Talents,
     mut roots: Query<&mut Node, With<HudCastRoot>>,
     mut fills: Query<&mut Node, (With<HudCastFill>, Without<HudCastRoot>)>,
     mut labels: Query<&mut Text, With<HudCastLabel>>,
@@ -709,7 +710,7 @@ fn update_cast_bar(
                 .talent
                 .as_ref()
                 .and_then(|handle| talents.get(handle))
-                .map(|asset| safe_label(&asset.name, &asset.id))
+                .map(|parts| safe_label(parts.name(), parts.id()))
                 .unwrap_or_else(|| "-".to_string());
             let width = if cast.phase == CastPhase::Windup {
                 progress * 100.0
@@ -750,7 +751,7 @@ fn phase_label(phase: CastPhase) -> &'static str {
 /// 中央反应窗口提示。
 fn update_reaction_prompt(
     player: Query<&ReactWindow, With<Player>>,
-    talents: Res<Assets<TalentAsset>>,
+    talents: Talents,
     mut roots: Query<&mut Node, With<HudReactRoot>>,
     mut texts: Query<&mut Text, With<HudReactText>>,
 ) {
@@ -770,7 +771,7 @@ fn update_reaction_prompt(
         let kind = format!("{:?}", window.allowed).to_ascii_uppercase();
         let talent = talents
             .get(&window.talent)
-            .map(|asset| safe_label(&asset.name, &asset.id))
+            .map(|parts| safe_label(parts.name(), parts.id()))
             .unwrap_or_else(|| "react".to_string());
         let value = format!("SPACE: {kind} [{talent}]");
         for mut text in &mut texts {

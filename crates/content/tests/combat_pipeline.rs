@@ -3,19 +3,23 @@
 //! 伤害阶段用纯函数 `damage_stages` 直接测顺序（不受随机影响）；
 //! 命中/暴击的掷骰在 `damage_system` 里用种子随机测（同一 seed 可复现）。
 
-use bevy::asset::{Assets, Handle};
+use bevy::asset::Handle;
 use bevy::prelude::*;
+use bevy::scene::ScenePatch;
 use content::attributes::Level;
 use content::combat::cast::{CastRequest, CastState};
 use content::combat::projectile::Projectile;
 use content::combat::systems::{
     DamageApplied, DamageEvent, build_schedule, build_world, damage_stages, step, step_n,
 };
+use content::combat::talent_defs::spawn_talent_entity;
 use content::components::{CombatStats, DamageReduction, Faction, Penetrations, Resistances};
 use content::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content::loaders::talent_loader::{
     CooldownFrom, DistanceMetric, InterruptClass, ProjectileBehavior, ProjectileSpec, ResourceCost,
-    ScalingCurve, TalentAsset, TalentKind, TalentLevels, TargetShape, Targeting, TargetingSpec,
+    ScalingCurve, TalentCooldown, TalentCost, TalentDamage, TalentKind, TalentKindComp,
+    TalentLevels, TalentLevelsComp, TalentProjectile, TalentTargeting, TalentTiming, TargetShape,
+    Targeting, TargetingSpec,
 };
 use content::vitals::{Health, fixed_health};
 use prototype::resource::Current;
@@ -281,52 +285,66 @@ fn damage_system_rolls_hit_and_crit_deterministically() {
 // 投射物测试
 // ---------------------------------------------------------------------------
 
-fn projectile_talent(
-    id: &str,
-    behavior: ProjectileBehavior,
-    mode: Targeting,
-    shape: TargetShape,
-) -> TalentAsset {
-    TalentAsset {
-        id: id.into(),
-        name: id.into(),
-        class_id: "test".into(),
-        branch: "test".into(),
-        kind: TalentKind::Channel,
-        damage_type: None,
-        base_damage: 10,
-        scaling: ScalingCurve::None,
-        levels: TalentLevels {
-            max_level: 1,
-            damage_curve: vec![1.0],
-            cooldown_curve: vec![1.0],
+/// 一份基础天赋定义（组件直接挂共享实体）。
+fn talent_base(kind: TalentKind, mode: Targeting, shape: TargetShape) -> impl Bundle {
+    (
+        TalentKindComp(kind),
+        TalentDamage {
+            damage_type: None,
+            base: 10,
+            scaling: ScalingCurve::None,
         },
-        windup: 0.0,
-        active: 0.0,
-        recovery: 0.0,
-        cooldown: 0.0,
-        cooldown_from: CooldownFrom::WindupStart,
-        interrupt_class: InterruptClass::None,
-        interrupt_cooldown: 0.0,
-        react: None,
-        resource_cost: ResourceCost::default(),
-        targeting: TargetingSpec {
+        TalentTiming::default(),
+        TalentCooldown {
+            seconds: 0.0,
+            from: CooldownFrom::WindupStart,
+            interrupt: 0.0,
+            interrupt_class: InterruptClass::None,
+        },
+        TalentCost(ResourceCost::default()),
+        TalentTargeting(TargetingSpec {
             mode,
             shape,
             range: 10,
             metric: DistanceMetric::Chebyshev,
-        },
-        projectile: Some(ProjectileSpec {
-            behavior,
-            speed: 120.0,
         }),
-        applies: vec![],
-        variants: vec![],
-        requires_chain: None,
-    }
+        TalentLevelsComp(TalentLevels {
+            max_level: 1,
+            damage_curve: vec![1.0],
+            cooldown_curve: vec![1.0],
+        }),
+    )
 }
 
-fn spawn_caster(world: &mut World, talent: Handle<TalentAsset>) -> Entity {
+fn projectile_talent(
+    world: &mut World,
+    id: &str,
+    behavior: ProjectileBehavior,
+    mode: Targeting,
+    shape: TargetShape,
+) -> Handle<ScenePatch> {
+    let (handle, entity) =
+        spawn_talent_entity(world, id, talent_base(TalentKind::Channel, mode, shape));
+    world
+        .entity_mut(entity)
+        .insert(TalentProjectile(ProjectileSpec {
+            behavior,
+            speed: 120.0,
+        }));
+    handle
+}
+
+/// 非投射物天赋：同样的基础字段，不插 `TalentProjectile`。
+fn instant_talent(
+    world: &mut World,
+    id: &str,
+    mode: Targeting,
+    shape: TargetShape,
+) -> Handle<ScenePatch> {
+    spawn_talent_entity(world, id, talent_base(TalentKind::Instant, mode, shape)).0
+}
+
+fn spawn_caster(world: &mut World, talent: Handle<ScenePatch>) -> Entity {
     world
         .spawn((
             Level::default(),
@@ -340,27 +358,18 @@ fn spawn_caster(world: &mut World, talent: Handle<TalentAsset>) -> Entity {
         .id()
 }
 
-/// 非投射物天赋：沿用投射物天赋的字段，只去掉 `projectile`。
-fn instant_talent(id: &str, mode: Targeting, shape: TargetShape) -> TalentAsset {
-    let mut talent = projectile_talent(id, ProjectileBehavior::Instant, mode, shape);
-    talent.kind = TalentKind::Instant;
-    talent.projectile = None;
-    talent
-}
-
 #[test]
 fn projectile_flies_and_aoe_falls_off() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let talent = world
-        .resource_mut::<Assets<TalentAsset>>()
-        .add(projectile_talent(
-            "fireball",
-            ProjectileBehavior::Lobbed,
-            Targeting::Ground,
-            TargetShape::Circle { radius: 1 },
-        ));
+    let talent = projectile_talent(
+        &mut world,
+        "fireball",
+        ProjectileBehavior::Lobbed,
+        Targeting::Ground,
+        TargetShape::Circle { radius: 1 },
+    );
     let caster = spawn_caster(&mut world, talent.clone());
     let center = world
         .spawn((fixed_health(100), Footprint::single(TilePos::new(2, 0))))
@@ -400,14 +409,13 @@ fn unit_projectile_hits_locked_target_outside_shape() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let talent = world
-        .resource_mut::<Assets<TalentAsset>>()
-        .add(projectile_talent(
-            "magic_missile",
-            ProjectileBehavior::Locked,
-            Targeting::Unit,
-            TargetShape::Point,
-        ));
+    let talent = projectile_talent(
+        &mut world,
+        "magic_missile",
+        ProjectileBehavior::Locked,
+        Targeting::Unit,
+        TargetShape::Point,
+    );
     let caster = spawn_caster(&mut world, talent.clone());
     let target = world
         .spawn((fixed_health(100), Footprint::single(TilePos::new(6, 6))))
@@ -434,14 +442,13 @@ fn unit_projectile_hits_locked_target_outside_shape() {
 fn cast_request_with_projectile_creates_projectile_then_cleans_up() {
     let mut world = build_world();
     let mut schedule = build_schedule();
-    let talent = world
-        .resource_mut::<Assets<TalentAsset>>()
-        .add(projectile_talent(
-            "slow_bolt",
-            ProjectileBehavior::Lobbed,
-            Targeting::Ground,
-            TargetShape::Point,
-        ));
+    let talent = projectile_talent(
+        &mut world,
+        "slow_bolt",
+        ProjectileBehavior::Lobbed,
+        Targeting::Ground,
+        TargetShape::Point,
+    );
     // speed 120 → 距离 5 约 0.042s；windup 0 → 第一步起手，第二步后仍在飞或已命中。
     let caster = spawn_caster(&mut world, talent.clone());
     world.write_message(CastRequest {
@@ -556,13 +563,12 @@ fn penetration_cannot_amplify_positive_resistance_past_full_damage() {
 fn non_projectile_ground_circle_hits_area_with_falloff() {
     let mut world = build_world();
     let mut schedule = build_schedule();
-    let talent = world
-        .resource_mut::<Assets<TalentAsset>>()
-        .add(instant_talent(
-            "detonate",
-            Targeting::Ground,
-            TargetShape::Circle { radius: 1 },
-        ));
+    let talent = instant_talent(
+        &mut world,
+        "detonate",
+        Targeting::Ground,
+        TargetShape::Circle { radius: 1 },
+    );
     let caster = spawn_caster(&mut world, talent.clone());
     let center = world
         .spawn((
@@ -610,14 +616,13 @@ fn non_projectile_ground_circle_hits_area_with_falloff() {
 fn projectile_aoe_skips_self_and_allies_but_hits_hostile_and_neutral() {
     let mut world = build_world();
     let mut schedule = build_schedule();
-    let talent = world
-        .resource_mut::<Assets<TalentAsset>>()
-        .add(projectile_talent(
-            "fireball",
-            ProjectileBehavior::Lobbed,
-            Targeting::Ground,
-            TargetShape::Circle { radius: 1 },
-        ));
+    let talent = projectile_talent(
+        &mut world,
+        "fireball",
+        ProjectileBehavior::Lobbed,
+        Targeting::Ground,
+        TargetShape::Circle { radius: 1 },
+    );
     let caster = spawn_caster(&mut world, talent.clone());
     let ally = world
         .spawn((

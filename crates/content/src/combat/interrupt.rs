@@ -7,8 +7,8 @@ use prototype::action::Deadline;
 
 use crate::combat::cast::{CastInterrupted, CastPhase, CastState};
 use crate::combat::talent_book::TalentBook;
+use crate::combat::talent_defs::Talents;
 pub use crate::loaders::talent_loader::InterruptClass;
-use crate::loaders::talent_loader::TalentAsset;
 
 /// 打断尝试。`class` 是发出打断的类别（由反应技/专用打断技决定）。
 #[derive(Message, Debug, Clone)]
@@ -26,7 +26,7 @@ pub fn interrupt_system(
     mut attempts: MessageReader<InterruptEvent>,
     mut casts: Query<&mut CastState>,
     mut books: Query<&mut TalentBook>,
-    assets: Res<Assets<TalentAsset>>,
+    talents: Talents,
     mut commands: Commands,
     mut interrupted: MessageWriter<CastInterrupted>,
 ) {
@@ -51,12 +51,12 @@ pub fn interrupt_system(
         cast.interruptible = false;
         commands.entity(attempt.target).remove::<Deadline>();
 
-        // 打断惩罚冷却（资产字段）；不改技能等级。
-        if let Some(asset) = assets.get(&talent)
+        // 打断惩罚冷却（定义实体参数）；不改技能等级。
+        if let Some(parts) = talents.get(&talent)
             && let Ok(mut book) = books.get_mut(attempt.target)
             && let Some(entry) = book.entry_mut(&talent)
         {
-            entry.cooldown_remaining = asset.interrupt_cooldown;
+            entry.cooldown_remaining = parts.interrupt_cooldown();
         }
         interrupted.write(CastInterrupted {
             actor: attempt.target,

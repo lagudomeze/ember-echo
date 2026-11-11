@@ -13,6 +13,7 @@ pub use crate::combat::systems::{
     ApplyEffect, ContentSet, DamageApplied, DamageEvent, build_schedule, build_world, step, step_n,
 };
 pub use crate::combat::talent_book::{TalentBook, TalentEntry, TalentLevelUp};
+pub use crate::combat::talent_defs::{TalentDefs, Talents, spawn_talent, spawn_talent_entity};
 pub use crate::components::*;
 pub use crate::crafting::components::{CraftingJob, Inventory, ItemStack, KnownRecipes, Workbench};
 pub use crate::crafting::loader::{RecipeAsset, RecipeKind, WorkbenchAsset, WorkbenchKind};
@@ -20,7 +21,11 @@ pub use crate::loaders::ai_loader::AiProfileAsset;
 pub use crate::loaders::damage_loader::DamageTypeAsset;
 pub use crate::loaders::effect_loader::EffectAsset;
 pub use crate::loaders::object_loader::ObjectAsset;
-pub use crate::loaders::talent_loader::TalentAsset;
+pub use crate::loaders::talent_loader::{
+    RequiresChain, TalentApplies, TalentCooldown, TalentCost, TalentDamage, TalentId,
+    TalentKindComp, TalentLevelsComp, TalentName, TalentProjectile, TalentReact, TalentTargeting,
+    TalentTiming, TalentVariants,
+};
 pub use crate::plugin::ContentPlugin;
 pub use crate::voxel::loader::VoxelAsset;
 pub use crate::voxel::query::{VoxelCollider, VoxelWorld};

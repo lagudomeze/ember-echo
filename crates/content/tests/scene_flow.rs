@@ -6,9 +6,11 @@
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use bevy::scene::ScenePatch;
 use content::attributes::Level;
 use content::combat::cast::{CastPhase, CastRequest, CastState};
 use content::combat::talent_book::TalentBook;
+use content::combat::talent_defs::spawn_talent;
 use content::combat::{build_schedule, build_world, step, step_n};
 use content::components::{CombatStats, Faction};
 use content::effects::{EffectInstance, Effects};
@@ -16,8 +18,9 @@ use content::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content::loaders::effect_loader::{AmountKind, EffectAsset, EffectTick, Stacking};
 use content::loaders::talent_loader::{
     CooldownFrom, EffectApply, InterruptClass, ProjectileBehavior, ProjectileSpec, ResourceCost,
-    ResourceKind, ScalingCurve, TalentAsset, TalentKind, TalentLevels, TargetShape, Targeting,
-    TargetingSpec,
+    ResourceKind, ScalingCurve, TalentApplies, TalentCooldown, TalentCost, TalentDamage,
+    TalentKind, TalentKindComp, TalentLevels, TalentLevelsComp, TalentProjectile, TalentTargeting,
+    TalentTiming, TargetShape, Targeting, TargetingSpec,
 };
 use content::vitals::{Health, fixed_health, fixed_mana, fixed_stamina};
 use prototype::resource::Current;
@@ -65,57 +68,58 @@ fn fireball(
     world: &mut World,
     fire: Handle<DamageTypeAsset>,
     burn: Handle<EffectAsset>,
-) -> Handle<TalentAsset> {
-    world
-        .resource_mut::<Assets<TalentAsset>>()
-        .add(TalentAsset {
-            id: "fireball".into(),
-            name: "火球".into(),
-            class_id: "test".into(),
-            branch: "test".into(),
-            kind: TalentKind::Channel,
-            damage_type: Some(fire),
-            base_damage: 20,
-            scaling: ScalingCurve::None,
-            levels: TalentLevels {
-                max_level: 1,
-                damage_curve: vec![1.0],
-                cooldown_curve: vec![1.0],
+) -> Handle<ScenePatch> {
+    spawn_talent(
+        world,
+        "fireball",
+        (
+            TalentKindComp(TalentKind::Channel),
+            TalentDamage {
+                damage_type: Some(fire),
+                base: 20,
+                scaling: ScalingCurve::None,
             },
             // 吟唱 0.6s：命中在动作末尾（Channel）。
-            windup: 0.6,
-            active: 0.0,
-            recovery: 0.0,
-            cooldown: 5.0,
-            cooldown_from: CooldownFrom::WindupStart,
-            interrupt_class: InterruptClass::Magical,
-            interrupt_cooldown: 2.5,
-            react: None,
-            resource_cost: ResourceCost {
+            TalentTiming {
+                windup: 0.6,
+                active: 0.0,
+                recovery: 0.0,
+            },
+            TalentCooldown {
+                seconds: 5.0,
+                from: CooldownFrom::WindupStart,
+                interrupt: 2.5,
+                interrupt_class: InterruptClass::Magical,
+            },
+            TalentCost(ResourceCost {
                 kind: ResourceKind::Mana,
                 base: 10,
                 per_level: 0.0,
-            },
-            targeting: TargetingSpec {
+            }),
+            TalentTargeting(TargetingSpec {
                 mode: Targeting::Ground,
                 shape: TargetShape::Circle { radius: 1 },
                 range: 8,
                 metric: Default::default(),
-            },
-            projectile: Some(ProjectileSpec {
+            }),
+            TalentProjectile(ProjectileSpec {
                 behavior: ProjectileBehavior::Lobbed,
                 speed: 6.0,
             }),
-            applies: vec![EffectApply {
+            TalentApplies(vec![EffectApply {
                 effect: burn,
                 stacks: 2,
-            }],
-            variants: vec![],
-            requires_chain: None,
-        })
+            }]),
+            TalentLevelsComp(TalentLevels {
+                max_level: 1,
+                damage_curve: vec![1.0],
+                cooldown_curve: vec![1.0],
+            }),
+        ),
+    )
 }
 
-fn spawn_caster(world: &mut World, talent: Handle<TalentAsset>) -> Entity {
+fn spawn_caster(world: &mut World, talent: Handle<ScenePatch>) -> Entity {
     world
         .spawn((
             Level::default(),
