@@ -78,26 +78,46 @@ struct RawAiSkill {
     range: i32,
 }
 
-#[derive(Debug, Deserialize)]
-struct RawAiProfile {
+/// `meta` 字段。
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct AiMeta {
     id: String,
     name: String,
-    #[serde(default)]
-    aggression: f32,
-    #[serde(default = "default_preferred_range")]
-    preferred_range: i32,
-    #[serde(default)]
-    flee_hp_pct: f32,
-    #[serde(default)]
-    reaction_chance: f32,
-    #[serde(default)]
-    skills: Vec<RawAiSkill>,
-    #[serde(default)]
-    reaction_talents: Vec<String>,
+}
+
+/// 合并后的字段组。
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct AiFile {
+    behavior: Option<BehaviorGroup>,
+    skills: Option<Vec<RawAiSkill>>,
+    reaction_talents: Option<Vec<String>>,
 }
 
 fn default_preferred_range() -> i32 {
     1
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(default)]
+struct BehaviorGroup {
+    aggression: f32,
+    #[serde(default = "default_preferred_range")]
+    preferred_range: i32,
+    flee_hp_pct: f32,
+    reaction_chance: f32,
+}
+
+impl Default for BehaviorGroup {
+    fn default() -> Self {
+        Self {
+            aggression: 0.0,
+            preferred_range: default_preferred_range(),
+            flee_hp_pct: 0.0,
+            reaction_chance: 0.0,
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -119,10 +139,15 @@ impl AssetLoader for AiLoader {
         _settings: &Self::Settings,
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
-        let raw: RawAiProfile = crate::asset::read_json(reader).await?;
+        let (meta, merged) =
+            crate::asset::compose_scene_file(load_context, "ai", "ai.scn.json", reader).await?;
+        let meta: AiMeta = serde_json::from_value(meta).map_err(crate::asset::invalid_data)?;
+        let file: AiFile = serde_json::from_value(merged).map_err(crate::asset::invalid_data)?;
+        let behavior = file.behavior.unwrap_or_default();
 
-        let skills = raw
+        let skills = file
             .skills
+            .unwrap_or_default()
             .into_iter()
             .map(|skill| AiSkill {
                 // 资产根相对路径；`LoadContext::load` 会把依赖登记进资产图。
@@ -132,19 +157,20 @@ impl AssetLoader for AiLoader {
             })
             .collect();
 
-        let reaction_talents = raw
+        let reaction_talents = file
             .reaction_talents
+            .unwrap_or_default()
             .iter()
             .map(|id| load_context.load::<TalentAsset>(crate::asset::talent_path(id)))
             .collect();
 
         Ok(AiProfileAsset {
-            id: raw.id,
-            name: raw.name,
-            aggression: raw.aggression,
-            preferred_range: raw.preferred_range,
-            flee_hp_pct: raw.flee_hp_pct,
-            reaction_chance: raw.reaction_chance,
+            id: meta.id,
+            name: meta.name,
+            aggression: behavior.aggression,
+            preferred_range: behavior.preferred_range,
+            flee_hp_pct: behavior.flee_hp_pct,
+            reaction_chance: behavior.reaction_chance,
             skills,
             reaction_talents,
         })
@@ -164,31 +190,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn raw_ai_profile_parses_contract_example_shape() {
-        let raw: RawAiProfile = serde_json::from_str(
+    fn ai_file_parses_grouped_shape() {
+        let file: AiFile = serde_json::from_str(
             r#"{
-                "id": "melee", "name": "近战",
-                "aggression": 0.8, "preferred_range": 1, "flee_hp_pct": 0.2,
-                "reaction_chance": 0.3,
+                "behavior": { "aggression": 0.8, "preferred_range": 1,
+                              "flee_hp_pct": 0.2, "reaction_chance": 0.3 },
                 "skills": [ { "talent": "beast_bite", "priority": 10, "range": 1 } ],
                 "reaction_talents": [ "block" ]
             }"#,
         )
-        .expect("契约 §2.6 示例应可解析");
-        assert_eq!(raw.id, "melee");
-        assert_eq!(raw.preferred_range, 1);
-        assert_eq!(raw.skills.len(), 1);
-        assert_eq!(raw.skills[0].talent, "beast_bite");
-        assert_eq!(raw.skills[0].priority, 10);
-        assert_eq!(raw.reaction_talents, vec!["block".to_string()]);
+        .expect("分组形状应可解析");
+        let behavior = file.behavior.expect("behavior");
+        assert!((behavior.aggression - 0.8).abs() < f32::EPSILON);
+        assert_eq!(behavior.preferred_range, 1);
+        let skills = file.skills.expect("skills");
+        assert_eq!(skills[0].talent, "beast_bite");
+        assert_eq!(skills[0].priority, 10);
+        assert_eq!(file.reaction_talents.unwrap(), vec!["block".to_string()]);
     }
 
     #[test]
-    fn raw_ai_profile_defaults_optional_fields() {
-        let raw: RawAiProfile =
-            serde_json::from_str(r#"{ "id": "probe", "name": "探针" }"#).expect("最少字段应可解析");
-        assert_eq!(raw.preferred_range, 1);
-        assert!(raw.skills.is_empty());
-        assert!(raw.reaction_talents.is_empty());
+    fn ai_file_defaults_optional_fields() {
+        let file: AiFile = serde_json::from_str("{}").expect("空对象应可解析");
+        assert!(file.behavior.is_none());
+        assert!(file.skills.is_none());
+        assert!(file.reaction_talents.is_none());
+        assert_eq!(
+            BehaviorGroup::default().preferred_range,
+            1,
+            "缺少 behavior 时理想站位默认 1 格"
+        );
     }
 }

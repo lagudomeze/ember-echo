@@ -1,12 +1,30 @@
 {
-  "id": "probe",
-  "name": "探针 AI",
-  "aggression": 0.75,
-  "preferred_range": 2,
-  "flee_hp_pct": 0.15,
-  "reaction_chance": 0.5,
-  "skills": [
-    { "talent": "probe", "priority": 5, "range": 2 }
-  ],
-  "reaction_talents": [ "probe" ]
+  "meta": {
+    "id": "probe",
+    "name": "探针 AI"
+  },
+  "scenes": [
+    {
+      "behavior": {
+        "aggression": 0.75,
+        "preferred_range": 2,
+        "flee_hp_pct": 0.15,
+        "reaction_chance": 0.5
+      }
+    },
+    {
+      "skills": [
+        {
+          "talent": "probe",
+          "priority": 5,
+          "range": 2
+        }
+      ]
+    },
+    {
+      "reaction_talents": [
+        "probe"
+      ]
+    }
+  ]
 }

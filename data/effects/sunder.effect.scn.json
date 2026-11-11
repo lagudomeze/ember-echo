@@ -1,12 +1,33 @@
 {
-  "id": "sunder",
-  "name": "破甲",
-  "tick": { "kind": "none" },
-  "stacking": "stack",
-  "max_stacks": 3,
-  "duration": 4.0,
-  "modifiers": [
-    { "stat": "armor", "op": "mul", "value": 0.75 }
-  ],
-  "consumed_by": null
+  "meta": {
+    "id": "sunder",
+    "name": "破甲"
+  },
+  "scenes": [
+    {
+      "timing": {
+        "duration": 4.0
+      }
+    },
+    {
+      "stacking": {
+        "rule": "stack",
+        "max": 3
+      }
+    },
+    {
+      "tick": {
+        "kind": "none"
+      }
+    },
+    {
+      "modifiers": [
+        {
+          "stat": "armor",
+          "op": "mul",
+          "value": 0.75
+        }
+      ]
+    }
+  ]
 }

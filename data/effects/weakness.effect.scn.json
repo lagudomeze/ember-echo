@@ -1,12 +1,33 @@
 {
-  "id": "weakness",
-  "name": "虚弱",
-  "tick": { "kind": "none" },
-  "stacking": "refresh",
-  "max_stacks": 1,
-  "duration": 6.0,
-  "modifiers": [
-    { "stat": "damage_dealt", "op": "mul", "value": 0.75 }
-  ],
-  "consumed_by": null
+  "meta": {
+    "id": "weakness",
+    "name": "虚弱"
+  },
+  "scenes": [
+    {
+      "timing": {
+        "duration": 6.0
+      }
+    },
+    {
+      "stacking": {
+        "rule": "refresh",
+        "max": 1
+      }
+    },
+    {
+      "tick": {
+        "kind": "none"
+      }
+    },
+    {
+      "modifiers": [
+        {
+          "stat": "damage_dealt",
+          "op": "mul",
+          "value": 0.75
+        }
+      ]
+    }
+  ]
 }

@@ -1,12 +1,25 @@
 {
-  "id": "support",
-  "name": "辅助后排",
-  "aggression": 0.3,
-  "preferred_range": 8,
-  "flee_hp_pct": 0.3,
-  "reaction_chance": 0.2,
-  "skills": [
-    { "talent": "goblin_shot", "priority": 5, "range": 8 }
-  ],
-  "reaction_talents": []
+  "meta": {
+    "id": "support",
+    "name": "辅助后排"
+  },
+  "scenes": [
+    {
+      "behavior": {
+        "aggression": 0.3,
+        "preferred_range": 8,
+        "flee_hp_pct": 0.3,
+        "reaction_chance": 0.2
+      }
+    },
+    {
+      "skills": [
+        {
+          "talent": "goblin_shot",
+          "priority": 5,
+          "range": 8
+        }
+      ]
+    }
+  ]
 }

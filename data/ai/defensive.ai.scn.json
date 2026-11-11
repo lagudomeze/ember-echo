@@ -1,13 +1,36 @@
 {
-  "id": "defensive",
-  "name": "防御守点",
-  "aggression": 0.4,
-  "preferred_range": 1,
-  "flee_hp_pct": 0.0,
-  "reaction_chance": 0.5,
-  "skills": [
-    { "talent": "guard_cleave", "priority": 10, "range": 1 },
-    { "talent": "shield_bash", "priority": 5, "range": 1 }
-  ],
-  "reaction_talents": [ "block", "reflect" ]
+  "meta": {
+    "id": "defensive",
+    "name": "防御守点"
+  },
+  "scenes": [
+    {
+      "behavior": {
+        "aggression": 0.4,
+        "preferred_range": 1,
+        "flee_hp_pct": 0.0,
+        "reaction_chance": 0.5
+      }
+    },
+    {
+      "skills": [
+        {
+          "talent": "guard_cleave",
+          "priority": 10,
+          "range": 1
+        },
+        {
+          "talent": "shield_bash",
+          "priority": 5,
+          "range": 1
+        }
+      ]
+    },
+    {
+      "reaction_talents": [
+        "block",
+        "reflect"
+      ]
+    }
+  ]
 }
