@@ -1,23 +1,41 @@
 {
-  "id": "iron_sword",
-  "name": "铁剑",
-  "kind": "weapon",
-  "slot": "main_hand",
-  "tier": 1,
-  "requires_level": 1,
-  "damage": 11,
-  "armor": 0,
-  "accuracy": 2,
-  "evasion": 0,
-  "modifiers": [
+  "meta": {
+    "id": "iron_sword",
+    "name": "铁剑",
+    "description": "第一幕制式武器"
+  },
+  "scenes": [
     {
-      "stat": "strength",
-      "op": "add",
-      "value": 2
+      "item": {
+        "kind": "weapon",
+        "slot": "main_hand",
+        "tier": 1,
+        "requires_level": 1
+      }
+    },
+    {
+      "combat": {
+        "damage": 11,
+        "armor": 0,
+        "accuracy": 2,
+        "evasion": 0
+      }
+    },
+    {
+      "modifiers": [
+        {
+          "stat": "strength",
+          "op": "add",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "tags": {
+        "material_tag": "metal",
+        "quality": 1,
+        "magic_tag": null
+      }
     }
-  ],
-  "material_tag": "metal",
-  "quality": 1,
-  "magic_tag": null,
-  "description": "第一幕制式武器"
+  ]
 }

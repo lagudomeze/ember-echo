@@ -1,23 +1,41 @@
 {
-  "id": "leather_armor",
-  "name": "皮甲",
-  "kind": "armor",
-  "slot": "body",
-  "tier": 1,
-  "requires_level": 1,
-  "damage": 0,
-  "armor": 3,
-  "accuracy": 0,
-  "evasion": 1,
-  "modifiers": [
+  "meta": {
+    "id": "leather_armor",
+    "name": "皮甲",
+    "description": "轻甲，兼顾闪避"
+  },
+  "scenes": [
     {
-      "stat": "constitution",
-      "op": "add",
-      "value": 2
+      "item": {
+        "kind": "armor",
+        "slot": "body",
+        "tier": 1,
+        "requires_level": 1
+      }
+    },
+    {
+      "combat": {
+        "damage": 0,
+        "armor": 3,
+        "accuracy": 0,
+        "evasion": 1
+      }
+    },
+    {
+      "modifiers": [
+        {
+          "stat": "constitution",
+          "op": "add",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "tags": {
+        "material_tag": "leather",
+        "quality": 1,
+        "magic_tag": null
+      }
     }
-  ],
-  "material_tag": "leather",
-  "quality": 1,
-  "magic_tag": null,
-  "description": "轻甲，兼顾闪避"
+  ]
 }

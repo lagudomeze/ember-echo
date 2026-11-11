@@ -1,28 +1,46 @@
 {
-  "id": "ember_ring",
-  "name": "焦灼之戒",
-  "kind": "accessory",
-  "slot": "ring",
-  "tier": 1,
-  "requires_level": 1,
-  "damage": 0,
-  "armor": 0,
-  "accuracy": 0,
-  "evasion": 0,
-  "modifiers": [
+  "meta": {
+    "id": "ember_ring",
+    "name": "焦灼之戒",
+    "description": "余烬系戒指：火抗与火焰伤害"
+  },
+  "scenes": [
     {
-      "stat": "fire_res",
-      "op": "add",
-      "value": 0.1
+      "item": {
+        "kind": "accessory",
+        "slot": "ring",
+        "tier": 1,
+        "requires_level": 1
+      }
     },
     {
-      "stat": "fire_damage",
-      "op": "mul",
-      "value": 1.1
+      "combat": {
+        "damage": 0,
+        "armor": 0,
+        "accuracy": 0,
+        "evasion": 0
+      }
+    },
+    {
+      "modifiers": [
+        {
+          "stat": "fire_res",
+          "op": "add",
+          "value": 0.1
+        },
+        {
+          "stat": "fire_damage",
+          "op": "mul",
+          "value": 1.1
+        }
+      ]
+    },
+    {
+      "tags": {
+        "material_tag": "metal",
+        "quality": 2,
+        "magic_tag": "fire"
+      }
     }
-  ],
-  "material_tag": "metal",
-  "quality": 2,
-  "magic_tag": "fire",
-  "description": "余烬系戒指：火抗与火焰伤害"
+  ]
 }

@@ -1,17 +1,20 @@
 {
-  "id": "iron_ore",
-  "name": "铁矿石",
-  "kind": "material",
-  "slot": "none",
-  "tier": 1,
-  "requires_level": 1,
-  "damage": 0,
-  "armor": 0,
-  "accuracy": 0,
-  "evasion": 0,
-  "modifiers": [],
-  "material_tag": "ore",
-  "quality": 1,
-  "magic_tag": null,
-  "description": "锻造原料"
+  "meta": {
+    "id": "iron_ore",
+    "name": "铁矿石",
+    "description": "锻造原料"
+  },
+  "scenes": [
+    {
+      "include": {
+        "type": "object",
+        "id": "fragments/material"
+      }
+    },
+    {
+      "tags": {
+        "material_tag": "ore"
+      }
+    }
+  ]
 }

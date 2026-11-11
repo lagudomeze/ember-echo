@@ -1,0 +1,30 @@
+{
+  "meta": {
+    "id": "material",
+    "name": "材料基类"
+  },
+  "scenes": [
+    {
+      "item": {
+        "kind": "material",
+        "slot": "none",
+        "tier": 1,
+        "requires_level": 1
+      }
+    },
+    {
+      "combat": {
+        "damage": 0,
+        "armor": 0,
+        "accuracy": 0,
+        "evasion": 0
+      }
+    },
+    {
+      "tags": {
+        "quality": 1,
+        "magic_tag": null
+      }
+    }
+  ]
+}
