@@ -131,6 +131,76 @@ pub struct ObjectAsset {
 // ---------------------------------------------------------------------------
 
 /// `data/objects/{id}.object.scn.json` 的 loader（复合扩展名精确匹配）。
+/// `meta` 里的字段。
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct ObjectMeta {
+    id: String,
+    name: String,
+    description: String,
+}
+
+/// 合并后的字段组。
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct ObjectFile {
+    item: Option<ItemGroup>,
+    combat: Option<CombatGroup>,
+    modifiers: Option<Vec<ModifierSpec>>,
+    tags: Option<TagsGroup>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct ItemGroup {
+    kind: ObjectKind,
+    slot: EquipSlot,
+    tier: u8,
+    requires_level: u32,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct CombatGroup {
+    damage: i32,
+    armor: i32,
+    accuracy: i32,
+    evasion: i32,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct TagsGroup {
+    material_tag: Option<String>,
+    quality: i32,
+    magic_tag: Option<String>,
+}
+
+impl ObjectFile {
+    fn build(self, meta: ObjectMeta) -> Result<ObjectAsset, std::io::Error> {
+        let item = self.item.unwrap_or_default();
+        let combat = self.combat.unwrap_or_default();
+        let tags = self.tags.unwrap_or_default();
+        Ok(ObjectAsset {
+            id: meta.id,
+            name: meta.name,
+            description: meta.description,
+            kind: item.kind,
+            slot: item.slot,
+            tier: item.tier,
+            requires_level: item.requires_level,
+            damage: combat.damage,
+            armor: combat.armor,
+            accuracy: combat.accuracy,
+            evasion: combat.evasion,
+            modifiers: self.modifiers.unwrap_or_default(),
+            material_tag: tags.material_tag,
+            quality: tags.quality,
+            magic_tag: tags.magic_tag,
+        })
+    }
+}
+
 #[derive(Debug, TypePath)]
 pub struct ObjectLoader;
 
@@ -143,9 +213,15 @@ impl AssetLoader for ObjectLoader {
         &self,
         reader: &mut dyn Reader,
         _settings: &Self::Settings,
-        _load_context: &mut LoadContext<'_>,
+        load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
-        crate::asset::read_json(reader).await
+        let (meta, merged) =
+            crate::asset::compose_scene_file(load_context, "objects", "object.scn.json", reader)
+                .await?;
+        let meta: ObjectMeta = serde_json::from_value(meta).map_err(crate::asset::invalid_data)?;
+        let file: ObjectFile =
+            serde_json::from_value(merged).map_err(crate::asset::invalid_data)?;
+        file.build(meta)
     }
 
     fn extensions(&self) -> &[&str] {

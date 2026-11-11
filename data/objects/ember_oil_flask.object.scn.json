@@ -1,17 +1,32 @@
 {
-  "id": "ember_oil_flask",
-  "name": "余烬油瓶",
-  "kind": "consumable",
-  "slot": "none",
-  "tier": 1,
-  "requires_level": 1,
-  "damage": 0,
-  "armor": 0,
-  "accuracy": 0,
-  "evasion": 0,
-  "modifiers": [],
-  "material_tag": "potion",
-  "quality": 1,
-  "magic_tag": null,
-  "description": "向目标区域泼洒油（Surface oil +2）"
+  "meta": {
+    "id": "ember_oil_flask",
+    "name": "余烬油瓶",
+    "description": "向目标区域泼洒油（Surface oil +2）"
+  },
+  "scenes": [
+    {
+      "item": {
+        "kind": "consumable",
+        "slot": "none",
+        "tier": 1,
+        "requires_level": 1
+      }
+    },
+    {
+      "combat": {
+        "damage": 0,
+        "armor": 0,
+        "accuracy": 0,
+        "evasion": 0
+      }
+    },
+    {
+      "tags": {
+        "material_tag": "potion",
+        "quality": 1,
+        "magic_tag": null
+      }
+    }
+  ]
 }

@@ -1,23 +1,41 @@
 {
-  "id": "iron_helmet",
-  "name": "铁盔",
-  "kind": "armor",
-  "slot": "head",
-  "tier": 1,
-  "requires_level": 1,
-  "damage": 0,
-  "armor": 2,
-  "accuracy": 0,
-  "evasion": 0,
-  "modifiers": [
+  "meta": {
+    "id": "iron_helmet",
+    "name": "铁盔",
+    "description": "重甲头盔"
+  },
+  "scenes": [
     {
-      "stat": "max_hp",
-      "op": "mul",
-      "value": 1.05
+      "item": {
+        "kind": "armor",
+        "slot": "head",
+        "tier": 1,
+        "requires_level": 1
+      }
+    },
+    {
+      "combat": {
+        "damage": 0,
+        "armor": 2,
+        "accuracy": 0,
+        "evasion": 0
+      }
+    },
+    {
+      "modifiers": [
+        {
+          "stat": "max_hp",
+          "op": "mul",
+          "value": 1.05
+        }
+      ]
+    },
+    {
+      "tags": {
+        "material_tag": "metal",
+        "quality": 1,
+        "magic_tag": null
+      }
     }
-  ],
-  "material_tag": "metal",
-  "quality": 1,
-  "magic_tag": null,
-  "description": "重甲头盔"
+  ]
 }

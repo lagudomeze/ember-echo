@@ -1,23 +1,41 @@
 {
-  "id": "ember_heart",
-  "name": "余烬之心",
-  "kind": "accessory",
-  "slot": "amulet",
-  "tier": 1,
-  "requires_level": 1,
-  "damage": 0,
-  "armor": 0,
-  "accuracy": 0,
-  "evasion": 0,
-  "modifiers": [
+  "meta": {
+    "id": "ember_heart",
+    "name": "余烬之心",
+    "description": "传说护符（唯一特效：火焰伤害有概率在地面留下火墙）"
+  },
+  "scenes": [
     {
-      "stat": "fire_res",
-      "op": "add",
-      "value": 0.15
+      "item": {
+        "kind": "accessory",
+        "slot": "amulet",
+        "tier": 1,
+        "requires_level": 1
+      }
+    },
+    {
+      "combat": {
+        "damage": 0,
+        "armor": 0,
+        "accuracy": 0,
+        "evasion": 0
+      }
+    },
+    {
+      "modifiers": [
+        {
+          "stat": "fire_res",
+          "op": "add",
+          "value": 0.15
+        }
+      ]
+    },
+    {
+      "tags": {
+        "material_tag": "ember",
+        "quality": 3,
+        "magic_tag": "fire"
+      }
     }
-  ],
-  "material_tag": "ember",
-  "quality": 3,
-  "magic_tag": "fire",
-  "description": "传说护符（唯一特效：火焰伤害有概率在地面留下火墙）"
+  ]
 }

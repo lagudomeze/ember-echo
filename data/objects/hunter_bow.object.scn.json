@@ -1,23 +1,41 @@
 {
-  "id": "hunter_bow",
-  "name": "猎弓",
-  "kind": "weapon",
-  "slot": "main_hand",
-  "tier": 1,
-  "requires_level": 1,
-  "damage": 9,
-  "armor": 0,
-  "accuracy": 1,
-  "evasion": 0,
-  "modifiers": [
+  "meta": {
+    "id": "hunter_bow",
+    "name": "猎弓",
+    "description": "远程制式武器，箭矢为锁定型投射物"
+  },
+  "scenes": [
     {
-      "stat": "dexterity",
-      "op": "add",
-      "value": 2
+      "item": {
+        "kind": "weapon",
+        "slot": "main_hand",
+        "tier": 1,
+        "requires_level": 1
+      }
+    },
+    {
+      "combat": {
+        "damage": 9,
+        "armor": 0,
+        "accuracy": 1,
+        "evasion": 0
+      }
+    },
+    {
+      "modifiers": [
+        {
+          "stat": "dexterity",
+          "op": "add",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "tags": {
+        "material_tag": "wood",
+        "quality": 1,
+        "magic_tag": null
+      }
     }
-  ],
-  "material_tag": "wood",
-  "quality": 1,
-  "magic_tag": null,
-  "description": "远程制式武器，箭矢为锁定型投射物"
+  ]
 }

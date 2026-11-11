@@ -376,6 +376,22 @@ pub async fn compose_scene_file(
     Ok((file.meta, serde_json::Value::Object(merged)))
 }
 
+/// 递归合并 JSON 对象：`into` 覆盖 `from` 的字段，嵌套对象继续递归。
+fn merge_value(into: &mut serde_json::Value, from: &serde_json::Value) {
+    if let (Some(into), Some(from)) = (into.as_object_mut(), from.as_object()) {
+        for (key, value) in from {
+            match into.get_mut(key) {
+                Some(existing) if existing.is_object() && value.is_object() => {
+                    merge_value(existing, value);
+                }
+                _ => {
+                    into.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+}
+
 async fn expand_into(
     load_context: &mut LoadContext<'_>,
     dir: &str,
@@ -436,8 +452,15 @@ async fn expand_into(
                 )
             })?;
             for (key, value) in object {
-                // 后出现的覆盖先出现的——与实体场景"后声明赢"一致。
-                merged.insert(key.clone(), value.clone());
+                // 后出现的覆盖先出现；对象**递归合并**，因此片段可以只覆盖组里的某几个字段。
+                match merged.get_mut(key) {
+                    Some(existing) if existing.is_object() && value.is_object() => {
+                        merge_value(existing, value);
+                    }
+                    _ => {
+                        merged.insert(key.clone(), value.clone());
+                    }
+                }
             }
         }
     }
