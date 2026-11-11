@@ -127,6 +127,7 @@ impl Plugin for ContentPlugin {
         app.configure_sets(
             FixedUpdate,
             (
+                ContentSet::Equipment,
                 ContentSet::Recompute,
                 ContentSet::Vitals,
                 ContentSet::TalentBook,
@@ -147,6 +148,7 @@ impl Plugin for ContentPlugin {
         app.add_systems(
             FixedUpdate,
             (
+                crate::equipment::sync_equipment.in_set(ContentSet::Equipment),
                 collect_due.in_set(ContentSet::Due),
                 crate::attributes::recompute_systems().in_set(ContentSet::Recompute),
                 crate::vitals::systems().in_set(ContentSet::Vitals),
