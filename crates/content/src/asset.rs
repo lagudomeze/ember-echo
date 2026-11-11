@@ -8,9 +8,7 @@ use std::io::{self, Error};
 use std::sync::Arc;
 
 use bevy::asset::io::Reader;
-use bevy::asset::{
-    AssetId, AssetPath, Assets, AsyncReadExt, Handle, LoadContext,
-};
+use bevy::asset::{AssetId, AssetPath, Assets, AsyncReadExt, Handle, LoadContext};
 use bevy::ecs::bundle::{Bundle, BundleScratch};
 use bevy::ecs::component::Component;
 use bevy::ecs::error::Result as BevyResult;
@@ -19,8 +17,8 @@ use bevy::scene::{
     EmptySceneEffect, ResolveContext, ResolveSceneError, ResolvedScene, ResolvedSceneRoot, Scene,
     SceneDependencies, ScenePatch,
 };
-use serde::de::DeserializeOwned;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 // ---------------------------------------------------------------------------
 // id → 资产路径（全局唯一约定：文件名 = {id}.{domain}.scn.json）
