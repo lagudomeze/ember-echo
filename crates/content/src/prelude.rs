@@ -3,7 +3,7 @@
 //! 领域内部的私有 enum 不在这里导出——引用方只该看到 `Handle<T>` 和组件。
 
 pub use crate::asset::{
-    SceneComponents, ai_path, component_scene, damage_path, effect_path, insert_component,
+    MergeIntoEntity, ai_path, component_scene, damage_path, effect_path, insert_component,
     npc_path, object_path, recipe_path, talent_path, voxel_path, workbench_path,
 };
 pub use crate::combat::cast::{CastPhase, CastRequest, CastStarted, CastState};

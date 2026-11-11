@@ -1,55 +1,63 @@
-[
-  {
+{
+  "meta": {
+    "id": "wolf",
     "name": "狼"
   },
-  {
-    "attributes": {
-      "level": 1,
-      "strength": 14,
-      "dexterity": 12,
-      "constitution": 6,
-      "willpower": 6
-    }
-  },
-  {
-    "faction": {
-      "kind": "hostile"
-    }
-  },
-  {
-    "talent_book": {
-      "talents": [
-        "beast_bite"
+  "scenes": [
+    {
+      "include": {
+        "type": "npc",
+        "id": "fragments/hostile"
+      }
+    },
+    {
+      "include": {
+        "type": "npc",
+        "id": "fragments/melee_ai"
+      }
+    },
+    {
+      "name": "狼"
+    },
+    {
+      "attributes": {
+        "level": 1,
+        "strength": 14,
+        "dexterity": 12,
+        "constitution": 6,
+        "willpower": 6
+      }
+    },
+    {
+      "talent_book": {
+        "talents": [
+          "beast_bite"
+        ]
+      }
+    },
+    {
+      "loadout": {
+        "weapon": null,
+        "armor": null,
+        "accessory": null
+      }
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.3,
+        "crit_chance": 0.05,
+        "crit_mult": 1.6,
+        "speed": 1.0,
+        "armor_pen": 0
+      }
+    },
+    {
+      "penetrations": [
+        {
+          "key": "physical",
+          "percent": 0.05
+        }
       ]
     }
-  },
-  {
-    "ai_brain": {
-      "profile": "melee"
-    }
-  },
-  {
-    "loadout": {
-      "weapon": null,
-      "armor": null,
-      "accessory": null
-    }
-  },
-  {
-    "combat_stats": {
-      "hardiness": 0.3,
-      "crit_chance": 0.05,
-      "crit_mult": 1.6,
-      "speed": 1.0,
-      "armor_pen": 0
-    }
-  },
-  {
-    "penetrations": [
-      {
-        "key": "physical",
-        "percent": 0.05
-      }
-    ]
-  }
-]
+  ]
+}

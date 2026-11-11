@@ -1,56 +1,63 @@
-[
-  {
+{
+  "meta": {
+    "id": "shield_guard",
     "name": "盾卫"
   },
-  {
-    "attributes": {
-      "level": 1,
-      "strength": 15,
-      "dexterity": 10,
-      "constitution": 22,
-      "willpower": 8
-    }
-  },
-  {
-    "faction": {
-      "kind": "hostile"
-    }
-  },
-  {
-    "talent_book": {
-      "talents": [
-        "guard_cleave",
-        "shield_bash"
+  "scenes": [
+    {
+      "include": {
+        "type": "npc",
+        "id": "fragments/hostile"
+      }
+    },
+    {
+      "name": "盾卫"
+    },
+    {
+      "attributes": {
+        "level": 1,
+        "strength": 15,
+        "dexterity": 10,
+        "constitution": 22,
+        "willpower": 8
+      }
+    },
+    {
+      "talent_book": {
+        "talents": [
+          "guard_cleave",
+          "shield_bash"
+        ]
+      }
+    },
+    {
+      "ai_brain": {
+        "profile": "defensive"
+      }
+    },
+    {
+      "loadout": {
+        "weapon": "iron_sword",
+        "armor": "leather_armor",
+        "accessory": null
+      }
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.45,
+        "crit_chance": 0.05,
+        "crit_mult": 1.6,
+        "speed": 1.0,
+        "armor_pen": 0
+      }
+    },
+    {
+      "damage_reduction": [
+        {
+          "key": "physical",
+          "value": 2
+        }
       ]
     }
-  },
-  {
-    "ai_brain": {
-      "profile": "defensive"
-    }
-  },
-  {
-    "loadout": {
-      "weapon": "iron_sword",
-      "armor": "leather_armor",
-      "accessory": null
-    }
-  },
-  {
-    "combat_stats": {
-      "hardiness": 0.45,
-      "crit_chance": 0.05,
-      "crit_mult": 1.6,
-      "speed": 1.0,
-      "armor_pen": 0
-    }
-  },
-  {
-    "damage_reduction": [
-      {
-        "key": "physical",
-        "value": 2
-      }
-    ]
-  }
-]
+  ]
+}

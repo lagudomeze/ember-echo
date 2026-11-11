@@ -1,0 +1,13 @@
+{
+  "meta": {
+    "id": "melee_ai",
+    "name": "近战 AI"
+  },
+  "scenes": [
+    {
+      "ai_brain": {
+        "profile": "melee"
+      }
+    }
+  ]
+}

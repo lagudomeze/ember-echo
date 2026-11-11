@@ -1,0 +1,13 @@
+{
+  "meta": {
+    "id": "hostile",
+    "name": "敌意阵营"
+  },
+  "scenes": [
+    {
+      "faction": {
+        "kind": "hostile"
+      }
+    }
+  ]
+}

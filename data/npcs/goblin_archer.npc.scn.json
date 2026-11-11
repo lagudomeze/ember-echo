@@ -1,55 +1,62 @@
-[
-  {
+{
+  "meta": {
+    "id": "goblin_archer",
     "name": "哥布林弓手"
   },
-  {
-    "attributes": {
-      "level": 1,
-      "strength": 8,
-      "dexterity": 15,
-      "constitution": 6,
-      "willpower": 6
-    }
-  },
-  {
-    "faction": {
-      "kind": "hostile"
-    }
-  },
-  {
-    "talent_book": {
-      "talents": [
-        "goblin_shot"
+  "scenes": [
+    {
+      "include": {
+        "type": "npc",
+        "id": "fragments/hostile"
+      }
+    },
+    {
+      "name": "哥布林弓手"
+    },
+    {
+      "attributes": {
+        "level": 1,
+        "strength": 8,
+        "dexterity": 15,
+        "constitution": 6,
+        "willpower": 6
+      }
+    },
+    {
+      "talent_book": {
+        "talents": [
+          "goblin_shot"
+        ]
+      }
+    },
+    {
+      "ai_brain": {
+        "profile": "ranged"
+      }
+    },
+    {
+      "loadout": {
+        "weapon": "hunter_bow",
+        "armor": null,
+        "accessory": null
+      }
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.3,
+        "crit_chance": 0.08,
+        "crit_mult": 1.6,
+        "speed": 1.0,
+        "armor_pen": 0
+      }
+    },
+    {
+      "penetrations": [
+        {
+          "key": "physical",
+          "percent": 0.1
+        }
       ]
     }
-  },
-  {
-    "ai_brain": {
-      "profile": "ranged"
-    }
-  },
-  {
-    "loadout": {
-      "weapon": "hunter_bow",
-      "armor": null,
-      "accessory": null
-    }
-  },
-  {
-    "combat_stats": {
-      "hardiness": 0.3,
-      "crit_chance": 0.08,
-      "crit_mult": 1.6,
-      "speed": 1.0,
-      "armor_pen": 0
-    }
-  },
-  {
-    "penetrations": [
-      {
-        "key": "physical",
-        "percent": 0.1
-      }
-    ]
-  }
-]
+  ]
+}
