@@ -380,10 +380,6 @@ mod tests {
     };
 
     /// 生成一份天赋定义（同步注册，测试不需要资产系统）+ 一个持有它的角色。
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "测试夹具把一份天赋参数逐项展开，便于用例直接对照"
-    )]
     fn spawn_talent_actor(
         world: &mut World,
         id: &str,
