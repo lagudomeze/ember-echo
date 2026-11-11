@@ -3,19 +3,24 @@
 //! 每个领域的 loader 只做三件事：**读 JSON → 私有 enum / 领域资产 → 交给 Bevy**。
 //! 这个模块只提供和领域无关的机械帮助，不定义任何领域类型。
 
+use std::collections::HashSet;
 use std::io::{self, Error};
+use std::sync::Arc;
 
 use bevy::asset::io::Reader;
 use bevy::asset::meta::Settings;
-use bevy::asset::{Asset, AssetLoader, AssetPath, AsyncReadExt, Handle, LoadContext};
-use bevy::ecs::bundle::Bundle;
+use bevy::asset::{
+    Asset, AssetId, AssetLoader, AssetPath, Assets, AsyncReadExt, Handle, LoadContext,
+};
+use bevy::ecs::bundle::{Bundle, BundleScratch};
 use bevy::ecs::component::Component;
 use bevy::ecs::error::Result as BevyResult;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::template::{Template, TemplateContext};
 use bevy::reflect::TypePath;
 use bevy::scene::{
-    ResolveContext, ResolveSceneError, ResolvedScene, Scene, SceneDependencies, ScenePatch,
+    EmptySceneEffect, ResolveContext, ResolveSceneError, ResolvedScene, ResolvedSceneRoot, Scene,
+    SceneDependencies, ScenePatch,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -216,31 +221,6 @@ pub async fn read_json<T: DeserializeOwned>(reader: &mut dyn Reader) -> io::Resu
 /// 把 serde_json 错误转成 loader 的 `io::Error`（同步解析用）。
 pub fn invalid_data(error: serde_json::Error) -> Error {
     Error::new(io::ErrorKind::InvalidData, error)
-}
-
-/// 一个场景配置文件里的组件指令列表，全部合并到**同一个实体**。
-///
-/// 这是 `crates/test_config` 里 `UnitComps` 的泛化：`C` 是各领域自己的私有 enum，
-/// 只有 `C` 的 `Scene` 实现知道指令怎么变成组件。
-pub struct SceneComponents<C>(pub Vec<C>);
-
-impl<C: Scene> Scene for SceneComponents<C> {
-    fn resolve(
-        self,
-        context: &mut ResolveContext<'_>,
-        scene: &mut ResolvedScene,
-    ) -> Result<(), ResolveSceneError> {
-        for component in self.0 {
-            component.resolve(context, scene)?;
-        }
-        Ok(())
-    }
-
-    fn register_dependencies(&self, dependencies: &mut SceneDependencies) {
-        for component in &self.0 {
-            component.register_dependencies(dependencies);
-        }
-    }
 }
 
 /// 秒 → 秒。资产层保留 f32 秒；这里留一个显式边界方便以后换 `Duration`。
@@ -462,4 +442,150 @@ async fn expand_into(
         }
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// 实体场景：include 在 apply 时把父场景打到同一个实体上
+//
+// 为什么走 apply 而不是 `include_cached`：Bevy 的 cached scene 每个
+// `ResolvedScene` 只能挂一个，且同类型组件会触发
+// `Bundle has duplicate components` panic（写时复制只对
+// `get_or_insert_erased_template` 注册的模板生效，`bsn!` 用的是普通模板）。
+//
+// 这里改成"父场景先落地、自己的组件最后写入"：
+// 场景自身的组件走 `BundleWriter`，在 `apply_with` 末尾才 write，
+// 所以同名组件天然由自己覆盖父。
+// ---------------------------------------------------------------------------
+
+/// 已经应用过的场景：同一实体上，菱形引用不会重复应用。
+#[derive(Component, Default)]
+pub struct AppliedScenes(HashSet<AssetId<ScenePatch>>);
+
+/// 把一组场景在 apply 时**立即**打到当前实体上的模板（不产出组件）。
+struct IncludeScenes {
+    handles: Vec<Handle<ScenePatch>>,
+}
+
+impl Template for IncludeScenes {
+    type Output = EmptySceneEffect;
+
+    fn build_template(&self, context: &mut TemplateContext) -> BevyResult<Self::Output> {
+        let resolved: Vec<(AssetId<ScenePatch>, Arc<ResolvedSceneRoot>)> = {
+            let patches = context.resource::<Assets<ScenePatch>>();
+            self.handles
+                .iter()
+                .filter_map(|handle| {
+                    patches
+                        .get(handle)
+                        .and_then(|patch| patch.resolved.clone())
+                        .map(|resolved| (handle.id(), resolved))
+                })
+                .collect()
+        };
+
+        let mut scratch = BundleScratch::default();
+        for (id, scene) in resolved {
+            if context
+                .entity
+                .get::<AppliedScenes>()
+                .is_some_and(|applied| applied.0.contains(&id))
+            {
+                continue;
+            }
+            scene.apply(context.entity, &mut scratch)?;
+            match context.entity.get_mut::<AppliedScenes>() {
+                Some(mut applied) => {
+                    applied.0.insert(id);
+                }
+                None => {
+                    context.entity.insert(AppliedScenes(HashSet::from([id])));
+                }
+            }
+        }
+        Ok(EmptySceneEffect)
+    }
+
+    fn clone_template(&self) -> Self {
+        Self {
+            handles: self.handles.clone(),
+        }
+    }
+}
+
+/// 把 include 的场景与自己的指令合成一个实体场景。
+pub struct MergeIntoEntity<C> {
+    /// 被 include 的场景（必须在自有指令之前）。
+    pub includes: Vec<AssetPath<'static>>,
+    /// 本文件自己的指令。
+    pub units: Vec<C>,
+}
+
+impl<C: Scene> Scene for MergeIntoEntity<C> {
+    fn resolve(
+        self,
+        context: &mut ResolveContext<'_>,
+        scene: &mut ResolvedScene,
+    ) -> Result<(), ResolveSceneError> {
+        if !self.includes.is_empty() {
+            scene.push_template(IncludeScenes {
+                handles: self
+                    .includes
+                    .iter()
+                    .filter_map(|path| context.assets.get_handle::<ScenePatch>(path))
+                    .collect(),
+            });
+        }
+        for unit in self.units {
+            unit.resolve(context, scene)?;
+        }
+        Ok(())
+    }
+
+    fn register_dependencies(&self, dependencies: &mut SceneDependencies) {
+        for path in &self.includes {
+            dependencies.register::<ScenePatch>(path.clone());
+        }
+        for unit in &self.units {
+            unit.register_dependencies(dependencies);
+        }
+    }
+}
+
+/// 把 `scenes` 拆成「include 路径」与「自有指令」。
+///
+/// **include 必须写在所有自有指令之前**：父场景先落地、自己的组件最后覆盖，
+/// 所以顺序反了语义就会错——这里在加载期直接拒绝。
+pub fn split_includes(
+    file: &SceneFile,
+    dir: &str,
+    suffix: &str,
+) -> io::Result<(Vec<AssetPath<'static>>, Vec<serde_json::Value>)> {
+    let kind = suffix.trim_end_matches(".scn.json");
+    let mut includes = Vec::new();
+    let mut units = Vec::new();
+    for entry in &file.scenes {
+        if let Some(include) = entry.get("include") {
+            let spec: IncludeSpec =
+                serde_json::from_value(include.clone()).map_err(invalid_data)?;
+            if spec.kind != kind {
+                return Err(Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("{kind} 领域不能 include {} 领域的 `{}`", spec.kind, spec.id),
+                ));
+            }
+            if !units.is_empty() {
+                return Err(Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "include 必须写在自有指令之前（`{}` 出现在指令之后）",
+                        spec.id
+                    ),
+                ));
+            }
+            includes.push(AssetPath::from(format!("{dir}/{}.{suffix}", spec.id)));
+        } else {
+            units.push(entry.clone());
+        }
+    }
+    Ok((includes, units))
 }

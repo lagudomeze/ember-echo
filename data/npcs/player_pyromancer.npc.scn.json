@@ -1,53 +1,59 @@
-[
-  {
+{
+  "meta": {
+    "id": "player_pyromancer",
     "name": "余烬法师"
   },
-  {
-    "attributes": {
-      "level": 1,
-      "strength": 8,
-      "dexterity": 12,
-      "constitution": 12,
-      "willpower": 12
-    }
-  },
-  {
-    "faction": {
-      "kind": "player"
-    }
-  },
-  {
-    "talent_book": {
-      "talents": [
-        "spark",
-        "fireball",
-        "ignite",
-        "intercept"
-      ]
-    }
-  },
-  {
-    "combat_stats": {
-      "hardiness": 0.3,
-      "crit_chance": 0.1,
-      "crit_mult": 1.6,
-      "speed": 1.0,
-      "armor_pen": 0
-    }
-  },
-  {
-    "resistances": [
-      {
-        "key": "fire",
-        "percent": 0.2
+  "scenes": [
+    {
+      "name": "余烬法师"
+    },
+    {
+      "attributes": {
+        "level": 1,
+        "strength": 8,
+        "dexterity": 12,
+        "constitution": 12,
+        "willpower": 12
       }
-    ]
-  },
-  {
-    "loadout": {
-      "weapon": null,
-      "armor": null,
-      "accessory": null
+    },
+    {
+      "faction": {
+        "kind": "player"
+      }
+    },
+    {
+      "talent_book": {
+        "talents": [
+          "spark",
+          "fireball",
+          "ignite",
+          "intercept"
+        ]
+      }
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.3,
+        "crit_chance": 0.1,
+        "crit_mult": 1.6,
+        "speed": 1.0,
+        "armor_pen": 0
+      }
+    },
+    {
+      "resistances": [
+        {
+          "key": "fire",
+          "percent": 0.2
+        }
+      ]
+    },
+    {
+      "loadout": {
+        "weapon": null,
+        "armor": null,
+        "accessory": null
+      }
     }
-  }
-]
+  ]
+}
