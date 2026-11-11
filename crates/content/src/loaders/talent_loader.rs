@@ -385,7 +385,7 @@ impl TalentPartsItem<'_, '_> {
     }
 
     pub fn kind(&self) -> TalentKind {
-        self.kind.map_or_default(|kind| kind.0)
+        self.kind.map_or_else(TalentKind::default, |kind| kind.0)
     }
 
     pub fn timing(&self) -> TalentTiming {
@@ -461,11 +461,12 @@ impl TalentPartsItem<'_, '_> {
     }
 
     pub fn cost(&self) -> ResourceCost {
-        self.cost.map_or_default(|cost| cost.0)
+        self.cost.map_or_else(ResourceCost::default, |cost| cost.0)
     }
 
     pub fn targeting_spec(&self) -> TargetingSpec {
-        self.targeting.map_or_default(|targeting| targeting.0)
+        self.targeting
+            .map_or_else(TargetingSpec::default, |targeting| targeting.0)
     }
 
     pub fn projectile_spec(&self) -> Option<ProjectileSpec> {
