@@ -30,7 +30,7 @@ use prototype::base::{BaseStat, Final};
 use prototype::computed::{Computed, InputSources, NoParams};
 use prototype::value::{Factor, Value};
 
-use crate::asset::bundle_scene;
+use crate::asset::{bundle_scene, component_scene};
 use crate::components::CombatStats;
 
 // ---------------------------------------------------------------------------
@@ -44,9 +44,8 @@ macro_rules! primary_stat {
         pub struct $name;
 
         impl BaseStat for $name {
-            // 装备目前只是 `Loadout` 里的句柄，没有修正实体；
-            // 等装备实体化后改成关系来源（`AdjustSources` 用具体关系类型）。
-            type AdjustSources = ();
+            // 装备实体（`EquipOf` 关系）上的 `Adjust<Self>` 自动参与重算。
+            type AdjustSources = (crate::equipment::Equipment,);
         }
     };
 }
@@ -105,7 +104,7 @@ macro_rules! derived_stat {
         pub struct $name;
 
         impl Computed for $name {
-            type AdjustSources = ();
+            type AdjustSources = (crate::equipment::Equipment,);
             type InputSources = ($($input,)+);
             type Params = NoParams;
 
@@ -258,6 +257,9 @@ impl AttributesProps {
 /// 不是单个组件，因此不用 `SceneComponent`；`NpcComp::Attributes` 直接调用这里。
 pub fn scene(props: AttributesProps) -> impl Scene {
     (
+        // `AdjustSources = (Equipment,)` 要求关系目标组件存在（可以为空集合），
+        // 否则属性重算的查询根本匹配不到这个实体。
+        component_scene(crate::equipment::Equipment::default()),
         bundle_scene(Level(props.level)),
         (
             bundle_scene(Strength::bundle(Value::from_int(props.strength))),
@@ -288,6 +290,7 @@ pub fn scene(props: AttributesProps) -> impl Scene {
 pub fn spawn_block(world: &mut World, props: AttributesProps, stats: CombatStats) -> Entity {
     let entity = world
         .spawn((
+            crate::equipment::Equipment::default(),
             Level(props.level),
             Strength::bundle(Value::from_int(props.strength)),
             Dexterity::bundle(Value::from_int(props.dexterity)),

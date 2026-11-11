@@ -106,6 +106,8 @@ pub struct ApplyEffect {
 /// 内容层系统集：顺序显式声明，不依赖注册顺序。
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ContentSet {
+    /// 装备同步：`Loadout` 变化 → 重建装备实体（必须在属性重算之前）。
+    Equipment,
     /// 收集本步到期的 `Deadline`（施法相位、效果 tick 都消费这张表）。
     Due,
     /// 属性派生链（必须在所有读取 `CombatStats` 的系统之前）。
@@ -1197,6 +1199,7 @@ pub fn build_world() -> World {
     world.init_resource::<Assets<EffectAsset>>();
     world.init_resource::<Assets<DamageTypeAsset>>();
     world.init_resource::<Assets<VariantAsset>>();
+    world.init_resource::<Assets<crate::loaders::object_loader::ObjectAsset>>();
 
     bevy::ecs::message::MessageRegistry::register_message::<CastRequest>(&mut world);
     bevy::ecs::message::MessageRegistry::register_message::<CastStarted>(&mut world);
@@ -1219,6 +1222,7 @@ pub fn build_schedule() -> Schedule {
     let mut schedule = Schedule::default();
     schedule.configure_sets(
         (
+            ContentSet::Equipment,
             ContentSet::Recompute,
             ContentSet::Vitals,
             ContentSet::TalentBook,
@@ -1240,6 +1244,7 @@ pub fn build_schedule() -> Schedule {
             .chain(),
     );
 
+    schedule.add_systems(crate::equipment::sync_equipment.in_set(ContentSet::Equipment));
     schedule.add_systems(collect_due.in_set(ContentSet::Due));
     schedule.add_systems(crate::attributes::recompute_systems().in_set(ContentSet::Recompute));
     schedule.add_systems(crate::vitals::systems().in_set(ContentSet::Vitals));
