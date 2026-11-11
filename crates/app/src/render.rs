@@ -1162,7 +1162,6 @@ mod tests {
     use std::collections::BTreeMap;
 
     use content::combat::systems::DamageApplied;
-    use content::loaders::talent_loader::TalentAsset;
     use content::voxel::loader::{
         VoxelCellSpec, VoxelMaterial, VoxelMaterialClass, VoxelShape, VoxelVolumeSpec,
     };
@@ -1670,15 +1669,14 @@ mod tests {
         let spark = app
             .world()
             .resource::<AssetServer>()
-            .load::<TalentAsset>(content::asset::talent_path("spark"));
+            .load::<bevy::scene::ScenePatch>(content::asset::talent_path("spark"));
         let mut talent_loaded = false;
         for _ in 0..300 {
             app.update();
             if app
                 .world()
-                .resource::<Assets<TalentAsset>>()
-                .get(&spark)
-                .is_some()
+                .resource::<AssetServer>()
+                .is_loaded_with_dependencies(spark.id())
             {
                 talent_loaded = true;
                 break;

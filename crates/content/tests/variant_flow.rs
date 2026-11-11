@@ -5,17 +5,20 @@
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use bevy::scene::ScenePatch;
 use content::attributes::Level;
 use content::combat::cast::{CastPhase, CastRequest, CastState};
 use content::combat::interrupt::interrupt_event;
 use content::combat::talent_book::TalentBook;
+use content::combat::talent_defs::spawn_talent_entity;
 use content::combat::{build_schedule, build_world, step, step_n};
 use content::components::{CombatStats, Faction};
 use content::effects::{EffectInstance, Effects};
 use content::loaders::effect_loader::{AmountKind, EffectAsset, EffectTick, Stacking};
 use content::loaders::talent_loader::{
-    CooldownFrom, InterruptClass, ResourceCost, ScalingCurve, TalentAsset, TalentKind,
-    TalentLevels, TargetingSpec,
+    CooldownFrom, InterruptClass, ResourceCost, ScalingCurve, TalentCooldown, TalentCost,
+    TalentDamage, TalentKind, TalentKindComp, TalentLevels, TalentLevelsComp, TalentTargeting,
+    TalentTiming, TalentVariants, TargetingSpec,
 };
 use content::loaders::variant_loader::VariantAsset;
 use content::vitals::{Health, fixed_health};
@@ -84,41 +87,43 @@ fn variant(
         })
 }
 
-fn talent_with_variant(world: &mut World, variant: Handle<VariantAsset>) -> Handle<TalentAsset> {
-    world
-        .resource_mut::<Assets<TalentAsset>>()
-        .add(TalentAsset {
-            id: "execution".into(),
-            name: "处决".into(),
-            class_id: "test".into(),
-            branch: "test".into(),
-            kind: TalentKind::Channel,
-            damage_type: None,
-            base_damage: 20,
-            scaling: ScalingCurve::None,
-            levels: TalentLevels {
+/// 直接 spawn 天赋定义实体：变体列表挂在 `TalentVariants` 组件上。
+fn talent_with_variant(world: &mut World, variant: Handle<VariantAsset>) -> Handle<ScenePatch> {
+    spawn_talent_entity(
+        world,
+        "execution",
+        (
+            TalentKindComp(TalentKind::Channel),
+            TalentDamage {
+                damage_type: None,
+                base: 20,
+                scaling: ScalingCurve::None,
+            },
+            TalentTiming {
+                windup: 0.2,
+                active: 0.0,
+                recovery: 0.0,
+            },
+            TalentCooldown {
+                seconds: 0.0,
+                from: CooldownFrom::WindupStart,
+                interrupt: 0.0,
+                interrupt_class: InterruptClass::Magical,
+            },
+            TalentCost(ResourceCost::default()),
+            TalentTargeting(TargetingSpec::default()),
+            TalentLevelsComp(TalentLevels {
                 max_level: 1,
                 damage_curve: vec![1.0],
                 cooldown_curve: vec![1.0],
-            },
-            windup: 0.2,
-            active: 0.0,
-            recovery: 0.0,
-            cooldown: 0.0,
-            cooldown_from: CooldownFrom::WindupStart,
-            interrupt_class: InterruptClass::Magical,
-            interrupt_cooldown: 0.0,
-            react: None,
-            resource_cost: ResourceCost::default(),
-            targeting: TargetingSpec::default(),
-            projectile: None,
-            applies: vec![],
-            variants: vec![variant],
-            requires_chain: None,
-        })
+            }),
+            TalentVariants(vec![variant]),
+        ),
+    )
+    .0
 }
 
-fn spawn_caster(world: &mut World, talent: Handle<TalentAsset>) -> Entity {
+fn spawn_caster(world: &mut World, talent: Handle<ScenePatch>) -> Entity {
     world
         .spawn((
             Level::default(),

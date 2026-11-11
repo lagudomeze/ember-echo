@@ -5,13 +5,14 @@
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use bevy::scene::ScenePatch;
 
-use crate::loaders::talent_loader::TalentAsset;
+use crate::combat::talent_defs::Talents;
 
 /// 一条已学会的技能。
 #[derive(Debug, Clone)]
 pub struct TalentEntry {
-    pub handle: Handle<TalentAsset>,
+    pub handle: Handle<ScenePatch>,
     /// 运行时等级（1..=max_level）。
     pub level: u8,
     /// 剩余冷却（秒）。
@@ -32,7 +33,7 @@ impl TalentBook {
     }
 
     /// 从天赋句柄列表创建（全部 1 级、无冷却）。
-    pub fn from_handles(handles: impl IntoIterator<Item = Handle<TalentAsset>>) -> Self {
+    pub fn from_handles(handles: impl IntoIterator<Item = Handle<ScenePatch>>) -> Self {
         Self {
             entries: handles
                 .into_iter()
@@ -46,20 +47,20 @@ impl TalentBook {
         }
     }
 
-    pub fn entry(&self, handle: &Handle<TalentAsset>) -> Option<&TalentEntry> {
+    pub fn entry(&self, handle: &Handle<ScenePatch>) -> Option<&TalentEntry> {
         self.entries
             .iter()
             .find(|entry| entry.handle.id() == handle.id())
     }
 
-    pub fn entry_mut(&mut self, handle: &Handle<TalentAsset>) -> Option<&mut TalentEntry> {
+    pub fn entry_mut(&mut self, handle: &Handle<ScenePatch>) -> Option<&mut TalentEntry> {
         self.entries
             .iter_mut()
             .find(|entry| entry.handle.id() == handle.id())
     }
 
     /// 学会一条技能（已会则不变），返回其索引。
-    pub fn learn(&mut self, handle: Handle<TalentAsset>) -> usize {
+    pub fn learn(&mut self, handle: Handle<ScenePatch>) -> usize {
         if let Some(index) = self
             .entries
             .iter()
@@ -88,19 +89,19 @@ impl TalentBook {
 #[derive(Message, Debug, Clone)]
 pub struct TalentLevelUp {
     pub actor: Entity,
-    pub talent: Handle<TalentAsset>,
+    pub talent: Handle<ScenePatch>,
     /// 升几级（默认界面一次 1 级）。
     pub levels: u8,
 }
 
-/// 升级系统：等级夹到资产曲线的 max_level，并重算 `react_ready` 缓存。
+/// 升级系统：等级夹到定义实体的 max_level，并重算 `react_ready` 缓存。
 pub fn talent_level_up_system(
     mut upgrades: MessageReader<TalentLevelUp>,
-    assets: Res<Assets<TalentAsset>>,
+    talents: Talents,
     mut books: Query<&mut TalentBook>,
 ) {
     for upgrade in upgrades.read() {
-        let Some(asset) = assets.get(&upgrade.talent) else {
+        let Some(parts) = talents.get(&upgrade.talent) else {
             continue;
         };
         let Ok(mut book) = books.get_mut(upgrade.actor) else {
@@ -109,8 +110,8 @@ pub fn talent_level_up_system(
         let Some(entry) = book.entry_mut(&upgrade.talent) else {
             continue;
         };
-        entry.level = (entry.level + upgrade.levels).min(asset.levels.max_level);
-        entry.react_ready = asset.react_at(entry.level).is_some();
+        entry.level = (entry.level + upgrade.levels).min(parts.max_level());
+        entry.react_ready = parts.react_at(entry.level).is_some();
     }
 }
 
@@ -118,15 +119,15 @@ pub fn talent_level_up_system(
 ///
 /// 不在每次施法时判断等级：这里把 `react_ready` 缓存好，`react_system` 只读布尔。
 pub fn sync_react_ready_system(
-    assets: Res<Assets<TalentAsset>>,
+    talents: Talents,
     mut books: Query<&mut TalentBook, Changed<TalentBook>>,
 ) {
     for mut book in &mut books {
         for entry in &mut book.entries {
-            let ready = assets
+            // `react_at` 返回的引用挂在临时的 `parts` 视图上，这里只取布尔值。
+            let ready = talents
                 .get(&entry.handle)
-                .and_then(|asset| asset.react_at(entry.level))
-                .is_some();
+                .is_some_and(|parts| parts.react_at(entry.level).is_some());
             if entry.react_ready != ready {
                 entry.react_ready = ready;
             }

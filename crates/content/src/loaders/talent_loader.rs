@@ -1,21 +1,33 @@
 //! 天赋领域：`data/talents/{id}.talent.scn.json`。
 //!
-//! 规则（用户 spec 一）：资产只负责**解析**，不解释行为。
+//! 规则（用户 spec 一）：loader 只负责**解析**，不解释行为。
 //! `TalentKind` / `ScalingCurve` / `Targeting` / `CooldownFrom` / `InterruptClass` / `ReactKind`
 //! 的 match 只允许出现在本文件 + `combat/` 里对应系统（见契约 §5）。
+//!
+//! 天赋不再是扁平的数据资产：每个文件产出一个 `ScenePatch`，由
+//! [`crate::combat::talent_defs`] 的注册表生成**共享的定义实体**，参数以组件形式挂上去。
+//! 读取方通过 `Talents::get(handle)` 拿到 [`TalentParts`] 视图。
 //!
 //! `levels` 只给**成长曲线**；技能等级本身是运行时状态，存在 `TalentBook`（升级不重载资产）。
 
 use std::io;
 
 use bevy::asset::io::Reader;
-use bevy::asset::{Asset, AssetLoader, Handle, LoadContext};
+use bevy::asset::{AssetLoader, Handle, LoadContext};
+use bevy::ecs::query::QueryData;
+use bevy::prelude::*;
 use bevy::reflect::TypePath;
+use bevy::scene::{
+    ResolveContext, ResolveSceneError, ResolvedScene, Scene, SceneDependencies, ScenePatch,
+};
 use prototype::resource::PoolViewMutItem;
 use prototype::value::Value;
 use serde::Deserialize;
 
-use crate::asset::{compose_scene_file, damage_path, effect_path, invalid_data, variant_path};
+use crate::asset::{
+    MergeIntoEntity, component_scene, damage_path, effect_path, insert_component, invalid_data,
+    read_json, split_includes, variant_path,
+};
 use crate::loaders::damage_loader::DamageTypeAsset;
 use crate::loaders::effect_loader::EffectAsset;
 use crate::loaders::variant_loader::VariantAsset;
@@ -156,7 +168,7 @@ pub enum TargetShape {
 }
 
 // ---------------------------------------------------------------------------
-// 公开的资产结构
+// 复用的值类型（不是实体参数，跨读取方共享）
 // ---------------------------------------------------------------------------
 
 /// 资源消耗。
@@ -274,138 +286,238 @@ pub struct ReactSpec {
     pub cooldown: f32,
 }
 
-/// 天赋资产。
-#[derive(Asset, TypePath, Debug, Clone, PartialEq)]
-pub struct TalentAsset {
-    pub id: String,
-    pub name: String,
-    pub class_id: String,
-    pub branch: String,
-    pub kind: TalentKind,
+// ---------------------------------------------------------------------------
+// 组件：天赋参数挂在共享的定义实体上
+// ---------------------------------------------------------------------------
+
+/// 稳定 id（= 文件名前缀）；图标槽位与日志回退名都靠它。
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct TalentId(pub String);
+
+/// 显示名（数据里是中文；表现层负责 ASCII 映射）。
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct TalentName(pub String);
+
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TalentKindComp(pub TalentKind);
+
+/// 伤害：没有这个组件 = 0 伤害（反应技/纯位移）。
+#[derive(Component, Debug, Clone, PartialEq)]
+pub struct TalentDamage {
     pub damage_type: Option<Handle<DamageTypeAsset>>,
-    pub base_damage: i32,
+    pub base: i32,
     pub scaling: ScalingCurve,
-    pub levels: TalentLevels,
+}
+
+#[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
+pub struct TalentTiming {
     pub windup: f32,
     pub active: f32,
     pub recovery: f32,
-    pub cooldown: f32,
-    pub cooldown_from: CooldownFrom,
-    pub interrupt_class: InterruptClass,
-    pub interrupt_cooldown: f32,
-    pub react: Option<ReactSpec>,
-    pub resource_cost: ResourceCost,
-    pub targeting: TargetingSpec,
-    pub projectile: Option<ProjectileSpec>,
-    pub applies: Vec<EffectApply>,
-    /// 变体（独立资产，只写 id 引用）。
-    pub variants: Vec<Handle<VariantAsset>>,
-    pub requires_chain: Option<u32>,
 }
 
-impl TalentAsset {
+/// 冷却参数。`interrupt` 是打断惩罚冷却（loader 已按 `seconds * 0.5` 补过默认值）。
+#[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
+pub struct TalentCooldown {
+    pub seconds: f32,
+    pub from: CooldownFrom,
+    pub interrupt: f32,
+    pub interrupt_class: InterruptClass,
+}
+
+#[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
+pub struct TalentCost(pub ResourceCost);
+
+#[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
+pub struct TalentTargeting(pub TargetingSpec);
+
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct TalentProjectile(pub ProjectileSpec);
+
+#[derive(Component, Debug, Clone, PartialEq, Default)]
+pub struct TalentApplies(pub Vec<EffectApply>);
+
+#[derive(Component, Debug, Clone, PartialEq, Default)]
+pub struct TalentLevelsComp(pub TalentLevels);
+
+#[derive(Component, Debug, Clone, PartialEq)]
+pub struct TalentReact(pub ReactSpec);
+
+#[derive(Component, Debug, Clone, PartialEq, Default)]
+pub struct TalentVariants(pub Vec<Handle<VariantAsset>>);
+
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RequiresChain(pub u32);
+
+// ---------------------------------------------------------------------------
+// 读取视图：组件缺失时给合理默认
+// ---------------------------------------------------------------------------
+
+/// 定义实体上的天赋参数视图。
+///
+/// `id` 必填：它同时是"定义实体已就绪"的标记（loader 把 `TalentId` 与其余组件
+/// 放在同一次 apply 里写入，因此查到 `TalentId` 时参数一定完整）。
+#[derive(QueryData)]
+pub struct TalentParts {
+    pub id: &'static TalentId,
+    pub name: Option<&'static TalentName>,
+    pub kind: Option<&'static TalentKindComp>,
+    pub damage: Option<&'static TalentDamage>,
+    pub timing: Option<&'static TalentTiming>,
+    pub cooldown: Option<&'static TalentCooldown>,
+    pub cost: Option<&'static TalentCost>,
+    pub targeting: Option<&'static TalentTargeting>,
+    pub projectile: Option<&'static TalentProjectile>,
+    pub applies: Option<&'static TalentApplies>,
+    pub levels: Option<&'static TalentLevelsComp>,
+    pub react: Option<&'static TalentReact>,
+    pub variants: Option<&'static TalentVariants>,
+    pub chain: Option<&'static RequiresChain>,
+}
+
+impl TalentPartsItem<'_, '_> {
+    pub fn id(&self) -> &str {
+        self.id.0.as_str()
+    }
+
+    pub fn name(&self) -> &str {
+        self.name.map_or("", |name| name.0.as_str())
+    }
+
+    pub fn kind(&self) -> TalentKind {
+        self.kind.map_or_default(|kind| kind.0)
+    }
+
+    pub fn timing(&self) -> TalentTiming {
+        self.timing.copied().unwrap_or_default()
+    }
+
     /// 前摇结束 / 命中时点（秒）。
     pub fn hit_at(&self) -> f32 {
-        self.windup + self.active
+        let timing = self.timing();
+        timing.windup + timing.active
     }
 
     /// 整个动作时长（秒）：T = windup + active + recovery。
     pub fn total_duration(&self) -> f32 {
-        self.windup + self.active + self.recovery
+        let timing = self.timing();
+        timing.windup + timing.active + timing.recovery
+    }
+
+    pub fn damage_type(&self) -> Option<&Handle<DamageTypeAsset>> {
+        self.damage.and_then(|damage| damage.damage_type.as_ref())
+    }
+
+    pub fn scaling(&self) -> ScalingCurve {
+        self.damage
+            .map_or(ScalingCurve::None, |damage| damage.scaling)
     }
 
     /// 按施法者等级算成长因子（Lv1 = 1.0）。
     pub fn scaling_factor(&self, caster_level: u32) -> f32 {
         let levels = caster_level.saturating_sub(1) as f32;
-        match self.scaling {
+        match self.scaling() {
             ScalingCurve::PlayerDpr => 1.062_f32.powi(levels as i32),
             ScalingCurve::MonsterDpr => 1.068_f32.powi(levels as i32),
             ScalingCurve::None => 1.0,
         }
     }
 
-    /// 最终伤害：`base × 等级曲线 × 技能等级曲线`（整数，向上取整为至少 0）。
+    /// 最终伤害：`base × 等级曲线 × 技能等级曲线`（整数，至少 0）。
     pub fn damage_with_levels(&self, caster_level: u32, talent_level: u8) -> i32 {
-        if self.base_damage <= 0 {
+        let base = self.damage.map_or(0, |damage| damage.base);
+        if base <= 0 {
             return 0;
         }
-        let raw = self.base_damage as f32
-            * self.scaling_factor(caster_level)
-            * self.levels.damage_mult(talent_level);
+        let damage_mult = self
+            .levels
+            .map_or(1.0, |levels| levels.0.damage_mult(talent_level));
+        let raw = base as f32 * self.scaling_factor(caster_level) * damage_mult;
         raw.round().max(0.0) as i32
+    }
+
+    pub fn cooldown_from(&self) -> CooldownFrom {
+        self.cooldown
+            .map_or(CooldownFrom::WindupStart, |cooldown| cooldown.from)
     }
 
     /// 冷却（秒），含技能等级缩减。
     pub fn cooldown_with_level(&self, talent_level: u8) -> f32 {
-        (self.cooldown * self.levels.cooldown_mult(talent_level)).max(0.0)
+        let seconds = self.cooldown.map_or(0.0, |cooldown| cooldown.seconds);
+        let mult = self
+            .levels
+            .map_or(1.0, |levels| levels.0.cooldown_mult(talent_level));
+        (seconds * mult).max(0.0)
+    }
+
+    /// 打断惩罚冷却（秒）。
+    pub fn interrupt_cooldown(&self) -> f32 {
+        self.cooldown.map_or(0.0, |cooldown| cooldown.interrupt)
+    }
+
+    pub fn interrupt_class(&self) -> InterruptClass {
+        self.cooldown
+            .map_or(InterruptClass::None, |cooldown| cooldown.interrupt_class)
+    }
+
+    pub fn cost(&self) -> ResourceCost {
+        self.cost.map_or_default(|cost| cost.0)
+    }
+
+    pub fn targeting_spec(&self) -> TargetingSpec {
+        self.targeting.map_or_default(|targeting| targeting.0)
+    }
+
+    pub fn projectile_spec(&self) -> Option<ProjectileSpec> {
+        self.projectile.map(|projectile| projectile.0)
+    }
+
+    pub fn applies(&self) -> &[EffectApply] {
+        self.applies.map_or(&[], |applies| applies.0.as_slice())
+    }
+
+    pub fn variants(&self) -> &[Handle<VariantAsset>] {
+        self.variants.map_or(&[], |variants| variants.0.as_slice())
+    }
+
+    pub fn max_level(&self) -> u8 {
+        self.levels.map_or(1, |levels| levels.0.max_level)
     }
 
     /// 该等级下是否解锁反应能力。
     pub fn react_at(&self, talent_level: u8) -> Option<&ReactSpec> {
-        self.react
-            .as_ref()
-            .filter(|react| talent_level >= react.unlock_level)
+        let react = self.react?;
+        (talent_level >= react.0.unlock_level).then_some(&react.0)
     }
 
-    /// 资产校验：曲线长度/时间合法性。loader 解析完调用一次。
-    fn validate(&self) -> Result<(), String> {
-        for (name, value) in [
-            ("windup", self.windup),
-            ("active", self.active),
-            ("recovery", self.recovery),
-            ("cooldown", self.cooldown),
-            ("interrupt_cooldown", self.interrupt_cooldown),
-        ] {
-            if !value.is_finite() || value < 0.0 {
-                return Err(format!("{name} 必须是 >= 0 的有限秒数，实际 {value}"));
-            }
-        }
-        if self.levels.damage_curve.is_empty() {
-            return Err("levels.damage_curve 不能为空".to_string());
-        }
-        if self.levels.cooldown_curve.is_empty() {
-            return Err("levels.cooldown_curve 不能为空".to_string());
-        }
-        if self.levels.max_level == 0 {
-            return Err("levels.max_level 必须 >= 1".to_string());
-        }
-        Ok(())
+    pub fn requires_chain(&self) -> Option<u32> {
+        self.chain.map(|chain| chain.0)
     }
 }
 
 // ---------------------------------------------------------------------------
-// loader
+// 场景指令：字段组 → 组件
 // ---------------------------------------------------------------------------
 
-/// `meta` 里的字段（不参与合并，也不进实体）。
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct TalentMeta {
-    id: String,
-    name: String,
-    class_id: String,
-    branch: String,
+/// 一条天赋组件指令。变体名与 `scenes` 里的字段组一一对应。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum TalentComp {
+    Kind(TalentKind),
+    Damage(DamageGroup),
+    Timing(TimingGroup),
+    Cooldown(CooldownGroup),
+    Cost(ResourceCost),
+    Targeting(TargetingSpec),
+    Projectile(ProjectileSpec),
+    Applies(Vec<RawEffectApply>),
+    Levels(TalentLevels),
+    React(ReactSpec),
+    Variants(Vec<String>),
+    RequiresChain(u32),
 }
 
-/// 合并后的字段组：每组对应 `scenes` 里的一条指令。
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct TalentFile {
-    kind: Option<TalentKind>,
-    damage: Option<DamageGroup>,
-    timing: Option<TimingGroup>,
-    cooldown: Option<CooldownGroup>,
-    cost: Option<ResourceCost>,
-    targeting: Option<TargetingSpec>,
-    projectile: Option<ProjectileSpec>,
-    applies: Option<Vec<RawEffectApply>>,
-    levels: Option<TalentLevels>,
-    react: Option<ReactSpec>,
-    variants: Option<Vec<String>>,
-    requires_chain: Option<u32>,
-}
-
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 struct DamageGroup {
     #[serde(rename = "type")]
@@ -414,7 +526,7 @@ struct DamageGroup {
     scaling: ScalingCurve,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 struct TimingGroup {
     windup: f32,
@@ -422,7 +534,7 @@ struct TimingGroup {
     recovery: f32,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 struct CooldownGroup {
     seconds: f32,
@@ -431,7 +543,7 @@ struct CooldownGroup {
     interrupt_class: InterruptClass,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 struct RawEffectApply {
     effect: String,
     #[serde(default = "one_stack")]
@@ -442,77 +554,156 @@ fn one_stack() -> u8 {
     1
 }
 
-impl TalentFile {
-    fn build(
+impl Scene for TalentComp {
+    fn resolve(
         self,
-        meta: TalentMeta,
-        load_context: &mut LoadContext<'_>,
-    ) -> Result<TalentAsset, io::Error> {
-        let damage = self.damage.unwrap_or_default();
-        let timing = self.timing.unwrap_or_default();
-        let cooldown = self.cooldown.unwrap_or_default();
+        context: &mut ResolveContext<'_>,
+        scene: &mut ResolvedScene,
+    ) -> Result<(), ResolveSceneError> {
+        match self {
+            TalentComp::Kind(kind) => insert_component(scene, TalentKindComp(kind)),
+            TalentComp::Damage(group) => {
+                let damage_type = group
+                    .damage_type
+                    .as_deref()
+                    .map(|id| context.assets.load(damage_path(id)));
+                insert_component(
+                    scene,
+                    TalentDamage {
+                        damage_type,
+                        base: group.base,
+                        scaling: group.scaling,
+                    },
+                );
+            }
+            TalentComp::Timing(group) => insert_component(
+                scene,
+                TalentTiming {
+                    windup: group.windup,
+                    active: group.active,
+                    recovery: group.recovery,
+                },
+            ),
+            TalentComp::Cooldown(group) => insert_component(
+                scene,
+                TalentCooldown {
+                    seconds: group.seconds,
+                    from: group.from,
+                    interrupt: group.interrupt.unwrap_or(group.seconds * 0.5),
+                    interrupt_class: group.interrupt_class,
+                },
+            ),
+            TalentComp::Cost(cost) => insert_component(scene, TalentCost(cost)),
+            TalentComp::Targeting(spec) => insert_component(scene, TalentTargeting(spec)),
+            TalentComp::Projectile(spec) => insert_component(scene, TalentProjectile(spec)),
+            TalentComp::Applies(applies) => {
+                let applies = applies
+                    .iter()
+                    .map(|apply| EffectApply {
+                        effect: context.assets.load(effect_path(&apply.effect)),
+                        stacks: apply.stacks,
+                    })
+                    .collect();
+                insert_component(scene, TalentApplies(applies));
+            }
+            TalentComp::Levels(levels) => insert_component(scene, TalentLevelsComp(levels)),
+            TalentComp::React(react) => insert_component(scene, TalentReact(react)),
+            TalentComp::Variants(ids) => {
+                let variants = ids
+                    .iter()
+                    .map(|id| context.assets.load(variant_path(id)))
+                    .collect();
+                insert_component(scene, TalentVariants(variants));
+            }
+            TalentComp::RequiresChain(chain) => insert_component(scene, RequiresChain(chain)),
+        }
+        Ok(())
+    }
 
-        let damage_type = damage
-            .damage_type
-            .as_deref()
-            .map(|id| load_context.load::<DamageTypeAsset>(damage_path(id)));
-        let applies = self
-            .applies
-            .unwrap_or_default()
-            .iter()
-            .map(|apply| EffectApply {
-                effect: load_context.load::<EffectAsset>(effect_path(&apply.effect)),
-                stacks: apply.stacks,
-            })
-            .collect();
-        let variants = self
-            .variants
-            .unwrap_or_default()
-            .iter()
-            .map(|id| load_context.load::<VariantAsset>(variant_path(id)))
-            .collect();
-
-        let talent = TalentAsset {
-            id: meta.id,
-            name: meta.name,
-            class_id: meta.class_id,
-            branch: meta.branch,
-            kind: self.kind.unwrap_or_default(),
-            damage_type,
-            base_damage: damage.base,
-            scaling: damage.scaling,
-            levels: self.levels.unwrap_or_default(),
-            windup: timing.windup,
-            active: timing.active,
-            recovery: timing.recovery,
-            cooldown: cooldown.seconds,
-            cooldown_from: cooldown.from,
-            interrupt_class: cooldown.interrupt_class,
-            interrupt_cooldown: cooldown.interrupt.unwrap_or(cooldown.seconds * 0.5),
-            react: self.react,
-            resource_cost: self.cost.unwrap_or_default(),
-            targeting: self.targeting.unwrap_or_default(),
-            projectile: self.projectile,
-            applies,
-            variants,
-            requires_chain: self.requires_chain,
-        };
-        talent.validate().map_err(|message| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("talent {} 校验失败：{message}", talent.id),
-            )
-        })?;
-        Ok(talent)
+    fn register_dependencies(&self, dependencies: &mut SceneDependencies) {
+        match self {
+            TalentComp::Damage(group) => {
+                if let Some(id) = &group.damage_type {
+                    dependencies.register::<DamageTypeAsset>(damage_path(id));
+                }
+            }
+            TalentComp::Applies(applies) => {
+                for apply in applies {
+                    dependencies.register::<EffectAsset>(effect_path(&apply.effect));
+                }
+            }
+            TalentComp::Variants(ids) => {
+                for id in ids {
+                    dependencies.register::<VariantAsset>(variant_path(id));
+                }
+            }
+            _ => {}
+        }
     }
 }
 
-/// 天赋 loader：`data/talents/{id}.talent.scn.json`。
+/// 合并后的字段组合法性检查（曲线/时长）。include 片段由它自己的 loader 校验。
+fn validate(units: &[TalentComp]) -> Result<(), String> {
+    fn seconds(name: &str, value: f32) -> Result<(), String> {
+        if !value.is_finite() || value < 0.0 {
+            return Err(format!("{name} 必须是 >= 0 的有限秒数，实际 {value}"));
+        }
+        Ok(())
+    }
+
+    for unit in units {
+        match unit {
+            TalentComp::Timing(group) => {
+                seconds("windup", group.windup)?;
+                seconds("active", group.active)?;
+                seconds("recovery", group.recovery)?;
+            }
+            TalentComp::Cooldown(group) => {
+                seconds("cooldown.seconds", group.seconds)?;
+                if let Some(interrupt) = group.interrupt {
+                    seconds("cooldown.interrupt", interrupt)?;
+                }
+            }
+            TalentComp::React(react) => {
+                seconds("react.window", react.window)?;
+                seconds("react.cooldown", react.cooldown)?;
+            }
+            TalentComp::Levels(levels) => {
+                if levels.max_level == 0 {
+                    return Err("levels.max_level 必须 >= 1".to_string());
+                }
+                if levels.damage_curve.is_empty() {
+                    return Err("levels.damage_curve 不能为空".to_string());
+                }
+                if levels.cooldown_curve.is_empty() {
+                    return Err("levels.cooldown_curve 不能为空".to_string());
+                }
+            }
+            TalentComp::Projectile(spec) => seconds("projectile.speed", spec.speed)?,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// loader
+// ---------------------------------------------------------------------------
+
+/// `meta` 里的字段（不参与 `scenes` 合并，直接写成定义实体的元组件）。
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct TalentMeta {
+    id: String,
+    name: String,
+}
+
+/// 天赋 loader：产出 `ScenePatch`，由注册表生成共享定义实体。
 #[derive(TypePath)]
 pub struct TalentLoader;
 
 impl AssetLoader for TalentLoader {
-    type Asset = TalentAsset;
+    type Asset = ScenePatch;
     type Settings = ();
     type Error = io::Error;
 
@@ -522,11 +713,35 @@ impl AssetLoader for TalentLoader {
         _settings: &Self::Settings,
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
-        let (meta, merged) =
-            compose_scene_file(load_context, "talents", "talent.scn.json", reader).await?;
-        let meta: TalentMeta = serde_json::from_value(meta).map_err(invalid_data)?;
-        let file: TalentFile = serde_json::from_value(merged).map_err(invalid_data)?;
-        file.build(meta, load_context)
+        let file: crate::asset::SceneFile = read_json(reader).await?;
+        let meta: TalentMeta = serde_json::from_value(file.meta.clone()).map_err(invalid_data)?;
+        let (includes, entries) = split_includes(&file, "talents", "talent.scn.json")?;
+        let units: Vec<TalentComp> = entries
+            .iter()
+            .map(|value| serde_json::from_value(value.clone()))
+            .collect::<Result<_, _>>()
+            .map_err(invalid_data)?;
+        validate(&units).map_err(|message| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("talent {} 校验失败：{message}", meta.id),
+            )
+        })?;
+
+        // 定义实体的元信息最后写入：include 进来的片段即使带 meta 也会被本体覆盖。
+        let name = if meta.name.is_empty() {
+            meta.id.clone()
+        } else {
+            meta.name
+        };
+        Ok(ScenePatch::load_with(
+            load_context,
+            (
+                MergeIntoEntity { includes, units },
+                component_scene(TalentId(meta.id)),
+                component_scene(TalentName(name)),
+            ),
+        ))
     }
 
     fn extensions(&self) -> &[&str] {
@@ -571,5 +786,32 @@ mod tests {
         assert_eq!(cooldown_from, CooldownFrom::RecoveryEnd);
         let shape: TargetShape = serde_json::from_str(r#"{"kind":"circle","radius":2}"#).unwrap();
         assert_eq!(shape, TargetShape::Circle { radius: 2 });
+    }
+
+    #[test]
+    fn comps_parse_group_shape() {
+        let comp: TalentComp = serde_json::from_str(r#"{ "kind": "channel" }"#).unwrap();
+        assert!(matches!(comp, TalentComp::Kind(TalentKind::Channel)));
+        let comp: TalentComp = serde_json::from_str(r#"{ "requires_chain": 3 }"#).unwrap();
+        assert!(matches!(comp, TalentComp::RequiresChain(3)));
+        let comp: TalentComp =
+            serde_json::from_str(r#"{ "damage": { "type": "fire", "base": 7 } }"#).unwrap();
+        match comp {
+            TalentComp::Damage(group) => {
+                assert_eq!(group.damage_type.as_deref(), Some("fire"));
+                assert_eq!(group.base, 7);
+                assert_eq!(group.scaling, ScalingCurve::PlayerDpr);
+            }
+            other => panic!("应是 damage 组，实际 {other:?}"),
+        }
+    }
+
+    #[test]
+    fn validate_rejects_negative_timing() {
+        let units = vec![TalentComp::Timing(TimingGroup {
+            windup: -1.0,
+            ..Default::default()
+        })];
+        assert!(validate(&units).is_err());
     }
 }
