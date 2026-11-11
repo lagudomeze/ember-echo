@@ -21,9 +21,7 @@ use bevy::scene::{
 };
 use serde::Deserialize;
 
-use crate::asset::{
-    ai_path, insert_component, object_path, read_json, talent_path,
-};
+use crate::asset::{ai_path, insert_component, object_path, read_json, talent_path};
 use crate::attributes::{self, AttributesProps};
 use crate::combat::talent_book::TalentBook;
 use crate::components::{
