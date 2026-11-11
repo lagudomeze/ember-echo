@@ -5,24 +5,23 @@
 //! `skills`（`talent` + `priority` + `range`）/ `reaction_talents`。
 //!
 //! `skills[].talent` 与 `reaction_talents[]` 在 JSON 里只写 talent id，由 loader 用
-//! `LoadContext::load(talent_path(id))` 解析成 `Handle<TalentAsset>`；依赖会登记进资产图，
-//! `LoadedWithDependencies` 会等 talent 资产就绪。
+//! `LoadContext::load(talent_path(id))` 解析成 `Handle<ScenePatch>`（天赋定义实体）；
+//! 依赖会登记进资产图，`LoadedWithDependencies` 会等 talent 就绪。
 
 use bevy::asset::io::Reader;
 use bevy::asset::{Asset, AssetLoader, Handle, LoadContext};
 use bevy::reflect::TypePath;
+use bevy::scene::ScenePatch;
 use serde::Deserialize;
-
-use crate::loaders::talent_loader::TalentAsset;
 
 /// 一条技能偏好：用哪个技能、优先级、期望施放距离。
 #[derive(Debug, Clone)]
 pub struct AiSkill {
     /// 技能引用（loader 解析成句柄；AI 只认句柄，不认路径）。
-    pub talent: Handle<TalentAsset>,
+    pub talent: Handle<ScenePatch>,
     /// 优先级，越大越先考虑。
     pub priority: i32,
-    /// 已废弃：运行时以 `TalentAsset.targeting.range` 为准。
+    /// 已废弃：运行时以定义实体的 `targeting.range` 为准。
     /// 保留字段只为兼容旧 JSON（loader 仍解析，但 AI 不再消费）。
     pub range: i32,
 }
@@ -46,7 +45,7 @@ pub struct AiProfileAsset {
     /// 技能优先级列表。
     pub skills: Vec<AiSkill>,
     /// 可用的反应技句柄列表。
-    pub reaction_talents: Vec<Handle<TalentAsset>>,
+    pub reaction_talents: Vec<Handle<ScenePatch>>,
 }
 
 impl Default for AiProfileAsset {
@@ -161,7 +160,7 @@ impl AssetLoader for AiLoader {
             .reaction_talents
             .unwrap_or_default()
             .iter()
-            .map(|id| load_context.load::<TalentAsset>(crate::asset::talent_path(id)))
+            .map(|id| load_context.load::<ScenePatch>(crate::asset::talent_path(id)))
             .collect();
 
         Ok(AiProfileAsset {

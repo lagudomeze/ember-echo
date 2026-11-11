@@ -7,7 +7,7 @@
 //! 2. `objects`：加载 `tests/fixtures/objects/iron_sword.object.scn.json`（真实 `data/objects/`
 //!    由另一工作流写，测试用 fixture 避免争抢）。
 //! 3. `ai`：加载 `tests/fixtures/ai/probe.ai.scn.json`，验证 `skills[].talent` /
-//!    `reaction_talents[]` 被解析成 `Handle<TalentAsset>`（依赖同时也是 fixture）。
+//!    `reaction_talents[]` 被解析成 `Handle<ScenePatch>`（依赖同时也是 fixture）。
 //! 4. 各 serde enum 的取值解析（snake_case / `ring1` 兼容 alias / 非法值报错）。
 //!
 //! 运行：`cargo test --offline -p content --test loaders_domains`
@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use bevy::app::TaskPoolPlugin;
 use bevy::asset::{AssetApp, AssetPlugin, AssetServer, Assets, Handle};
 use bevy::prelude::*;
+use bevy::scene::ScenePatch;
 
 use content::loaders::ai_loader::{AiLoader, AiProfileAsset};
 use content::loaders::damage_loader::{DamageLoader, DamageTypeAsset, PowerKind};
@@ -29,7 +30,7 @@ use content::loaders::effect_loader::{
 use content::loaders::object_loader::{
     EquipSlot, ObjectAsset, ObjectKind, ObjectLoader, ObjectModifierOp,
 };
-use content::loaders::talent_loader::{TalentAsset, TalentLoader};
+use content::loaders::talent_loader::TalentLoader;
 
 // =============================================================================
 // 0. 测试基础设施
@@ -100,7 +101,7 @@ fn fixtures_app() -> App {
     ));
     app.init_asset::<ObjectAsset>()
         .register_asset_loader(ObjectLoader)
-        .init_asset::<TalentAsset>()
+        .init_asset::<ScenePatch>()
         .register_asset_loader(TalentLoader)
         .init_asset::<DamageTypeAsset>()
         .register_asset_loader(DamageLoader)
@@ -341,15 +342,15 @@ fn loads_ai_fixture_and_resolves_talent_handles() {
     assert_eq!(profile.skills[0].range, 2);
     assert_eq!(profile.reaction_talents.len(), 1);
 
-    // 依赖的 TalentAsset 必须真的加载好（`LoadedWithDependencies` 等了它）。
-    let talents = app.world().resource::<Assets<TalentAsset>>();
+    // 依赖的天赋 `ScenePatch` 必须真的加载好（`LoadedWithDependencies` 等了它）。
+    let talents = app.world().resource::<Assets<ScenePatch>>();
     assert!(
         talents.get(&profile.skills[0].talent).is_some(),
-        "skills[0].talent 的 Handle<TalentAsset> 应能解析"
+        "skills[0].talent 的 Handle<ScenePatch> 应能解析"
     );
     assert!(
         talents.get(&profile.reaction_talents[0]).is_some(),
-        "reaction_talents[0] 的 Handle<TalentAsset> 应能解析"
+        "reaction_talents[0] 的 Handle<ScenePatch> 应能解析"
     );
 }
 

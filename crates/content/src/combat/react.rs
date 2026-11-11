@@ -2,9 +2,9 @@
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use bevy::scene::ScenePatch;
 
 pub use crate::loaders::talent_loader::ReactKind;
-use crate::loaders::talent_loader::TalentAsset;
 
 /// 一个已经打开的反应窗口。
 #[derive(Component, Debug, Clone)]
@@ -16,7 +16,7 @@ pub struct ReactWindow {
     /// 这个窗口允许哪种反应。
     pub allowed: ReactKind,
     /// 窗口来自哪条反应技（扣冷却/资源用）。
-    pub talent: Handle<TalentAsset>,
+    pub talent: Handle<ScenePatch>,
 }
 
 /// 玩家/AI 在窗口内触发反应。

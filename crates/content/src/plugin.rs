@@ -28,13 +28,14 @@ use crate::combat::systems::{
     react_system, resource_regen_system, talent_effect_system, tick_effects_system,
 };
 use crate::combat::talent_book::{TalentLevelUp, sync_react_ready_system, talent_level_up_system};
+use crate::combat::talent_defs::{TalentDefs, track_talent_defs};
 use crate::crafting::loader::{RecipeAsset, RecipeLoader, WorkbenchAsset, WorkbenchLoader};
 use crate::loaders::ai_loader::{AiLoader, AiProfileAsset};
 use crate::loaders::damage_loader::{DamageLoader, DamageTypeAsset};
 use crate::loaders::effect_loader::{EffectAsset, EffectLoader};
 use crate::loaders::npc_loader::NpcSceneLoader;
 use crate::loaders::object_loader::{ObjectAsset, ObjectLoader};
-use crate::loaders::talent_loader::{TalentAsset, TalentLoader};
+use crate::loaders::talent_loader::TalentLoader;
 use crate::loaders::variant_loader::{VariantAsset, VariantLoader};
 use crate::voxel::loader::{VoxelAsset, VoxelLoader};
 use prototype::action::{Due, collect_due};
@@ -64,8 +65,8 @@ impl Plugin for ContentPlugin {
         }
 
         // 1. 资产类型 + loader（一个领域一个 loader，互不抢扩展名）。
-        app.init_asset::<TalentAsset>()
-            .register_asset_loader(TalentLoader)
+        // 天赋 loader 产出 `ScenePatch`（类型由 ScenePlugin 初始化），定义实体在加载后生成。
+        app.register_asset_loader(TalentLoader)
             .init_asset::<VariantAsset>()
             .register_asset_loader(VariantLoader)
             .init_asset::<EffectAsset>()
@@ -83,6 +84,13 @@ impl Plugin for ContentPlugin {
             .init_asset::<WorkbenchAsset>()
             .register_asset_loader(WorkbenchLoader)
             .register_asset_loader(NpcSceneLoader);
+
+        // 天赋定义实体注册表：资源总是存在（读取系统据此跳过未就绪天赋），
+        // 但只有装了 `ScenePlugin` 才能 spawn `ScenePatchInstance`。
+        app.init_resource::<TalentDefs>();
+        if app.is_plugin_added::<ScenePlugin>() {
+            app.add_systems(Update, track_talent_defs);
+        }
 
         // `collect_due` 每步重建到期表；没有这张表施法与效果 tick 都不会推进。
         if !app.world().contains_resource::<Due>() {

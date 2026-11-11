@@ -7,16 +7,18 @@
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use bevy::scene::ScenePatch;
 use prototype::combat::Falloff;
 use prototype::resource::PoolView;
 use prototype::spatial::{Footprint, TilePos, chebyshev};
 use prototype::value::Factor;
 
 use crate::combat::systems::{ApplyEffect, DamageEvent};
+use crate::combat::talent_defs::Talents;
 use crate::components::{CombatStats, Faction};
 use crate::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use crate::loaders::talent_loader::{
-    ProjectileBehavior, TalentAsset, TargetShape, Targeting, TargetingSpec,
+    ProjectileBehavior, ProjectileSpec, TargetShape, Targeting, TargetingSpec,
 };
 use crate::loaders::variant_loader::VariantAsset;
 use crate::vitals::Health;
@@ -33,7 +35,7 @@ pub struct Projectile {
     pub progress: f32,
     /// 飞行时长（秒）；0 = 立即命中。
     pub duration: f32,
-    pub talent: Handle<TalentAsset>,
+    pub talent: Handle<ScenePatch>,
     pub caster_level: u32,
     pub talent_level: u8,
     /// 施放时选定的变体（伤害倍率与额外效果在落地时生效）。
@@ -57,8 +59,8 @@ pub struct ProjectileImpact {
 pub fn spawn_projectile(
     commands: &mut Commands,
     source: Entity,
-    talent: Handle<TalentAsset>,
-    asset: &TalentAsset,
+    talent: Handle<ScenePatch>,
+    spec: ProjectileSpec,
     caster_level: u32,
     talent_level: u8,
     from: TilePos,
@@ -67,14 +69,11 @@ pub fn spawn_projectile(
     variant: Option<Handle<VariantAsset>>,
 ) -> Entity {
     let distance = chebyshev(from, to) as f32;
-    let duration = match asset.projectile {
-        Some(spec) => match spec.behavior {
-            ProjectileBehavior::Instant => 0.0,
-            ProjectileBehavior::Locked | ProjectileBehavior::Lobbed => {
-                (distance / spec.speed.max(0.1)).max(0.03)
-            }
-        },
-        None => 0.0,
+    let duration = match spec.behavior {
+        ProjectileBehavior::Instant => 0.0,
+        ProjectileBehavior::Locked | ProjectileBehavior::Lobbed => {
+            (distance / spec.speed.max(0.1)).max(0.03)
+        }
     };
     commands
         .spawn(Projectile {
@@ -101,7 +100,7 @@ pub fn projectile_system(
     time: Res<Time<Fixed>>,
     mut commands: Commands,
     mut projectiles: Query<(Entity, &mut Projectile)>,
-    assets: Res<Assets<TalentAsset>>,
+    talents: Talents,
     damage_types: Res<Assets<DamageTypeAsset>>,
     variants: Res<Assets<VariantAsset>>,
     targets: Query<(Entity, &Footprint, PoolView<Health>, Option<&Faction>)>,
@@ -113,7 +112,8 @@ pub fn projectile_system(
 ) {
     let dt = time.delta_secs();
     for (entity, mut projectile) in &mut projectiles {
-        let Some(asset) = assets.get(&projectile.talent) else {
+        let Some(parts) = talents.get(&projectile.talent) else {
+            // 定义实体被移除/尚未就绪：投射物没有参数可结算，直接清理。
             commands.entity(entity).despawn();
             continue;
         };
@@ -127,9 +127,8 @@ pub fn projectile_system(
         }
 
         // 效果的强度对抗输入：强度来自施法者，豁免类别来自伤害类型。
-        let save_kind = asset
-            .damage_type
-            .as_ref()
+        let save_kind = parts
+            .damage_type()
             .and_then(|handle| damage_types.get(handle))
             .map_or(PowerKind::Physical, |damage_type| damage_type.power_kind);
         let power = casters
@@ -140,7 +139,7 @@ pub fn projectile_system(
         let hits = resolve_target_hits(
             projectile.source,
             factions.get(projectile.source).ok().copied(),
-            asset.targeting,
+            parts.targeting_spec(),
             projectile
                 .variant
                 .as_ref()
@@ -165,19 +164,19 @@ pub fn projectile_system(
             .and_then(|handle| variants.get(handle));
         let damage_mult = variant_asset.map_or(1.0, |variant| variant.damage_mult);
         for (target, factor) in hits {
-            let base = asset.damage_with_levels(projectile.caster_level, projectile.talent_level);
+            let base = parts.damage_with_levels(projectile.caster_level, projectile.talent_level);
             let amount = ((base as f32) * damage_mult * factor).round().max(0.0) as i32;
             if amount > 0 {
                 damage.write(DamageEvent {
                     source: Some(projectile.source),
                     target,
                     amount,
-                    damage_type: asset.damage_type.clone(),
+                    damage_type: parts.damage_type().cloned(),
                     is_attack: true,
                     ignores_cover: false,
                 });
             }
-            for apply in &asset.applies {
+            for apply in parts.applies() {
                 apply_effect.write(ApplyEffect {
                     target,
                     effect: apply.effect.clone(),
@@ -199,8 +198,8 @@ pub fn projectile_system(
         impacts.write(ProjectileImpact {
             source: projectile.source,
             pos: projectile.to,
-            radius: shape_radius(asset.targeting),
-            damage_type: asset.damage_type.clone(),
+            radius: shape_radius(parts.targeting_spec()),
+            damage_type: parts.damage_type().cloned(),
         });
         commands.entity(entity).despawn();
     }

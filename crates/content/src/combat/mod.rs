@@ -12,6 +12,7 @@ pub mod projectile;
 pub mod react;
 pub mod systems;
 pub mod talent_book;
+pub mod talent_defs;
 
 pub use cast::{
     CastActivated, CastFinished, CastInterrupted, CastPhase, CastRequest, CastStarted, CastState,
@@ -24,3 +25,4 @@ pub use systems::{
     ApplyEffect, ContentSet, DamageApplied, DamageEvent, build_schedule, build_world, step, step_n,
 };
 pub use talent_book::{TalentBook, TalentEntry, TalentLevelUp};
+pub use talent_defs::{TalentDefs, Talents, spawn_talent, track_talent_defs};

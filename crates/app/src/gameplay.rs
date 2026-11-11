@@ -16,8 +16,8 @@ use content::combat::cast::{CastInterrupted, CastRequest, CastStarted};
 use content::combat::react::{CounterEvent, ReactWindow};
 use content::combat::systems::{ContentSet, DamageApplied};
 use content::combat::talent_book::TalentBook;
+use content::combat::talent_defs::Talents;
 use content::components::{Facing, Faction};
-use content::loaders::talent_loader::TalentAsset;
 use content::vitals::Health;
 use content::voxel::query::VoxelWorld;
 use prototype::resource::{PoolView, PoolViewItem};
@@ -279,7 +279,7 @@ fn player_cast_intent_system(
     mut selection: ResMut<Selection>,
     players: Query<(Entity, &TalentBook, &Footprint), With<Player>>,
     hostiles: Query<(Entity, &Faction, &Footprint, PoolView<Health>)>,
-    assets: Res<Assets<TalentAsset>>,
+    talents: Talents,
     mut log: ResMut<CombatLog>,
 ) {
     for intent in intents.read() {
@@ -292,11 +292,11 @@ fn player_cast_intent_system(
         if entry.cooldown_remaining > 0.0 {
             continue;
         }
-        let Some(asset) = assets.get(&entry.handle) else {
-            // 资产还没加载完：静默跳过，下一帧可重试。
+        let Some(parts) = talents.get(&entry.handle) else {
+            // 定义实体还没就绪：静默跳过，下一帧可重试。
             continue;
         };
-        let range = asset.targeting.range;
+        let range = parts.targeting_spec().range;
         let player_pos = footprint.origin;
         let at = intent.at.filter(|pos| chebyshev(player_pos, *pos) <= range);
 
@@ -421,7 +421,7 @@ fn combat_log_system(
     mut counters: MessageReader<CounterEvent>,
     names: Query<&Name>,
     factions: Query<&Faction>,
-    talents: Res<Assets<TalentAsset>>,
+    talents: Talents,
     mut log: ResMut<CombatLog>,
 ) {
     // 内容数据保留中文；表现层在无 CJK 字体时统一显示 ASCII（见 `crate::display`）。
@@ -452,7 +452,7 @@ fn combat_log_system(
         }
         let talent = talents
             .get(&event.talent)
-            .map(|asset| display_talent(&asset.name, &asset.id))
+            .map(|parts| display_talent(parts.name(), parts.id()))
             .unwrap_or_else(|| "skill".to_string());
         log.push(format!(
             "{} starts casting [{talent}]",
