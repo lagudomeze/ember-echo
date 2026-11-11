@@ -13,10 +13,11 @@
 //! 1. 定义实体是**异步就绪**的：注册表先有映射、组件后到位。`Talents::get` 通过
 //!    `TalentParts` 的必填 `TalentId` 过滤掉"还没 apply 完"的实体，读取方看到 `None`
 //!    就跳过本次施法（不能 panic）。
-//! 2. `AssetEvent<ScenePatch>` 混着 NPC 场景，必须按 `talents/` 路径前缀过滤，
-//!    否则会给每个 NPC 建一份天赋定义实体。
+//! 2. `AssetEvent<ScenePatch>` 混着 NPC 场景，必须按 `talents/` 路径过滤，
+//!    且排除 `talents/fragments/*` 片段，否则会给每个 NPC/片段建一份天赋定义实体。
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use bevy::asset::uuid::Uuid;
 use bevy::asset::{AssetEvent, AssetId, AssetServer, Handle};
@@ -67,9 +68,9 @@ impl Talents<'_, '_> {
     }
 }
 
-/// 跟踪天赋 `ScenePatch` 加载：给每个天赋生成一个共享定义实体。
+/// 跟踪天赋 `ScenePatch` 加载：给每个顶层天赋生成一个共享定义实体。
 ///
-/// 只认 `talents/` 前缀（NPC 也用 `ScenePatch`，不能一视同仁）。
+/// 只认 `talents/` 顶层（NPC 也用 `ScenePatch`，片段则不是完整定义，不能一视同仁）。
 pub fn track_talent_defs(
     mut commands: Commands,
     mut events: MessageReader<AssetEvent<ScenePatch>>,
@@ -82,7 +83,9 @@ pub fn track_talent_defs(
                 let Some(path) = assets.get_path(id) else {
                     continue;
                 };
-                if !path.path().to_string_lossy().starts_with("talents/") {
+                // 只认 `talents/` 顶层（NPC 也用 `ScenePatch`，不能一视同仁）；
+                // `talents/fragments/*` 是 include 片段，不是完整天赋，注册了也没有施法者能引用。
+                if path.path().parent() != Some(Path::new("talents")) {
                     continue;
                 }
                 // 重新加载会再次发同一个事件：已有定义实体就复用。
