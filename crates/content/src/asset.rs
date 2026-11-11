@@ -8,22 +8,19 @@ use std::io::{self, Error};
 use std::sync::Arc;
 
 use bevy::asset::io::Reader;
-use bevy::asset::meta::Settings;
 use bevy::asset::{
-    Asset, AssetId, AssetLoader, AssetPath, Assets, AsyncReadExt, Handle, LoadContext,
+    AssetId, AssetPath, Assets, AsyncReadExt, Handle, LoadContext,
 };
 use bevy::ecs::bundle::{Bundle, BundleScratch};
 use bevy::ecs::component::Component;
 use bevy::ecs::error::Result as BevyResult;
-use bevy::ecs::resource::Resource;
 use bevy::ecs::template::{Template, TemplateContext};
-use bevy::reflect::TypePath;
 use bevy::scene::{
     EmptySceneEffect, ResolveContext, ResolveSceneError, ResolvedScene, ResolvedSceneRoot, Scene,
     SceneDependencies, ScenePatch,
 };
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 // ---------------------------------------------------------------------------
 // id → 资产路径（全局唯一约定：文件名 = {id}.{domain}.scn.json）
@@ -31,115 +28,6 @@ use serde::{Deserialize, Serialize};
 // 跨领域引用只写 id；这里集中做「id + 领域 → 资产根相对路径」的机械映射。
 // 这不是跨领域 match：只是字符串约定，各领域 loader 仍各自解析自己的数据。
 // ---------------------------------------------------------------------------
-
-pub trait SceneSpec: Send + Sync + TypePath {
-    type Meta: Sync + Send + TypePath + for<'a> Deserialize<'a>;
-    type Settings: Settings + Default + Serialize + for<'a> Deserialize<'a>;
-    type Unit: DeserializeOwned + Scene;
-    const NAME: &'static str;
-    const SUFFIX: &'static str;
-}
-
-pub struct Units<U: Scene>(Vec<U>);
-
-// ==========================================
-// 5. 为 Vec<U: Scene> 实现 Scene (将列表合并为单实体)
-// ==========================================
-impl<U> Scene for Units<U>
-where
-    U: Scene,
-{
-    fn resolve(
-        self,
-        context: &mut ResolveContext<'_>,
-        scene: &mut ResolvedScene,
-    ) -> Result<(), ResolveSceneError> {
-        // 遍历列表，将所有组件都融入同一个 ResolvedScene
-        for comp in self.0 {
-            comp.resolve(context, scene)?;
-        }
-        Ok(())
-    }
-
-    fn register_dependencies(&self, deps: &mut SceneDependencies) {
-        for comp in &self.0 {
-            comp.register_dependencies(deps);
-        }
-    }
-}
-
-#[derive(Default, TypePath)]
-pub struct SceneLoader<T>(std::marker::PhantomData<T>);
-
-/// 尚未接入：等 `test_config` 把"信封 + include"验证完再迁进 content。
-#[expect(dead_code, reason = "设计验证中，字段暂由 ScenePatch 直接使用")]
-#[derive(Asset, TypePath)]
-pub struct SceneAsset<T>
-where
-    T: Sync + Send + TypePath,
-{
-    meta: T,
-    patch: ScenePatch,
-}
-
-#[derive(Deserialize)]
-pub struct SceneAssetJson<T>
-where
-    T: SceneSpec,
-{
-    marker: std::marker::PhantomData<T>,
-    meta: T::Meta,
-    scenes: Vec<T::Unit>,
-}
-
-impl<T> AssetLoader for SceneLoader<T>
-where
-    T: SceneSpec,
-{
-    type Asset = SceneAsset<T::Meta>;
-
-    type Settings = T::Settings;
-
-    // todo
-    type Error = Error;
-
-    async fn load(
-        &self,
-        reader: &mut dyn Reader,
-        _settings: &Self::Settings,
-        load_context: &mut LoadContext<'_>,
-    ) -> Result<Self::Asset, Self::Error> {
-        let mut content = String::new();
-        reader.read_to_string(&mut content).await?;
-
-        // todo unwrap
-        let SceneAssetJson { meta, scenes, .. }: SceneAssetJson<T> =
-            serde_json::from_str(&content).unwrap();
-
-        // 直接将 Vec<T::Unit> 作为 Scene 传给 ScenePatch
-        let patch = ScenePatch::load_with(load_context, Units(scenes));
-
-        Ok(SceneAsset { meta, patch })
-    }
-
-    fn extensions(&self) -> &[&str] {
-        &[T::SUFFIX]
-    }
-}
-
-/// 尚未接入的场景索引（设计验证中保留）。
-#[expect(dead_code, reason = "设计验证中：等 include 方案定稿后接进来")]
-#[derive(Resource)]
-struct SceneAssetResoure<T: SceneSpec> {
-    marker: std::marker::PhantomData<T>,
-    scene_map: std::collections::HashMap<&'static str, (T::Meta, Handle<ScenePatch>)>,
-}
-
-// fn load_assets<T: SceneSpec>(mut commands: Commands, asset_server: Res<AssetServer>) {
-//     info!("🚀 发起资产加载");
-//     let handle = asset_server.load("hero.scn.json");
-//     commands.insert_resource(HeroSceneAsset(handle));
-// }
 
 macro_rules! asset_path_helper {
     ($(#[$meta:meta])* $name:ident, $dir:literal, $suffix:literal) => {
