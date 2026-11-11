@@ -171,42 +171,47 @@ enum RawEffectTick {
     },
 }
 
-#[derive(Debug, Deserialize)]
-struct RawEffect {
+/// `meta` 字段。
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct EffectMeta {
     id: String,
     name: String,
-    #[serde(default)]
+}
+
+/// 合并后的字段组。
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct EffectFile {
+    timing: Option<TimingGroup>,
+    stacking: Option<StackingGroup>,
     tick: RawEffectTick,
-    stacking: Stacking,
-    max_stacks: u8,
-    duration: f32,
-    #[serde(default)]
-    modifiers: Vec<EffectModifier>,
-    #[serde(default)]
+    modifiers: Option<Vec<EffectModifier>>,
     consumed_by: Option<String>,
 }
 
-// ---------------------------------------------------------------------------
-// loader
-// ---------------------------------------------------------------------------
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct TimingGroup {
+    duration: f32,
+}
 
-/// `data/effects/{id}.effect.scn.json` 的 loader（复合扩展名精确匹配）。
-#[derive(Debug, TypePath)]
-pub struct EffectLoader;
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct StackingGroup {
+    rule: Option<Stacking>,
+    max: Option<u8>,
+}
 
-impl AssetLoader for EffectLoader {
-    type Asset = EffectAsset;
-    type Settings = ();
-    type Error = std::io::Error;
-
-    async fn load(
-        &self,
-        reader: &mut dyn Reader,
-        _settings: &Self::Settings,
+impl EffectFile {
+    fn build(
+        self,
+        meta: EffectMeta,
         load_context: &mut LoadContext<'_>,
-    ) -> Result<Self::Asset, Self::Error> {
-        let raw: RawEffect = crate::asset::read_json(reader).await?;
-        let tick = match raw.tick {
+    ) -> Result<EffectAsset, std::io::Error> {
+        let timing = self.timing.unwrap_or_default();
+        let stacking = self.stacking.unwrap_or_default();
+        let tick = match self.tick {
             RawEffectTick::None => EffectTick::None,
             RawEffectTick::DamageOverTime {
                 damage_type,
@@ -214,7 +219,6 @@ impl AssetLoader for EffectLoader {
                 amount_kind,
                 interval,
             } => EffectTick::DamageOverTime {
-                // 资产根相对路径；`LoadContext::load` 会把依赖登记进资产图。
                 damage_type: load_context.load(damage_path(&damage_type)),
                 amount,
                 amount_kind,
@@ -235,15 +239,40 @@ impl AssetLoader for EffectLoader {
             RawEffectTick::Control { control } => EffectTick::Control { control },
         };
         Ok(EffectAsset {
-            id: raw.id,
-            name: raw.name,
+            id: meta.id,
+            name: meta.name,
             tick,
-            stacking: raw.stacking,
-            max_stacks: raw.max_stacks,
-            duration: raw.duration,
-            modifiers: raw.modifiers,
-            consumed_by: raw.consumed_by,
+            stacking: stacking.rule.unwrap_or(Stacking::Refresh),
+            max_stacks: stacking.max.unwrap_or(1),
+            duration: timing.duration,
+            modifiers: self.modifiers.unwrap_or_default(),
+            consumed_by: self.consumed_by,
         })
+    }
+}
+
+/// `data/effects/{id}.effect.scn.json` 的 loader（复合扩展名精确匹配）。
+#[derive(Debug, TypePath)]
+pub struct EffectLoader;
+
+impl AssetLoader for EffectLoader {
+    type Asset = EffectAsset;
+    type Settings = ();
+    type Error = std::io::Error;
+
+    async fn load(
+        &self,
+        reader: &mut dyn Reader,
+        _settings: &Self::Settings,
+        load_context: &mut LoadContext<'_>,
+    ) -> Result<Self::Asset, Self::Error> {
+        let (meta, merged) =
+            crate::asset::compose_scene_file(load_context, "effects", "effect.scn.json", reader)
+                .await?;
+        let meta: EffectMeta = serde_json::from_value(meta).map_err(crate::asset::invalid_data)?;
+        let file: EffectFile =
+            serde_json::from_value(merged).map_err(crate::asset::invalid_data)?;
+        file.build(meta, load_context)
     }
 
     fn extensions(&self) -> &[&str] {
@@ -341,24 +370,26 @@ mod tests {
     }
 
     #[test]
-    fn raw_effect_parses_contract_example_shape() {
-        let raw: RawEffect = serde_json::from_str(
+    fn effect_file_parses_grouped_shape() {
+        let file: EffectFile = serde_json::from_str(
             r#"{
-                "id": "burning", "name": "燃烧",
+                "timing": { "duration": 4.0 },
+                "stacking": { "rule": "stack", "max": 3 },
                 "tick": { "kind": "damage_over_time", "damage_type": "fire",
                           "amount": 3, "amount_kind": "max_hp_pct", "interval": 1.0 },
-                "stacking": "stack", "max_stacks": 3, "duration": 4.0,
                 "modifiers": [ { "stat": "fire_damage", "op": "more", "value": 0.1 } ],
                 "consumed_by": "detonate"
             }"#,
         )
-        .expect("契约 §2.2 示例应可解析");
-        assert_eq!(raw.id, "burning");
-        assert_eq!(raw.stacking, Stacking::Stack);
-        assert_eq!(raw.max_stacks, 3);
-        assert_eq!(raw.consumed_by.as_deref(), Some("detonate"));
-        assert_eq!(raw.modifiers.len(), 1);
-        assert_eq!(raw.modifiers[0].stat, "fire_damage");
-        assert_eq!(raw.modifiers[0].op, ModifierOp::More);
+        .expect("分组形状应可解析");
+        assert_eq!(file.timing.expect("timing").duration, 4.0);
+        let stacking = file.stacking.expect("stacking");
+        assert_eq!(stacking.rule, Some(Stacking::Stack));
+        assert_eq!(stacking.max, Some(3));
+        assert_eq!(file.consumed_by.as_deref(), Some("detonate"));
+        let modifiers = file.modifiers.expect("modifiers");
+        assert_eq!(modifiers[0].stat, "fire_damage");
+        assert_eq!(modifiers[0].op, ModifierOp::More);
+        assert!(matches!(file.tick, RawEffectTick::DamageOverTime { .. }));
     }
 }

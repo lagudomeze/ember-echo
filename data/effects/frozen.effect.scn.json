@@ -1,10 +1,25 @@
 {
-  "id": "frozen",
-  "name": "冻结",
-  "tick": { "kind": "control", "control": "frozen" },
-  "stacking": "refresh",
-  "max_stacks": 1,
-  "duration": 2.0,
-  "modifiers": [],
-  "consumed_by": null
+  "meta": {
+    "id": "frozen",
+    "name": "冻结"
+  },
+  "scenes": [
+    {
+      "timing": {
+        "duration": 2.0
+      }
+    },
+    {
+      "stacking": {
+        "rule": "refresh",
+        "max": 1
+      }
+    },
+    {
+      "tick": {
+        "kind": "control",
+        "control": "frozen"
+      }
+    }
+  ]
 }

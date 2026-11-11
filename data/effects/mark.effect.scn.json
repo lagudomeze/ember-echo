@@ -1,12 +1,33 @@
 {
-  "id": "mark",
-  "name": "印记",
-  "tick": { "kind": "none" },
-  "stacking": "stack",
-  "max_stacks": 3,
-  "duration": 8.0,
-  "modifiers": [
-    { "stat": "detonation_coef", "op": "add", "value": 1.2 }
-  ],
-  "consumed_by": null
+  "meta": {
+    "id": "mark",
+    "name": "印记"
+  },
+  "scenes": [
+    {
+      "timing": {
+        "duration": 8.0
+      }
+    },
+    {
+      "stacking": {
+        "rule": "stack",
+        "max": 3
+      }
+    },
+    {
+      "tick": {
+        "kind": "none"
+      }
+    },
+    {
+      "modifiers": [
+        {
+          "stat": "detonation_coef",
+          "op": "add",
+          "value": 1.2
+        }
+      ]
+    }
+  ]
 }
