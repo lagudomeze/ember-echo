@@ -1162,6 +1162,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use content::combat::systems::DamageApplied;
+    use content::combat::talent_defs::TalentDefs;
+    use content::loaders::talent_loader::TalentId;
     use content::voxel::loader::{
         VoxelCellSpec, VoxelMaterial, VoxelMaterialClass, VoxelShape, VoxelVolumeSpec,
     };
@@ -1357,6 +1359,9 @@ mod tests {
             // PixelForge 真素材是 PNG，需要 ImageLoader（窗口版由 DefaultPlugins 的
             // `ImagePlugin::default_nearest()` 提供；headless 测试自己挂一个）。
             ImagePlugin::default_nearest(),
+            // 天赋定义实体靠 `ScenePlugin` 应用 resolved 场景；headless 也要挂，
+            // 否则 HUD 读不到 `TalentName`，技能栏只会显示占位符。
+            bevy::scene::ScenePlugin,
             content::ContentPlugin,
         ));
         // 窗口版真正的 `ImageLoader` 由 bevy_render 的 `RenderPlugin::finish` 注册；
@@ -1670,19 +1675,29 @@ mod tests {
             .world()
             .resource::<AssetServer>()
             .load::<bevy::scene::ScenePatch>(content::asset::talent_path("spark"));
-        let mut talent_loaded = false;
+        let mut talent_ready = false;
         for _ in 0..300 {
             app.update();
-            if app
+            let loaded = app
                 .world()
                 .resource::<AssetServer>()
-                .is_loaded_with_dependencies(spark.id())
-            {
-                talent_loaded = true;
+                .is_loaded_with_dependencies(spark.id());
+            // 资产就绪后还要等 `track_talent_defs` spawn 定义实体、ScenePlugin
+            // 把参数组件 apply 上去；HUD 读的是组件视图，不是资产本身。
+            let applied = app
+                .world()
+                .resource::<TalentDefs>()
+                .entity(&spark)
+                .is_some_and(|entity| app.world().get::<TalentId>(entity).is_some());
+            if loaded && applied {
+                talent_ready = true;
                 break;
             }
         }
-        assert!(talent_loaded, "talents/spark.talent.scn.json 应能加载");
+        assert!(
+            talent_ready,
+            "talents/spark.talent.scn.json 应加载并生成可读的天赋定义实体"
+        );
 
         let projectile = app
             .world_mut()
