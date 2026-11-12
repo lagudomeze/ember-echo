@@ -38,6 +38,7 @@ pub mod value;
 
 pub mod base;
 pub mod computed;
+pub mod util;
 
 /// 常用导出。
 pub mod prelude {
