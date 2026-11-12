@@ -16,8 +16,8 @@
 //! 基准常数（`BASE_*`）是所有生物共用的保底值，不是平衡旋钮：
 //! 想调某种怪的血量，改它的 CON 或给它挂一条 `Adjust<Max<Health>>`。
 //!
-//! 上限修正的扩展方式：`Pool::MaxAdjustSources` 是元组，现在是 `()`，
-//! 之后加职业/种族/装备只需把关系类型塞进去，`Adjust<Max<Health>>` 自动生效
+//! 上限修正的扩展方式：`Pool::MaxAdjustSources` 是关系组（现在是 `()`），
+//! 之后加职业/种族/装备只需把关系塞进去，`Adjust<Max<Health>>` 自动生效
 //! （`Pool::recompute` 会同时重算上限并截断当前值）。
 
 use core::marker::PhantomData;
@@ -27,6 +27,7 @@ use bevy::ecs::schedule::{IntoScheduleConfigs, ScheduleConfigs};
 use bevy::ecs::system::ScheduleSystem;
 use bevy::prelude::*;
 
+use prototype::base::Final;
 use prototype::resource::{Pool, PoolBundle, PoolViewMut};
 use prototype::value::{Factor, Value};
 
@@ -52,16 +53,13 @@ pub const MANA_PER_WIL: i32 = 200;
 pub struct Health;
 
 impl Pool for Health {
-    type MaxInputSources = (Constitution,);
-    // 之后接职业/种族/装备修正时，把关系类型加进这个元组即可。
+    type MaxInput = (&'static Final<Constitution>,);
+    type MaxInputFilter = Changed<Final<Constitution>>;
+    // 之后接职业/种族/装备修正时，把关系塞进这个关系组即可。
     type MaxAdjustSources = ();
-    type MaxParams = prototype::computed::NoParams;
 
-    fn max_base<'w, 's>(
-        inputs: <<Self::MaxInputSources as prototype::computed::InputSources>::QueryData as QueryData>::Item<'w, 's>,
-        _params: &Self::MaxParams,
-    ) -> Value {
-        let (con,) = inputs;
+    fn max_base<'w, 's>(input: &<Self::MaxInput as QueryData>::Item<'w, 's>) -> Value {
+        let (con,) = input;
         scale_add(BASE_HEALTH, *con.val(), HEALTH_PER_CON)
     }
 }
@@ -71,15 +69,12 @@ impl Pool for Health {
 pub struct Stamina;
 
 impl Pool for Stamina {
-    type MaxInputSources = (Willpower,);
+    type MaxInput = (&'static Final<Willpower>,);
+    type MaxInputFilter = Changed<Final<Willpower>>;
     type MaxAdjustSources = ();
-    type MaxParams = prototype::computed::NoParams;
 
-    fn max_base<'w, 's>(
-        inputs: <<Self::MaxInputSources as prototype::computed::InputSources>::QueryData as QueryData>::Item<'w, 's>,
-        _params: &Self::MaxParams,
-    ) -> Value {
-        let (wil,) = inputs;
+    fn max_base<'w, 's>(input: &<Self::MaxInput as QueryData>::Item<'w, 's>) -> Value {
+        let (wil,) = input;
         scale_add(BASE_STAMINA, *wil.val(), STAMINA_PER_WIL)
     }
 }
@@ -89,15 +84,12 @@ impl Pool for Stamina {
 pub struct Mana;
 
 impl Pool for Mana {
-    type MaxInputSources = (Magic, Willpower);
+    type MaxInput = (&'static Final<Magic>, &'static Final<Willpower>);
+    type MaxInputFilter = Or<(Changed<Final<Magic>>, Changed<Final<Willpower>>)>;
     type MaxAdjustSources = ();
-    type MaxParams = prototype::computed::NoParams;
 
-    fn max_base<'w, 's>(
-        inputs: <<Self::MaxInputSources as prototype::computed::InputSources>::QueryData as QueryData>::Item<'w, 's>,
-        _params: &Self::MaxParams,
-    ) -> Value {
-        let (mag, wil) = inputs;
+    fn max_base<'w, 's>(input: &<Self::MaxInput as QueryData>::Item<'w, 's>) -> Value {
+        let (mag, wil) = input;
         let from_mag = multiply(*mag.val(), MANA_PER_MAG);
         let from_wil = multiply(*wil.val(), MANA_PER_WIL);
         Value::from_raw(
