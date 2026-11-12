@@ -10,6 +10,11 @@ use variadics_please::all_tuples_enumerated;
 
 use crate::value::{Factor, Value, default_accumulator};
 
+/// 关系来源上的修正。
+///
+/// **不可变约定**：只在来源实体 spawn 时写入；改值 = 重建来源实体。计算侧靠关系
+/// 目标集合的 `Changed` 触发重算（见 `util::RelationFilter`），就地 `insert`
+/// 覆盖已有来源不会让集合变动，会静默漏算。
 #[derive(Debug, Component, Clone, Copy)]
 pub enum Adjust<T: Component> {
     Flat(Value, PhantomData<T>),
@@ -87,6 +92,10 @@ impl<T: Component> Final<T> {
             marker: PhantomData,
             val,
         }
+    }
+
+    pub(crate) const fn set(&mut self, val: Value) {
+        self.val = val;
     }
 }
 

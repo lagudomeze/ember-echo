@@ -25,13 +25,12 @@ use core::marker::PhantomData;
 
 use bevy_ecs::bundle::Bundle;
 use bevy_ecs::component::Component;
-use bevy_ecs::prelude::{Query, Res, With};
-use bevy_ecs::query::{Or, QueryData, QueryFilter};
-use bevy_ecs::resource::Resource;
+use bevy_ecs::prelude::Query;
+use bevy_ecs::query::{QueryData, QueryFilter, ReadOnlyQueryData};
 use bevy_ecs::schedule::Schedule;
 
-use crate::base::{Adjust, AdjustSources, Final, FinalMut};
-use crate::computed::InputSources;
+use crate::base::Final;
+use crate::util::{Computeable, ComputedFilter, ComputedMut, EntityIter};
 use crate::value::Value;
 
 // ---------------------------------------------------------------------------
@@ -40,18 +39,15 @@ use crate::value::Value;
 
 /// 池的描述符。实现者是 ZST，只定义上限公式；current 在 [`Current`] 里。
 pub trait Pool: Component {
-    /// 上限公式的输入（一组基础属性）。
-    type MaxInputSources: InputSources;
-    /// 上限修正 `Adjust<Max<Self>>` 的来源。
-    type MaxAdjustSources: AdjustSources;
-    /// 上限公式参数；不需要时用 `NoParams`。
-    type MaxParams: Resource;
+    /// 上限公式的输入（QueryData：可读自己实体与关系实体）。
+    type MaxInput: ReadOnlyQueryData;
+    /// 输入变化时触发上限重算的过滤器。
+    type MaxInputFilter: QueryFilter;
+    /// 上限修正 `Adjust<Max<Self>>` 的来源关系组。
+    type MaxAdjustSources: ReadOnlyQueryData;
 
     /// 上限公式。由 `Pool::recompute` 调用。
-    fn max_base<'w, 's>(
-        inputs: <<Self::MaxInputSources as InputSources>::QueryData as QueryData>::Item<'w, 's>,
-        params: &Self::MaxParams,
-    ) -> Value;
+    fn max_base<'w, 's>(input: &<Self::MaxInput as QueryData>::Item<'w, 's>) -> Value;
 
     /// 初始化三件套：当前值 + 上限标记 + 上限缓存。
     fn bundle(current: Value) -> PoolBundle<Self>
@@ -64,27 +60,19 @@ pub trait Pool: Component {
     /// 重算 `Max<Self>` 的 `Final`，并顺手把 current 截到新上限。
     ///
     /// 上限变化与当前值截断是同一个原子操作，不需要单独的 sync 系统。
-    fn recompute(
-        params: Res<Self::MaxParams>,
-        mut query: Query<PoolMaxMut<Self>, PoolMaxFilter<Self>>,
-        adjusts: Query<&Adjust<Max<Self>>>,
-    ) where
+    fn recompute(mut query: Query<PoolMaxMut<Self>, PoolMaxFilter<Self>>)
+    where
         Self: Sized,
+        for<'w, 's> <<<Self as Pool>::MaxAdjustSources as QueryData>::ReadOnly as QueryData>::Item<'w, 's>:
+            EntityIter,
     {
-        for view in &mut query {
-            let PoolMaxMutItem {
-                mut max,
-                inputs,
-                mut current,
-            } = view;
+        for mut view in &mut query {
+            view.max.recompute();
 
-            let base = Self::max_base(inputs, &params);
-            max.recompute(adjusts, &base);
-
-            let max = clamp_max(*max.val());
-            let next = clamp_zero_max(current.current(), max);
-            if current.current() != next {
-                *current.mut_current() = next;
+            let max = clamp_max(*view.max.val());
+            let next = clamp_zero_max(view.current.current(), max);
+            if view.current.current() != next {
+                *view.current.mut_current() = next;
             }
         }
     }
@@ -93,6 +81,8 @@ pub trait Pool: Component {
     fn register(schedule: &mut Schedule)
     where
         Self: Sized,
+        for<'w, 's> <<<Self as Pool>::MaxAdjustSources as QueryData>::ReadOnly as QueryData>::Item<'w, 's>:
+            EntityIter,
     {
         schedule.add_systems(Self::recompute);
     }
@@ -122,24 +112,14 @@ impl<P: Pool> Current<P> {
     }
 }
 
-/// 池上限的脏条件：输入或修正来源变化。
-type PoolMaxChanged<P> = Or<(
-    <<P as Pool>::MaxAdjustSources as AdjustSources>::QueryFilter,
-    <<P as Pool>::MaxInputSources as InputSources>::QueryFilter,
-)>;
+/// 池上限的脏条件：输入变化 或 修正来源集合变化。
+pub type PoolMaxFilter<P> = ComputedFilter<Max<P>, <P as Pool>::MaxAdjustSources>;
 
-#[derive(QueryFilter)]
-pub struct PoolMaxFilter<P: Pool> {
-    with_max: With<Final<Max<P>>>,
-    changed: PoolMaxChanged<P>,
-}
-
-/// 池重算视图：max + 输入 + current。
+/// 池重算视图：max（含修正）+ current。
 #[derive(QueryData)]
 #[query_data(mutable)]
 pub struct PoolMaxMut<P: Pool> {
-    pub max: FinalMut<Max<P>, <P as Pool>::MaxAdjustSources>,
-    pub inputs: <<P as Pool>::MaxInputSources as InputSources>::QueryData,
+    pub max: ComputedMut<Max<P>, <P as Pool>::MaxAdjustSources>,
     pub current: &'static mut Current<P>,
 }
 
@@ -160,6 +140,15 @@ impl<P: Pool> Max<P> {
 impl<P: Pool> Default for Max<P> {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl<P: Pool> Computeable for Max<P> {
+    type Input = <P as Pool>::MaxInput;
+    type InputFilter = <P as Pool>::MaxInputFilter;
+
+    fn compute_base<'w, 's>(input: &<Self::Input as QueryData>::Item<'w, 's>) -> Value {
+        P::max_base(input)
     }
 }
 
@@ -189,7 +178,7 @@ impl<P: Pool> PoolBundle<P> {
     /// 上限已知时直接写入（测试 / 固定数值的工具单位）。
     ///
     /// 正常流程不要用：上限由 `Pool::recompute` 从公式算出。
-    /// 注意实体若带上了 `MaxInputSources` 里的属性，下一次重算会覆盖这里写的值。
+    /// 注意实体若带上了 `MaxInput` 里的属性，下一次重算会覆盖这里写的值。
     pub fn with_max(self, max: Value) -> Self {
         Self {
             resolved_max: Final::from_value(max),
@@ -446,8 +435,8 @@ mod tests {
     use bevy_ecs::prelude::*;
     use bevy_ecs::schedule::Schedule;
 
-    use crate::base::{Adjust, BaseStat};
-    use crate::computed::NoParams;
+    use crate::base::Adjust;
+    use crate::util::BaseStat;
     use crate::value::Factor;
 
     fn v(n: i32) -> Value {
@@ -465,31 +454,24 @@ mod tests {
     #[derive(Component, Default, Clone)]
     struct Constitution;
 
-    impl BaseStat for Constitution {
-        type AdjustSources = ();
-    }
+    impl BaseStat for Constitution {}
 
     #[derive(Component)]
     struct Hp;
 
     impl Pool for Hp {
-        type MaxInputSources = (Constitution,);
-        type MaxAdjustSources = (Gears,);
-        type MaxParams = NoParams;
+        type MaxInput = (&'static Final<Constitution>,);
+        type MaxInputFilter = Changed<Final<Constitution>>;
+        type MaxAdjustSources = (&'static Gears,);
 
-        fn max_base<'w, 's>(
-            inputs: <<Self::MaxInputSources as InputSources>::QueryData as QueryData>::Item<'w, 's>,
-            _params: &NoParams,
-        ) -> Value {
-            let (con,) = inputs;
+        fn max_base<'w, 's>(input: &<Self::MaxInput as QueryData>::Item<'w, 's>) -> Value {
+            let (con,) = input;
             Value::from_raw(25_000 + Factor::new(350).apply(con.val().raw()))
         }
     }
 
     fn world() -> World {
-        let mut world = World::new();
-        world.insert_resource(NoParams);
-        world
+        World::new()
     }
 
     fn schedule() -> Schedule {
