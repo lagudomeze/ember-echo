@@ -4,11 +4,11 @@
 //! `TalentKind` / `ScalingCurve` / `Targeting` / `CooldownFrom` / `InterruptClass` / `ReactKind`
 //! 的 match 只允许出现在本文件 + `combat/` 里对应系统（见契约 §5）。
 //!
-//! 天赋不再是扁平的数据资产：每个文件产出一个 `ScenePatch`，由
-//! [`crate::combat::talent_defs`] 的注册表生成**共享的定义实体**，参数以组件形式挂上去。
-//! 读取方通过 `Talents::get(handle)` 拿到 [`TalentParts`] 视图。
+//! 天赋不再是扁平的数据资产：每个文件产出一个 `ScenePatch`，由每角色一份的
+//! **天赋实例实体**（`ScenePatchInstance(handle)`）异步 apply 参数组件。
+//! 读取方通过 `Query<TalentParts>` 拿到实例上的参数视图（见 `talent_instance`）。
 //!
-//! `levels` 只给**成长曲线**；技能等级本身是运行时状态，存在 `TalentBook`（升级不重载资产）。
+//! `levels` 只给**成长曲线**；技能等级本身是运行时状态，存在实例的 `TalentLevel`（升级不重载资产）。
 
 use std::io;
 
@@ -287,7 +287,7 @@ pub struct ReactSpec {
 }
 
 // ---------------------------------------------------------------------------
-// 组件：天赋参数挂在共享的定义实体上
+// 组件：天赋参数挂在每角色一份的实例实体上
 // ---------------------------------------------------------------------------
 
 /// 稳定 id（= 文件名前缀）；图标槽位与日志回退名都靠它。
@@ -353,10 +353,11 @@ pub struct RequiresChain(pub u32);
 // 读取视图：组件缺失时给合理默认
 // ---------------------------------------------------------------------------
 
-/// 定义实体上的天赋参数视图。
+/// 天赋实例上的参数视图。
 ///
-/// `id` 必填：它同时是"定义实体已就绪"的标记（loader 把 `TalentId` 与其余组件
+/// `id` 必填：它同时是"实例参数已就绪"的标记（loader 把 `TalentId` 与其余组件
 /// 放在同一次 apply 里写入，因此查到 `TalentId` 时参数一定完整）。
+/// 实例先存在、参数后到位，所有读取点都必须容忍 `TalentId` 缺失。
 #[derive(QueryData)]
 pub struct TalentParts {
     pub id: &'static TalentId,
@@ -699,7 +700,7 @@ struct TalentMeta {
     name: String,
 }
 
-/// 天赋 loader：产出 `ScenePatch`，由注册表生成共享定义实体。
+/// 天赋 loader：产出 `ScenePatch`，实例实体由 `TalentLoadout` 同步生成。
 #[derive(TypePath)]
 pub struct TalentLoader;
 

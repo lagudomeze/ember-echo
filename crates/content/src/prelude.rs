@@ -12,8 +12,10 @@ pub use crate::combat::react::{CounterEvent, ReactChoice, ReactKind, ReactWindow
 pub use crate::combat::systems::{
     ApplyEffect, ContentSet, DamageApplied, DamageEvent, build_schedule, build_world, step, step_n,
 };
-pub use crate::combat::talent_book::{TalentBook, TalentEntry, TalentLevelUp};
-pub use crate::combat::talent_defs::{TalentDefs, Talents, spawn_talent, spawn_talent_entity};
+pub use crate::combat::talent_instance::{
+    CooldownRemaining, ReactReady, TalentLevel, TalentLevelUp, TalentList, TalentLoadout, TalentOf,
+    TalentSource, spawn_talent_instance,
+};
 pub use crate::components::*;
 pub use crate::crafting::components::{CraftingJob, Inventory, ItemStack, KnownRecipes, Workbench};
 pub use crate::crafting::loader::{RecipeAsset, RecipeKind, WorkbenchAsset, WorkbenchKind};
