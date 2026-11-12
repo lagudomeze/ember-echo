@@ -5,7 +5,7 @@
 //! | 元素 | 位置 | 数据源 |
 //! |---|---|---|
 //! | HP/MP 条 + 数值 | 左上 | `Player` + `Health` + `Mana`（两个池） |
-//! | 技能栏（4 格：数字键/真图标/冷却） | 底部中央 | `TalentBook.entries` + `Talents` + `data/visuals/icons/*.png` |
+//! | 技能栏（4 格：数字键/真图标/冷却） | 底部中央 | `TalentList` + 实例参数 + `data/visuals/icons/*.png` |
 //! | 前摇条 | 屏幕中上 | 玩家 `CastState` 的 `elapsed / windup` |
 //! | 战斗日志（最近 6 条） | 右侧 | `CombatLog` 资源 |
 //! | 反应提示（SPACE: …） | 屏幕中央偏下 | 玩家 `ReactWindow` |
@@ -30,8 +30,8 @@ use bevy::time::Fixed;
 use content::combat::cast::{CastPhase, CastState};
 use content::combat::react::ReactWindow;
 use content::combat::systems::DamageApplied;
-use content::combat::talent_book::TalentBook;
-use content::combat::talent_defs::Talents;
+use content::combat::talent_instance::{CooldownRemaining, TalentList};
+use content::loaders::talent_loader::TalentParts;
 use content::vitals::Health;
 use content::vitals::Mana;
 use prototype::resource::PoolView;
@@ -560,8 +560,9 @@ type SkillSlotNodes<'w, 's> = Query<
 
 /// 底部技能栏：真图标（PixelForge `icons/*.png`）+ 冷却；图标不可用时回退技能名文字。
 fn update_skill_bar(
-    player: Query<&TalentBook, With<Player>>,
-    talents: Talents,
+    player: Query<&TalentList, With<Player>>,
+    talents: Query<TalentParts>,
+    cooldowns: Query<&CooldownRemaining>,
     visuals: Res<VisualAssets>,
     images: Res<Assets<Image>>,
     mut nodes: SkillSlotNodes,
@@ -573,14 +574,14 @@ fn update_skill_bar(
         icon: Option<Handle<Image>>,
     }
 
-    // 先把玩家技能书解析成槽位数据，避免在查询循环里反复借 book/assets。
+    // 先把玩家的天赋实例解析成槽位数据，避免在查询循环里反复借列表/assets。
     let mut slots: [Option<SlotData>; SKILL_SLOTS] = std::array::from_fn(|_| None);
-    if let Ok(book) = player.single() {
+    if let Ok(list) = player.single() {
         for (slot, data) in slots.iter_mut().enumerate() {
-            let Some(entry) = book.entries.get(slot) else {
+            let Some(&instance) = list.collection().get(slot) else {
                 continue;
             };
-            let parts = talents.get(&entry.handle);
+            let parts = talents.get(instance).ok();
             // 图标只在真素材已加载时用；否则回退文字（不 panic、不显示空白）。
             let icon = parts
                 .as_ref()
@@ -592,7 +593,7 @@ fn update_skill_bar(
                     || "...".to_string(),
                     |parts| safe_label(parts.name(), parts.id()),
                 ),
-                cooldown_remaining: entry.cooldown_remaining,
+                cooldown_remaining: cooldowns.get(instance).map_or(0.0, |cooldown| cooldown.0),
                 icon,
             });
         }
@@ -680,7 +681,7 @@ fn update_skill_bar(
 fn update_cast_bar(
     player: Query<&CastState, With<Player>>,
     time: Res<Time<Fixed>>,
-    talents: Talents,
+    talents: Query<TalentParts>,
     mut roots: Query<&mut Node, With<HudCastRoot>>,
     mut fills: Query<&mut Node, (With<HudCastFill>, Without<HudCastRoot>)>,
     mut labels: Query<&mut Text, With<HudCastLabel>>,
@@ -708,8 +709,7 @@ fn update_cast_bar(
             };
             let name = cast
                 .talent
-                .as_ref()
-                .and_then(|handle| talents.get(handle))
+                .and_then(|talent| talents.get(talent).ok())
                 .map(|parts| safe_label(parts.name(), parts.id()))
                 .unwrap_or_else(|| "-".to_string());
             let width = if cast.phase == CastPhase::Windup {
@@ -751,7 +751,7 @@ fn phase_label(phase: CastPhase) -> &'static str {
 /// 中央反应窗口提示。
 fn update_reaction_prompt(
     player: Query<&ReactWindow, With<Player>>,
-    talents: Talents,
+    talents: Query<TalentParts>,
     mut roots: Query<&mut Node, With<HudReactRoot>>,
     mut texts: Query<&mut Text, With<HudReactText>>,
 ) {
@@ -770,7 +770,8 @@ fn update_reaction_prompt(
         // `ReactKind` 是领域私有 enum，这里只 Debug 格式化用于显示，不 match。
         let kind = format!("{:?}", window.allowed).to_ascii_uppercase();
         let talent = talents
-            .get(&window.talent)
+            .get(window.talent)
+            .ok()
             .map(|parts| safe_label(parts.name(), parts.id()))
             .unwrap_or_else(|| "react".to_string());
         let value = format!("SPACE: {kind} [{talent}]");

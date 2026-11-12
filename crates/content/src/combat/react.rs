@@ -1,8 +1,6 @@
 //! 反应窗口：敌人前摇时，高等级反应技给附近单位开一个可插入的窗口。
 
-use bevy::asset::Handle;
 use bevy::prelude::*;
-use bevy::scene::ScenePatch;
 
 pub use crate::loaders::talent_loader::ReactKind;
 
@@ -15,8 +13,8 @@ pub struct ReactWindow {
     pub expires_at: f32,
     /// 这个窗口允许哪种反应。
     pub allowed: ReactKind,
-    /// 窗口来自哪条反应技（扣冷却/资源用）。
-    pub talent: Handle<ScenePatch>,
+    /// 窗口来自哪条反应技（天赋实例实体；扣冷却/资源用）。
+    pub talent: Entity,
 }
 
 /// 玩家/AI 在窗口内触发反应。
