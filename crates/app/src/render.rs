@@ -1162,8 +1162,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use content::combat::systems::DamageApplied;
-    use content::combat::talent_defs::TalentDefs;
-    use content::loaders::talent_loader::TalentId;
+    use content::combat::talent_instance::spawn_talent_instance;
+    use content::loaders::talent_loader::{TalentId, TalentName};
     use content::voxel::loader::{
         VoxelCellSpec, VoxelMaterial, VoxelMaterialClass, VoxelShape, VoxelVolumeSpec,
     };
@@ -1671,34 +1671,8 @@ mod tests {
         }
 
         // ---- 投射物：Added<Projectile> 挂火球 sprite，progress 插值 ----
-        let spark = app
-            .world()
-            .resource::<AssetServer>()
-            .load::<bevy::scene::ScenePatch>(content::asset::talent_path("spark"));
-        let mut talent_ready = false;
-        for _ in 0..300 {
-            app.update();
-            let loaded = app
-                .world()
-                .resource::<AssetServer>()
-                .is_loaded_with_dependencies(spark.id());
-            // 资产就绪后还要等 `track_talent_defs` spawn 定义实体、ScenePlugin
-            // 把参数组件 apply 上去；HUD 读的是组件视图，不是资产本身。
-            let applied = app
-                .world()
-                .resource::<TalentDefs>()
-                .entity(&spark)
-                .is_some_and(|entity| app.world().get::<TalentId>(entity).is_some());
-            if loaded && applied {
-                talent_ready = true;
-                break;
-            }
-        }
-        assert!(
-            talent_ready,
-            "talents/spark.talent.scn.json 应加载并生成可读的天赋定义实体"
-        );
-
+        // 投射物表现只读运动数据；`talent` 是天赋实例实体，这里给一个最小占位。
+        let talent = app.world_mut().spawn(TalentId("spark".to_string())).id();
         let projectile = app
             .world_mut()
             .spawn(Projectile {
@@ -1709,9 +1683,8 @@ mod tests {
                 to: TilePos::new(5, 1),
                 progress: 0.5,
                 duration: 4.0,
-                talent: spark.clone(),
+                talent,
                 caster_level: 1,
-                talent_level: 1,
             })
             .id();
         app.update();
@@ -1763,12 +1736,21 @@ mod tests {
         assert_eq!(orphans.iter(world).count(), 0, "单位死亡后表现实体应被回收");
 
         // ---- 假玩家：HUD 的"有玩家"分支（HP/MP + 真技能图标）也应正常跑 ----
-        app.world_mut().spawn((
-            crate::Player,
-            content::vitals::pool_with(30, 60),
-            content::vitals::fixed_mana(44),
-            content::combat::talent_book::TalentBook::from_handles([spark.clone()]),
-        ));
+        let player = app
+            .world_mut()
+            .spawn((
+                crate::Player,
+                content::vitals::pool_with(30, 60),
+                content::vitals::fixed_mana(44),
+            ))
+            .id();
+        // HUD 按 `TalentList` 取槽位，实例参数用同步组件直接给（不依赖资产加载）。
+        spawn_talent_instance(
+            app.world_mut(),
+            player,
+            "spark",
+            (TalentName("spark".to_string()),),
+        );
         app.update();
         {
             let world = app.world_mut();

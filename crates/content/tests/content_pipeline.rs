@@ -21,8 +21,7 @@ use content::asset::{
     voxel_path, workbench_path,
 };
 use content::attributes::Level;
-use content::combat::talent_book::TalentBook;
-use content::combat::talent_defs::TalentDefs;
+use content::combat::talent_instance::{TalentList, TalentLoadout, TalentSource};
 use content::components::{
     AiBrain, CombatStats, Facing, Faction, Loadout, Penetrations, Resistances,
 };
@@ -120,7 +119,7 @@ fn loaded<T: Asset>(app: &App, handles: &[Handle<T>]) -> bool {
         .all(|handle| server.is_loaded_with_dependencies(handle))
 }
 
-/// 已 apply 完组件（带 `TalentId`）的天赋定义实体。
+/// 已 apply 完组件（带 `TalentId`）的天赋实例实体。
 fn talent_entity(app: &mut App, id: &str) -> Entity {
     let world = app.world_mut();
     let mut query = world.query::<(Entity, &TalentId)>();
@@ -128,7 +127,28 @@ fn talent_entity(app: &mut App, id: &str) -> Entity {
         .iter(world)
         .find(|(_, talent_id)| talent_id.0 == id)
         .map(|(entity, _)| entity)
-        .unwrap_or_else(|| panic!("找不到天赋定义 {id}"))
+        .unwrap_or_else(|| panic!("找不到天赋实例 {id}"))
+}
+
+/// 找出 `TalentSource` 句柄与给定句柄一致的天赋实例。
+fn instance_with_source(app: &mut App, handle: &Handle<ScenePatch>) -> Option<Entity> {
+    let world = app.world_mut();
+    let mut query = world.query::<(Entity, &TalentSource)>();
+    query
+        .iter(world)
+        .find(|(_, source)| source.0.id() == handle.id())
+        .map(|(entity, _)| entity)
+}
+
+/// 角色的天赋实例都已 spawn 且参数组件已 apply。
+fn instances_ready(app: &App, actor: Entity) -> bool {
+    app.world().get::<TalentList>(actor).is_some_and(|list| {
+        !list.is_empty()
+            && list
+                .collection()
+                .iter()
+                .all(|&instance| app.world().get::<TalentId>(instance).is_some())
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -198,14 +218,22 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
             && loaded(app, &variants)
     });
 
-    // --- 天赋定义实体：注册表 + 组件
-    // 定义实体由 `track_talent_defs` 收到 `LoadedWithDependencies` 后 spawn，
-    // 再由 ScenePlugin 异步 apply 组件；20 个实体都带 `TalentId` 才算全部就绪。
-    let mut talent_query = app.world_mut().query::<&TalentId>();
-    drive(&mut app, "天赋定义实体组件应用", |app| {
-        app.world().resource::<TalentDefs>().len() == 20
-            && talent_query.iter(app.world()).count() == 20
+    // --- 天赋实例：每角色一份；这里临时给一个 inspector 角色学会全部 20 条。
+    // `sync_talents` 在固定步长里按 `TalentLoadout` 增量 spawn 实例，
+    // 再由 ScenePlugin 异步 apply 参数组件；20 个实例都带 `TalentId` 才算就绪。
+    let inspector = app
+        .world_mut()
+        .spawn(TalentLoadout::new(talents.clone()))
+        .id();
+    drive(&mut app, "天赋实例组件应用", |app| {
+        instances_ready(app, inspector)
     });
+    let talent_id_count = {
+        let world = app.world_mut();
+        let mut query = world.query::<&TalentId>();
+        query.iter(world).count()
+    };
+    assert_eq!(talent_id_count, 20, "20 条天赋应各生成一个实例");
 
     let execution = talent_entity(&mut app, "execution_ember");
     let fireball = talent_entity(&mut app, "fireball");
@@ -295,20 +323,15 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         } if (interval - 1.0).abs() < 1e-6
     ));
 
-    // --- AI：技能句柄解析
-    let melee = ai_assets
+    // --- AI：技能句柄（延后到资产借用释放后再查实例）
+    let melee_skill = ai_assets
         .iter()
         .find(|(_, ai)| ai.id == "melee")
-        .map(|(_, ai)| ai)
+        .map(|(_, ai)| {
+            assert!(!ai.skills.is_empty());
+            ai.skills[0].talent.clone()
+        })
         .expect("melee ai");
-    assert!(!melee.skills.is_empty());
-    assert!(
-        world
-            .resource::<TalentDefs>()
-            .entity(&melee.skills[0].talent)
-            .is_some(),
-        "AI 技能句柄应解析到天赋定义实体"
-    );
 
     // --- 装备：材料/武器字段
     let iron_sword = object_assets
@@ -330,6 +353,11 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     assert_eq!(
         app.world().resource::<Assets<WorkbenchAsset>>().len(),
         workbench_ids.len()
+    );
+
+    assert!(
+        instance_with_source(&mut app, &melee_skill).is_some(),
+        "AI 技能句柄应解析到某个天赋实例的 TalentSource"
     );
 }
 
@@ -370,7 +398,8 @@ fn spawns_npcs_from_real_scene_configs() {
         .id();
 
     // ScenePlugin 在 SpawnScene 调度里把 patch 应用到根实体；随后固定步长的
-    // `ContentSet::Recompute`/`Vitals` 才会把属性与生命上限派生出来。
+    // `ContentSet::Recompute`/`Vitals` 才会把属性与生命上限派生出来，
+    // `sync_talents` 也会把 `TalentLoadout` 增量对账成实例。
     drive(&mut app, "NPC 实体组件应用 + 派生链", |app| {
         [wolf, archer, player].into_iter().all(|entity| {
             app.world().get::<Current<Health>>(entity).is_some()
@@ -378,6 +407,7 @@ fn spawns_npcs_from_real_scene_configs() {
                     .world()
                     .get::<Final<Max<Health>>>(entity)
                     .is_some_and(|max| max.val().raw() > 0)
+                && instances_ready(app, entity)
         })
     });
 
@@ -394,11 +424,11 @@ fn spawns_npcs_from_real_scene_configs() {
     let level = app.world().get::<Level>(wolf).expect("wolf Level");
     assert_eq!(level.0, 1);
     assert_eq!(app.world().get::<Faction>(wolf), Some(&Faction::Hostile));
-    let book = app
+    let talents = app
         .world()
-        .get::<TalentBook>(wolf)
-        .expect("wolf TalentBook");
-    assert_eq!(book.entries.len(), 1);
+        .get::<TalentList>(wolf)
+        .expect("wolf TalentList");
+    assert_eq!(talents.len(), 1);
     let ai = app.world().get::<AiBrain>(wolf).expect("wolf AiBrain");
     assert!(
         app.world()
@@ -461,9 +491,8 @@ fn spawns_npcs_from_real_scene_configs() {
     assert_eq!(mana_max.val().to_int(), 104, "50 + 3×10 + 2×12");
     assert_eq!(
         app.world()
-            .get::<TalentBook>(player)
-            .expect("player TalentBook")
-            .entries
+            .get::<TalentList>(player)
+            .expect("player TalentList")
             .len(),
         4
     );

@@ -5,7 +5,7 @@
 //! 转成实体组件。跨领域引用只登记/加载句柄（talent / ai / object）。
 //!
 //! 可配置组件走 `SceneComponent`：配置形态（`*Props`）与构建方式（`C::scene`）都定义在
-//! 组件自己旁边，本文件的每个变体只有一行分发。含 `Handle` 的组件（`TalentBook` /
+//! 组件自己旁边，本文件的每个变体只有一行分发。含 `Handle` 的组件（`TalentLoadout` /
 //! `AiBrain` / `Loadout`）因为 `Handle` 不是 `Unpin`、拿不到 `bsn!` 的 blanket
 //! `Template`，改走 [`insert_component`]；`Name` 与枚举 `Faction` 是外部/枚举类型，
 //! 无法 impl `SceneComponent`，保持手写 `bsn!`。
@@ -23,7 +23,7 @@ use serde::Deserialize;
 
 use crate::asset::{ai_path, insert_component, object_path, read_json, talent_path};
 use crate::attributes::{self, AttributesProps};
-use crate::combat::talent_book::TalentBook;
+use crate::combat::talent_instance::TalentLoadout;
 use crate::components::{
     AiBrain, CombatStats, CombatStatsProps, DamageReduction, Faction, Loadout, Penetrations,
     ReductionEntry, ResistEntry, Resistances,
@@ -47,7 +47,7 @@ enum NpcComp {
     Name(String),
     Attributes(AttributesProps),
     Faction(FactionProps),
-    TalentBook(TalentBookProps),
+    TalentBook(TalentLoadoutProps),
     AiBrain(AiBrainProps),
     Loadout(LoadoutProps),
     /// M1 战斗数值（字段均可省略，省略项用 `CombatStats::default()`）。
@@ -67,7 +67,7 @@ struct FactionProps {
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
-struct TalentBookProps {
+struct TalentLoadoutProps {
     #[serde(default)]
     talents: Vec<String>,
 }
@@ -114,8 +114,7 @@ impl Scene for NpcComp {
                     .iter()
                     .map(|id| context.assets.load(talent_path(id)))
                     .collect();
-                let book = TalentBook::from_handles(handles);
-                insert_component(scene, book);
+                insert_component(scene, TalentLoadout(handles));
                 Ok(())
             }
             NpcComp::AiBrain(props) => {

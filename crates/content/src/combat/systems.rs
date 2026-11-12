@@ -6,7 +6,7 @@
 //! Due         收集本步到期的 Deadline（collect_due，紧跟 CastStart）
 //! Recompute   主属性 -> 二级属性派生链 -> CombatStats 快照（attributes 模块）
 //! Vitals      生命/耐力/法力上限重算 + 新池填满（vitals 模块）
-//! TalentBook  升级/反应解锁缓存
+//! TalentRuntime 天赋实例升级/反应解锁缓存
 //! CastStart   CastRequest -> CastState{Windup} + CastStarted
 //! React       CastStarted -> 给附近单位挂 ReactWindow
 //! CastTick    Windup -> Active(CastActivated) -> Recovery -> Idle(CastFinished)
@@ -22,7 +22,6 @@
 use bevy::asset::Handle;
 use bevy::ecs::message::message_update_system;
 use bevy::prelude::*;
-use bevy::scene::ScenePatch;
 use bevy::time::Fixed;
 use prototype::action::{Deadline, Due, collect_due};
 use prototype::combat::Potency;
@@ -45,16 +44,16 @@ use crate::combat::projectile::{
     spawn_projectile,
 };
 use crate::combat::react::{CounterEvent, ReactChoice, ReactKind, ReactWindow};
-use crate::combat::talent_book::{
-    TalentBook, TalentLevelUp, sync_react_ready_system, talent_level_up_system,
+use crate::combat::talent_instance::{
+    CooldownRemaining, ReactReady, TalentLevel, TalentLevelUp, TalentList, TalentOf,
+    sync_react_ready_system, sync_talents, talent_level_up_system,
 };
-use crate::combat::talent_defs::{TalentDefs, Talents};
 use crate::components::{CombatStats, DamageReduction, Faction, Penetrations, Resistances};
 use crate::components::{RegenKind, ResourceRegen};
 use crate::effects::{EffectInstance, EffectOf, Effects};
 use crate::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use crate::loaders::effect_loader::EffectAsset;
-use crate::loaders::talent_loader::{CooldownFrom, TalentKind};
+use crate::loaders::talent_loader::{CooldownFrom, TalentKind, TalentParts};
 use crate::loaders::variant_loader::VariantAsset;
 use crate::vitals::{Health, Mana, Stamina};
 
@@ -114,7 +113,8 @@ pub enum ContentSet {
     Recompute,
     /// 生命/耐力/法力池：上限重算 + 新池填满（必须在 `Recompute` 之后）。
     Vitals,
-    TalentBook,
+    /// 天赋实例的运行时状态（升级、反应解锁缓存）。
+    TalentRuntime,
     CastStart,
     React,
     CastTick,
@@ -135,15 +135,18 @@ pub enum ContentSet {
 /// 校验并开始施法。
 #[expect(
     clippy::too_many_arguments,
-    reason = "施法校验要同时读技能书/定义实体/位置/两个资源池，参数显式展开便于核对先后顺序"
+    reason = "施法校验要同时读天赋实例/位置/两个资源池，参数显式展开便于核对先后顺序"
 )]
 pub fn cast_start_system(
     time: Res<Time<Fixed>>,
     mut commands: Commands,
     mut requests: MessageReader<CastRequest>,
     mut started: MessageWriter<CastStarted>,
-    talents: Talents,
-    books: Query<(&TalentBook, Option<&CastState>)>,
+    talents: Query<TalentParts>,
+    levels: Query<&TalentLevel>,
+    cooldowns: Query<&CooldownRemaining>,
+    owners: Query<&TalentOf>,
+    casts: Query<&CastState>,
     footprints: Query<&Footprint>,
     variants: Res<Assets<VariantAsset>>,
     effects: Query<&Effects>,
@@ -152,22 +155,24 @@ pub fn cast_start_system(
     mut staminas: Query<PoolViewMut<Stamina>>,
 ) {
     for request in requests.read() {
-        let Ok((book, cast)) = books.get(request.actor) else {
-            continue;
-        };
-        if cast.is_some_and(CastState::is_busy) {
+        // 实例必须属于施法者：消息只带实例实体，所有权在这里校验。
+        if owners.get(request.talent).map(|owner| owner.0).ok() != Some(request.actor) {
             continue;
         }
-        let Some(entry) = book.entry(&request.talent) else {
-            continue;
-        };
-        if entry.cooldown_remaining > 0.0 {
+        if casts.get(request.actor).is_ok_and(CastState::is_busy) {
             continue;
         }
-        // 定义实体可能尚未就绪（ScenePatch 异步 apply）：跳过本次请求，下一帧可重试。
-        let Some(parts) = talents.get(&request.talent) else {
+        if cooldowns
+            .get(request.talent)
+            .is_ok_and(|cooldown| cooldown.0 > 0.0)
+        {
+            continue;
+        }
+        // 实例参数可能尚未就绪（ScenePatch 异步 apply）：跳过本次请求，下一帧可重试。
+        let Some(parts) = talents.get(request.talent).ok() else {
             continue;
         };
+        let level = levels.get(request.talent).map_or(1, |level| level.0);
         // 反应技只能由反应窗口触发，不能主动施放。
         if parts.kind() == TalentKind::Reaction {
             continue;
@@ -195,7 +200,7 @@ pub fn cast_start_system(
         let mut stamina = staminas.get_mut(request.actor).ok();
         if !parts
             .cost()
-            .try_spend(mana.as_mut(), stamina.as_mut(), entry.level)
+            .try_spend(mana.as_mut(), stamina.as_mut(), level)
         {
             continue;
         }
@@ -229,7 +234,7 @@ pub fn cast_start_system(
         let now = time.elapsed();
         let mut state = CastState::from_talent(
             &parts,
-            request.talent.clone(),
+            request.talent,
             request.target,
             request.target_pos,
             now,
@@ -242,7 +247,7 @@ pub fn cast_start_system(
             .insert((state, Deadline(windup_end)));
         started.write(CastStarted {
             actor: request.actor,
-            talent: request.talent.clone(),
+            talent: request.talent,
             target: request.target,
             target_pos: request.target_pos,
         });
@@ -291,9 +296,9 @@ fn find_stacks(
 pub fn react_system(
     mut started: MessageReader<CastStarted>,
     time: Res<Time<Fixed>>,
-    talents: Talents,
+    instances: Query<(TalentParts, &TalentLevel, &ReactReady, &CooldownRemaining)>,
     casters: Query<(&Faction, Option<&Footprint>)>,
-    mut reactors: Query<(Entity, &TalentBook, &Faction, Option<&Footprint>), Without<ReactWindow>>,
+    mut reactors: Query<(Entity, &TalentList, &Faction, Option<&Footprint>), Without<ReactWindow>>,
     voxel: Option<Res<crate::voxel::query::VoxelWorld>>,
     mut commands: Commands,
 ) {
@@ -302,7 +307,7 @@ pub fn react_system(
         let Ok((caster_faction, caster_footprint)) = casters.get(event.actor) else {
             continue;
         };
-        for (entity, book, faction, footprint) in &mut reactors {
+        for (entity, list, faction, footprint) in &mut reactors {
             if entity == event.actor || !faction.is_hostile_to(*caster_faction) {
                 continue;
             }
@@ -317,18 +322,21 @@ pub fn react_system(
                     continue;
                 }
             }
-            for entry in book.reaction_entries() {
-                let Some(parts) = talents.get(&entry.handle) else {
+            for &instance in list.collection() {
+                let Ok((parts, level, ready, cooldown)) = instances.get(instance) else {
                     continue;
                 };
-                let Some(react) = parts.react_at(entry.level) else {
+                if !ready.0 || cooldown.0 > 0.0 {
+                    continue;
+                }
+                let Some(react) = parts.react_at(level.0) else {
                     continue;
                 };
                 commands.entity(entity).insert(ReactWindow {
                     source_cast: event.actor,
                     expires_at: now + react.window,
                     allowed: react.kind,
-                    talent: entry.handle.clone(),
+                    talent: instance,
                 });
                 break;
             }
@@ -382,7 +390,7 @@ pub fn cast_tick_system(
                     } else {
                         cast.phase = CastPhase::Active;
                         cast.interruptible = false;
-                        if let Some(talent) = cast.talent.clone() {
+                        if let Some(talent) = cast.talent {
                             activated.write(CastActivated {
                                 actor: *entity,
                                 talent,
@@ -449,10 +457,10 @@ fn finish_cast(
 pub fn talent_effect_system(
     mut activated: MessageReader<CastActivated>,
     mut commands: Commands,
-    talents: Talents,
+    talents: Query<TalentParts>,
     damage_types: Res<Assets<DamageTypeAsset>>,
     variants: Res<Assets<VariantAsset>>,
-    books: Query<&TalentBook>,
+    ranks: Query<&TalentLevel>,
     levels: Query<&Level>,
     footprints: Query<&Footprint>,
     factions: Query<&Faction>,
@@ -462,20 +470,15 @@ pub fn talent_effect_system(
     mut apply_effect: MessageWriter<ApplyEffect>,
 ) {
     for event in activated.read() {
-        // 定义实体未就绪（或已被移除）：本次生效帧没有参数，跳过。
-        let Some(parts) = talents.get(&event.talent) else {
+        // 实例参数未就绪（或已被移除）：本次生效帧没有参数，跳过。
+        let Some(parts) = talents.get(event.talent).ok() else {
             continue;
         };
         match parts.kind() {
             TalentKind::Reaction => continue,
             TalentKind::Instant | TalentKind::Channel => {}
         }
-        let talent_level = books
-            .get(event.actor)
-            .ok()
-            .and_then(|book| book.entry(&event.talent))
-            .map(|entry| entry.level)
-            .unwrap_or(1);
+        let talent_level = ranks.get(event.talent).map_or(1, |level| level.0);
         let caster_level = levels.get(event.actor).map(|level| level.0).unwrap_or(1);
         // 变体加成：伤害倍率与额外效果。
         let variant_asset = event
@@ -514,10 +517,9 @@ pub fn talent_effect_system(
             spawn_projectile(
                 &mut commands,
                 event.actor,
-                event.talent.clone(),
+                event.talent,
                 spec,
                 caster_level,
-                talent_level,
                 from,
                 to,
                 event.target,
@@ -850,8 +852,10 @@ pub fn react_choice_system(
     mut choices: MessageReader<ReactChoice>,
     time: Res<Time<Fixed>>,
     windows: Query<&ReactWindow>,
-    talents: Talents,
-    mut books: Query<&mut TalentBook>,
+    talents: Query<TalentParts>,
+    levels: Query<&TalentLevel>,
+    owners: Query<&TalentOf>,
+    mut cooldowns: Query<&mut CooldownRemaining>,
     mut manas: Query<PoolViewMut<Mana>>,
     mut staminas: Query<PoolViewMut<Stamina>>,
     mut commands: Commands,
@@ -867,16 +871,14 @@ pub fn react_choice_system(
             commands.entity(choice.actor).remove::<ReactWindow>();
             continue;
         }
-        let Some(parts) = talents.get(&window.talent) else {
+        // 窗口里的实例必须属于反应者（窗口是挂在反应者身上的）。
+        if owners.get(window.talent).map(|owner| owner.0).ok() != Some(choice.actor) {
+            continue;
+        }
+        let Some(parts) = talents.get(window.talent).ok() else {
             continue;
         };
-        let Ok(book) = books.get(choice.actor) else {
-            continue;
-        };
-        let Some(entry) = book.entry(&window.talent) else {
-            continue;
-        };
-        let level = entry.level;
+        let level = levels.get(window.talent).map_or(1, |level| level.0);
         let Some(react) = parts.react_at(level) else {
             continue;
         };
@@ -886,10 +888,8 @@ pub fn react_choice_system(
             commands.entity(choice.actor).remove::<ReactWindow>();
             continue;
         }
-        if let Ok(mut book) = books.get_mut(choice.actor)
-            && let Some(entry) = book.entry_mut(&window.talent)
-        {
-            entry.cooldown_remaining = react.cooldown;
+        if let Ok(mut cooldown) = cooldowns.get_mut(window.talent) {
+            cooldown.0 = react.cooldown;
         }
         let source = window.source_cast;
         match window.allowed {
@@ -915,63 +915,62 @@ pub fn react_choice_system(
     }
 }
 
-/// 冷却锚点：按定义实体的 `cooldown_from` 决定从哪一帧开始倒计时。
+/// 冷却锚点：按实例参数的 `cooldown_from` 决定从哪一帧开始倒计时。
 pub fn cooldown_start_system(
     mut started: MessageReader<CastStarted>,
     mut activated: MessageReader<CastActivated>,
     mut finished: MessageReader<CastFinished>,
-    talents: Talents,
-    mut books: Query<&mut TalentBook>,
+    talents: Query<TalentParts>,
+    levels: Query<&TalentLevel>,
+    mut cooldowns: Query<&mut CooldownRemaining>,
 ) {
     for event in started.read() {
         set_cooldown(
             &talents,
-            &mut books,
-            event.actor,
-            &event.talent,
+            &levels,
+            &mut cooldowns,
+            event.talent,
             CooldownFrom::WindupStart,
         );
     }
     for event in activated.read() {
         set_cooldown(
             &talents,
-            &mut books,
-            event.actor,
-            &event.talent,
+            &levels,
+            &mut cooldowns,
+            event.talent,
             CooldownFrom::Active,
         );
     }
     for event in finished.read() {
         set_cooldown(
             &talents,
-            &mut books,
-            event.actor,
-            &event.talent,
+            &levels,
+            &mut cooldowns,
+            event.talent,
             CooldownFrom::RecoveryEnd,
         );
     }
 }
 
 fn set_cooldown(
-    talents: &Talents<'_, '_>,
-    books: &mut Query<&mut TalentBook>,
-    actor: Entity,
-    talent: &Handle<ScenePatch>,
+    talents: &Query<TalentParts>,
+    levels: &Query<&TalentLevel>,
+    cooldowns: &mut Query<&mut CooldownRemaining>,
+    talent: Entity,
     anchor: CooldownFrom,
 ) {
-    let Some(parts) = talents.get(talent) else {
+    let Some(parts) = talents.get(talent).ok() else {
         return;
     };
     if parts.cooldown_from() != anchor {
         return;
     }
-    let Ok(mut book) = books.get_mut(actor) else {
+    let Ok(mut cooldown) = cooldowns.get_mut(talent) else {
         return;
     };
-    let Some(entry) = book.entry_mut(talent) else {
-        return;
-    };
-    entry.cooldown_remaining = parts.cooldown_with_level(entry.level);
+    let level = levels.get(talent).map_or(1, |level| level.0);
+    cooldown.0 = parts.cooldown_with_level(level);
 }
 
 /// 回复目标：带回复余数的单位可选的耐力/法力池。
@@ -1014,14 +1013,12 @@ pub fn resource_regen_system(
     }
 }
 
-/// 冷却倒计时 + 反应技冷却。
-pub fn cooldown_tick_system(time: Res<Time<Fixed>>, mut books: Query<&mut TalentBook>) {
+/// 冷却倒计时（每个天赋实例一份）。
+pub fn cooldown_tick_system(time: Res<Time<Fixed>>, mut cooldowns: Query<&mut CooldownRemaining>) {
     let dt = time.delta_secs();
-    for mut book in &mut books {
-        for entry in &mut book.entries {
-            if entry.cooldown_remaining > 0.0 {
-                entry.cooldown_remaining = (entry.cooldown_remaining - dt).max(0.0);
-            }
+    for mut cooldown in &mut cooldowns {
+        if cooldown.0 > 0.0 {
+            cooldown.0 = (cooldown.0 - dt).max(0.0);
         }
     }
 }
@@ -1195,7 +1192,6 @@ pub fn build_world() -> World {
     world.insert_resource(Random::from_seed(0xE6E0_0001));
     crate::attributes::ensure_params(&mut world);
     world.insert_resource(Due::default());
-    world.init_resource::<TalentDefs>();
     world.init_resource::<Assets<EffectAsset>>();
     world.init_resource::<Assets<DamageTypeAsset>>();
     world.init_resource::<Assets<VariantAsset>>();
@@ -1225,7 +1221,7 @@ pub fn build_schedule() -> Schedule {
             ContentSet::Equipment,
             ContentSet::Recompute,
             ContentSet::Vitals,
-            ContentSet::TalentBook,
+            ContentSet::TalentRuntime,
             ContentSet::CastStart,
             // `collect_due` 放在 `CastStart` 之后：本步新建的 `Deadline(now)`
             // （零时长技能）能在同一步被收集，行为与"起手即结算"一致。
@@ -1244,14 +1240,16 @@ pub fn build_schedule() -> Schedule {
             .chain(),
     );
 
-    schedule.add_systems(crate::equipment::sync_equipment.in_set(ContentSet::Equipment));
+    schedule.add_systems(
+        (crate::equipment::sync_equipment, sync_talents).in_set(ContentSet::Equipment),
+    );
     schedule.add_systems(collect_due.in_set(ContentSet::Due));
     schedule.add_systems(crate::attributes::recompute_systems().in_set(ContentSet::Recompute));
     schedule.add_systems(crate::vitals::systems().in_set(ContentSet::Vitals));
     schedule.add_systems(
-        (sync_react_ready_system, talent_level_up_system)
+        (talent_level_up_system, sync_react_ready_system)
             .chain()
-            .in_set(ContentSet::TalentBook),
+            .in_set(ContentSet::TalentRuntime),
     );
     schedule.add_systems(cast_start_system.in_set(ContentSet::CastStart));
     schedule.add_systems(react_system.in_set(ContentSet::React));

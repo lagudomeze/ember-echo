@@ -6,9 +6,7 @@
 
 use core::time::Duration;
 
-use bevy::asset::Handle;
 use bevy::prelude::*;
-use bevy::scene::ScenePatch;
 use prototype::spatial::TilePos;
 
 use crate::loaders::talent_loader::{InterruptClass, TalentPartsItem};
@@ -16,7 +14,8 @@ use crate::loaders::variant_loader::VariantAsset;
 
 /// 施法相位。
 ///
-/// `Cooldown` 仅作为语义占位：v1 的冷却记在 `TalentBook` 条目上，`CastState` 到 `Idle` 即结束。
+/// `Cooldown` 仅作为语义占位：v1 的冷却记在天赋实例的 `CooldownRemaining` 上，
+/// `CastState` 到 `Idle` 即结束。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CastPhase {
     #[default]
@@ -38,7 +37,8 @@ pub enum CastPhase {
 #[derive(Component, Debug, Clone)]
 pub struct CastState {
     pub phase: CastPhase,
-    pub talent: Option<Handle<ScenePatch>>,
+    /// 本次施法用的天赋实例实体（参数在施法开始时快照，状态机不再查实例）。
+    pub talent: Option<Entity>,
     /// 本次施法的目标实体（单位目标技能）。
     pub target: Option<Entity>,
     /// 本次施法的地面目标格（地面目标/投射物落点）。
@@ -59,10 +59,10 @@ pub struct CastState {
 }
 
 impl CastState {
-    /// 从定义实体的参数快照出一次施法（参数拷贝进运行时，施法过程不再查定义实体）。
+    /// 从实例的参数快照出一次施法（参数拷贝进运行时，施法过程不再查实例）。
     pub fn from_talent(
         talent: &TalentPartsItem<'_, '_>,
-        handle: Handle<ScenePatch>,
+        instance: Entity,
         target: Option<Entity>,
         target_pos: Option<TilePos>,
         now: Duration,
@@ -73,7 +73,7 @@ impl CastState {
         let recovery = duration_of(timing.recovery);
         Self {
             phase: CastPhase::Windup,
-            talent: Some(handle),
+            talent: Some(instance),
             target,
             target_pos,
             started_at: now,
@@ -119,7 +119,8 @@ fn duration_of(seconds: f32) -> Duration {
 #[derive(Message, Debug, Clone)]
 pub struct CastRequest {
     pub actor: Entity,
-    pub talent: Handle<ScenePatch>,
+    /// 天赋实例实体。
+    pub talent: Entity,
     /// 单位目标（锁定型技能）。
     pub target: Option<Entity>,
     /// 地面目标格（地面目标/落点型技能）；`None` = 跟随单位目标位置。
@@ -130,7 +131,8 @@ pub struct CastRequest {
 #[derive(Message, Debug, Clone)]
 pub struct CastStarted {
     pub actor: Entity,
-    pub talent: Handle<ScenePatch>,
+    /// 天赋实例实体。
+    pub talent: Entity,
     pub target: Option<Entity>,
     pub target_pos: Option<TilePos>,
 }
@@ -139,7 +141,8 @@ pub struct CastStarted {
 #[derive(Message, Debug, Clone)]
 pub struct CastActivated {
     pub actor: Entity,
-    pub talent: Handle<ScenePatch>,
+    /// 天赋实例实体。
+    pub talent: Entity,
     pub target: Option<Entity>,
     pub target_pos: Option<TilePos>,
     /// 本次生效使用的变体（施放时已选定并预扣除）。
@@ -150,14 +153,16 @@ pub struct CastActivated {
 #[derive(Message, Debug, Clone)]
 pub struct CastFinished {
     pub actor: Entity,
-    pub talent: Handle<ScenePatch>,
+    /// 天赋实例实体。
+    pub talent: Entity,
 }
 
 /// 施法被打断。
 #[derive(Message, Debug, Clone)]
 pub struct CastInterrupted {
     pub actor: Entity,
-    pub talent: Handle<ScenePatch>,
+    /// 天赋实例实体。
+    pub talent: Entity,
     pub class: InterruptClass,
 }
 

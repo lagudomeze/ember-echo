@@ -1,19 +1,18 @@
 //! 施法管线集成测试：cast 状态机 / 等级 / 冷却 / 反应窗口 / 打断。
 //!
-//! 用裸 `World + Schedule`（与 `game` 的测试惯例一致），直接 spawn 天赋**定义实体**
-//! （组件直接 insert，不走资产系统）；定义实体是共享的，技能书只持句柄。
+//! 用裸 `World + Schedule`（与 `game` 的测试惯例一致），直接 spawn 每角色一份的
+//! 天赋**实例实体**（组件直接 insert，不走资产系统）；消息与状态都只带实例 `Entity`。
 
 use std::time::Duration;
 
-use bevy::asset::Handle;
 use bevy::prelude::*;
-use bevy::scene::ScenePatch;
 use content::attributes::Level;
 use content::combat::cast::{CastPhase, CastRequest, CastState};
 use content::combat::interrupt::{InterruptClass, InterruptEvent};
 use content::combat::react::{ReactChoice, ReactKind, ReactWindow};
-use content::combat::talent_book::{TalentBook, TalentLevelUp};
-use content::combat::talent_defs::{TalentDefs, spawn_talent_entity};
+use content::combat::talent_instance::{
+    CooldownRemaining, ReactReady, TalentLevel, TalentLevelUp, spawn_talent_instance,
+};
 use content::combat::{build_schedule, build_world, step, step_n};
 use content::components::Faction;
 use content::loaders::talent_loader::{
@@ -29,17 +28,19 @@ use prototype::spatial::Footprint;
 // 测试脚手架
 // ---------------------------------------------------------------------------
 
-/// 生成基础天赋定义实体（1 级伤害 20、0.2s 前摇、5s 冷却），返回共享句柄。
+/// 在角色身上生成一个天赋实例（1 级伤害 20、0.2s 前摇、5s 冷却），返回实例实体。
 ///
-/// `configure` 用于覆盖个别组件（例如反应技的 `TalentReact`）；直接 insert 到定义实体，
+/// `configure` 用于覆盖个别组件（例如反应技的 `TalentReact`）；直接 insert 到实例实体，
 /// 与生产路径写组件的方式一致。
 fn add_talent(
     world: &mut World,
+    actor: Entity,
     id: &str,
     configure: impl FnOnce(&mut World, Entity),
-) -> Handle<ScenePatch> {
-    let (handle, definition) = spawn_talent_entity(
+) -> Entity {
+    let instance = spawn_talent_instance(
         world,
+        actor,
         id,
         (
             TalentKindComp(TalentKind::Channel),
@@ -68,26 +69,17 @@ fn add_talent(
             }),
         ),
     );
-    configure(world, definition);
-    handle
+    configure(world, instance);
+    instance
 }
 
-/// 句柄 → 定义实体（注册表在 `spawn_talent_entity` 时同步登记）。
-fn definition_of(world: &World, handle: &Handle<ScenePatch>) -> Entity {
-    world
-        .resource::<TalentDefs>()
-        .entity(handle)
-        .expect("定义实体应已登记")
-}
-
-fn spawn_caster(world: &mut World, talents: Vec<Handle<ScenePatch>>, faction: Faction) -> Entity {
+fn spawn_caster(world: &mut World, faction: Faction) -> Entity {
     world
         .spawn((
             Level::default(),
             fixed_health(100),
             content::vitals::fixed_mana(100),
             content::vitals::fixed_stamina(100),
-            TalentBook::from_handles(talents),
             faction,
             Footprint::single(prototype::spatial::TilePos::new(0, 0)),
         ))
@@ -125,13 +117,13 @@ fn cast_windup_active_recovery_applies_damage_once() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let talent = add_talent(&mut world, "blast", |_, _| {});
-    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+    let caster = spawn_caster(&mut world, Faction::Player);
+    let talent = add_talent(&mut world, caster, "blast", |_, _| {});
     let target = spawn_target(&mut world);
 
     world.write_message(CastRequest {
         actor: caster,
-        talent: talent.clone(),
+        talent,
         target: Some(target),
         target_pos: None,
     });
@@ -140,6 +132,7 @@ fn cast_windup_active_recovery_applies_damage_once() {
     let state = cast_state(&world, caster).expect("CastState 应已写入");
     assert_eq!(state.phase, CastPhase::Windup);
     assert!(state.interruptible, "前摇期间可打断");
+    assert_eq!(state.talent, Some(talent), "状态机应记录实例实体");
     assert_eq!(health(&world, target), 100, "前摇内不结算");
 
     // 0.2s 前摇 ≈ 12 步；再走一步保证过线。
@@ -157,10 +150,9 @@ fn cast_windup_active_recovery_applies_damage_once() {
     assert_eq!(cast_state(&world, caster).unwrap().phase, CastPhase::Idle);
     assert_eq!(health(&world, target), 80, "不重复结算");
 
-    // 冷却已开始。
-    let book = world.get::<TalentBook>(caster).unwrap();
-    let entry = book.entry(&talent).unwrap();
-    assert!(entry.cooldown_remaining > 4.0, "冷却应为 5s 左右");
+    // 冷却已开始（写在实例上）。
+    let cooldown = world.get::<CooldownRemaining>(talent).unwrap();
+    assert!(cooldown.0 > 4.0, "冷却应为 5s 左右");
 }
 
 #[test]
@@ -168,13 +160,13 @@ fn cooldown_blocks_recast_until_expired() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let talent = add_talent(&mut world, "blast", |_, _| {});
-    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+    let caster = spawn_caster(&mut world, Faction::Player);
+    let talent = add_talent(&mut world, caster, "blast", |_, _| {});
     let target = spawn_target(&mut world);
 
     let request = CastRequest {
         actor: caster,
-        talent: talent.clone(),
+        talent,
         target: Some(target),
         target_pos: None,
     };
@@ -207,13 +199,13 @@ fn cast_request_is_rejected_while_busy() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let talent = add_talent(&mut world, "blast", |_, _| {});
-    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+    let caster = spawn_caster(&mut world, Faction::Player);
+    let talent = add_talent(&mut world, caster, "blast", |_, _| {});
     let target = spawn_target(&mut world);
 
     world.write_message(CastRequest {
         actor: caster,
-        talent: talent.clone(),
+        talent,
         target: Some(target),
         target_pos: None,
     });
@@ -240,7 +232,8 @@ fn high_level_react_opens_window_and_interrupts() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let fireball = add_talent(&mut world, "fireball", |world, entity| {
+    let caster = spawn_caster(&mut world, Faction::Hostile);
+    let fireball = add_talent(&mut world, caster, "fireball", |world, entity| {
         world.entity_mut(entity).insert(TalentTiming {
             windup: 1.0,
             active: 0.2,
@@ -248,7 +241,8 @@ fn high_level_react_opens_window_and_interrupts() {
         });
     });
 
-    let block = add_talent(&mut world, "block", |world, entity| {
+    let reactor = spawn_caster(&mut world, Faction::Player);
+    let block = add_talent(&mut world, reactor, "block", |world, entity| {
         // 打断类别来自反应技自身：必须与被反应法术（fireball 的 magical）匹配。
         world.entity_mut(entity).insert((
             TalentKindComp(TalentKind::Reaction),
@@ -262,38 +256,30 @@ fn high_level_react_opens_window_and_interrupts() {
         ));
     });
 
-    let caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
-    let reactor = spawn_caster(&mut world, vec![block.clone()], Faction::Player);
-
     // 反应技升到 2 级 → 解锁。
     world.write_message(TalentLevelUp {
         actor: reactor,
-        talent: block.clone(),
+        talent: block,
         levels: 1,
     });
     step(&mut world, &mut schedule);
     assert!(
-        world
-            .get::<TalentBook>(reactor)
-            .unwrap()
-            .entry(&block)
-            .unwrap()
-            .react_ready,
+        world.get::<ReactReady>(block).unwrap().0,
         "2 级应解锁反应能力"
     );
 
     // 敌人开始吟唱 → react_system 开窗口。
     world.write_message(CastRequest {
         actor: caster,
-        talent: fireball.clone(),
+        talent: fireball,
         target: Some(reactor),
         target_pos: None,
     });
     step(&mut world, &mut schedule);
-    assert!(
-        world.get::<ReactWindow>(reactor).is_some(),
-        "附近敌人施法应打开反应窗口"
-    );
+    let window = world
+        .get::<ReactWindow>(reactor)
+        .expect("附近敌人施法应打开反应窗口");
+    assert_eq!(window.talent, block, "窗口应携带反应技实例实体");
 
     // 玩家触发打断反应。
     world.write_message(ReactChoice {
@@ -305,9 +291,8 @@ fn high_level_react_opens_window_and_interrupts() {
     let state = cast_state(&world, caster).expect("CastState");
     assert_eq!(state.phase, CastPhase::Idle, "施法应被取消");
     assert!(state.talent.is_none());
-    let book = world.get::<TalentBook>(caster).unwrap();
     assert!(
-        book.entry(&fireball).unwrap().cooldown_remaining > 0.0,
+        world.get::<CooldownRemaining>(fireball).unwrap().0 > 0.0,
         "打断应进入惩罚冷却"
     );
     assert!(
@@ -315,13 +300,7 @@ fn high_level_react_opens_window_and_interrupts() {
         "窗口触发后应移除"
     );
     assert!(
-        world
-            .get::<TalentBook>(reactor)
-            .unwrap()
-            .entry(&block)
-            .unwrap()
-            .cooldown_remaining
-            > 0.0,
+        world.get::<CooldownRemaining>(block).unwrap().0 > 0.0,
         "反应技自身进入冷却"
     );
 }
@@ -331,14 +310,16 @@ fn react_does_not_unlock_below_level() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let fireball = add_talent(&mut world, "fireball", |world, entity| {
+    let caster = spawn_caster(&mut world, Faction::Hostile);
+    let fireball = add_talent(&mut world, caster, "fireball", |world, entity| {
         world.entity_mut(entity).insert(TalentTiming {
             windup: 1.0,
             ..Default::default()
         });
     });
 
-    let block = add_talent(&mut world, "block", |world, entity| {
+    let reactor = spawn_caster(&mut world, Faction::Player);
+    add_talent(&mut world, reactor, "block", |world, entity| {
         world.entity_mut(entity).insert((
             TalentKindComp(TalentKind::Reaction),
             TalentReact(ReactSpec {
@@ -350,8 +331,6 @@ fn react_does_not_unlock_below_level() {
             }),
         ));
     });
-    let caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
-    let reactor = spawn_caster(&mut world, vec![block], Faction::Player);
 
     world.write_message(CastRequest {
         actor: caster,
@@ -371,13 +350,13 @@ fn interrupt_class_must_match() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let fireball = add_talent(&mut world, "fireball", |world, entity| {
+    let caster = spawn_caster(&mut world, Faction::Hostile);
+    let fireball = add_talent(&mut world, caster, "fireball", |world, entity| {
         world.entity_mut(entity).insert(TalentTiming {
             windup: 1.0,
             ..Default::default()
         });
     });
-    let caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
 
     world.write_message(CastRequest {
         actor: caster,
@@ -414,43 +393,37 @@ fn interrupt_class_must_match() {
 }
 
 #[test]
-fn level_up_only_changes_book_not_asset() {
+fn level_up_only_changes_instance_not_asset() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let talent = add_talent(&mut world, "blast", |_, _| {});
-    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+    let caster = spawn_caster(&mut world, Faction::Player);
+    let talent = add_talent(&mut world, caster, "blast", |_, _| {});
 
     world.write_message(TalentLevelUp {
         actor: caster,
-        talent: talent.clone(),
+        talent,
         levels: 3,
     });
     step(&mut world, &mut schedule);
 
-    let level = world
-        .get::<TalentBook>(caster)
-        .unwrap()
-        .entry(&talent)
-        .unwrap()
-        .level;
+    let level = world.get::<TalentLevel>(talent).unwrap().0;
     assert_eq!(level, 4, "1 + 3 = 4，且不超过 max_level=5");
 
-    // 定义实体只提供曲线；等级是技能书里的运行时状态。
+    // 实例参数只提供曲线；等级是实例上的运行时状态。
     let levels = world
-        .get::<TalentLevelsComp>(definition_of(&world, &talent))
+        .get::<TalentLevelsComp>(talent)
         .expect("TalentLevelsComp");
     assert_eq!(levels.0.max_level, 5);
 }
 
 #[test]
 fn duration_fields_match_contract() {
-    // 定义实体的 windup/active/recovery 之和就是动作总时长；CastState 快照一致。
+    // 实例的 windup/active/recovery 之和就是动作总时长；CastState 快照一致。
     let mut world = build_world();
-    let talent = add_talent(&mut world, "blast", |_, _| {});
-    let timing = world
-        .get::<TalentTiming>(definition_of(&world, &talent))
-        .expect("TalentTiming");
+    let caster = spawn_caster(&mut world, Faction::Player);
+    let talent = add_talent(&mut world, caster, "blast", |_, _| {});
+    let timing = world.get::<TalentTiming>(talent).expect("TalentTiming");
     assert!((timing.windup + timing.active + timing.recovery - 0.3).abs() < 1e-6);
     assert!((timing.windup + timing.active - 0.2).abs() < 1e-6);
 
@@ -475,14 +448,16 @@ fn react_window_expires_and_same_unit_can_open_another() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let fireball = add_talent(&mut world, "fireball", |world, entity| {
+    let first_caster = spawn_caster(&mut world, Faction::Hostile);
+    let first_fireball = add_talent(&mut world, first_caster, "fireball", |world, entity| {
         world.entity_mut(entity).insert(TalentTiming {
             windup: 2.0,
             ..Default::default()
         });
     });
 
-    let block = add_talent(&mut world, "block", |world, entity| {
+    let reactor = spawn_caster(&mut world, Faction::Player);
+    add_talent(&mut world, reactor, "block", |world, entity| {
         world.entity_mut(entity).insert((
             TalentKindComp(TalentKind::Reaction),
             TalentReact(ReactSpec {
@@ -495,12 +470,18 @@ fn react_window_expires_and_same_unit_can_open_another() {
         ));
     });
 
-    let first_caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
-    let reactor = spawn_caster(&mut world, vec![block], Faction::Player);
+    // 每个角色一份实例：第二个施法者要拿自己的 fireball 实例。
+    let second_caster = spawn_caster(&mut world, Faction::Hostile);
+    let second_fireball = add_talent(&mut world, second_caster, "fireball", |world, entity| {
+        world.entity_mut(entity).insert(TalentTiming {
+            windup: 2.0,
+            ..Default::default()
+        });
+    });
 
     world.write_message(CastRequest {
         actor: first_caster,
-        talent: fireball.clone(),
+        talent: first_fireball,
         target: Some(reactor),
         target_pos: None,
     });
@@ -514,10 +495,9 @@ fn react_window_expires_and_same_unit_can_open_another() {
         "过期窗口应被移除"
     );
 
-    let second_caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
     world.write_message(CastRequest {
         actor: second_caster,
-        talent: fireball,
+        talent: second_fireball,
         target: Some(reactor),
         target_pos: None,
     });
@@ -533,8 +513,8 @@ fn cast_request_out_of_range_is_rejected() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let talent = add_talent(&mut world, "blast", |_, _| {});
-    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+    let caster = spawn_caster(&mut world, Faction::Player);
+    let talent = add_talent(&mut world, caster, "blast", |_, _| {});
     let target = spawn_at(&mut world, 5, Faction::Hostile);
 
     world.write_message(CastRequest {
@@ -557,8 +537,8 @@ fn cast_request_at_exact_range_is_accepted() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let talent = add_talent(&mut world, "blast", |_, _| {});
-    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+    let caster = spawn_caster(&mut world, Faction::Player);
+    let talent = add_talent(&mut world, caster, "blast", |_, _| {});
     let target = spawn_at(&mut world, 1, Faction::Hostile);
 
     world.write_message(CastRequest {
@@ -581,14 +561,16 @@ fn reaction_interrupt_class_comes_from_reaction_talent() {
     let mut world = build_world();
     let mut schedule = build_schedule();
 
-    let fireball = add_talent(&mut world, "fireball", |world, entity| {
+    let caster = spawn_caster(&mut world, Faction::Hostile);
+    let fireball = add_talent(&mut world, caster, "fireball", |world, entity| {
         world.entity_mut(entity).insert(TalentTiming {
             windup: 1.0,
             ..Default::default()
         });
     });
 
-    let block = add_talent(&mut world, "block", |world, entity| {
+    let reactor = spawn_caster(&mut world, Faction::Player);
+    add_talent(&mut world, reactor, "block", |world, entity| {
         // 物理反应技打不断法术：类别来自反应技自身，而非目标施法。
         world.entity_mut(entity).insert((
             TalentKindComp(TalentKind::Reaction),
@@ -607,9 +589,6 @@ fn reaction_interrupt_class_comes_from_reaction_talent() {
             },
         ));
     });
-
-    let caster = spawn_caster(&mut world, vec![fireball.clone()], Faction::Hostile);
-    let reactor = spawn_caster(&mut world, vec![block], Faction::Player);
 
     world.write_message(CastRequest {
         actor: caster,
@@ -642,8 +621,8 @@ fn reaction_interrupt_class_comes_from_reaction_talent() {
 // ---------------------------------------------------------------------------
 
 /// 长前摇技能，方便在窗口内打击。
-fn long_channel_talent(world: &mut World) -> Handle<ScenePatch> {
-    add_talent(world, "long_channel", |world, entity| {
+fn long_channel_talent(world: &mut World, actor: Entity) -> Entity {
+    add_talent(world, actor, "long_channel", |world, entity| {
         world.entity_mut(entity).insert((
             TalentTiming {
                 windup: 2.0,
@@ -675,8 +654,8 @@ fn interrupt_with_damage(world: &mut World, schedule: &mut Schedule, target: Ent
 fn damage_above_ten_percent_interrupts_a_channel() {
     let mut world = build_world();
     let mut schedule = build_schedule();
-    let talent = long_channel_talent(&mut world);
-    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+    let caster = spawn_caster(&mut world, Faction::Player);
+    let talent = long_channel_talent(&mut world, caster);
     world.write_message(CastRequest {
         actor: caster,
         talent,
@@ -699,8 +678,8 @@ fn damage_above_ten_percent_interrupts_a_channel() {
 fn damage_below_ten_percent_does_not_interrupt() {
     let mut world = build_world();
     let mut schedule = build_schedule();
-    let talent = long_channel_talent(&mut world);
-    let caster = spawn_caster(&mut world, vec![talent.clone()], Faction::Player);
+    let caster = spawn_caster(&mut world, Faction::Player);
+    let talent = long_channel_talent(&mut world, caster);
     world.write_message(CastRequest {
         actor: caster,
         talent,
