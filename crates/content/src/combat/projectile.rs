@@ -7,18 +7,17 @@
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
-use bevy::scene::ScenePatch;
 use prototype::combat::Falloff;
 use prototype::resource::PoolView;
 use prototype::spatial::{Footprint, TilePos, chebyshev};
 use prototype::value::Factor;
 
 use crate::combat::systems::{ApplyEffect, DamageEvent};
-use crate::combat::talent_defs::Talents;
+use crate::combat::talent_instance::TalentLevel;
 use crate::components::{CombatStats, Faction};
 use crate::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use crate::loaders::talent_loader::{
-    ProjectileBehavior, ProjectileSpec, TargetShape, Targeting, TargetingSpec,
+    ProjectileBehavior, ProjectileSpec, TalentParts, TargetShape, Targeting, TargetingSpec,
 };
 use crate::loaders::variant_loader::VariantAsset;
 use crate::vitals::Health;
@@ -35,9 +34,10 @@ pub struct Projectile {
     pub progress: f32,
     /// 飞行时长（秒）；0 = 立即命中。
     pub duration: f32,
-    pub talent: Handle<ScenePatch>,
+    /// 天赋实例实体（命中时读它的参数与当前等级）。
+    pub talent: Entity,
+    /// 施放时的施法者等级快照（飞行途中升级不追溯）。
     pub caster_level: u32,
-    pub talent_level: u8,
     /// 施放时选定的变体（伤害倍率与额外效果在落地时生效）。
     pub variant: Option<Handle<VariantAsset>>,
 }
@@ -59,10 +59,9 @@ pub struct ProjectileImpact {
 pub fn spawn_projectile(
     commands: &mut Commands,
     source: Entity,
-    talent: Handle<ScenePatch>,
+    talent: Entity,
     spec: ProjectileSpec,
     caster_level: u32,
-    talent_level: u8,
     from: TilePos,
     to: TilePos,
     target: Option<Entity>,
@@ -85,7 +84,6 @@ pub fn spawn_projectile(
             duration,
             talent,
             caster_level,
-            talent_level,
             variant,
         })
         .id()
@@ -100,7 +98,8 @@ pub fn projectile_system(
     time: Res<Time<Fixed>>,
     mut commands: Commands,
     mut projectiles: Query<(Entity, &mut Projectile)>,
-    talents: Talents,
+    talents: Query<TalentParts>,
+    levels: Query<&TalentLevel>,
     damage_types: Res<Assets<DamageTypeAsset>>,
     variants: Res<Assets<VariantAsset>>,
     targets: Query<(Entity, &Footprint, PoolView<Health>, Option<&Faction>)>,
@@ -112,8 +111,8 @@ pub fn projectile_system(
 ) {
     let dt = time.delta_secs();
     for (entity, mut projectile) in &mut projectiles {
-        let Some(parts) = talents.get(&projectile.talent) else {
-            // 定义实体被移除/尚未就绪：投射物没有参数可结算，直接清理。
+        let Some(parts) = talents.get(projectile.talent).ok() else {
+            // 实例参数尚未就绪/实例已被移除：投射物没有参数可结算，直接清理。
             commands.entity(entity).despawn();
             continue;
         };
@@ -163,8 +162,10 @@ pub fn projectile_system(
             .as_ref()
             .and_then(|handle| variants.get(handle));
         let damage_mult = variant_asset.map_or(1.0, |variant| variant.damage_mult);
+        // 命中时读实例当前等级：参数与等级都在落地帧结算（施法者等级才是起手快照）。
+        let talent_level = levels.get(projectile.talent).map_or(1, |level| level.0);
         for (target, factor) in hits {
-            let base = parts.damage_with_levels(projectile.caster_level, projectile.talent_level);
+            let base = parts.damage_with_levels(projectile.caster_level, talent_level);
             let amount = ((base as f32) * damage_mult * factor).round().max(0.0) as i32;
             if amount > 0 {
                 damage.write(DamageEvent {

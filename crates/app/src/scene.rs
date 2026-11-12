@@ -13,7 +13,8 @@
 use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance};
 use content::asset::{npc_path, voxel_path};
-use content::combat::talent_book::TalentBook;
+use content::combat::talent_instance::TalentList;
+use content::loaders::talent_loader::TalentParts;
 use content::vitals::Health;
 use content::voxel::loader::VoxelAsset;
 use content::voxel::query::VoxelWorld;
@@ -56,7 +57,8 @@ pub struct ArenaAssets {
     pub player_spawned: bool,
 }
 
-/// 场景就绪标记：玩家实体的 `Health/TalentBook` 已由 NPC loader 补齐、体素已装载。
+/// 场景就绪标记：玩家实体的 `Health/TalentList` 已由 NPC loader 补齐、
+/// 天赋实例参数已 apply、体素已装载。
 ///
 /// headless 用它判断"场景真的加载出来了"（否则非 0 退出）。
 #[derive(Resource, Debug, Default)]
@@ -271,21 +273,28 @@ fn wave_progress(
     }
 }
 
-/// 场景就绪：玩家实体已由 NPC loader 补齐 `Health` + 非空 `TalentBook`。
+/// 场景就绪：玩家已有非空 `TalentList`，且所有实例的参数组件都已 apply。
 fn check_scene_ready(
     assets: Res<ArenaAssets>,
     world: Res<VoxelWorld>,
-    players: Query<(PoolView<Health>, &TalentBook), With<Player>>,
+    players: Query<(PoolView<Health>, &TalentList), With<Player>>,
+    talents: Query<TalentParts>,
     mut ready: ResMut<SceneReady>,
     mut log: ResMut<CombatLog>,
 ) {
     if ready.ready || !assets.player_spawned || world.is_empty() {
         return;
     }
-    let player_loaded = players.iter().any(|(_, book)| !book.entries.is_empty());
+    let player_loaded = players.iter().any(|(_, list)| {
+        !list.is_empty()
+            && list
+                .collection()
+                .iter()
+                .all(|&instance| talents.get(instance).is_ok())
+    });
     if player_loaded {
         ready.ready = true;
-        log.push("Character and talent book loaded");
+        log.push("Character and talents loaded");
     }
 }
 

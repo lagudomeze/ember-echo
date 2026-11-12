@@ -15,10 +15,10 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use bevy::prelude::*;
 use content::combat::cast::{CastRequest, CastState};
 use content::combat::react::{ReactChoice, ReactWindow};
-use content::combat::talent_book::TalentBook;
-use content::combat::talent_defs::Talents;
+use content::combat::talent_instance::{CooldownRemaining, ReactReady, TalentList, TalentSource};
 use content::components::AiBrain;
 use content::loaders::ai_loader::AiProfileAsset;
+use content::loaders::talent_loader::TalentParts;
 use content::vitals::Health;
 use content::voxel::query::VoxelWorld;
 use prototype::random::{Chance, Random};
@@ -66,12 +66,14 @@ impl Plugin for AiPlugin {
 /// 每个窗口只掷一次（`AiTimers::react_attempted`），避免按帧重复判定把概率放大。
 fn ai_react_system(
     mut timers: ResMut<AiTimers>,
-    brains: Query<(Entity, &AiBrain, &TalentBook, Option<&ReactWindow>), Without<Player>>,
+    brains: Query<(Entity, &AiBrain, Option<&ReactWindow>), Without<Player>>,
+    sources: Query<&TalentSource>,
+    states: Query<(&ReactReady, &CooldownRemaining)>,
     profiles: Res<Assets<AiProfileAsset>>,
     mut random: Option<ResMut<Random>>,
     mut choices: MessageWriter<ReactChoice>,
 ) {
-    for (entity, brain, book, window) in &brains {
+    for (entity, brain, window) in &brains {
         let Some(window) = window else {
             timers.react_attempted.remove(&entity);
             continue;
@@ -79,18 +81,21 @@ fn ai_react_system(
         let Some(profile) = profiles.get(&brain.profile) else {
             continue;
         };
-        // 只对档案里登记过、且当前可用的反应技掷骰。
+        // 窗口实例的句柄必须登记在档案的反应技列表里。
+        let Some(source) = sources.get(window.talent).ok() else {
+            continue;
+        };
         if !profile
             .reaction_talents
             .iter()
-            .any(|talent| talent.id() == window.talent.id())
+            .any(|talent| talent.id() == source.0.id())
         {
             continue;
         }
-        let Some(entry) = book.entry(&window.talent) else {
+        let Ok((ready, cooldown)) = states.get(window.talent) else {
             continue;
         };
-        if !entry.react_ready || entry.cooldown_remaining > 0.0 {
+        if !ready.0 || cooldown.0 > 0.0 {
             continue;
         }
         if timers.react_attempted.get(&entity) == Some(&(window.source_cast, window.expires_at)) {
@@ -173,14 +178,14 @@ pub fn next_path_step(
     None
 }
 
-/// AI 决策需要读的敌人状态：档案、技能书、生命、位置、当前施法。
+/// AI 决策需要读的敌人状态：档案、天赋实例、生命、位置、当前施法。
 type EnemyAiSource<'w, 's> = Query<
     'w,
     's,
     (
         Entity,
         &'static AiBrain,
-        &'static TalentBook,
+        &'static TalentList,
         PoolView<Health>,
         &'static Footprint,
         Option<&'static CastState>,
@@ -203,7 +208,9 @@ fn ai_decide_system(
     enemies: EnemyAiSource,
     players: PlayerFootprints,
     profiles: Res<Assets<AiProfileAsset>>,
-    talents: Talents,
+    talents: Query<TalentParts>,
+    sources: Query<&TalentSource>,
+    cooldowns: Query<&CooldownRemaining>,
     world: Res<VoxelWorld>,
     bounds: Option<Res<ArenaBounds>>,
     footprints: Query<&Footprint>,
@@ -225,7 +232,7 @@ fn ai_decide_system(
         .map(|footprint| footprint.origin)
         .collect();
 
-    for (entity, brain, book, health, footprint, cast) in &enemies {
+    for (entity, brain, list, health, footprint, cast) in &enemies {
         if health.is_empty() {
             continue;
         }
@@ -269,33 +276,40 @@ fn ai_decide_system(
             continue;
         }
 
-        // 2) 技能：距离在定义实体射程内、冷却好、定义已就绪 → 取 priority 最高者。
-        // 射程以定义实体的 `targeting.range` 为准，避免 AI 与权威侧各用一份数据。
-        let mut best_skill: Option<usize> = None;
+        // 2) 技能：距离在实例射程内、冷却好、参数已就绪 → 取 priority 最高者。
+        // 射程以实例的 `targeting.range` 为准，避免 AI 与权威侧各用一份数据。
+        let mut best_skill: Option<(usize, Entity)> = None;
         for (index, skill) in profile.skills.iter().enumerate() {
-            let Some(parts) = talents.get(&skill.talent) else {
+            // 档案按句柄引用技能；实例上同步写入的 `TalentSource` 是句柄映射。
+            let Some(&instance) = list.collection().iter().find(|&&instance| {
+                sources
+                    .get(instance)
+                    .is_ok_and(|source| source.0.id() == skill.talent.id())
+            }) else {
+                continue;
+            };
+            let Some(parts) = talents.get(instance).ok() else {
                 continue;
             };
             if distance > parts.targeting_spec().range.max(1) {
                 continue;
             }
-            let Some(entry) = book.entry(&skill.talent) else {
-                continue;
-            };
-            if entry.cooldown_remaining > 0.0 {
+            if cooldowns
+                .get(instance)
+                .is_ok_and(|cooldown| cooldown.0 > 0.0)
+            {
                 continue;
             }
             let better =
-                best_skill.is_none_or(|best| skill.priority > profile.skills[best].priority);
+                best_skill.is_none_or(|(best, _)| skill.priority > profile.skills[best].priority);
             if better {
-                best_skill = Some(index);
+                best_skill = Some((index, instance));
             }
         }
-        if let Some(index) = best_skill {
-            let talent = profile.skills[index].talent.clone();
+        if let Some((_, instance)) = best_skill {
             casts.write(CastRequest {
                 actor: entity,
-                talent,
+                talent: instance,
                 target: Some(player_entity),
                 target_pos: Some(player_pos),
             });
@@ -367,11 +381,9 @@ fn issue_move(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::scene::ScenePatch;
     use content::attributes::Level;
     use content::combat::cast::{CastPhase, CastRequest, CastState};
     use content::combat::react::ReactKind;
-    use content::combat::talent_defs::spawn_talent_entity;
     use content::components::Faction;
     use content::loaders::talent_loader::{
         CooldownFrom, InterruptClass, ReactSpec, ResourceCost, ScalingCurve, TalentCooldown,
@@ -379,7 +391,7 @@ mod tests {
         TalentTargeting, TalentTiming, TargetingSpec,
     };
 
-    /// 生成一份天赋定义（同步注册，测试不需要资产系统）+ 一个持有它的角色。
+    /// 生成一个角色 + 其天赋实例（同步落地，测试不需要资产系统）。
     fn spawn_talent_actor(
         world: &mut World,
         id: &str,
@@ -388,9 +400,19 @@ mod tests {
         interrupt_class: InterruptClass,
         react: Option<ReactSpec>,
         faction: Faction,
-    ) -> (Entity, Handle<ScenePatch>) {
-        let (handle, definition) = spawn_talent_entity(
+    ) -> (Entity, Entity) {
+        let entity = world
+            .spawn((
+                Level::default(),
+                content::vitals::fixed_mana(100),
+                content::vitals::fixed_stamina(100),
+                faction,
+                Footprint::single(TilePos::new(0, 0)),
+            ))
+            .id();
+        let instance = content::combat::spawn_talent_instance(
             world,
+            entity,
             id,
             (
                 TalentKindComp(kind),
@@ -422,19 +444,9 @@ mod tests {
             ),
         );
         if let Some(react) = react {
-            world.entity_mut(definition).insert(TalentReact(react));
+            world.entity_mut(instance).insert(TalentReact(react));
         }
-        let entity = world
-            .spawn((
-                Level::default(),
-                content::vitals::fixed_mana(100),
-                content::vitals::fixed_stamina(100),
-                TalentBook::from_handles([handle.clone()]),
-                faction,
-                Footprint::single(TilePos::new(0, 0)),
-            ))
-            .id();
-        (entity, handle)
+        (entity, instance)
     }
 
     #[test]
@@ -445,7 +457,7 @@ mod tests {
         let mut content_schedule = content::combat::build_schedule();
 
         // 玩家施法（法术，可被 magical 打断）。
-        let (caster, fireball_handle) = spawn_talent_actor(
+        let (caster, fireball) = spawn_talent_actor(
             &mut world,
             "fireball",
             TalentKind::Channel,
@@ -463,7 +475,7 @@ mod tests {
             cost: ResourceCost::default(),
             cooldown: 3.0,
         };
-        let (reactor, block_handle) = spawn_talent_actor(
+        let (reactor, block) = spawn_talent_actor(
             &mut world,
             "block",
             TalentKind::Reaction,
@@ -472,6 +484,11 @@ mod tests {
             Some(block_react),
             Faction::Hostile,
         );
+        let block_handle = world
+            .get::<TalentSource>(block)
+            .expect("实例应带 TalentSource")
+            .0
+            .clone();
 
         let profile = world
             .resource_mut::<Assets<AiProfileAsset>>()
@@ -490,7 +507,7 @@ mod tests {
         // 玩家起手 → react_system 给怪物开窗口。
         world.write_message(CastRequest {
             actor: caster,
-            talent: fireball_handle,
+            talent: fireball,
             target: Some(reactor),
             target_pos: None,
         });

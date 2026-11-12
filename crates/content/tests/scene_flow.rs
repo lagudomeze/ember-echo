@@ -6,11 +6,9 @@
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
-use bevy::scene::ScenePatch;
 use content::attributes::Level;
 use content::combat::cast::{CastPhase, CastRequest, CastState};
-use content::combat::talent_book::TalentBook;
-use content::combat::talent_defs::spawn_talent;
+use content::combat::talent_instance::{CooldownRemaining, spawn_talent_instance};
 use content::combat::{build_schedule, build_world, step, step_n};
 use content::components::{CombatStats, Faction};
 use content::effects::{EffectInstance, Effects};
@@ -66,11 +64,13 @@ fn burning(world: &mut World, fire: Handle<DamageTypeAsset>) -> Handle<EffectAss
 /// 火球：吟唱 0.6s + 飞行，地面圆形 AoE，命中后上 2 层燃烧。
 fn fireball(
     world: &mut World,
+    actor: Entity,
     fire: Handle<DamageTypeAsset>,
     burn: Handle<EffectAsset>,
-) -> Handle<ScenePatch> {
-    spawn_talent(
+) -> Entity {
+    spawn_talent_instance(
         world,
+        actor,
         "fireball",
         (
             TalentKindComp(TalentKind::Channel),
@@ -119,7 +119,7 @@ fn fireball(
     )
 }
 
-fn spawn_caster(world: &mut World, talent: Handle<ScenePatch>) -> Entity {
+fn spawn_caster(world: &mut World) -> Entity {
     world
         .spawn((
             Level::default(),
@@ -128,7 +128,6 @@ fn spawn_caster(world: &mut World, talent: Handle<ScenePatch>) -> Entity {
                 spell_power: 200,
                 ..CombatStats::default()
             },
-            TalentBook::from_handles([talent]),
             fixed_health(100),
             fixed_mana(100),
             fixed_stamina(100),
@@ -181,14 +180,13 @@ fn fireball_channel_projectile_burn_flow() {
     let mut schedule = build_schedule();
     let fire = fire(&mut world);
     let burn = burning(&mut world, fire.clone());
-    let talent = fireball(&mut world, fire, burn.clone());
-
-    let caster = spawn_caster(&mut world, talent.clone());
+    let caster = spawn_caster(&mut world);
+    let talent = fireball(&mut world, caster, fire, burn.clone());
     let target = spawn_target(&mut world, TilePos::new(4, 0));
 
     world.write_message(CastRequest {
         actor: caster,
-        talent: talent.clone(),
+        talent,
         target: Some(target),
         target_pos: Some(TilePos::new(4, 0)),
     });
@@ -206,12 +204,7 @@ fn fireball_channel_projectile_burn_flow() {
         90,
         "扣 10 点法力"
     );
-    let cooldown = world
-        .get::<TalentBook>(caster)
-        .unwrap()
-        .entry(&talent)
-        .unwrap()
-        .cooldown_remaining;
+    let cooldown = world.get::<CooldownRemaining>(talent).unwrap().0;
     assert!((cooldown - 5.0).abs() < 0.1, "冷却 5s，实际 {cooldown}");
 
     // ② 吟唱中：还没伤害、没效果、没投射物（Channel 在动作末尾才发射）。
@@ -257,14 +250,13 @@ fn interrupt_during_windup_prevents_the_projectile() {
     let mut schedule = build_schedule();
     let fire = fire(&mut world);
     let burn = burning(&mut world, fire.clone());
-    let talent = fireball(&mut world, fire, burn);
-
-    let caster = spawn_caster(&mut world, talent.clone());
+    let caster = spawn_caster(&mut world);
+    let talent = fireball(&mut world, caster, fire, burn);
     let target = spawn_target(&mut world, TilePos::new(4, 0));
 
     world.write_message(CastRequest {
         actor: caster,
-        talent: talent.clone(),
+        talent,
         target: Some(target),
         target_pos: Some(TilePos::new(4, 0)),
     });
@@ -298,12 +290,7 @@ fn interrupt_during_windup_prevents_the_projectile() {
         "被打断的吟唱不应生成投射物"
     );
     assert_eq!(health(&world, target), 100, "被打断就没有伤害");
-    let cooldown = world
-        .get::<TalentBook>(caster)
-        .unwrap()
-        .entry(&talent)
-        .unwrap()
-        .cooldown_remaining;
+    let cooldown = world.get::<CooldownRemaining>(talent).unwrap().0;
     assert!(cooldown > 0.0, "打断后应进入惩罚冷却");
 }
 
@@ -314,15 +301,14 @@ fn busy_caster_rejects_a_second_cast() {
     let mut schedule = build_schedule();
     let fire = fire(&mut world);
     let burn = burning(&mut world, fire.clone());
-    let talent = fireball(&mut world, fire, burn);
-
-    let caster = spawn_caster(&mut world, talent.clone());
+    let caster = spawn_caster(&mut world);
+    let talent = fireball(&mut world, caster, fire, burn);
     let target = spawn_target(&mut world, TilePos::new(4, 0));
 
     for _ in 0..2 {
         world.write_message(CastRequest {
             actor: caster,
-            talent: talent.clone(),
+            talent,
             target: Some(target),
             target_pos: Some(TilePos::new(4, 0)),
         });

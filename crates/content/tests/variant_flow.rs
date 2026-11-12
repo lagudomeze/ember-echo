@@ -5,12 +5,10 @@
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
-use bevy::scene::ScenePatch;
 use content::attributes::Level;
 use content::combat::cast::{CastPhase, CastRequest, CastState};
 use content::combat::interrupt::interrupt_event;
-use content::combat::talent_book::TalentBook;
-use content::combat::talent_defs::spawn_talent_entity;
+use content::combat::talent_instance::spawn_talent_instance;
 use content::combat::{build_schedule, build_world, step, step_n};
 use content::components::{CombatStats, Faction};
 use content::effects::{EffectInstance, Effects};
@@ -87,10 +85,11 @@ fn variant(
         })
 }
 
-/// 直接 spawn 天赋定义实体：变体列表挂在 `TalentVariants` 组件上。
-fn talent_with_variant(world: &mut World, variant: Handle<VariantAsset>) -> Handle<ScenePatch> {
-    spawn_talent_entity(
+/// 在角色身上 spawn 天赋实例：变体列表挂在 `TalentVariants` 组件上。
+fn talent_with_variant(world: &mut World, actor: Entity, variant: Handle<VariantAsset>) -> Entity {
+    spawn_talent_instance(
         world,
+        actor,
         "execution",
         (
             TalentKindComp(TalentKind::Channel),
@@ -120,15 +119,13 @@ fn talent_with_variant(world: &mut World, variant: Handle<VariantAsset>) -> Hand
             TalentVariants(vec![variant]),
         ),
     )
-    .0
 }
 
-fn spawn_caster(world: &mut World, talent: Handle<ScenePatch>) -> Entity {
+fn spawn_caster(world: &mut World) -> Entity {
     world
         .spawn((
             Level::default(),
             CombatStats::default(),
-            TalentBook::from_handles([talent]),
             content::vitals::fixed_mana(100),
             content::vitals::fixed_stamina(100),
             Faction::Player,
@@ -190,8 +187,8 @@ fn variant_needs_the_required_stacks() {
     let mut schedule = build_schedule();
     let stagger = stun_effect(&mut world);
     let variant = variant(&mut world, "decapitation", Some((stagger, 1)), 2.0);
-    let talent = talent_with_variant(&mut world, variant);
-    let caster = spawn_caster(&mut world, talent.clone());
+    let caster = spawn_caster(&mut world);
+    let talent = talent_with_variant(&mut world, caster, variant);
     let target = spawn_target(&mut world);
 
     // 目标没有踉跄：按普通形态施法（伤害 20，不消耗任何东西）。
@@ -216,8 +213,8 @@ fn variant_consumes_stacks_and_doubles_damage() {
     let mut schedule = build_schedule();
     let stagger = stun_effect(&mut world);
     let variant = variant(&mut world, "decapitation", Some((stagger.clone(), 1)), 2.0);
-    let talent = talent_with_variant(&mut world, variant);
-    let caster = spawn_caster(&mut world, talent.clone());
+    let caster = spawn_caster(&mut world);
+    let talent = talent_with_variant(&mut world, caster, variant);
     let target = spawn_target(&mut world);
     give_stacks(&mut world, target, stagger.clone(), 2);
 
@@ -245,8 +242,8 @@ fn interrupted_cast_does_not_refund_consumed_stacks() {
     let mut schedule = build_schedule();
     let stagger = stun_effect(&mut world);
     let variant = variant(&mut world, "decapitation", Some((stagger.clone(), 1)), 2.0);
-    let talent = talent_with_variant(&mut world, variant);
-    let caster = spawn_caster(&mut world, talent.clone());
+    let caster = spawn_caster(&mut world);
+    let talent = talent_with_variant(&mut world, caster, variant);
     let target = spawn_target(&mut world);
     give_stacks(&mut world, target, stagger.clone(), 1);
 
@@ -295,8 +292,8 @@ fn variant_can_apply_extra_effects() {
     };
     asset.requires = None;
     let variant = world.resource_mut::<Assets<VariantAsset>>().add(asset);
-    let talent = talent_with_variant(&mut world, variant);
-    let caster = spawn_caster(&mut world, talent.clone());
+    let caster = spawn_caster(&mut world);
+    let talent = talent_with_variant(&mut world, caster, variant);
     let target = spawn_target(&mut world);
 
     world.write_message(CastRequest {

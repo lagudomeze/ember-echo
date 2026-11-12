@@ -27,8 +27,9 @@ use crate::combat::systems::{
     damage_interrupt_system, damage_system, expire_react_windows, react_choice_system,
     react_system, resource_regen_system, talent_effect_system, tick_effects_system,
 };
-use crate::combat::talent_book::{TalentLevelUp, sync_react_ready_system, talent_level_up_system};
-use crate::combat::talent_defs::{TalentDefs, track_talent_defs};
+use crate::combat::talent_instance::{
+    TalentLevelUp, sync_react_ready_system, sync_talents, talent_level_up_system,
+};
 use crate::crafting::loader::{RecipeAsset, RecipeLoader, WorkbenchAsset, WorkbenchLoader};
 use crate::loaders::ai_loader::{AiLoader, AiProfileAsset};
 use crate::loaders::damage_loader::{DamageLoader, DamageTypeAsset};
@@ -85,13 +86,8 @@ impl Plugin for ContentPlugin {
             .register_asset_loader(WorkbenchLoader)
             .register_asset_loader(NpcSceneLoader);
 
-        // 天赋定义实体注册表：资源总是存在（读取系统据此跳过未就绪天赋），
-        // 但只有装了 `ScenePlugin` 才能 spawn `ScenePatchInstance`。
-        app.init_resource::<TalentDefs>();
-        if app.is_plugin_added::<ScenePlugin>() {
-            app.add_systems(Update, track_talent_defs);
-        }
-
+        // 天赋实例由 `TalentLoadout` 增量同步生成；参数组件由 `ScenePatchInstance`
+        // 异步 apply，因此读取方必须容忍组件缺失。
         // `collect_due` 每步重建到期表；没有这张表施法与效果 tick 都不会推进。
         if !app.world().contains_resource::<Due>() {
             app.insert_resource(Due::default());
@@ -130,7 +126,7 @@ impl Plugin for ContentPlugin {
                 ContentSet::Equipment,
                 ContentSet::Recompute,
                 ContentSet::Vitals,
-                ContentSet::TalentBook,
+                ContentSet::TalentRuntime,
                 ContentSet::CastStart,
                 ContentSet::Due,
                 ContentSet::React,
@@ -148,13 +144,13 @@ impl Plugin for ContentPlugin {
         app.add_systems(
             FixedUpdate,
             (
-                crate::equipment::sync_equipment.in_set(ContentSet::Equipment),
+                (crate::equipment::sync_equipment, sync_talents).in_set(ContentSet::Equipment),
                 collect_due.in_set(ContentSet::Due),
                 crate::attributes::recompute_systems().in_set(ContentSet::Recompute),
                 crate::vitals::systems().in_set(ContentSet::Vitals),
-                (sync_react_ready_system, talent_level_up_system)
+                (talent_level_up_system, sync_react_ready_system)
                     .chain()
-                    .in_set(ContentSet::TalentBook),
+                    .in_set(ContentSet::TalentRuntime),
                 cast_start_system.in_set(ContentSet::CastStart),
                 react_system.in_set(ContentSet::React),
                 cast_tick_system.in_set(ContentSet::CastTick),

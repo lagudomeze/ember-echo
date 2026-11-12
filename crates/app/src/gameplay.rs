@@ -1,7 +1,7 @@
 //! 玩法编排：移动/碰撞、施法桥接、反应窗口暂停、死亡与战斗日志。
 //!
 //! 分工（M1 可玩切片 §6）：
-//! - **权威状态全在 content**：位置 `Footprint`、生命 `Health`、施法 `CastState`、技能 `TalentBook`。
+//! - **权威状态全在 content**：位置 `Footprint`、生命 `Health`、施法 `CastState`、天赋实例 `TalentList`。
 //!   本文件只把 app 本地意图翻译成 content 消息，并在 content 结算后做观测（日志/胜负/暂停）。
 //! - 移动是**唯一入口**：玩家输入与 AI 都写 [`MoveRequest`]，由 [`apply_moves`] 统一校验
 //!   （体素 solid / 已占用格 / 场景边界 / 朝向）。
@@ -15,9 +15,9 @@ use bevy::time::Virtual;
 use content::combat::cast::{CastInterrupted, CastRequest, CastStarted};
 use content::combat::react::{CounterEvent, ReactWindow};
 use content::combat::systems::{ContentSet, DamageApplied};
-use content::combat::talent_book::TalentBook;
-use content::combat::talent_defs::Talents;
+use content::combat::talent_instance::{CooldownRemaining, TalentList};
 use content::components::{Facing, Faction};
+use content::loaders::talent_loader::TalentParts;
 use content::vitals::Health;
 use content::voxel::query::VoxelWorld;
 use prototype::resource::{PoolView, PoolViewItem};
@@ -59,7 +59,7 @@ pub struct MoveRequest {
     pub dir: TilePos,
 }
 
-/// 玩家按键/鼠标产生的施法意图（`slot` = `TalentBook.entries` 下标）。
+/// 玩家按键/鼠标产生的施法意图（`slot` = `TalentList` 顺序下标）。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct PlayerCastIntent {
     pub slot: usize,
@@ -277,25 +277,25 @@ fn player_cast_intent_system(
     mut intents: MessageReader<PlayerCastIntent>,
     mut requests: MessageWriter<CastRequest>,
     mut selection: ResMut<Selection>,
-    players: Query<(Entity, &TalentBook, &Footprint), With<Player>>,
+    players: Query<(Entity, &TalentList, &Footprint), With<Player>>,
     hostiles: Query<(Entity, &Faction, &Footprint, PoolView<Health>)>,
-    talents: Talents,
+    instances: Query<(TalentParts, &CooldownRemaining)>,
     mut log: ResMut<CombatLog>,
 ) {
     for intent in intents.read() {
-        let Ok((actor, book, footprint)) = players.single() else {
+        let Ok((actor, list, footprint)) = players.single() else {
             continue;
         };
-        let Some(entry) = book.entries.get(intent.slot) else {
+        let Some(&instance) = list.collection().get(intent.slot) else {
             continue;
         };
-        if entry.cooldown_remaining > 0.0 {
+        // 实例参数还没 apply 完时 `TalentParts` 不成立：静默跳过，下一帧可重试。
+        let Ok((parts, cooldown)) = instances.get(instance) else {
+            continue;
+        };
+        if cooldown.0 > 0.0 {
             continue;
         }
-        let Some(parts) = talents.get(&entry.handle) else {
-            // 定义实体还没就绪：静默跳过，下一帧可重试。
-            continue;
-        };
         let range = parts.targeting_spec().range;
         let player_pos = footprint.origin;
         let at = intent.at.filter(|pos| chebyshev(player_pos, *pos) <= range);
@@ -335,7 +335,7 @@ fn player_cast_intent_system(
         }
         requests.write(CastRequest {
             actor,
-            talent: entry.handle.clone(),
+            talent: instance,
             target,
             target_pos,
         });
@@ -421,7 +421,7 @@ fn combat_log_system(
     mut counters: MessageReader<CounterEvent>,
     names: Query<&Name>,
     factions: Query<&Faction>,
-    talents: Talents,
+    talents: Query<TalentParts>,
     mut log: ResMut<CombatLog>,
 ) {
     // 内容数据保留中文；表现层在无 CJK 字体时统一显示 ASCII（见 `crate::display`）。
@@ -451,7 +451,8 @@ fn combat_log_system(
             continue;
         }
         let talent = talents
-            .get(&event.talent)
+            .get(event.talent)
+            .ok()
             .map(|parts| display_talent(parts.name(), parts.id()))
             .unwrap_or_else(|| "skill".to_string());
         log.push(format!(
