@@ -1,0 +1,16 @@
+[package]
+name = "recompute"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "派生值重算：Final<T> 缓存 + Computable 输入公式 + 关系修正合成"
+
+[dependencies]
+adjust = { path = "../adjust" }
+bevy_ecs.workspace = true
+value = { path = "../value" }
+
+[lints]
+workspace = true

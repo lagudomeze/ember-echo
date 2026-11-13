@@ -1,0 +1,20 @@
+[package]
+name = "combat"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "战斗判定：概率 / 对抗 / 强度倍率（纯逻辑）"
+
+[dependencies]
+rand.workspace = true
+value = { path = "../value" }
+
+[dev-dependencies]
+adjust = { path = "../adjust" }
+bevy_ecs.workspace = true
+recompute = { path = "../recompute" }
+
+[lints]
+workspace = true

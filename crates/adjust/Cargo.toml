@@ -1,0 +1,16 @@
+[package]
+name = "adjust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "数值修正：Modifier / Adjust<T> / AdjustsMut + 关系收集与 recompute"
+
+[dependencies]
+bevy_ecs.workspace = true
+variadics_please.workspace = true
+value = { path = "../value" }
+
+[lints]
+workspace = true
