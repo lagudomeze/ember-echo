@@ -94,6 +94,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "adjust"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "value",
+ "variadics_please",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2209,6 +2218,17 @@ name = "colorchoice"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570"
+
+[[package]]
+name = "combat"
+version = "0.1.0"
+dependencies = [
+ "adjust",
+ "bevy_ecs",
+ "rand",
+ "recompute",
+ "value",
+]
 
 [[package]]
 name = "combine"
@@ -4669,6 +4689,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "recompute"
+version = "0.1.0"
+dependencies = [
+ "adjust",
+ "bevy_ecs",
+ "value",
+]
+
+[[package]]
 name = "rectangle-pack"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5496,6 +5525,14 @@ name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
+
+[[package]]
+name = "value"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "variadics_please"
