@@ -35,12 +35,12 @@ use content::loaders::talent_loader::{
     TalentReact, TalentVariants,
 };
 use content::loaders::variant_loader::VariantAsset;
+use content::resource::{Current, Max};
 use content::vitals::Health;
 use content::voxel::loader::{VoxelAsset, VoxelLoader, VoxelMaterialClass};
 use content::voxel::query::VoxelWorld;
 use content::voxel::systems::VoxelSource;
 use prototype::base::Final;
-use prototype::resource::{Current, Max};
 use prototype::spatial::TilePos;
 
 // ---------------------------------------------------------------------------

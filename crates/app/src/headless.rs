@@ -18,9 +18,9 @@ use content::ContentPlugin;
 use content::combat::cast::{CastInterrupted, CastStarted};
 use content::combat::react::{ReactChoice, ReactWindow};
 use content::combat::systems::DamageApplied;
+use content::resource::PoolView;
 use content::vitals::Health;
 use content::voxel::query::VoxelWorld;
-use prototype::resource::PoolView;
 use prototype::spatial::{Footprint, TilePos, chebyshev};
 
 use crate::ai::next_path_step;

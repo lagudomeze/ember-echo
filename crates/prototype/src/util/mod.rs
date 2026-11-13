@@ -8,79 +8,29 @@
 //!
 //! - 修正的语义约定见 [`crate::base::Adjust`]：**只在来源实体 spawn 时写，之后不可变**。
 //! - 系统过滤用 [`ComputedFilter`]：输入变化 或 关系目标集合变化。
-//! - `content::attributes` 的属性链仍用旧的 `computed`/`base` 抽象，迁过来之前
-//!   `base::{AdjustSources, FinalMut}` 不能删；池子（`resource`）已经切到本模块。
+//! - 池子（`resource`）与属性链（`content::attributes`）都用本模块；`base` 只剩
+//!   [`crate::base::Adjust`] / [`crate::base::Final`] / [`crate::base::Raw`] 三个数据组件。
 //!
 //! 每个系统可以定义自己的 `QueryData`（多个 `ComputedMut` 字段自由组合），不必复用
 //! 同一个大视图；但同一个视图里不能同时出现 `&mut Final<T>` 和读 `Final<T>` 的下游
 //! （bevy 访问冲突），所以属性链至少要拆成"主属性 → 派生"两个系统。
 
-use std::marker::PhantomData;
-
 use bevy_ecs::{
     prelude::*,
     query::{IterQueryData, NestedQuery, QueryData, QueryFilter, ReadOnlyQueryData},
-    relationship::{RelationshipSourceCollection, RelationshipTarget},
 };
-use variadics_please::all_tuples_enumerated;
 
 pub use crate::base::Adjust;
 pub use crate::base::Final;
+use crate::relationship::{EntityIter, RelationFilter};
 pub use crate::value::Value;
-use crate::{Factor, value::default_accumulator};
-
-pub trait EntityIter {
-    type Filter: QueryFilter;
-    fn iter(&self) -> impl Iterator<Item = Entity>;
-}
-
-macro_rules! impl_entity_iter_for_relation_tuple {
-    ($(($n:tt, $T:ident)),*) => {
-        impl<'a, $($T),*> EntityIter for ($(&'a $T,)*) where $($T:RelationshipTarget,)* {
-            type Filter = Or<($(Changed<$T>,)*)>;
-
-            fn iter(&self) -> impl Iterator<Item = Entity> {
-                let iter = std::iter::empty();
-
-                $(
-                    let iter = self.$n.collection().iter().chain(iter);
-                )*
-
-                iter
-            }
-        }
-    }
-}
-
-all_tuples_enumerated!(impl_entity_iter_for_relation_tuple, 1, 15, T);
-
-/// 没有修正来源：没有集合可变化，过滤器 `Or<()>` 永不匹配。
-impl EntityIter for () {
-    type Filter = Or<()>;
-
-    fn iter(&self) -> impl Iterator<Item = Entity> {
-        std::iter::empty()
-    }
-}
-
-pub type Filter<T> = <T as EntityIter>::Filter;
-
-/// 关系目标集合的变更过滤（放在系统 `Query` 的 filter 位置）。
-///
-/// `'static` 只是类型层占位：过滤器不持有数据，实际运行时会用系统的生命周期。
-pub type RelationFilter<R> =
-    <<<R as QueryData>::ReadOnly as QueryData>::Item<'static, 'static> as EntityIter>::Filter;
+use crate::value::default_accumulator;
 
 /// `ComputedMut<T, R>` 的系统过滤器：输入变化 或 修正来源集合变化。
 ///
 /// 注意 `Adjust<T>` 的值改动在来源实体上，这里的 `Changed` 只看集合本身；
 /// 修正不可变的约定见 [`crate::base::Adjust`]。
 pub type ComputedFilter<T, R> = Or<(<T as Computeable>::InputFilter, RelationFilter<R>)>;
-
-pub trait AdjustIter<T: Component> {
-    type Filter: QueryFilter;
-    fn adjusts(&self) -> impl Iterator<Item = &Adjust<T>>;
-}
 
 #[derive(QueryData)]
 pub struct Adjusts<R, T>
@@ -92,15 +42,14 @@ where
     adjusts: NestedQuery<&'static Adjust<T>>,
 }
 
-impl<'w, 's, R, T> AdjustIter<T> for AdjustsItem<'w, 's, R, T>
+impl<'w, 's, R, T> AdjustsItem<'w, 's, R, T>
 where
     R: IterQueryData + ReadOnlyQueryData,
     <<R as QueryData>::ReadOnly as QueryData>::Item<'w, 's>: EntityIter,
     T: Component,
 {
-    type Filter = Filter<<<R as QueryData>::ReadOnly as QueryData>::Item<'w, 's>>;
-
-    fn adjusts(&self) -> impl Iterator<Item = &Adjust<T>> {
+    /// 修正来源上的全部 `Adjust<T>`（来源实体缺组件时自动跳过）。
+    pub fn adjusts(&self) -> impl Iterator<Item = &Adjust<T>> {
         let entities = self.source.iter();
         self.adjusts.iter_many(entities).flatten()
     }
@@ -154,6 +103,14 @@ pub trait Computeable: Component {
     type InputFilter: QueryFilter;
 
     fn compute_base<'w, 's>(input: &<Self::Input as QueryData>::Item<'w, 's>) -> Value;
+
+    /// 最终值缓存 + marker（场景模板要 `Clone`）。
+    fn with_final(self) -> impl Bundle + Clone
+    where
+        Self: Clone,
+    {
+        (Final::<Self>::default(), self)
+    }
 }
 
 #[derive(QueryData)]
@@ -171,12 +128,10 @@ impl<'w, 's, T, R> ComputedMutItem<'w, 's, T, R>
 where
     T: Computeable,
     R: ReadOnlyQueryData,
+    <<R as QueryData>::ReadOnly as QueryData>::Item<'w, 's>: EntityIter,
 {
     #[inline]
-    pub fn recompute(&mut self)
-    where
-        <<R as QueryData>::ReadOnly as QueryData>::Item<'w, 's>: EntityIter,
-    {
+    pub fn recompute(&mut self) {
         let base = T::compute_base(&self.inputs);
 
         self.adjust.recompute(&base);
@@ -191,72 +146,51 @@ where
     }
 }
 
-#[derive(Component, Debug, Clone, Copy, Default)]
-pub struct Raw<T> {
-    marker: PhantomData<T>,
-    value: Value,
-}
-
-pub trait BaseStat: Component + Sized {
-    fn flat(val: Value) -> Adjust<Self> {
-        Adjust::Flat(val, PhantomData)
-    }
-
-    fn incr(val: Factor) -> Adjust<Self> {
-        Adjust::Incr(val, PhantomData)
-    }
-
-    fn more(val: Factor) -> Adjust<Self> {
-        Adjust::More(val, PhantomData)
-    }
-
-    /// marker + 原始值 + 最终值三个组件。
-    ///
-    /// 带 `Clone` 是为了能塞进场景模板（`ResolvedScene::push_bundle_template`
-    /// 要求 `Template`，而 `Template` 的包装通常需要克隆）。
-    fn bundle(raw: Value) -> impl Bundle + Clone
-    where
-        Self: Default + Clone,
-    {
-        (
-            Self::default(),
-            Raw::<Self> {
-                marker: PhantomData,
-                value: raw,
-            },
-            Final::<Self>::from_value(raw),
-        )
-    }
-}
-
-impl<T> Computeable for T
-where
-    T: BaseStat + Component,
-{
-    type Input = &'static Raw<Self>;
-    type InputFilter = Changed<Raw<Self>>;
-
-    #[inline]
-    fn compute_base<'w, 's>(input: &<Self::Input as QueryData>::Item<'w, 's>) -> Value {
-        input.value
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use std::marker::PhantomData;
+
     use bevy_ecs::schedule::Schedule;
 
     use super::*;
+    use crate::base::Raw;
+    use crate::value::Factor;
 
     #[derive(Component, Default, Clone, Copy)]
     struct Strength;
 
-    impl BaseStat for Strength {}
+    impl Computeable for Strength {
+        type Input = &'static Raw<Self>;
+        type InputFilter = Changed<Raw<Self>>;
+
+        fn compute_base<'w, 's>(input: &<Self::Input as QueryData>::Item<'w, 's>) -> Value {
+            *input.get()
+        }
+    }
 
     #[derive(Component, Default, Clone, Copy)]
     struct Agility;
 
-    impl BaseStat for Agility {}
+    impl Computeable for Agility {
+        type Input = &'static Raw<Self>;
+        type InputFilter = Changed<Raw<Self>>;
+
+        fn compute_base<'w, 's>(input: &<Self::Input as QueryData>::Item<'w, 's>) -> Value {
+            *input.get()
+        }
+    }
+
+    /// marker + 原始值 + 最终值（`Bundle`）。
+    fn stat_bundle<T>(raw: Value) -> impl Bundle + Clone
+    where
+        T: Component + Default + Clone,
+    {
+        (
+            T::default(),
+            Raw::<T>::new(raw),
+            Final::<T>::from_value(raw),
+        )
+    }
 
     /// 修正来源：`EquipOf` ←→ `Equipment`，与 content 的装备关系同形。
     #[derive(Component, Default)]
@@ -302,7 +236,10 @@ mod tests {
     fn adjustment_from_relation_target_is_applied() {
         let mut world = World::new();
         let actor = world
-            .spawn((Strength::bundle(Value::from_int(10)), Equipment::default()))
+            .spawn((
+                stat_bundle::<Strength>(Value::from_int(10)),
+                Equipment::default(),
+            ))
             .id();
         world.spawn((
             EquipOf(actor),
@@ -326,7 +263,7 @@ mod tests {
         let mut world = World::new();
         let actor = world
             .spawn((
-                Strength::bundle(Value::from_int(10)),
+                stat_bundle::<Strength>(Value::from_int(10)),
                 (Final::<Double>::default(), Double),
                 Equipment::default(),
             ))
@@ -369,8 +306,8 @@ mod tests {
         let mut world = World::new();
         let actor = world
             .spawn((
-                Strength::bundle(Value::from_int(10)),
-                Agility::bundle(Value::from_int(7)),
+                stat_bundle::<Strength>(Value::from_int(10)),
+                stat_bundle::<Agility>(Value::from_int(7)),
                 Equipment::default(),
             ))
             .id();

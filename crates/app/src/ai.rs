@@ -19,10 +19,10 @@ use content::combat::talent_instance::{CooldownRemaining, ReactReady, TalentList
 use content::components::AiBrain;
 use content::loaders::ai_loader::AiProfileAsset;
 use content::loaders::talent_loader::TalentParts;
+use content::resource::PoolView;
 use content::vitals::Health;
 use content::voxel::query::VoxelWorld;
 use prototype::random::{Chance, Random};
-use prototype::resource::PoolView;
 use prototype::spatial::{Footprint, TilePos, chebyshev};
 
 use crate::Player;

@@ -15,11 +15,11 @@ use bevy::scene::{ScenePatch, ScenePatchInstance};
 use content::asset::{npc_path, voxel_path};
 use content::combat::talent_instance::TalentList;
 use content::loaders::talent_loader::TalentParts;
+use content::resource::PoolView;
 use content::vitals::Health;
 use content::voxel::loader::VoxelAsset;
 use content::voxel::query::VoxelWorld;
 use content::voxel::systems::{VoxelSource, install_loaded_voxels};
-use prototype::resource::PoolView;
 use prototype::spatial::{Footprint, TilePos};
 
 use crate::display::display_name;
@@ -333,7 +333,7 @@ mod tests {
     use bevy::asset::AssetPlugin;
     use bevy::scene::ScenePlugin;
     use bevy::time::TimeUpdateStrategy;
-    use prototype::resource::Current;
+    use content::resource::Current;
     use prototype::value::Value;
 
     use super::*;

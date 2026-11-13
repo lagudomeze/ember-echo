@@ -18,9 +18,9 @@ use content::combat::systems::{ContentSet, DamageApplied};
 use content::combat::talent_instance::{CooldownRemaining, TalentList};
 use content::components::{Facing, Faction};
 use content::loaders::talent_loader::TalentParts;
+use content::resource::{PoolView, PoolViewItem};
 use content::vitals::Health;
 use content::voxel::query::VoxelWorld;
-use prototype::resource::{PoolView, PoolViewItem};
 use prototype::spatial::{Footprint, TilePos, chebyshev};
 
 use crate::display::{display_name, display_talent};

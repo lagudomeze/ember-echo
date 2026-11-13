@@ -5,10 +5,10 @@
 //!
 //! 坐标用格（`TilePos`），`progress ∝ 飞行时间`；表现层按 `from → to` 插值画火球。
 
+use crate::resource::PoolView;
 use bevy::asset::Handle;
 use bevy::prelude::*;
 use prototype::combat::Falloff;
-use prototype::resource::PoolView;
 use prototype::spatial::{Footprint, TilePos, chebyshev};
 use prototype::value::Factor;
 

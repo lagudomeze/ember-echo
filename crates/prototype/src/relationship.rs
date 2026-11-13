@@ -1,4 +1,4 @@
-//! 关系组件辅助。
+//! 关系组件辅助：空集合保留钩子 + 关系组的实体枚举/变更过滤。
 //!
 //! ## 为什么需要这个
 //!
@@ -31,8 +31,11 @@
 //! ```
 
 use bevy_ecs::lifecycle::HookContext;
-use bevy_ecs::relationship::RelationshipTarget;
+use bevy_ecs::prelude::{Changed, Entity, Or};
+use bevy_ecs::query::{QueryData, QueryFilter};
+use bevy_ecs::relationship::{RelationshipSourceCollection, RelationshipTarget};
 use bevy_ecs::world::{DeferredWorld, World};
+use variadics_please::all_tuples_enumerated;
 
 /// `RelationshipTarget` 的 `on_remove` 钩子：集合变空被删时，补一个空集合回来。
 ///
@@ -51,6 +54,53 @@ where
         }
     });
 }
+
+// ---------------------------------------------------------------------------
+// 关系组的实体枚举
+// ---------------------------------------------------------------------------
+
+/// 关系组：把一组 `RelationshipTarget` 的集合展开成实体迭代。
+///
+/// item 类型形如 `(&Equipment,)`；`Filter` 是对应集合的变更过滤。
+pub trait EntityIter {
+    type Filter: QueryFilter;
+    fn iter(&self) -> impl Iterator<Item = Entity>;
+}
+
+macro_rules! impl_entity_iter_for_relation_tuple {
+    ($(($n:tt, $T:ident)),*) => {
+        impl<'a, $($T),*> EntityIter for ($(&'a $T,)*) where $($T:RelationshipTarget,)* {
+            type Filter = Or<($(Changed<$T>,)*)>;
+
+            fn iter(&self) -> impl Iterator<Item = Entity> {
+                let iter = std::iter::empty();
+
+                $(
+                    let iter = self.$n.collection().iter().chain(iter);
+                )*
+
+                iter
+            }
+        }
+    }
+}
+
+all_tuples_enumerated!(impl_entity_iter_for_relation_tuple, 1, 15, T);
+
+/// 没有修正来源：没有集合可变化，过滤器 `Or<()>` 永不匹配。
+impl EntityIter for () {
+    type Filter = Or<()>;
+
+    fn iter(&self) -> impl Iterator<Item = Entity> {
+        std::iter::empty()
+    }
+}
+
+/// 关系目标集合的变更过滤（放在系统 `Query` 的 filter 位置）。
+///
+/// `'static` 只是类型层占位：过滤器不持有数据，实际运行时会用系统的生命周期。
+pub type RelationFilter<R> =
+    <<<R as QueryData>::ReadOnly as QueryData>::Item<'static, 'static> as EntityIter>::Filter;
 
 #[cfg(test)]
 mod tests {

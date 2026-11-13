@@ -3,14 +3,14 @@
 //! ## 池是 ZST + 三个组件
 //!
 //! ```text
-//! Hp                  ZST 描述符（只定义上限公式，不存数据）
+//! Hp                  ZST 描述符（上限公式写在它的 `Computeable` 里）
 //! Current<Hp>        当前值组件
-//! Max<Hp>             上限类型标记（二级属性）
-//! Final<Max<Hp>>    上限的最终值（对抗/UI 读这里）
+//! Max<Hp>             上限类型标记（复用 `Hp` 的公式）
+//! Final<Max<Hp>>     上限的最终值（对抗/UI 读这里）
 //! ```
 //!
-//! 业务只实现 [`Pool`]（上限公式 + 输入来源），调用 `Hp::bundle(current)`
-//! 得到三件套；[`Pool::recompute`] 在重算上限的同时截断 current。
+//! 业务只实现 [`Pool`]（+ 一次 `Computeable`），调用 `Hp::bundle(current)`
+//! 得到三件套；重算走 [`PoolMaxMut::recompute`]（重算上限的同时截断 current）。
 //!
 //! ## 资源类型（按 <https://te4.org/wiki/Resources>）
 //!
@@ -23,68 +23,54 @@
 
 use core::marker::PhantomData;
 
-use bevy_ecs::bundle::Bundle;
-use bevy_ecs::component::Component;
-use bevy_ecs::prelude::Query;
-use bevy_ecs::query::{QueryData, QueryFilter, ReadOnlyQueryData};
-use bevy_ecs::schedule::Schedule;
+use bevy::ecs::bundle::Bundle;
+use bevy::ecs::component::Component;
+use bevy::ecs::query::{QueryData, ReadOnlyQueryData};
 
-use crate::base::Final;
-use crate::util::{Computeable, ComputedFilter, ComputedMut, EntityIter};
-use crate::value::Value;
+use prototype::base::Final;
+use prototype::relationship::EntityIter;
+use prototype::util::{Computeable, ComputedFilter, ComputedMut};
+use prototype::value::Value;
+
+/// 池的上限类型标记。`Max<Hp>` 与 `Max<Mana>` 是不同类型。
+#[derive(Component, Clone, Copy)]
+pub struct Max<P: Pool> {
+    marker: PhantomData<P>,
+}
+
+impl<P: Pool> Max<P> {
+    pub const fn new() -> Self {
+        Self {
+            marker: PhantomData,
+        }
+    }
+}
+
+impl<P: Pool> Default for Max<P> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Pool：ZST 描述符
 // ---------------------------------------------------------------------------
 
-/// 池的描述符。实现者是 ZST，只定义上限公式；current 在 [`Current`] 里。
+/// 池的描述符。实现者是 ZST；上限公式由它自己的 `Computeable` 实现提供，
+/// 实体上的标记 `Max<Self>` 通过 blanket impl 复用同一份公式。
 pub trait Pool: Component {
-    /// 上限公式的输入（QueryData：可读自己实体与关系实体）。
-    type MaxInput: ReadOnlyQueryData;
-    /// 输入变化时触发上限重算的过滤器。
-    type MaxInputFilter: QueryFilter;
-    /// 上限修正 `Adjust<Max<Self>>` 的来源关系组。
     type MaxAdjustSources: ReadOnlyQueryData;
 
-    /// 上限公式。由 `Pool::recompute` 调用。
-    fn max_base<'w, 's>(input: &<Self::MaxInput as QueryData>::Item<'w, 's>) -> Value;
-
-    /// 初始化三件套：当前值 + 上限标记 + 上限缓存。
-    fn bundle(current: Value) -> PoolBundle<Self>
+    /// 初始化三件套：当前值 + 上限标记 + 上限缓存（上限由重算系统写入）。
+    fn bundle(current: Value) -> impl Bundle + Clone
     where
-        Self: Sized,
+        Self: Sized + Clone,
     {
-        PoolBundle::new(current)
-    }
-
-    /// 重算 `Max<Self>` 的 `Final`，并顺手把 current 截到新上限。
-    ///
-    /// 上限变化与当前值截断是同一个原子操作，不需要单独的 sync 系统。
-    fn recompute(mut query: Query<PoolMaxMut<Self>, PoolMaxFilter<Self>>)
-    where
-        Self: Sized,
-        for<'w, 's> <<<Self as Pool>::MaxAdjustSources as QueryData>::ReadOnly as QueryData>::Item<'w, 's>:
-            EntityIter,
-    {
-        for mut view in &mut query {
-            view.max.recompute();
-
-            let max = clamp_max(*view.max.val());
-            let next = clamp_zero_max(view.current.current(), max);
-            if view.current.current() != next {
-                *view.current.mut_current() = next;
-            }
-        }
-    }
-
-    /// 把本池的 max 重算系统注册到一个 Schedule。
-    fn register(schedule: &mut Schedule)
-    where
-        Self: Sized,
-        for<'w, 's> <<<Self as Pool>::MaxAdjustSources as QueryData>::ReadOnly as QueryData>::Item<'w, 's>:
-            EntityIter,
-    {
-        schedule.add_systems(Self::recompute);
+        (
+            Current::<Self>::new(current),
+            Max::<Self>::default(),
+            Final::<Max<Self>>::default(),
+        )
     }
 }
 
@@ -115,77 +101,37 @@ impl<P: Pool> Current<P> {
 /// 池上限的脏条件：输入变化 或 修正来源集合变化。
 pub type PoolMaxFilter<P> = ComputedFilter<Max<P>, <P as Pool>::MaxAdjustSources>;
 
-/// 池重算视图：max（含修正）+ current。
+/// 重算视图：上限（含修正）+ 当前值（只给重算系统用）。
 #[derive(QueryData)]
 #[query_data(mutable)]
-pub struct PoolMaxMut<P: Pool> {
-    pub max: ComputedMut<Max<P>, <P as Pool>::MaxAdjustSources>,
-    pub current: &'static mut Current<P>,
+pub struct PoolMaxMut<P: Pool>
+where
+    Max<P>: Computeable,
+{
+    max: ComputedMut<Max<P>, <P as Pool>::MaxAdjustSources>,
+    current: &'static mut Current<P>,
 }
 
-/// 池的上限类型标记。`Max<Hp>` 与 `Max<Mana>` 是不同类型。
-#[derive(Component, Clone, Copy)]
-pub struct Max<P: Pool> {
-    marker: PhantomData<P>,
-}
+impl<'w, 's, P: Pool> PoolMaxMutItem<'w, 's, P>
+where
+    Max<P>: Computeable,
+    <<<P as Pool>::MaxAdjustSources as QueryData>::ReadOnly as QueryData>::Item<'w, 's>: EntityIter,
+{
+    /// 重算上限，并把 current 截到新上限（两件事是一个原子操作）。
+    pub fn recompute(&mut self) {
+        self.max.recompute();
 
-impl<P: Pool> Max<P> {
-    pub const fn new() -> Self {
-        Self {
-            marker: PhantomData,
+        let max = PoolMut::<P>::clamp_max(*self.max.val());
+        let next = PoolMut::<P>::clamp_zero_max(self.current.current(), max);
+        if self.current.current() != next {
+            *self.current.mut_current() = next;
         }
-    }
-}
-
-impl<P: Pool> Default for Max<P> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl<P: Pool> Computeable for Max<P> {
-    type Input = <P as Pool>::MaxInput;
-    type InputFilter = <P as Pool>::MaxInputFilter;
-
-    fn compute_base<'w, 's>(input: &<Self::Input as QueryData>::Item<'w, 's>) -> Value {
-        P::max_base(input)
     }
 }
 
 // ---------------------------------------------------------------------------
-// Bundle / View / System
+// View / 系统
 // ---------------------------------------------------------------------------
-
-/// 池初始化 Bundle：当前值 + 上限标记 + 上限缓存。
-///
-/// 带 `Clone` 是为了能进场景模板（见 `content::asset::bundle_scene`）。
-#[derive(Bundle, Clone)]
-pub struct PoolBundle<P: Pool> {
-    pub value: Current<P>,
-    pub max: Max<P>,
-    pub resolved_max: Final<Max<P>>,
-}
-
-impl<P: Pool> PoolBundle<P> {
-    pub fn new(current: Value) -> Self {
-        Self {
-            value: Current::new(current),
-            max: Max::default(),
-            resolved_max: Final::default(),
-        }
-    }
-
-    /// 上限已知时直接写入（测试 / 固定数值的工具单位）。
-    ///
-    /// 正常流程不要用：上限由 `Pool::recompute` 从公式算出。
-    /// 注意实体若带上了 `MaxInput` 里的属性，下一次重算会覆盖这里写的值。
-    pub fn with_max(self, max: Value) -> Self {
-        Self {
-            resolved_max: Final::from_value(max),
-            ..self
-        }
-    }
-}
 
 /// 只读视图：current + 最终 max。
 #[derive(QueryData)]
@@ -204,7 +150,7 @@ impl<'w, 's, P: Pool> PoolViewItem<'w, 's, P> {
     }
 
     pub fn ratio(&self) -> Value {
-        ratio(self.current(), self.max())
+        PoolMut::<P>::ratio(self.current(), self.max())
     }
 
     /// 当前值为 0（"空了"）。
@@ -218,17 +164,49 @@ impl<'w, 's, P: Pool> PoolViewItem<'w, 's, P> {
     }
 }
 
-/// 可写视图：current 可写，max 只读；所有修改都会被 `[0, max]` 夹取。
+/// 可变视图：current 可写，max 只读；所有修改都会被 `[0, max]` 夹取。
+///
+/// 与 [`PoolMaxMut`] 分开：重算要求实体的公式输入组件存在，而"只花/恢复当前值"
+/// 不需要，不能被重算的匹配条件绑住（固定上限的工具单位就没有属性块）。
 #[derive(QueryData)]
 #[query_data(mutable)]
-pub struct PoolViewMut<P: Pool> {
-    pub value: &'static mut Current<P>,
+pub struct PoolMut<P: Pool> {
+    pub current: &'static mut Current<P>,
     pub max: &'static Final<Max<P>>,
 }
 
-impl<'w, 's, P: Pool> PoolViewMutItem<'w, 's, P> {
+impl<P: Pool> PoolMut<P> {
+    /// 上限至少为 0。
+    pub fn clamp_max(max: Value) -> Value {
+        if max.raw() < 0 { Value::ZERO } else { max }
+    }
+
+    /// 当前值夹到 `[0, max]`。
+    pub fn clamp_zero_max(value: Value, max: Value) -> Value {
+        if value.raw() < 0 {
+            Value::ZERO
+        } else if value.raw() > max.raw() {
+            max
+        } else {
+            value
+        }
+    }
+
+    /// `current / max`（上限非正时为 0）。
+    pub fn ratio(current: Value, max: Value) -> Value {
+        let max = Self::clamp_max(max);
+        if max.raw() <= 0 {
+            return Value::ZERO;
+        }
+        Value::from_raw(
+            ((current.raw() as i64).saturating_mul(Value::SCALE as i64) / max.raw() as i64) as i32,
+        )
+    }
+}
+
+impl<'w, 's, P: Pool> PoolMutItem<'w, 's, P> {
     pub fn current(&self) -> Value {
-        self.value.current()
+        self.current.current()
     }
 
     pub fn max(&self) -> Value {
@@ -236,23 +214,23 @@ impl<'w, 's, P: Pool> PoolViewMutItem<'w, 's, P> {
     }
 
     pub fn ratio(&self) -> Value {
-        ratio(self.current(), self.max())
+        PoolMut::<P>::ratio(self.current(), self.max())
     }
 
     pub fn set_current(&mut self, current: Value) {
-        let current = clamp_zero_max(current, clamp_max(self.max()));
-        *self.value.mut_current() = current;
+        let current = PoolMut::<P>::clamp_zero_max(current, PoolMut::<P>::clamp_max(self.max()));
+        *self.current.mut_current() = current;
     }
 
     pub fn spend(&mut self, amount: Value) -> bool {
         if amount.raw() < 0 {
             return false;
         }
-        let current = self.value.current();
+        let current = self.current.current();
         if current < amount {
             return false;
         }
-        *self.value.mut_current() = Value::from_raw(current.raw() - amount.raw());
+        *self.current.mut_current() = Value::from_raw(current.raw() - amount.raw());
         true
     }
 
@@ -260,15 +238,15 @@ impl<'w, 's, P: Pool> PoolViewMutItem<'w, 's, P> {
         if amount.raw() <= 0 {
             return Value::ZERO;
         }
-        let max = clamp_max(self.max());
-        let before = self.value.current();
+        let max = PoolMut::<P>::clamp_max(self.max());
+        let before = self.current.current();
         let next = before.raw().saturating_add(amount.raw()).min(max.raw());
-        *self.value.mut_current() = Value::from_raw(next);
+        *self.current.mut_current() = Value::from_raw(next);
         Value::from_raw(next - before.raw())
     }
 
     pub fn fill(&mut self) {
-        *self.value.mut_current() = clamp_max(self.max());
+        *self.current.mut_current() = PoolMut::<P>::clamp_max(self.max());
     }
 
     pub fn is_empty(&self) -> bool {
@@ -278,30 +256,6 @@ impl<'w, 's, P: Pool> PoolViewMutItem<'w, 's, P> {
     pub fn is_full(&self) -> bool {
         self.current().raw() >= self.max().raw()
     }
-}
-
-fn clamp_max(max: Value) -> Value {
-    if max.raw() < 0 { Value::ZERO } else { max }
-}
-
-fn clamp_zero_max(value: Value, max: Value) -> Value {
-    if value.raw() < 0 {
-        Value::ZERO
-    } else if value.raw() > max.raw() {
-        max
-    } else {
-        value
-    }
-}
-
-fn ratio(current: Value, max: Value) -> Value {
-    let max = clamp_max(max);
-    if max.raw() <= 0 {
-        return Value::ZERO;
-    }
-    Value::from_raw(
-        ((current.raw() as i64).saturating_mul(Value::SCALE as i64) / max.raw() as i64) as i32,
-    )
 }
 
 // ---------------------------------------------------------------------------
@@ -432,12 +386,12 @@ impl<'w, 's, P: Gauge> GaugeViewMutItem<'w, 's, P> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy_ecs::prelude::*;
-    use bevy_ecs::schedule::Schedule;
+    use bevy::ecs::prelude::*;
+    use bevy::ecs::schedule::Schedule;
 
-    use crate::base::Adjust;
-    use crate::util::BaseStat;
-    use crate::value::Factor;
+    use crate::attributes::BaseStat;
+    use prototype::base::Adjust;
+    use prototype::value::Factor;
 
     fn v(n: i32) -> Value {
         Value::from_int(n)
@@ -456,17 +410,27 @@ mod tests {
 
     impl BaseStat for Constitution {}
 
-    #[derive(Component)]
+    #[derive(Component, Clone, Copy)]
     struct Hp;
 
-    impl Pool for Hp {
-        type MaxInput = (&'static Final<Constitution>,);
-        type MaxInputFilter = Changed<Final<Constitution>>;
-        type MaxAdjustSources = (&'static Gears,);
+    /// 公式写在池描述符自己的 `Computeable` 上；`Max<Hp>` 自动复用。
+    impl Computeable for Max<Hp> {
+        type Input = (&'static Final<Constitution>,);
+        type InputFilter = Changed<Final<Constitution>>;
 
-        fn max_base<'w, 's>(input: &<Self::MaxInput as QueryData>::Item<'w, 's>) -> Value {
+        fn compute_base<'w, 's>(input: &<Self::Input as QueryData>::Item<'w, 's>) -> Value {
             let (con,) = input;
             Value::from_raw(25_000 + Factor::new(350).apply(con.val().raw()))
+        }
+    }
+
+    impl Pool for Hp {
+        type MaxAdjustSources = (&'static Gears,);
+    }
+
+    fn recompute_hp(mut query: Query<PoolMaxMut<Hp>, PoolMaxFilter<Hp>>) {
+        for mut view in &mut query {
+            view.recompute();
         }
     }
 
@@ -476,7 +440,7 @@ mod tests {
 
     fn schedule() -> Schedule {
         let mut schedule = Schedule::default();
-        schedule.add_systems(Hp::recompute);
+        schedule.add_systems(recompute_hp);
         schedule
     }
 
@@ -548,7 +512,7 @@ mod tests {
         let mut schedule = schedule();
         schedule.run(&mut world);
 
-        let mut query = world.query::<PoolViewMut<Hp>>();
+        let mut query = world.query::<PoolMut<Hp>>();
         let mut view = query.single_mut(&mut world).unwrap();
         assert!(view.spend(v(30)));
         assert_eq!(view.current(), v(30));

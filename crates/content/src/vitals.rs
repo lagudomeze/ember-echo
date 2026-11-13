@@ -1,6 +1,6 @@
 //! 资源池：生命 / 耐力 / 法力。
 //!
-//! 三个池都走 `prototype::resource::Pool`：
+//! 三个池都走 `crate::resource::Pool`：
 //!
 //! ```text
 //! Health   ZST 描述符（只定义上限公式）
@@ -18,7 +18,7 @@
 //!
 //! 上限修正的扩展方式：`Pool::MaxAdjustSources` 是关系组（现在是 `()`），
 //! 之后加职业/种族/装备只需把关系塞进去，`Adjust<Max<Health>>` 自动生效
-//! （`Pool::recompute` 会同时重算上限并截断当前值）。
+//! （`PoolMaxMut::recompute` 会同时重算上限并截断当前值）。
 
 use core::marker::PhantomData;
 
@@ -27,8 +27,10 @@ use bevy::ecs::schedule::{IntoScheduleConfigs, ScheduleConfigs};
 use bevy::ecs::system::ScheduleSystem;
 use bevy::prelude::*;
 
+use crate::resource::{Current, Max, Pool, PoolMaxFilter, PoolMaxMut, PoolMut};
 use prototype::base::Final;
-use prototype::resource::{Pool, PoolBundle, PoolViewMut};
+use prototype::relationship::EntityIter;
+use prototype::util::Computeable;
 use prototype::value::{Factor, Value};
 
 use crate::attributes::{Constitution, Magic, Willpower};
@@ -52,43 +54,50 @@ pub const MANA_PER_WIL: i32 = 200;
 #[derive(Component, Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Health;
 
-impl Pool for Health {
-    type MaxInput = (&'static Final<Constitution>,);
-    type MaxInputFilter = Changed<Final<Constitution>>;
-    // 之后接职业/种族/装备修正时，把关系塞进这个关系组即可。
-    type MaxAdjustSources = ();
+impl Computeable for Max<Health> {
+    type Input = (&'static Final<Constitution>,);
+    type InputFilter = Changed<Final<Constitution>>;
 
-    fn max_base<'w, 's>(input: &<Self::MaxInput as QueryData>::Item<'w, 's>) -> Value {
+    fn compute_base<'w, 's>(input: &<Self::Input as QueryData>::Item<'w, 's>) -> Value {
         let (con,) = input;
         scale_add(BASE_HEALTH, *con.val(), HEALTH_PER_CON)
     }
+}
+
+impl Pool for Health {
+    // 之后接职业/种族/装备修正时，把关系塞进这个关系组即可。
+    type MaxAdjustSources = ();
 }
 
 /// 耐力池。
 #[derive(Component, Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stamina;
 
-impl Pool for Stamina {
-    type MaxInput = (&'static Final<Willpower>,);
-    type MaxInputFilter = Changed<Final<Willpower>>;
-    type MaxAdjustSources = ();
+pub type MaxStamina = Max<Stamina>;
 
-    fn max_base<'w, 's>(input: &<Self::MaxInput as QueryData>::Item<'w, 's>) -> Value {
+impl Computeable for MaxStamina {
+    type Input = (&'static Final<Willpower>,);
+    type InputFilter = Changed<Final<Willpower>>;
+
+    fn compute_base<'w, 's>(input: &<Self::Input as QueryData>::Item<'w, 's>) -> Value {
         let (wil,) = input;
         scale_add(BASE_STAMINA, *wil.val(), STAMINA_PER_WIL)
     }
+}
+
+impl Pool for Stamina {
+    type MaxAdjustSources = ();
 }
 
 /// 法力池。
 #[derive(Component, Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Mana;
 
-impl Pool for Mana {
-    type MaxInput = (&'static Final<Magic>, &'static Final<Willpower>);
-    type MaxInputFilter = Or<(Changed<Final<Magic>>, Changed<Final<Willpower>>)>;
-    type MaxAdjustSources = ();
+impl Computeable for Max<Mana> {
+    type Input = (&'static Final<Magic>, &'static Final<Willpower>);
+    type InputFilter = Or<(Changed<Final<Magic>>, Changed<Final<Willpower>>)>;
 
-    fn max_base<'w, 's>(input: &<Self::MaxInput as QueryData>::Item<'w, 's>) -> Value {
+    fn compute_base<'w, 's>(input: &<Self::Input as QueryData>::Item<'w, 's>) -> Value {
         let (mag, wil) = input;
         let from_mag = multiply(*mag.val(), MANA_PER_MAG);
         let from_wil = multiply(*wil.val(), MANA_PER_WIL);
@@ -99,6 +108,10 @@ impl Pool for Mana {
                 .saturating_add(from_wil.raw()),
         )
     }
+}
+
+impl Pool for Mana {
+    type MaxAdjustSources = ();
 }
 
 fn multiply(value: Value, percent: i32) -> Value {
@@ -131,7 +144,7 @@ impl<P: Pool> Default for FillOnSpawn<P> {
 
 /// 三个池的初始化 bundle（当前值 0，随后由 [`fill_new_pools`] 填满）。
 ///
-/// 不能在生成时直接写满：上限由 `Pool::recompute` 算出，此刻还是 0，
+/// 不能在生成时直接写满：上限由池的重算系统算出，此刻还是 0，
 /// 直接写当前值会被重算系统截断到 0。
 pub fn bundle() -> impl Bundle + Clone {
     (
@@ -146,12 +159,12 @@ pub fn bundle() -> impl Bundle + Clone {
 
 /// 新建的池从满开始：填一次，然后移除标记。
 ///
-/// 必须在 `P::recompute` **之后**运行（否则上限仍是 0）。
+/// 必须在池上限重算 **之后**运行（否则上限仍是 0）。
 /// 只对带 [`FillOnSpawn`] 的实体生效——手工构造的池（测试里的固定数值）
 /// 不会被覆盖。
 pub fn fill_new_pools<P: Pool>(
     mut commands: Commands,
-    mut query: Query<(Entity, PoolViewMut<P>), With<FillOnSpawn<P>>>,
+    mut query: Query<(Entity, PoolMut<P>), With<FillOnSpawn<P>>>,
 ) {
     for (entity, mut view) in &mut query {
         view.fill();
@@ -159,14 +172,27 @@ pub fn fill_new_pools<P: Pool>(
     }
 }
 
+/// 通用池重算系统：各池自己实例化（`recompute_pool::<Health>` 等）。
+fn recompute_pool<P>(mut query: Query<PoolMaxMut<P>, PoolMaxFilter<P>>)
+where
+    P: Pool,
+    Max<P>: Computeable,
+    for<'w, 's> <<<P as Pool>::MaxAdjustSources as QueryData>::ReadOnly as QueryData>::Item<'w, 's>:
+        EntityIter,
+{
+    for mut view in &mut query {
+        view.recompute();
+    }
+}
+
 /// 三个池的重算 + 填充，按依赖顺序串联。
 ///
-/// 顺序：先算上限（`recompute` 会截断当前值），再填满新池。
+/// 顺序：先算上限（`PoolMaxMut::recompute` 会截断当前值），再填满新池。
 pub fn systems() -> ScheduleConfigs<ScheduleSystem> {
     (
-        Health::recompute,
-        Stamina::recompute,
-        Mana::recompute,
+        recompute_pool::<Health>,
+        recompute_pool::<Stamina>,
+        recompute_pool::<Mana>,
         fill_new_pools::<Health>,
         fill_new_pools::<Stamina>,
         fill_new_pools::<Mana>,
@@ -174,46 +200,53 @@ pub fn systems() -> ScheduleConfigs<ScheduleSystem> {
         .chain()
 }
 
+/// 测试/工具用：当前值 + 固定上限的池（绕过派生链，直接写三件套）。
+fn fixed_pool<P: Pool + Clone>(current: Value, max: Value) -> impl Bundle + Clone {
+    (
+        Current::<P>::new(current),
+        Max::<P>::default(),
+        Final::<Max<P>>::from_value(max),
+    )
+}
+
 /// 测试/工具用：当前值 30、上限 60 这样的"受伤"池。
-pub fn pool_with(current: i32, max: i32) -> PoolBundle<Health> {
-    Health::bundle(Value::from_int(current)).with_max(Value::from_int(max))
+pub fn pool_with(current: i32, max: i32) -> impl Bundle + Clone {
+    fixed_pool::<Health>(Value::from_int(current), Value::from_int(max))
 }
 
 /// 测试/工具用：上限给定的生命池。
 ///
-/// 实体**不要**同时带 `Constitution`——`Pool::recompute` 的查询要求
+/// 实体**不要**同时带 `Constitution`——池上限重算的查询要求
 /// `Final<Constitution>` 存在，缺它时这次写入不会被覆盖。
-pub fn fixed_health(hp: i32) -> PoolBundle<Health> {
+pub fn fixed_health(hp: i32) -> impl Bundle + Clone {
     let value = Value::from_int(hp);
-    Health::bundle(value).with_max(value)
+    fixed_pool::<Health>(value, value)
 }
 
 /// 测试/工具用：上限给定的耐力池（同上，别带 `Willpower`）。
-pub fn fixed_stamina(amount: i32) -> PoolBundle<Stamina> {
+pub fn fixed_stamina(amount: i32) -> impl Bundle + Clone {
     let value = Value::from_int(amount);
-    Stamina::bundle(value).with_max(value)
+    fixed_pool::<Stamina>(value, value)
 }
 
 /// 测试/工具用：上限给定的法力池（同上，别带 `Magic`/`Willpower`）。
-pub fn fixed_mana(amount: i32) -> PoolBundle<Mana> {
+pub fn fixed_mana(amount: i32) -> impl Bundle + Clone {
     let value = Value::from_int(amount);
-    Mana::bundle(value).with_max(value)
+    fixed_pool::<Mana>(value, value)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::resource::{Current, Max};
     use bevy::ecs::schedule::Schedule;
     use prototype::base::Final;
-    use prototype::resource::{Current, Max};
 
     use crate::attributes::{self, AttributesProps};
 
     /// 建一个只有属性链 + 资源池的世界。
     fn world() -> World {
-        let mut world = World::new();
-        attributes::ensure_params(&mut world);
-        world
+        World::new()
     }
 
     fn run(world: &mut World) {
