@@ -1,7 +1,17 @@
 {
-  "id": "poison",
-  "name": "毒素",
-  "power_kind": "spell",
-  "resist_key": "poison_res",
-  "environmental": false
+  "meta": {
+    "id": "poison",
+    "name": "毒素"
+  },
+  "scenes": [
+    {
+      "power_kind": "spell"
+    },
+    {
+      "resist_key": "poison_res"
+    },
+    {
+      "environmental": false
+    }
+  ]
 }

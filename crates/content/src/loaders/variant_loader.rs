@@ -8,17 +8,21 @@
 //!
 //! ```json
 //! {
-//!   "id": "decapitation", "name": "斩首",
-//!   "requires": { "effect": "stagger", "stacks": 2 },
-//!   "consume": true,
-//!   "damage_mult": 2.0,
-//!   "radius_bonus": 1,
-//!   "applies": [ { "effect": "bleed", "stacks": 2 } ]
+//!   "meta": { "id": "decapitation", "name": "斩首" },
+//!   "scenes": [
+//!     {
+//!       "requires": { "effect": "stagger", "stacks": 2 },
+//!       "consume": true,
+//!       "damage_mult": 2.0,
+//!       "radius_bonus": 1,
+//!       "applies": [ { "effect": "bleed", "stacks": 2 } ]
+//!     }
+//!   ]
 //! }
 //! ```
 //!
 //! `consume` 是"预扣除"：施放时扣掉，被打断也不返还（设计 B 的明确规则）。
-//! 本领域没有跨资产引用之外的私有行为 enum，所以 `VariantAsset` 可以整体 serde。
+//! 文件是 `{ meta, scenes }` 信封；loader 把 meta 与合并后的 scenes 拼成一个对象再解析。
 
 use std::io;
 
@@ -27,7 +31,7 @@ use bevy::asset::{Asset, AssetLoader, Handle, LoadContext};
 use bevy::reflect::TypePath;
 use serde::Deserialize;
 
-use crate::asset::{effect_path, read_json};
+use crate::asset::{effect_path, read_composed_json};
 use crate::loaders::effect_loader::EffectAsset;
 
 /// 变体的触发条件：目标身上至少有 `stacks` 层 `effect`。
@@ -176,7 +180,8 @@ impl AssetLoader for VariantLoader {
         _settings: &Self::Settings,
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
-        let raw: RawVariant = read_json(reader).await?;
+        let raw: RawVariant =
+            read_composed_json(load_context, "variants", "variant.scn.json", reader).await?;
         raw.resolve(load_context)
     }
 

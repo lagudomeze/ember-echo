@@ -1,12 +1,26 @@
 {
-  "id": "steam_burst",
-  "name": "蒸汽爆裂",
-  "requires": {
-    "effect": "wet",
-    "stacks": 1
+  "meta": {
+    "id": "steam_burst",
+    "name": "蒸汽爆裂"
   },
-  "consume": true,
-  "damage_mult": 1.4,
-  "radius_bonus": 1,
-  "applies": []
+  "scenes": [
+    {
+      "requires": {
+        "effect": "wet",
+        "stacks": 1
+      }
+    },
+    {
+      "consume": true
+    },
+    {
+      "damage_mult": 1.4
+    },
+    {
+      "radius_bonus": 1
+    },
+    {
+      "applies": []
+    }
+  ]
 }

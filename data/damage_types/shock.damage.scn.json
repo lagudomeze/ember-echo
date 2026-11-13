@@ -1,7 +1,17 @@
 {
-  "id": "shock",
-  "name": "闪电",
-  "power_kind": "spell",
-  "resist_key": "shock_res",
-  "environmental": false
+  "meta": {
+    "id": "shock",
+    "name": "闪电"
+  },
+  "scenes": [
+    {
+      "power_kind": "spell"
+    },
+    {
+      "resist_key": "shock_res"
+    },
+    {
+      "environmental": false
+    }
+  ]
 }

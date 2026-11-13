@@ -1,17 +1,53 @@
 {
-  "id": "recipe_ember_ring",
-  "name": "附魔余烬指环",
-  "kind": "enchanting",
-  "tier": 1,
-  "target": "essence",
-  "inputs": [
-    { "slot": "ore", "object": "copper_ore", "count": 2 },
-    { "slot": "essence", "object": "ember_essence", "count": 2 }
-  ],
-  "output": { "object": "ember_ring", "count": 1 },
-  "byproducts": [],
-  "workbench": "enchanting_altar",
-  "skill": { "kind": "enchanting", "level": 1 },
-  "time": 8.0,
-  "description": "余烬精华为附魔锚点，铜环为胎。"
+  "meta": {
+    "id": "recipe_ember_ring",
+    "name": "附魔余烬指环",
+    "description": "余烬精华为附魔锚点，铜环为胎。"
+  },
+  "scenes": [
+    {
+      "kind": "enchanting"
+    },
+    {
+      "tier": 1
+    },
+    {
+      "target": "essence"
+    },
+    {
+      "inputs": [
+        {
+          "slot": "ore",
+          "object": "copper_ore",
+          "count": 2
+        },
+        {
+          "slot": "essence",
+          "object": "ember_essence",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "output": {
+        "object": "ember_ring",
+        "count": 1
+      }
+    },
+    {
+      "byproducts": []
+    },
+    {
+      "workbench": "enchanting_altar"
+    },
+    {
+      "skill": {
+        "kind": "enchanting",
+        "level": 1
+      }
+    },
+    {
+      "time": 8.0
+    }
+  ]
 }

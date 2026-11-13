@@ -2,8 +2,8 @@
 //! `data/crafting/workbenches/{id}.workbench.scn.json`。
 //!
 //! 设计要点（契约 `配置化内容层-v1` §2.8）：
-//! - 配方 / 工作台都是**数据型**资产：文件顶层一个 JSON 对象（带 `id`），loader 用
-//!   `serde_json` 解析后产出领域 `Asset`。
+//! - 配方 / 工作台都是**数据型**资产：文件是 `{ meta, scenes }` 信封，loader 把 meta
+//!   与合并后的 scenes 拼成一个对象，再解析成领域 `Asset`。
 //! - 跨领域引用（配方里的材料 / 产物）在 JSON 里只写 object **id**；loader 里用
 //!   [`crate::asset::object_path`] 拼资产根相对路径，再用 `LoadContext::load` 解析成
 //!   `Handle<ObjectAsset>`。**运行时系统不依赖 `AssetServer`，只认句柄**。
@@ -19,7 +19,7 @@ use bevy::asset::{Asset, AssetLoader, Handle, LoadContext, VisitAssetDependencie
 use bevy::reflect::TypePath;
 use serde::Deserialize;
 
-use crate::asset::read_json;
+use crate::asset::read_composed_json;
 use crate::loaders::object_loader::ObjectAsset;
 
 /// id → 资产根相对路径（`objects/{id}.object.scn.json`）。
@@ -275,7 +275,8 @@ impl AssetLoader for RecipeLoader {
         _settings: &Self::Settings,
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
-        let raw: RawRecipe = read_json(reader).await?;
+        let raw: RawRecipe =
+            read_composed_json(load_context, "crafting/recipes", "recipe.scn.json", reader).await?;
         raw.resolve(load_context)
     }
 
@@ -297,9 +298,15 @@ impl AssetLoader for WorkbenchLoader {
         &self,
         reader: &mut dyn Reader,
         _settings: &Self::Settings,
-        _load_context: &mut LoadContext<'_>,
+        load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
-        let raw: RawWorkbench = read_json(reader).await?;
+        let raw: RawWorkbench = read_composed_json(
+            load_context,
+            "crafting/workbenches",
+            "workbench.scn.json",
+            reader,
+        )
+        .await?;
         raw.resolve()
     }
 

@@ -1,18 +1,54 @@
 {
-  "id": "forest_wall_volume",
-  "shape": "volume",
-  "origin": [10, 0],
-  "size": [1, 4],
-  "materials": {
-    "wood_wall": { "class": "solid", "color": "#8A5A2B", "occluder": true, "cover": 0.5, "structure_hp": 60 }
+  "meta": {
+    "id": "forest_wall_volume"
   },
-  "cells": [],
-  "volumes": [
+  "scenes": [
     {
-      "origin": [0, 0],
-      "size": [1, 4],
-      "material": "wood_wall",
-      "destructible": { "hp": 60 }
+      "shape": "volume"
+    },
+    {
+      "origin": [
+        10,
+        0
+      ]
+    },
+    {
+      "size": [
+        1,
+        4
+      ]
+    },
+    {
+      "materials": {
+        "wood_wall": {
+          "class": "solid",
+          "color": "#8A5A2B",
+          "occluder": true,
+          "cover": 0.5,
+          "structure_hp": 60
+        }
+      }
+    },
+    {
+      "cells": []
+    },
+    {
+      "volumes": [
+        {
+          "origin": [
+            0,
+            0
+          ],
+          "size": [
+            1,
+            4
+          ],
+          "material": "wood_wall",
+          "destructible": {
+            "hp": 60
+          }
+        }
+      ]
     }
   ]
 }

@@ -1,9 +1,25 @@
 {
-  "id": "forge",
-  "name": "锻炉",
-  "kind": "forge",
-  "tier": 1,
-  "recipe_kinds": ["smithing"],
-  "interaction_radius": 1.0,
-  "craft_speed": 1.0
+  "meta": {
+    "id": "forge",
+    "name": "锻炉"
+  },
+  "scenes": [
+    {
+      "kind": "forge"
+    },
+    {
+      "tier": 1
+    },
+    {
+      "recipe_kinds": [
+        "smithing"
+      ]
+    },
+    {
+      "interaction_radius": 1.0
+    },
+    {
+      "craft_speed": 1.0
+    }
+  ]
 }

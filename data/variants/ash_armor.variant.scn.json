@@ -1,9 +1,23 @@
 {
-  "id": "ash_armor",
-  "name": "灰甲",
-  "requires": null,
-  "consume": false,
-  "damage_mult": 1.0,
-  "radius_bonus": 0,
-  "applies": []
+  "meta": {
+    "id": "ash_armor",
+    "name": "灰甲"
+  },
+  "scenes": [
+    {
+      "requires": null
+    },
+    {
+      "consume": false
+    },
+    {
+      "damage_mult": 1.0
+    },
+    {
+      "radius_bonus": 0
+    },
+    {
+      "applies": []
+    }
+  ]
 }

@@ -4,7 +4,7 @@
 //! `id` / `name` / `power_kind` / `resist_key` / `environmental`。
 //!
 //! `PowerKind` 是**领域私有 enum**：match 只允许出现在本文件和伤害结算里。
-//! 本领域没有跨资产引用，所以 `DamageTypeAsset` 可以整体直接 serde。
+//! 文件是 `{ meta, scenes }` 信封；loader 把 meta 与合并后的 scenes 拼成一个对象再 serde。
 
 use bevy::asset::io::Reader;
 use bevy::asset::{Asset, AssetLoader, AssetPath, LoadContext};
@@ -55,9 +55,10 @@ impl AssetLoader for DamageLoader {
         &self,
         reader: &mut dyn Reader,
         _settings: &Self::Settings,
-        _load_context: &mut LoadContext<'_>,
+        load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
-        crate::asset::read_json(reader).await
+        crate::asset::read_composed_json(load_context, "damage_types", "damage.scn.json", reader)
+            .await
     }
 
     fn extensions(&self) -> &[&str] {
