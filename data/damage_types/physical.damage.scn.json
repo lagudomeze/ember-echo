@@ -1,7 +1,17 @@
 {
-  "id": "physical",
-  "name": "物理",
-  "power_kind": "physical",
-  "resist_key": "physical_res",
-  "environmental": false
+  "meta": {
+    "id": "physical",
+    "name": "物理"
+  },
+  "scenes": [
+    {
+      "power_kind": "physical"
+    },
+    {
+      "resist_key": "physical_res"
+    },
+    {
+      "environmental": false
+    }
+  ]
 }

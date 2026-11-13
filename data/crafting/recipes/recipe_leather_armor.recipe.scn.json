@@ -1,18 +1,58 @@
 {
-  "id": "recipe_leather_armor",
-  "name": "缝制皮甲",
-  "kind": "smithing",
-  "tier": 1,
-  "target": null,
-  "inputs": [
-    { "slot": "leather", "object": "wolf_pelt", "count": 2 },
-    { "slot": "leather", "object": "cured_leather", "count": 1 },
-    { "slot": "ore", "object": "iron_ore", "count": 1 }
-  ],
-  "output": { "object": "leather_armor", "count": 1 },
-  "byproducts": [],
-  "workbench": "forge",
-  "skill": { "kind": "smithing", "level": 1 },
-  "time": 8.0,
-  "description": "狼皮鞣制后加铁片铆接。"
+  "meta": {
+    "id": "recipe_leather_armor",
+    "name": "缝制皮甲",
+    "description": "狼皮鞣制后加铁片铆接。"
+  },
+  "scenes": [
+    {
+      "kind": "smithing"
+    },
+    {
+      "tier": 1
+    },
+    {
+      "target": null
+    },
+    {
+      "inputs": [
+        {
+          "slot": "leather",
+          "object": "wolf_pelt",
+          "count": 2
+        },
+        {
+          "slot": "leather",
+          "object": "cured_leather",
+          "count": 1
+        },
+        {
+          "slot": "ore",
+          "object": "iron_ore",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "output": {
+        "object": "leather_armor",
+        "count": 1
+      }
+    },
+    {
+      "byproducts": []
+    },
+    {
+      "workbench": "forge"
+    },
+    {
+      "skill": {
+        "kind": "smithing",
+        "level": 1
+      }
+    },
+    {
+      "time": 8.0
+    }
+  ]
 }

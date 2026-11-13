@@ -1,19 +1,59 @@
 {
-  "id": "recipe_iron_sword",
-  "name": "锻造铁剑",
-  "kind": "smithing",
-  "tier": 1,
-  "target": null,
-  "inputs": [
-    { "slot": "ore", "object": "iron_ore", "count": 3 },
-    { "slot": "leather", "object": "cured_leather", "count": 1 }
-  ],
-  "output": { "object": "iron_sword", "count": 1 },
-  "byproducts": [
-    { "object": "iron_ore", "count": 1, "chance": 0.25 }
-  ],
-  "workbench": "forge",
-  "skill": { "kind": "smithing", "level": 1 },
-  "time": 6.0,
-  "description": "把铁矿石与鞣制皮革锻成第一幕制式武器。"
+  "meta": {
+    "id": "recipe_iron_sword",
+    "name": "锻造铁剑",
+    "description": "把铁矿石与鞣制皮革锻成第一幕制式武器。"
+  },
+  "scenes": [
+    {
+      "kind": "smithing"
+    },
+    {
+      "tier": 1
+    },
+    {
+      "target": null
+    },
+    {
+      "inputs": [
+        {
+          "slot": "ore",
+          "object": "iron_ore",
+          "count": 3
+        },
+        {
+          "slot": "leather",
+          "object": "cured_leather",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "output": {
+        "object": "iron_sword",
+        "count": 1
+      }
+    },
+    {
+      "byproducts": [
+        {
+          "object": "iron_ore",
+          "count": 1,
+          "chance": 0.25
+        }
+      ]
+    },
+    {
+      "workbench": "forge"
+    },
+    {
+      "skill": {
+        "kind": "smithing",
+        "level": 1
+      }
+    },
+    {
+      "time": 6.0
+    }
+  ]
 }

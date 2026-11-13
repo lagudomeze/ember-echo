@@ -1,17 +1,31 @@
 {
-  "id": "decapitation",
-  "name": "斩首",
-  "requires": {
-    "effect": "stagger",
-    "stacks": 1
+  "meta": {
+    "id": "decapitation",
+    "name": "斩首"
   },
-  "consume": true,
-  "damage_mult": 2.0,
-  "radius_bonus": 0,
-  "applies": [
+  "scenes": [
     {
-      "effect": "bleed",
-      "stacks": 2
+      "requires": {
+        "effect": "stagger",
+        "stacks": 1
+      }
+    },
+    {
+      "consume": true
+    },
+    {
+      "damage_mult": 2.0
+    },
+    {
+      "radius_bonus": 0
+    },
+    {
+      "applies": [
+        {
+          "effect": "bleed",
+          "stacks": 2
+        }
+      ]
     }
   ]
 }

@@ -1,7 +1,17 @@
 {
-  "id": "true",
-  "name": "真实/环境",
-  "power_kind": "physical",
-  "resist_key": null,
-  "environmental": true
+  "meta": {
+    "id": "true",
+    "name": "真实/环境"
+  },
+  "scenes": [
+    {
+      "power_kind": "physical"
+    },
+    {
+      "resist_key": null
+    },
+    {
+      "environmental": true
+    }
+  ]
 }

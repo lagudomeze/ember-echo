@@ -164,7 +164,7 @@ pub fn component_scene<C: Component + Clone>(value: C) -> ComponentScene<C> {
 // ---------------------------------------------------------------------------
 // 插入整个 Bundle（属性派生链需要一次挂多个组件）
 //
-// `BaseStat::bundle` / `Computed::bundle` 返回的是多个组件（marker + Raw + Final），
+// `BaseStat::bundle` / `Computeable::with_final` 返回的是多个组件（marker + Raw + Final），
 // 它们不是单个 `Component`，`bsn!` 与 `insert_component` 都塞不进去。
 // `ResolvedScene::push_bundle_template` 正好要求 `Template<Output: Bundle>`。
 // ---------------------------------------------------------------------------
@@ -260,6 +260,31 @@ pub async fn compose_scene_file(
     )
     .await?;
     Ok((file.meta, serde_json::Value::Object(merged)))
+}
+
+/// 把 `meta` 与合并后的 `scenes` 拼成一个对象（`scenes` 覆盖 `meta` 的同名键）。
+pub fn compose_asset_value(
+    meta: serde_json::Value,
+    merged: serde_json::Value,
+) -> serde_json::Value {
+    let mut value = if meta.is_object() {
+        meta
+    } else {
+        serde_json::Value::Object(serde_json::Map::new())
+    };
+    merge_value(&mut value, &merged);
+    value
+}
+
+/// 读 `{ meta, scenes }` 并反序列化成数据型资产（`meta` 与合并后的 `scenes` 拼成一个对象）。
+pub async fn read_composed_json<T: DeserializeOwned>(
+    load_context: &mut LoadContext<'_>,
+    dir: &str,
+    suffix: &str,
+    reader: &mut dyn Reader,
+) -> io::Result<T> {
+    let (meta, merged) = compose_scene_file(load_context, dir, suffix, reader).await?;
+    serde_json::from_value(compose_asset_value(meta, merged)).map_err(invalid_data)
 }
 
 /// 递归合并 JSON 对象：`into` 覆盖 `from` 的字段，嵌套对象继续递归。

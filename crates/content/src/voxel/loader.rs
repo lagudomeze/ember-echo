@@ -1,6 +1,6 @@
 //! 体素领域 loader：`data/voxel/{id}.voxel.scn.json`。
 //!
-//! 数据型资产：文件顶层是一个对象，直接 serde 反序列化成 [`VoxelAsset`]。
+//! 数据型资产：文件是 `{ meta, scenes }` 信封，loader 合并后反序列化成 [`VoxelAsset`]。
 //!
 //! ## match 边界（硬约束）
 //!
@@ -32,7 +32,7 @@ use bevy::asset::{Asset, AssetLoader, LoadContext};
 use bevy::reflect::TypePath;
 use serde::Deserialize;
 
-use crate::asset::read_json;
+use crate::asset::read_composed_json;
 
 /// 体素资产的形状 / 装载语义（领域私有 enum）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -157,9 +157,10 @@ impl AssetLoader for VoxelLoader {
         &self,
         reader: &mut dyn Reader,
         _settings: &Self::Settings,
-        _load_context: &mut LoadContext<'_>,
+        load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
-        let asset: VoxelAsset = read_json(reader).await?;
+        let asset: VoxelAsset =
+            read_composed_json(load_context, "voxel", "voxel.scn.json", reader).await?;
         validate(&asset)?;
         Ok(asset)
     }
