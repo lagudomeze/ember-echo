@@ -19,6 +19,7 @@
 //! Messages    双缓冲清理（本步最后）
 //! ```
 
+use crate::resource::{PoolMut, PoolView};
 use bevy::asset::Handle;
 use bevy::ecs::message::message_update_system;
 use bevy::prelude::*;
@@ -26,7 +27,6 @@ use bevy::time::Fixed;
 use prototype::action::{Deadline, Due, collect_due};
 use prototype::combat::Potency;
 use prototype::random::{Chance, Random};
-use prototype::resource::{PoolView, PoolViewMut};
 use prototype::spatial::{Footprint, chebyshev};
 use prototype::time::{Expired, ExpiresAt, expire_deadlines};
 use prototype::value::{Factor, Value};
@@ -151,8 +151,8 @@ pub fn cast_start_system(
     variants: Res<Assets<VariantAsset>>,
     effects: Query<&Effects>,
     instances: Query<&EffectInstance>,
-    mut manas: Query<PoolViewMut<Mana>>,
-    mut staminas: Query<PoolViewMut<Stamina>>,
+    mut manas: Query<PoolMut<Mana>>,
+    mut staminas: Query<PoolMut<Stamina>>,
 ) {
     for request in requests.read() {
         // 实例必须属于施法者：消息只带实例实体，所有权在这里校验。
@@ -706,7 +706,7 @@ pub fn damage_system(
     damage_types: Res<Assets<DamageTypeAsset>>,
     attacker_stats: Query<&CombatStats>,
     defender_stats: Query<&CombatStats>,
-    mut healths: Query<PoolViewMut<Health>>,
+    mut healths: Query<PoolMut<Health>>,
     resistances: Query<&Resistances>,
     penetrations: Query<&Penetrations>,
     reductions: Query<&DamageReduction>,
@@ -856,8 +856,8 @@ pub fn react_choice_system(
     levels: Query<&TalentLevel>,
     owners: Query<&TalentOf>,
     mut cooldowns: Query<&mut CooldownRemaining>,
-    mut manas: Query<PoolViewMut<Mana>>,
-    mut staminas: Query<PoolViewMut<Stamina>>,
+    mut manas: Query<PoolMut<Mana>>,
+    mut staminas: Query<PoolMut<Stamina>>,
     mut commands: Commands,
     mut interrupts: MessageWriter<InterruptEvent>,
     mut counters: MessageWriter<CounterEvent>,
@@ -974,16 +974,8 @@ fn set_cooldown(
 }
 
 /// 回复目标：带回复余数的单位可选的耐力/法力池。
-type RegenTargets<'w, 's> = Query<
-    'w,
-    's,
-    (
-        Entity,
-        Option<PoolViewMut<Mana>>,
-        Option<PoolViewMut<Stamina>>,
-    ),
-    With<ResourceRegen>,
->;
+type RegenTargets<'w, 's> =
+    Query<'w, 's, (Entity, Option<PoolMut<Mana>>, Option<PoolMut<Stamina>>), With<ResourceRegen>>;
 
 /// 资源回复：法力/耐力每秒按上限 3% 回复（设计文档"每回合 +3%"；实时下按 1s 结算）。
 ///
@@ -1114,7 +1106,7 @@ pub fn tick_effects_system(
     due: Res<Due>,
     assets: Res<Assets<EffectAsset>>,
     mut effects: Query<(&EffectInstance, &EffectOf), Without<Expired>>,
-    mut pools: Query<PoolViewMut<Health>>,
+    mut pools: Query<PoolMut<Health>>,
     mut commands: Commands,
     mut damage: MessageWriter<DamageEvent>,
 ) {
@@ -1190,7 +1182,6 @@ pub fn build_world() -> World {
     world.insert_resource(prototype::time::fixed_clock());
     world.insert_resource(Time::<Virtual>::default());
     world.insert_resource(Random::from_seed(0xE6E0_0001));
-    crate::attributes::ensure_params(&mut world);
     world.insert_resource(Due::default());
     world.init_resource::<Assets<EffectAsset>>();
     world.init_resource::<Assets<DamageTypeAsset>>();

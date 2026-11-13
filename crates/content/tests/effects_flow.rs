@@ -13,9 +13,9 @@ use content::components::{CombatStats, Faction};
 use content::effects::{EffectInstance, EffectOf, Effects};
 use content::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content::loaders::effect_loader::{AmountKind, EffectAsset, EffectTick, Stacking};
+use content::resource::Current;
 use content::vitals::{Health, fixed_health};
 use prototype::action::Deadline;
-use prototype::resource::Current;
 use prototype::spatial::Footprint;
 use prototype::time::{Expired, ExpiresAt};
 

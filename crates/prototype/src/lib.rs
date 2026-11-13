@@ -8,13 +8,12 @@
 //! | 概念 | 模块 | 提供什么 |
 //! |---|---|---|
 //! | ② 值 | [`value`] | `Value` / `Factor` / `Bounds`、四种修正、`Accumulator`、属性规格 |
-//! | ②′ 基础属性 | [`base`] | `BaseStat` / `Raw<T>` / `Final<T>` / `Adjust<T>` |
-//! | ②″ 二级属性 | [`computed`] | `Computed` / `InputSources`（从其他 `Final` 计算，不存 raw） |
+//! | ②′ 数据组件 | [`base`] | `Raw<T>` / `Final<T>` / `Adjust<T>` |
+//! | ②″ 数值视图 | [`util`] | `Computeable` / `Adjusts` / `ComputedMut`（QueryData 组合） |
 //! | ③ 时 | [`time`] | `ExpiresAt` / `Expired` / `expire_deadlines`（Bevy `Time<Fixed>` 固定步长） |
 //! | ④ 位 | [`spatial`] | `TilePos` / `Shape` / `Footprint` / 视线 |
-//! | ⑤ 属 | [`relationship`] | `restore_empty` 钩子（空集合不删除目标组件） |
+//! | ⑤ 属 | [`relationship`] | `restore_empty` 钩子 + `EntityIter` / `RelationFilter`（关系组枚举与变更过滤） |
 //! | ⑥ 机 | [`random`] | `Random` / `Dice` / `Chance` |
-//! | ⑦ 资源 | [`resource`] | `Pool` / `Gauge` / `Raw` |
 //! | ⑧ 动作 | [`action`] | `Deadline` / `DecisionSlot` / 到期扫描 / 槽位空即暂停 |
 //! | 战斗判定 | [`combat`] | `Contest` / `Potency` / `ScaledDuration` / `Falloff` |
 //!
@@ -31,13 +30,11 @@ pub mod action;
 pub mod combat;
 pub mod random;
 pub mod relationship;
-pub mod resource;
 pub mod spatial;
 pub mod time;
 pub mod value;
 
 pub mod base;
-pub mod computed;
 pub mod util;
 
 /// 常用导出。
@@ -46,18 +43,15 @@ pub mod prelude {
         Deadline, DecisionSlot, Due, SimFlow, collect_due, is_advancing, pause_when_slot_empty,
         resume,
     };
-    pub use crate::base::{Adjust, AdjustSources, BaseStat, Final, Raw};
+    pub use crate::base::{Adjust, Final, Raw};
     pub use crate::combat::{
         Contest, DurationFactor, Falloff, Potency, ScaledDuration, apply_scaled_durations,
     };
-    pub use crate::computed::{Computed, InputSources, NoParams};
     pub use crate::random::{Chance, Dice, DiceStats, Random};
-    pub use crate::resource::{
-        Current, Gauge, GaugeValue, GaugeView, GaugeViewMut, Max, Pool, PoolBundle, PoolView,
-        PoolViewMut,
-    };
+    pub use crate::relationship::{EntityIter, RelationFilter, restore_empty};
     pub use crate::spatial::{Footprint, Shape, TilePos, chebyshev, line_of_sight, manhattan};
     pub use crate::time::{DEFAULT_SIM_HZ, Expired, ExpiresAt, expire_deadlines, fixed_clock};
+    pub use crate::util::{Adjusts, AdjustsMut, Computeable, ComputedFilter, ComputedMut};
     pub use crate::value::{
         Accumulator, AccumulatorDefaultSpec, AccumulatorSpec, AttributeSpec, Bounds, Factor, Flat,
         Increased, Modifier, More, Set, Value,

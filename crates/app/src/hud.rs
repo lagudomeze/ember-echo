@@ -32,9 +32,9 @@ use content::combat::react::ReactWindow;
 use content::combat::systems::DamageApplied;
 use content::combat::talent_instance::{CooldownRemaining, TalentList};
 use content::loaders::talent_loader::TalentParts;
+use content::resource::PoolView;
 use content::vitals::Health;
 use content::vitals::Mana;
-use prototype::resource::PoolView;
 use prototype::spatial::Footprint;
 
 use crate::render::tile_to_world;

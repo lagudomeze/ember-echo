@@ -1,12 +1,12 @@
 //! 装备：`Loadout` 里的句柄 → 关系实体 + `Adjust<T>` 修正。
 //!
 //! 数据只描述"改哪个属性、怎么改、多少"（`ObjectAsset.modifiers`），
-//! 真正的累加交给 `prototype::base::Adjust` + `Final<T>`：
-//! 属性链的 `AdjustSources` 是 `(Equipment,)`，所以挂在装备实体上的
+//! 真正的累加交给 `prototype` 的 `Adjust` + `Final<T>`：
+//! 属性链的关系组是 `(&Equipment,)`，所以挂在装备实体上的
 //! `Adjust<Strength>` 会自动进入 `Final<Strength>`，再级联到派生属性。
 //!
-//! 关系：`EquipOf(角色)` ←→ `Equipment(Vec<Entity>)`，与 `prototype` 的
-//! 关系修正机制一致（`AdjustSources` 收集的是**关系目标**上的 `Adjust`）。
+//! 关系：`EquipOf(角色)` ←→ `Equipment(Vec<Entity>)`，与 `prototype::util` 的
+//! 关系修正机制一致（收集的是**关系目标**上的 `Adjust`）。
 
 use core::marker::PhantomData;
 

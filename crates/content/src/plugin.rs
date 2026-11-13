@@ -92,8 +92,6 @@ impl Plugin for ContentPlugin {
         if !app.world().contains_resource::<Due>() {
             app.insert_resource(Due::default());
         }
-        // 派生链（`Computed::recompute`）需要 `NoParams` 资源。
-        crate::attributes::ensure_params(app.world_mut());
 
         // 2. 默认 60Hz；宿主没配固定步长时补一个（不覆盖宿主配置）。
         if !app.world().contains_resource::<Time<Fixed>>() {

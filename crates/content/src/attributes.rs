@@ -1,12 +1,12 @@
 //! 六项主属性 → 二级战斗数值的派生链。
 //!
 //! ```text
-//! Raw<Strength> … ──(BaseStat::recompute)──> Final<Strength> …
-//!                                              │
-//!                                              └─(Computed::recompute)─> Final<Accuracy> …
-//!                                                                         │
-//!                                                                         └─ sync_combat_stats
-//!                                                                            → CombatStats（伤害管线的 i32 快照）
+//! Raw<Strength> … ──(BaseStat 的 Computeable)──> Final<Strength> …
+//!                                                  │
+//!                                                  └─(派生属性的 Computeable)─> Final<Accuracy> …
+//!                                                                               │
+//!                                                                               └─ sync_combat_stats
+//!                                                                                  → CombatStats（伤害管线的 i32 快照）
 //! ```
 //!
 //! **数据只写输入**：`data/npcs/*.npc.scn.json` 的 `attributes` 只给六项主属性，
@@ -20,14 +20,16 @@
 //! （派生值读的是 `Final<主属性>`，顺序反了会读到上一帧的值）。
 
 use bevy::ecs::component::Component;
+use bevy::ecs::query::{QueryData, ReadOnlyQueryData};
 use bevy::ecs::schedule::{IntoScheduleConfigs, ScheduleConfigs};
 use bevy::ecs::system::ScheduleSystem;
 use bevy::prelude::*;
 use bevy::scene::Scene;
 use serde::Deserialize;
 
-use prototype::base::{BaseStat, Final};
-use prototype::computed::{Computed, InputSources, NoParams};
+use prototype::base::{Final, Raw};
+use prototype::relationship::EntityIter;
+use prototype::util::{Computeable, ComputedFilter, ComputedMut};
 use prototype::value::{Factor, Value};
 
 use crate::asset::{bundle_scene, component_scene};
@@ -37,15 +39,40 @@ use crate::components::CombatStats;
 // 六项主属性（ZST marker + Raw + Final）
 // ---------------------------------------------------------------------------
 
+/// 基础属性：marker（ZST）+ [`Raw`] + [`Final`]。
+///
+/// 放在 content 而不是 prototype：prototype 不能为「类型参数」实现外部 trait，
+/// 所以 `Computeable` 由下面的宏对每个属性显式实现。
+pub trait BaseStat: Component + Sized {
+    fn bundle(raw: Value) -> impl Bundle + Clone
+    where
+        Self: Default + Clone,
+    {
+        (
+            Self::default(),
+            Raw::<Self>::new(raw),
+            Final::<Self>::from_value(raw),
+        )
+    }
+}
+
 macro_rules! primary_stat {
     ($(#[$meta:meta])* $name:ident) => {
         $(#[$meta])*
         #[derive(Component, Default, Debug, Clone, Copy, PartialEq, Eq)]
         pub struct $name;
 
-        impl BaseStat for $name {
-            // 装备实体（`EquipOf` 关系）上的 `Adjust<Self>` 自动参与重算。
-            type AdjustSources = (crate::equipment::Equipment,);
+        impl BaseStat for $name {}
+
+        impl Computeable for $name {
+            type Input = &'static Raw<Self>;
+            type InputFilter = Changed<Raw<Self>>;
+
+            fn compute_base<'w, 's>(
+                input: &<Self::Input as QueryData>::Item<'w, 's>,
+            ) -> Value {
+                *input.get()
+            }
         }
     };
 }
@@ -103,16 +130,14 @@ macro_rules! derived_stat {
         #[derive(Component, Default, Debug, Clone, Copy)]
         pub struct $name;
 
-        impl Computed for $name {
-            type AdjustSources = (crate::equipment::Equipment,);
-            type InputSources = ($($input,)+);
-            type Params = NoParams;
+        impl Computeable for $name {
+            type Input = ($(&'static Final<$input>,)+);
+            type InputFilter = Or<($(Changed<Final<$input>>,)+)>;
 
-            fn base<'w, 's>(
-                inputs: <<Self::InputSources as InputSources>::QueryData as bevy::ecs::query::QueryData>::Item<'w, 's>,
-                _params: &NoParams,
+            fn compute_base<'w, 's>(
+                input: &<Self::Input as QueryData>::Item<'w, 's>,
             ) -> Value {
-                let ($($arg,)+) = inputs;
+                let ($($arg,)+) = input;
                 $body
             }
         }
@@ -257,8 +282,8 @@ impl AttributesProps {
 /// 不是单个组件，因此不用 `SceneComponent`；`NpcComp::Attributes` 直接调用这里。
 pub fn scene(props: AttributesProps) -> impl Scene {
     (
-        // `AdjustSources = (Equipment,)` 要求关系目标组件存在（可以为空集合），
-        // 否则属性重算的查询根本匹配不到这个实体。
+        // 属性重算的关系组是 `(&Equipment,)`：关系目标组件必须存在（可以为空集合），
+        // 否则重算查询根本匹配不到这个实体。
         component_scene(crate::equipment::Equipment::default()),
         bundle_scene(Level(props.level)),
         (
@@ -270,15 +295,15 @@ pub fn scene(props: AttributesProps) -> impl Scene {
             bundle_scene(Cunning::bundle(Value::from_int(props.cunning))),
         ),
         (
-            bundle_scene(Accuracy.bundle()),
-            bundle_scene(Evasion.bundle()),
-            bundle_scene(Armor.bundle()),
-            bundle_scene(PhysicalPower.bundle()),
-            bundle_scene(SpellPower.bundle()),
-            bundle_scene(MindPower.bundle()),
-            bundle_scene(PhysicalSave.bundle()),
-            bundle_scene(SpellSave.bundle()),
-            bundle_scene(MindSave.bundle()),
+            bundle_scene(Accuracy.with_final()),
+            bundle_scene(Evasion.with_final()),
+            bundle_scene(Armor.with_final()),
+            bundle_scene(PhysicalPower.with_final()),
+            bundle_scene(SpellPower.with_final()),
+            bundle_scene(MindPower.with_final()),
+            bundle_scene(PhysicalSave.with_final()),
+            bundle_scene(SpellSave.with_final()),
+            bundle_scene(MindSave.with_final()),
         ),
     )
 }
@@ -302,15 +327,15 @@ pub fn spawn_block(world: &mut World, props: AttributesProps, stats: CombatStats
         ))
         .id();
     world.entity_mut(entity).insert((
-        Accuracy.bundle(),
-        Evasion.bundle(),
-        Armor.bundle(),
-        PhysicalPower.bundle(),
-        SpellPower.bundle(),
-        MindPower.bundle(),
-        PhysicalSave.bundle(),
-        SpellSave.bundle(),
-        MindSave.bundle(),
+        Accuracy.with_final(),
+        Evasion.with_final(),
+        Armor.with_final(),
+        PhysicalPower.with_final(),
+        SpellPower.with_final(),
+        MindPower.with_final(),
+        PhysicalSave.with_final(),
+        SpellSave.with_final(),
+        MindSave.with_final(),
     ));
     entity
 }
@@ -319,26 +344,41 @@ pub fn spawn_block(world: &mut World, props: AttributesProps, stats: CombatStats
 // 调度：先主属性，再派生值，最后同步快照
 // ---------------------------------------------------------------------------
 
+/// 修正来源：装备实体上的 `Adjust<属性>`（`EquipOf` ↔ `Equipment`）。
+type EquipmentSources = (&'static crate::equipment::Equipment,);
+
+/// 通用重算系统：`ComputedMut` 收集修正 → 调用 `Computeable::compute_base` → 写 `Final`。
+fn recompute<C, R>(mut query: Query<ComputedMut<C, R>, ComputedFilter<C, R>>)
+where
+    C: Computeable,
+    R: ReadOnlyQueryData,
+    for<'w, 's> <<R as QueryData>::ReadOnly as QueryData>::Item<'w, 's>: EntityIter,
+{
+    for mut item in &mut query {
+        item.recompute();
+    }
+}
+
 /// 全部重算系统，**按依赖顺序**串成一条链。
 ///
 /// 顺序不能反：派生值读 `Final<主属性>`，读的是上一帧结束时的值。
 pub fn recompute_systems() -> ScheduleConfigs<ScheduleSystem> {
     (
-        Strength::recompute,
-        Dexterity::recompute,
-        Constitution::recompute,
-        Magic::recompute,
-        Willpower::recompute,
-        Cunning::recompute,
-        Accuracy::recompute,
-        Evasion::recompute,
-        Armor::recompute,
-        PhysicalPower::recompute,
-        SpellPower::recompute,
-        MindPower::recompute,
-        PhysicalSave::recompute,
-        SpellSave::recompute,
-        MindSave::recompute,
+        recompute::<Strength, EquipmentSources>,
+        recompute::<Dexterity, EquipmentSources>,
+        recompute::<Constitution, EquipmentSources>,
+        recompute::<Magic, EquipmentSources>,
+        recompute::<Willpower, EquipmentSources>,
+        recompute::<Cunning, EquipmentSources>,
+        recompute::<Accuracy, EquipmentSources>,
+        recompute::<Evasion, EquipmentSources>,
+        recompute::<Armor, EquipmentSources>,
+        recompute::<PhysicalPower, EquipmentSources>,
+        recompute::<SpellPower, EquipmentSources>,
+        recompute::<MindPower, EquipmentSources>,
+        recompute::<PhysicalSave, EquipmentSources>,
+        recompute::<SpellSave, EquipmentSources>,
+        recompute::<MindSave, EquipmentSources>,
         sync_combat_stats,
     )
         .chain()
@@ -399,13 +439,6 @@ pub fn sync_combat_stats(mut query: DerivedStatsView) {
     }
 }
 
-/// 保证 `NoParams` 存在（`Computed::recompute` 需要它作为 `Res` 参数）。
-pub fn ensure_params(world: &mut World) {
-    if !world.contains_resource::<NoParams>() {
-        world.insert_resource(NoParams);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -444,7 +477,6 @@ mod tests {
     #[test]
     fn recompute_chain_derives_combat_stats() {
         let mut world = World::new();
-        ensure_params(&mut world);
         let entity = spawn_block(
             &mut world,
             props(14, 12, 10, 10, 6, 10),
@@ -470,7 +502,6 @@ mod tests {
     #[test]
     fn knobs_survive_the_sync() {
         let mut world = World::new();
-        ensure_params(&mut world);
         let knobs = CombatStats {
             hardiness: 0.45,
             crit_chance: 0.2,

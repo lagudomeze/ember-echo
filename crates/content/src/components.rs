@@ -18,7 +18,7 @@ use crate::loaders::object_loader::ObjectAsset;
 // 生命 / 属性 / 阵营
 // ---------------------------------------------------------------------------
 
-// 生命/耐力/法力已迁到 `crate::vitals`（实现 `prototype::resource::Pool`）：
+// 生命/耐力/法力已迁到 `crate::vitals`（实现 `crate::resource::Pool`）：
 // 上限由主属性派生，配置不再写 `health.max`。
 
 // 主属性与等级已移出本文件：六项主属性是 `attributes` 模块的 `BaseStat` 组件，
@@ -99,7 +99,7 @@ pub enum RegenKind {
 ///
 /// **分两类字段**：
 /// - **派生值**（命中/闪避/护甲/三系强度/三系豁免）：由 [`crate::attributes`] 的
-///   `BaseStat → Computed → Final` 链算出，这里只是 `i32` 缓存（供伤害管线用整数算）。
+///   `BaseStat → Computeable → Final` 链算出，这里只是 `i32` 缓存（供伤害管线用整数算）。
 ///   配置里**不允许**写这些字段。
 /// - **旋钮**（`armor_pen` / `hardiness` / `crit_chance` / `crit_mult` / `speed`）：
 ///   没有公式，由 `combat_stats` 配置指令直接给。

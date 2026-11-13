@@ -19,8 +19,8 @@ use content::loaders::talent_loader::{
     TalentTiming, TalentVariants, TargetingSpec,
 };
 use content::loaders::variant_loader::VariantAsset;
+use content::resource::Current;
 use content::vitals::{Health, fixed_health};
-use prototype::resource::Current;
 use prototype::spatial::{Footprint, TilePos};
 
 // ---------------------------------------------------------------------------

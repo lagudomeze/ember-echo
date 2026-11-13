@@ -20,8 +20,8 @@ use content::loaders::talent_loader::{
     TalentKind, TalentKindComp, TalentLevels, TalentLevelsComp, TalentReact, TalentTargeting,
     TalentTiming, TargetingSpec,
 };
+use content::resource::Current;
 use content::vitals::{Health, fixed_health};
-use prototype::resource::Current;
 use prototype::spatial::Footprint;
 
 // ---------------------------------------------------------------------------

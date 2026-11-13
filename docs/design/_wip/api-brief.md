@@ -84,10 +84,10 @@ let dmg = Value::from_int(dice.roll(&mut rng)); // 或有保底时 max(1, ...)
 
 | 类型 | 关键签名 | 用途 |
 |---|---|---|
-| `Pool`（ZST 描述符） | `type MaxInputSources/MaxAdjustSources/MaxParams`；`fn max_base(...) -> Value`；`bundle(current)->PoolBundle<Self>`；`recompute` / `register` | 法力/耐力/HP 一类"有上限可花可恢复"的资源。`content` 若要给施法加资源消耗，先决定池子定义放 `content` 还是后续下沉 `game` |
+| `Pool`（ZST 描述符） | `Computeable`（上限公式）+ `type MaxAdjustSources`；`bundle(current)` 返回三件套 tuple；重算走 `PoolMut::recompute` | 法力/耐力/HP 一类"有上限可花可恢复"的资源。`content` 若要给施法加资源消耗，先决定池子定义放 `content` 还是后续下沉 `game` |
 | `Current<P>` | `new(Value)`、`current()`、`mut_current()` | 当前值组件 |
-| `Max<P>` / `Final<Max<P>>` | 上限标记 + 缓存最终值 | 上限计算链 |
-| `PoolBundle<P>` / `PoolView<P>` / `PoolViewMut<P>` | `current/max/ratio`；`set_current/spend(Value)->bool/restore(Value)->Value/fill/is_empty/is_full` | **施法扣费直接 `spend`**（返回 false 表示不够，别先查再扣） |
+| `Max<P>` / `Final<Max<P>>` | 上限标记（复用 `P` 的公式）+ 缓存最终值 | 上限计算链 |
+| `PoolView<P>` / `PoolViewMut<P>` / `PoolMut<P>` | `current/max/ratio`；`set_current/spend(Value)->bool/restore(Value)->Value/fill/is_empty/is_full`；`PoolMut::recompute` 重算上限并截断当前值 | **施法扣费直接 `spend`**（返回 false 表示不够，别先查再扣） |
 | `Gauge` / `GaugeValue<P>` / `GaugeView/ViewMut` | `new(current,target)`、`current/target/mut_current/mut_target`；视图 `diff/distance/is_at_target/set_current/add/set_target` | crafting 进度条、voxel 破碎累积、heat/paradox 类刻度 |
 
 坑：`Pool::recompute` 把"重算上限 + 把 current 截到上限"当成一个原子操作，不要另写 sync 系统；

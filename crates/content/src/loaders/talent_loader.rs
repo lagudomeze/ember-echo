@@ -12,6 +12,7 @@
 
 use std::io;
 
+use crate::resource::PoolMutItem;
 use bevy::asset::io::Reader;
 use bevy::asset::{AssetLoader, Handle, LoadContext};
 use bevy::ecs::query::QueryData;
@@ -20,7 +21,6 @@ use bevy::reflect::TypePath;
 use bevy::scene::{
     ResolveContext, ResolveSceneError, ResolvedScene, Scene, SceneDependencies, ScenePatch,
 };
-use prototype::resource::PoolViewMutItem;
 use prototype::value::Value;
 use serde::Deserialize;
 
@@ -192,8 +192,8 @@ impl ResourceCost {
     /// 两个池分别传入：单位可能只有其中一个（木桩没有资源池）。
     pub fn try_spend(
         &self,
-        mana: Option<&mut PoolViewMutItem<'_, '_, Mana>>,
-        stamina: Option<&mut PoolViewMutItem<'_, '_, Stamina>>,
+        mana: Option<&mut PoolMutItem<'_, '_, Mana>>,
+        stamina: Option<&mut PoolMutItem<'_, '_, Stamina>>,
         level: u8,
     ) -> bool {
         let amount = Value::from_int(self.amount(level));

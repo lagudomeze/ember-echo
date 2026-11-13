@@ -19,8 +19,8 @@ use content::loaders::talent_loader::{
     TalentLevels, TalentLevelsComp, TalentProjectile, TalentTargeting, TalentTiming, TargetShape,
     Targeting, TargetingSpec,
 };
+use content::resource::Current;
 use content::vitals::{Health, fixed_health};
-use prototype::resource::Current;
 use prototype::spatial::{Footprint, TilePos};
 use prototype::value::Factor;
 
