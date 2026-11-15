@@ -1,0 +1,143 @@
+{
+    "activeFile": "maps/example_02_island_shallow.tmx",
+    "expandedProjectPaths": [
+        "maps",
+        "."
+    ],
+    "fileStates": {
+        "concept.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "maps/demo.tmx": {
+            "scale": 2.12265625,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 319.8822230401178,
+                "y": 160.17666543982332
+            }
+        },
+        "maps/demo_concept.tmx": {
+            "scale": 2.12265625,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 319.8822230401178,
+                "y": 160.17666543982332
+            }
+        },
+        "maps/example_01_plateau.tmx": {
+            "scale": 1.7688802083333333,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 383.8586676481414,
+                "y": 192.211998527788
+            }
+        },
+        "maps/example_02_island_shallow.tmx": {
+            "scale": 2.12265625,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 319.8822230401178,
+                "y": 160.17666543982332
+            }
+        },
+        "maps/example_03_island_deep.tmx": {
+            "scale": 2,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 321,
+                "y": 162
+            }
+        },
+        "rules/01_ground_variants.tmx": {
+            "scale": 4.468749999999999,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 151.944055944056,
+                "y": 76.08391608391608
+            }
+        },
+        "rules/02_grass_bushes.tmx": {
+            "scale": 12.129464285714285,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 55.97938903202061,
+                "y": 28.030916451969087
+            }
+        },
+        "rules/03_coast_foam.tmx": {
+            "scale": 1.664828431372549,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 407.8498343761501,
+                "y": 204.22524843577477
+            }
+        },
+        "rules/03_shore_foam.tmx": {
+            "scale": 1.347718253968254,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 503.8145012881855,
+                "y": 252.27824806772173
+            }
+        },
+        "rules/04_clear_props.tmx": {
+            "scale": 12.129464285714285,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 55.97938903202061,
+                "y": 28.030916451969087
+            }
+        },
+        "rules/05_props_land.tmx": {
+            "scale": 12.129464285714285,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 55.97938903202061,
+                "y": 28.030916451969087
+            }
+        },
+        "rules/06_props_water.tmx": {
+            "scale": 12.129464285714285,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 55.97938903202061,
+                "y": 28.030916451969087
+            }
+        },
+        "special.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "terrain.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        }
+    },
+    "openFiles": [
+        "rules/01_ground_variants.tmx",
+        "concept.tsx",
+        "special.tsx",
+        "terrain.tsx",
+        "rules/02_grass_bushes.tmx",
+        "rules/03_shore_foam.tmx",
+        "maps/example_01_plateau.tmx",
+        "maps/demo_concept.tmx",
+        "maps/example_02_island_shallow.tmx"
+    ],
+    "project": "ember-echo.tiled-project",
+    "recentFiles": [
+        "rules/01_ground_variants.tmx",
+        "concept.tsx",
+        "special.tsx",
+        "terrain.tsx",
+        "rules/02_grass_bushes.tmx",
+        "rules/03_shore_foam.tmx",
+        "maps/example_01_plateau.tmx",
+        "maps/demo_concept.tmx",
+        "maps/example_02_island_shallow.tmx",
+        "maps/example_03_island_deep.tmx",
+        "maps/demo.tmx",
+        "rules/06_props_water.tmx"
+    ]
+}
