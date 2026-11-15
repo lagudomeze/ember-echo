@@ -23,7 +23,10 @@ const MAP_PATH: &str = "tiled/maps/demo.tmx";
 const SHEET_FRAME: UVec2 = UVec2::new(128, 128);
 const SHEET_COLS: u32 = 15;
 const SHEET_ROWS: u32 = 8;
-const SPRITE_SCALE: f32 = 0.75;
+/// 默认按 1:1 原生像素显示：角色帧 128px、本体约 64px（≈2 个 32px 图格高），
+/// 这样 1 美术像素 = 1 世界像素，和地图像素大小一致。`[` / `]` 可实时调。
+const DEFAULT_SPRITE_SCALE: f32 = 1.0;
+const SPRITE_SCALE_STEP: f32 = 0.25;
 /// 走一格的时间（秒）
 const STEP_SECONDS: f32 = 0.22;
 const CAST_SECONDS: f32 = 15.0 / 18.0;
@@ -144,6 +147,8 @@ struct Player {
     pos: Vec2,
     /// 地图几何就绪后，把 pos 初始化到起始格
     started: bool,
+    /// 精灵缩放（`[` / `]` 调整；1.0 = 原生像素，角色约 2 格高）
+    scale: f32,
     step: Option<Step>,
     anim: AnimKind,
     row: usize,
@@ -239,14 +244,15 @@ fn setup(
             },
         ),
         Transform {
-            translation: anchor_translation(Vec2::ZERO, anchor),
-            scale: Vec3::splat(SPRITE_SCALE),
+            translation: anchor_translation(Vec2::ZERO, anchor, DEFAULT_SPRITE_SCALE),
+            scale: Vec3::splat(DEFAULT_SPRITE_SCALE),
             ..default()
         },
         Player {
             tile: TilePos { x: 10, y: 10 },
             pos: Vec2::ZERO,
             started: false,
+            scale: DEFAULT_SPRITE_SCALE,
             step: None,
             anim: AnimKind::Idle,
             row,
@@ -266,7 +272,7 @@ fn setup(
 
     commands.spawn((
         Text::new(
-            "WASD / Arrows : step one tile (8 dirs)\nSpace / J : cast attack\nTab : auto demo on / off",
+            "WASD / Arrows : step one tile (8 dirs)\nSpace / J : cast attack\nTab : auto demo on / off\n[ / ] : sprite scale (default 1.0 = native pixels)",
         ),
         TextFont {
             font_size: 20.0.into(),
@@ -285,12 +291,12 @@ fn setup(
 /// 把「脚底世界坐标 + 帧内脚底锚点」换算成精灵中心的世界坐标。
 ///
 /// 帧是 128×128（= 4×4 个 32px 图格），帧中心 (64,64) 不是脚底；脚底在
-/// `anchor`（各方向的影子质心，y≈82..89）。缩放 SPRITE_SCALE 后：
-/// `sprite_pos = feet + (anchor - 64) * SPRITE_SCALE`（注意美术 y 向下、世界 y 向上）。
-fn anchor_translation(feet: Vec2, anchor: Vec2) -> Vec3 {
+/// `anchor`（各方向的影子质心，y≈82..89）。缩放 `scale` 后：
+/// `sprite_pos = feet + (anchor - 64) * scale`（注意美术 y 向下、世界 y 向上）。
+fn anchor_translation(feet: Vec2, anchor: Vec2, scale: f32) -> Vec3 {
     Vec3::new(
-        feet.x - (anchor.x - SHEET_FRAME.x as f32 / 2.0) * SPRITE_SCALE,
-        feet.y + (anchor.y - SHEET_FRAME.y as f32 / 2.0) * SPRITE_SCALE,
+        feet.x - (anchor.x - SHEET_FRAME.x as f32 / 2.0) * scale,
+        feet.y + (anchor.y - SHEET_FRAME.y as f32 / 2.0) * scale,
         100.0,
     )
 }
@@ -378,6 +384,14 @@ fn player_control(
         demo.auto = false;
         manual_row = Some(row_from_heading(dir.normalize_or_zero()));
     }
+    if keys.just_pressed(KeyCode::BracketLeft) {
+        player.scale = (player.scale - SPRITE_SCALE_STEP).max(SPRITE_SCALE_STEP);
+        info!("sprite scale = {:.2}", player.scale);
+    }
+    if keys.just_pressed(KeyCode::BracketRight) {
+        player.scale = (player.scale + SPRITE_SCALE_STEP).min(2.0);
+        info!("sprite scale = {:.2}", player.scale);
+    }
     if keys.just_pressed(KeyCode::Tab) {
         demo.auto = !demo.auto;
         demo.step.reset();
@@ -442,7 +456,8 @@ fn player_control(
     }
 
     // ---- 落地位置 ----
-    transform.translation = anchor_translation(player.pos, ANCHORS[player.row]);
+    transform.translation = anchor_translation(player.pos, ANCHORS[player.row], player.scale);
+    transform.scale = Vec3::splat(player.scale);
     if let Some(atlas) = &mut sprite.texture_atlas {
         atlas.index = player.row * SHEET_COLS as usize + player.frame as usize;
     }
