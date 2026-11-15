@@ -6,3 +6,17 @@ Cargo.lock.bak
 # 外部仓库克隆（仅本地研究，不入库）
 /research-env-sim/
 
+# tield/ 下是本地下载的外部素材（约 1.3GB，9 个角色包 + 压缩包），不入库；
+# 角色演示只把需要的 3 张图拷到 crates/test_tiled/assets/characters/
+/tield/1Knight/
+/tield/2Archer/
+/tield/3Wizard/
+/tield/4Paladin/
+/tield/5CamoArcher/
+/tield/6Mage/
+/tield/7DeathKnight/
+/tield/8DarkLord/
+/tield/9Longbow/
+/tield/Spritesheets/
+/tield/*.zip
+
