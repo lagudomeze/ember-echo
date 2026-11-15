@@ -322,14 +322,16 @@ app.add_plugins(DefaultPlugins.set(ImagePlugin::default_nearest()))
 commands.spawn((
     TiledMap(asset_server.load("tiled/maps/demo.tmx")),
     TilemapAnchor::Center,
-    // 等距地图必须：小 chunk + y-sort，否则前后遮挡顺序错乱（地形会显示成条纹）
-    TilemapRenderSettings { render_chunk_size: UVec2::new(1, 1), y_sort: true },
+    // 等距地图必须：y_sort + chunk 高度为 1 格（块内不排序，高度>1 会错序）
+    TilemapRenderSettings { render_chunk_size: UVec2::new(64, 1), y_sort: true },
 ));
 ```
 
 - `bevy_ecs_tiled` 0.15.x 对应 Bevy 0.20；`tiled` crate 负责解析，`bevy_ecs_tilemap` 负责渲染。
-- **等距地图必须开 `y_sort`**（并配小 chunk）。实测不开时：后面行的侧面会盖住前面行的顶面，
-  整片地形看起来像"横条纹"；diag 验证里 6×6 全泥土地图最明显。
+- **等距地图必须开 `y_sort`**，且 **chunk 高度必须是 1 格**（排序以 chunk 为单位，高度 > 1 会错序）。
+  实测不开时：后面行的侧面会盖住前面行的顶面，整片地形看起来像"横条纹"；diag 验证里 6×6 全泥土地图最明显。
+  chunk 宽度只影响 draw call 数量（`(1,1)` / `(2,1)` / `(64,1)` 渲染完全一致，20×20 地图分别是 400/200/20 个 chunk），
+  官方示例取 `(64, 1)`。
 - tileset 里的 `<grid orientation="isometric">` 只影响 Tiled 编辑器；Bevy 的等距几何由**地图**的
   `orientation/tilewidth/tileheight` 决定（插件 FAQ 里"不支持等距 tileset"指的是 tile 形状/UV 假设，
   我们这种"正交 32×32 图块贴到等距地图"的用法是正常的）。

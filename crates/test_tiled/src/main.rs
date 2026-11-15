@@ -151,7 +151,9 @@ fn setup(
         TiledMap(asset_server.load(MAP_PATH)),
         TilemapAnchor::Center,
         TilemapRenderSettings {
-            render_chunk_size: UVec2::new(1, 1),
+            // y_sort 以「块」为单位排序，所以块高度必须是 1 格；宽度随意（官方示例取 64，
+            // 每行一块，20x20 地图只有 20 个块）。
+            render_chunk_size: UVec2::new(64, 1),
             y_sort: true,
         },
     ));
