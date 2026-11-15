@@ -58,8 +58,10 @@ python crates/test_tiled/tools/tiled_pipeline.py
 
 ## Bevy 侧踩坑记录
 
-1. **等距地图必须开 y-sort**：`TilemapRenderSettings { render_chunk_size: UVec2::new(1, 1), y_sort: true }`。
+1. **等距地图必须开 y-sort**：`TilemapRenderSettings { render_chunk_size: UVec2::new(64, 1), y_sort: true }`。
    不开的话前后遮挡顺序错乱，地形会被后面行的侧面盖住，看起来像"横条纹"。
+   **chunk 高度必须是 1 格**（`y_sort` 以块为单位排序，高度 > 1 会错序）；宽度只影响 chunk 数量，
+   官方示例是 `(64, 1)`。实测 `(1,1)` / `(2,1)` / `(64,1)` 渲染完全一致（20×20 地图分别 400 / 200 / 20 个 chunk）。
 2. tileset 里的 `<grid orientation="isometric">` 只影响 Tiled 编辑器；Bevy 的等距几何由**地图**的
    `orientation/tilewidth/tileheight` 决定。
 3. 图块高度画在美术里（陆地 2 级、浅水 1 级、深水 0 级，每级 8px），Bevy 只管按格子贴图。
