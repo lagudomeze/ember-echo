@@ -1,13 +1,18 @@
-//! 等距地图 + 8 方向角色行走/施法演示。
+//! 等距地图 + 8 方向角色「按格移动」演示。
 //!
 //! 地图由 Tiled 规则集生成（见 `assets/tiled/` 与 `tools/tiled_pipeline.py`），
-//! 角色用 smallscaleint 的 HD 8 方向角色包：`assets/characters/3wizard/` 下是
-//! `Idle / Walk / CastSpell` 三张图集（每张 15 列 × 8 行，帧 128×128）。
+//! 角色用 smallscaleint 的 HD 8 方向角色包（`assets/characters/3wizard/`，
+//! 每张图集 15 列 × 8 行、帧 128×128）。
 //!
 //! 操作：
-//! - `WASD` / 方向键：8 方向移动（按方向切换整行动画）
-//! - `空格` / `J`：施法攻击（播放一次 Cast，期间锁移动）
+//! - `WASD` / 方向键：**按一下走一格**（8 方向，按格吸附；按住不放不会连续走）
+//! - `空格` / `J`：施法攻击（播放一次 CastSpell，期间不能走）
 //! - `Tab`：自动演示开 / 关（默认开）
+//!
+//! 脚底是怎么对齐的：角色图集是「带阴影」版本，每个方向的影子在图块内的位置不同
+//! （影子质心约在帧内 x=60..73、y=82..89，而帧中心是 64,64）。`ANCHORS` 表存的就是
+//! 每个方向的影子质心，`anchor_translation` 把「脚底世界坐标」换算成「精灵中心世界坐标」，
+//! 于是角色站在格子中心（菱形中心）时，影子正好落在格子上。
 //!
 //! 本文件只做表现层演示：不接战斗逻辑、不做地图碰撞、角色恒在地图上层。
 
@@ -19,15 +24,14 @@ const SHEET_FRAME: UVec2 = UVec2::new(128, 128);
 const SHEET_COLS: u32 = 15;
 const SHEET_ROWS: u32 = 8;
 const SPRITE_SCALE: f32 = 0.75;
-const WALK_SPEED: f32 = 80.0;
+/// 走一格的时间（秒）
+const STEP_SECONDS: f32 = 0.22;
 const CAST_SECONDS: f32 = 15.0 / 18.0;
-/// 角色脚底允许活动的范围（保持在小岛附近，纯演示用）。
-const MOVE_BOUNDS: Vec2 = Vec2::new(96.0, 56.0);
 
 /// 图集行 = 屏幕方向，顺时针 0=E：`E / SE / S / SW / W / NW / N / NE`。
 /// 这是把逐帧 PNG 与图集逐行做像素比对得到的，不要随意改。
 ///
-/// 每个方向的脚底锚点（帧内像素坐标，由影子质心算出），顺序同上。
+/// 每个方向的脚底锚点（帧内像素坐标，= 影子质心；帧中心是 (64,64)）。顺序同上。
 const ANCHORS: [Vec2; 8] = [
     Vec2::new(68.0, 88.0),
     Vec2::new(64.0, 89.0),
@@ -39,17 +43,22 @@ const ANCHORS: [Vec2; 8] = [
     Vec2::new(72.0, 87.0),
 ];
 
-/// 自动演示的巡逻方向（8 方向单位向量，顺序随便，转圈走就行）。
-const PATROL: [Vec2; 8] = [
-    Vec2::new(1.0, 0.0),
-    Vec2::new(1.0, 1.0),
-    Vec2::new(0.0, 1.0),
-    Vec2::new(-1.0, 1.0),
-    Vec2::new(-1.0, 0.0),
-    Vec2::new(-1.0, -1.0),
-    Vec2::new(0.0, -1.0),
-    Vec2::new(1.0, -1.0),
+/// 8 个屏幕方向对应的 **bevy 网格坐标**增量（顺序同 `ANCHORS`）。
+/// 推导：bevy 里 TilePos(a,b) 的世界坐标 = (16(a+b), 8(b-a))，屏幕 y 向下取反，
+/// 所以「屏幕向东」= a+1、b-1，等等。
+const STEPS: [(i32, i32); 8] = [
+    (1, 1),   // E
+    (1, 0),   // SE
+    (1, -1),  // S
+    (0, -1),  // SW
+    (-1, -1), // W
+    (-1, 0),  // NW
+    (-1, 1),  // N
+    (0, 1),   // NE
 ];
+
+/// 自动演示的巡逻方向（行号），绕着走一圈。
+const PATROL: [usize; 8] = [1, 2, 3, 4, 5, 6, 7, 0];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum AnimKind {
@@ -90,9 +99,52 @@ impl CharacterAssets {
     }
 }
 
+/// 地图加载完成后缓存下来的几何信息，用于把 TilePos 换算成世界坐标。
+#[derive(Resource)]
+struct MapGeometry {
+    map_size: TilemapSize,
+    grid: TilemapGridSize,
+    tile_size: TilemapTileSize,
+    map_type: TilemapType,
+}
+
+impl MapGeometry {
+    fn tile_world(&self, tile: TilePos) -> Vec2 {
+        tile.center_in_world(
+            &self.map_size,
+            &self.grid,
+            &self.tile_size,
+            &self.map_type,
+            &TilemapAnchor::Center,
+        )
+    }
+
+    fn clamp_tile(&self, tile: TilePos) -> TilePos {
+        TilePos {
+            x: tile.x.min(self.map_size.x.saturating_sub(1)),
+            y: tile.y.min(self.map_size.y.saturating_sub(1)),
+        }
+    }
+}
+
+#[derive(Resource)]
+struct MapHandle(Handle<TiledMapAsset>);
+
+struct Step {
+    from: Vec2,
+    to: Vec2,
+    target: TilePos,
+    elapsed: f32,
+}
+
 #[derive(Component)]
 struct Player {
+    tile: TilePos,
+    /// 脚底世界坐标（移动中会插值，最终等于格子中心）
     pos: Vec2,
+    /// 地图几何就绪后，把 pos 初始化到起始格
+    started: bool,
+    step: Option<Step>,
     anim: AnimKind,
     row: usize,
     frame: u32,
@@ -103,9 +155,8 @@ struct Player {
 #[derive(Resource)]
 struct DemoMode {
     auto: bool,
-    retarget: Timer,
+    step: Timer,
     attack: Timer,
-    heading: Vec2,
     cursor: usize,
 }
 
@@ -115,7 +166,7 @@ fn main() {
             DefaultPlugins
                 .set(WindowPlugin {
                     primary_window: Some(Window {
-                        title: "Ember Echo · Tiled 等距地图 + 8 方向角色（WASD 移动 / 空格攻击 / Tab 自动演示）"
+                        title: "Ember Echo · 等距地图 + 8 方向角色（WASD 走一格 / 空格攻击 / Tab 自动演示）"
                             .into(),
                         resolution: WindowResolution::new(1280, 720),
                         ..default()
@@ -126,8 +177,11 @@ fn main() {
                 .set(ImagePlugin::default_nearest()),
         )
         .add_plugins(TiledPlugin::default())
-        .add_systems(Startup, setup)
-        .add_systems(Update, (player_control, animate_player).chain())
+        .add_systems(
+            Startup,
+            setup,
+        )
+        .add_systems(Update, (cache_map_geometry, player_control, animate_player).chain())
         .run();
 }
 
@@ -146,17 +200,18 @@ fn setup(
     ));
 
     // 地图：Tiled 规则集生成的成品
-    // 等距地图必须开 y-sort + 小 chunk，否则前后遮挡顺序错乱（地形会出现"条纹"）。
+    // 等距地图必须：y_sort + chunk 高度为 1 格（y_sort 以块为单位排序，高度>1 会错序）
+    let map_handle: Handle<TiledMapAsset> = asset_server.load(MAP_PATH);
     commands.spawn((
-        TiledMap(asset_server.load(MAP_PATH)),
+        TiledMap(map_handle.clone()),
         TilemapAnchor::Center,
         TilemapRenderSettings {
-            // y_sort 以「块」为单位排序，所以块高度必须是 1 格；宽度随意（官方示例取 64，
-            // 每行一块，20x20 地图只有 20 个块）。
+            // y 必须为 1（块内不排序）；宽度只影响 chunk 数量，官方示例取 64
             render_chunk_size: UVec2::new(64, 1),
             y_sort: true,
         },
     ));
+    commands.insert_resource(MapHandle(map_handle));
 
     // 角色：一张布局给三套图集共用（都是 15x8、128x128）
     let layout = atlas_layouts.add(TextureAtlasLayout::from_grid(
@@ -172,7 +227,7 @@ fn setup(
         cast: asset_server.load("characters/3wizard/CastSpell.png"),
         layout,
     };
-    // 初始朝南（面向镜头）
+    // 初始朝南（面向镜头），站在地图中间附近的一格
     let row = 2;
     let anchor = ANCHORS[row];
     commands.spawn((
@@ -189,7 +244,10 @@ fn setup(
             ..default()
         },
         Player {
+            tile: TilePos { x: 10, y: 10 },
             pos: Vec2::ZERO,
+            started: false,
+            step: None,
             anim: AnimKind::Idle,
             row,
             frame: 0,
@@ -201,15 +259,14 @@ fn setup(
 
     commands.insert_resource(DemoMode {
         auto: true,
-        retarget: Timer::from_seconds(1.6, TimerMode::Repeating),
-        attack: Timer::from_seconds(3.4, TimerMode::Repeating),
-        heading: Vec2::new(1.0, 0.0),
+        step: Timer::from_seconds(0.8, TimerMode::Repeating),
+        attack: Timer::from_seconds(3.2, TimerMode::Repeating),
         cursor: 0,
     });
 
     commands.spawn((
         Text::new(
-            "WASD / Arrows : move (8 dirs)\nSpace / J : cast attack\nTab : auto demo on / off",
+            "WASD / Arrows : step one tile (8 dirs)\nSpace / J : cast attack\nTab : auto demo on / off",
         ),
         TextFont {
             font_size: 20.0.into(),
@@ -225,7 +282,11 @@ fn setup(
     ));
 }
 
-/// 把「脚底世界坐标 + 帧内锚点」换算成精灵中心的世界坐标。
+/// 把「脚底世界坐标 + 帧内脚底锚点」换算成精灵中心的世界坐标。
+///
+/// 帧是 128×128（= 4×4 个 32px 图格），帧中心 (64,64) 不是脚底；脚底在
+/// `anchor`（各方向的影子质心，y≈82..89）。缩放 SPRITE_SCALE 后：
+/// `sprite_pos = feet + (anchor - 64) * SPRITE_SCALE`（注意美术 y 向下、世界 y 向上）。
 fn anchor_translation(feet: Vec2, anchor: Vec2) -> Vec3 {
     Vec3::new(
         feet.x - (anchor.x - SHEET_FRAME.x as f32 / 2.0) * SPRITE_SCALE,
@@ -234,97 +295,144 @@ fn anchor_translation(feet: Vec2, anchor: Vec2) -> Vec3 {
     )
 }
 
-/// 移动方向 -> 图集行号（0=E，顺时针每 45° 一行）。
+/// 移动方向（世界向量）-> 图集行号（0=E，顺时针每 45° 一行）。
 fn row_from_heading(heading: Vec2) -> usize {
     // 屏幕 y 向下 = 图集里的“南”，Bevy 世界 y 向上，所以取 -y 再算角度。
     let angle = (-heading.y).atan2(heading.x).to_degrees().rem_euclid(360.0);
     ((angle / 45.0).round() as usize) % SHEET_ROWS as usize
 }
 
+fn cache_map_geometry(
+    map: Res<MapHandle>,
+    assets: Res<Assets<TiledMapAsset>>,
+    existing: Option<Res<MapGeometry>>,
+    mut commands: Commands,
+) {
+    if existing.is_some() {
+        return;
+    }
+    let Some(map_asset) = assets.get(&map.0) else {
+        return;
+    };
+    commands.insert_resource(MapGeometry {
+        map_size: map_asset.tilemap_size,
+        grid: grid_size_from_map(&map_asset.map),
+        tile_size: map_asset.largest_tile_size,
+        map_type: tilemap_type_from_map(&map_asset.map),
+    });
+}
+
 fn player_control(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     assets: Res<CharacterAssets>,
+    geometry: Option<Res<MapGeometry>>,
     mut demo: ResMut<DemoMode>,
     mut query: Query<(&mut Player, &mut Transform, &mut Sprite)>,
 ) {
     let Ok((mut player, mut transform, mut sprite)) = query.single_mut() else {
         return;
     };
+    let Some(geometry) = geometry else {
+        return;
+    };
     let dt = time.delta_secs();
 
-    // ---- 手动输入 ----
-    let mut heading = Vec2::ZERO;
-    if keys.pressed(KeyCode::KeyW) || keys.pressed(KeyCode::ArrowUp) {
-        heading.y += 1.0;
+    // 地图资源就绪后，把角色放到起始格中心
+    if !player.started {
+        player.pos = geometry.tile_world(player.tile);
+        player.started = true;
     }
-    if keys.pressed(KeyCode::KeyS) || keys.pressed(KeyCode::ArrowDown) {
-        heading.y -= 1.0;
+
+    // ---- 施法计时 ----
+    if player.cast_left > 0.0 {
+        player.cast_left -= dt;
     }
-    if keys.pressed(KeyCode::KeyA) || keys.pressed(KeyCode::ArrowLeft) {
-        heading.x -= 1.0;
+
+    // ---- 手动输入：按一下走一格（just_pressed，按住不连续走）----
+    let mut dir = Vec2::ZERO;
+    if keys.any_pressed([KeyCode::KeyW, KeyCode::ArrowUp]) {
+        dir.y += 1.0;
     }
-    if keys.pressed(KeyCode::KeyD) || keys.pressed(KeyCode::ArrowRight) {
-        heading.x += 1.0;
+    if keys.any_pressed([KeyCode::KeyS, KeyCode::ArrowDown]) {
+        dir.y -= 1.0;
     }
-    let manual_heading = heading.normalize_or_zero();
-    if manual_heading != Vec2::ZERO {
+    if keys.any_pressed([KeyCode::KeyA, KeyCode::ArrowLeft]) {
+        dir.x -= 1.0;
+    }
+    if keys.any_pressed([KeyCode::KeyD, KeyCode::ArrowRight]) {
+        dir.x += 1.0;
+    }
+    let moving_key = keys.any_just_pressed([
+        KeyCode::KeyW,
+        KeyCode::KeyA,
+        KeyCode::KeyS,
+        KeyCode::KeyD,
+        KeyCode::ArrowUp,
+        KeyCode::ArrowDown,
+        KeyCode::ArrowLeft,
+        KeyCode::ArrowRight,
+    ]);
+    let mut manual_row = None;
+    if moving_key && dir != Vec2::ZERO {
         demo.auto = false;
-        demo.heading = manual_heading;
+        manual_row = Some(row_from_heading(dir.normalize_or_zero()));
     }
     if keys.just_pressed(KeyCode::Tab) {
         demo.auto = !demo.auto;
-        demo.retarget.reset();
+        demo.step.reset();
         demo.attack.reset();
     }
-    let attack_pressed = keys.just_pressed(KeyCode::Space) || keys.just_pressed(KeyCode::KeyJ);
+    let mut attack_request = keys.just_pressed(KeyCode::Space) || keys.just_pressed(KeyCode::KeyJ);
 
     // ---- 自动演示 ----
-    let mut attack_request = attack_pressed;
+    let mut auto_row = None;
     if demo.auto {
-        demo.retarget.tick(time.delta());
+        demo.step.tick(time.delta());
         demo.attack.tick(time.delta());
-        if demo.retarget.just_finished() {
+        if demo.step.just_finished() {
             demo.cursor = (demo.cursor + 1) % PATROL.len();
-            // 每走三步停一下，观感更像在巡逻
-            demo.heading = if demo.cursor.is_multiple_of(3) {
-                Vec2::ZERO
-            } else {
-                PATROL[demo.cursor].normalize()
-            };
+            // 每走三步停一下，像在巡逻
+            if !demo.cursor.is_multiple_of(3) {
+                auto_row = Some(PATROL[demo.cursor]);
+            }
         }
         if demo.attack.just_finished() {
             attack_request = true;
         }
     }
-    let move_heading = if demo.auto {
-        demo.heading
-    } else {
-        manual_heading
-    };
 
-    // ---- 施法：按一次播完整段，期间锁移动 ----
-    if attack_request && player.cast_left <= 0.0 && player.anim != AnimKind::Cast {
+    // ---- 施法：播完之前不能移动 ----
+    if attack_request && player.cast_left <= 0.0 && player.step.is_none() {
         player.cast_left = CAST_SECONDS;
         switch_anim(&mut player, &mut sprite, &assets, AnimKind::Cast);
     }
-    if player.cast_left > 0.0 {
-        player.cast_left -= dt;
+
+    // ---- 起步：一次一格 ----
+    if let Some(row) = manual_row.or(auto_row)
+        && player.cast_left <= 0.0
+        && player.step.is_none()
+    {
+        start_step(&mut player, &geometry, row);
     }
 
-    // ---- 移动与朝向 ----
-    if player.cast_left <= 0.0 && move_heading != Vec2::ZERO {
-        player.pos = (player.pos + move_heading * WALK_SPEED * dt).clamp(-MOVE_BOUNDS, MOVE_BOUNDS);
-        let row = row_from_heading(move_heading);
-        if row != player.row {
-            player.row = row;
+    // ---- 推进这一步的插值 ----
+    if let Some(mut step) = player.step.take() {
+        step.elapsed += dt;
+        let t = (step.elapsed / STEP_SECONDS).clamp(0.0, 1.0);
+        player.pos = step.from.lerp(step.to, t);
+        if t >= 1.0 {
+            player.tile = step.target;
+            player.pos = step.to;
+        } else {
+            player.step = Some(step);
         }
     }
 
     // ---- 选择动画 ----
     let want = if player.cast_left > 0.0 {
         AnimKind::Cast
-    } else if move_heading != Vec2::ZERO {
+    } else if player.step.is_some() {
         AnimKind::Walk
     } else {
         AnimKind::Idle
@@ -338,6 +446,25 @@ fn player_control(
     if let Some(atlas) = &mut sprite.texture_atlas {
         atlas.index = player.row * SHEET_COLS as usize + player.frame as usize;
     }
+}
+
+/// 朝 `row` 方向走一格（目标格被地图边界裁掉时就不动）。
+fn start_step(player: &mut Player, geometry: &MapGeometry, row: usize) {
+    let (da, db) = STEPS[row];
+    let target = geometry.clamp_tile(TilePos {
+        x: (player.tile.x as i32 + da).max(0) as u32,
+        y: (player.tile.y as i32 + db).max(0) as u32,
+    });
+    if target == player.tile {
+        return;
+    }
+    player.row = row;
+    player.step = Some(Step {
+        from: player.pos,
+        to: geometry.tile_world(target),
+        target,
+        elapsed: 0.0,
+    });
 }
 
 fn switch_anim(player: &mut Player, sprite: &mut Sprite, assets: &CharacterAssets, kind: AnimKind) {
