@@ -357,16 +357,16 @@ fn player_control(
 
     // ---- 手动输入：按一下走一格（just_pressed，按住不连续走）----
     let mut dir = Vec2::ZERO;
-    if keys.any_pressed([KeyCode::KeyW, KeyCode::ArrowUp]) {
+    if keys.any_pressed([KeyCode::KeyA, KeyCode::ArrowUp]) {
         dir.y += 1.0;
     }
-    if keys.any_pressed([KeyCode::KeyS, KeyCode::ArrowDown]) {
+    if keys.any_pressed([KeyCode::KeyD, KeyCode::ArrowDown]) {
         dir.y -= 1.0;
     }
-    if keys.any_pressed([KeyCode::KeyA, KeyCode::ArrowLeft]) {
+    if keys.any_pressed([KeyCode::KeyW, KeyCode::ArrowLeft]) {
         dir.x -= 1.0;
     }
-    if keys.any_pressed([KeyCode::KeyD, KeyCode::ArrowRight]) {
+    if keys.any_pressed([KeyCode::KeyS, KeyCode::ArrowRight]) {
         dir.x += 1.0;
     }
     let moving_key = keys.any_just_pressed([
