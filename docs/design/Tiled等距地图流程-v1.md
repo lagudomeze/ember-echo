@@ -313,23 +313,44 @@ cargo run -p test_tiled
 
 ## 7. Bevy 侧
 
-`crates/test_tiled/src/main.rs` 只有两件事：
+`crates/test_tiled/src/main.rs` 负责三件事：加载地图、spawn 相机、驱动一个 8 方向角色。
 
 ```rust
 app.add_plugins(DefaultPlugins.set(ImagePlugin::default_nearest()))
    .add_plugins(TiledPlugin::default());
 
-commands.spawn((TiledMap(asset_server.load("tiled/maps/demo.tmx")), TilemapAnchor::Center));
+commands.spawn((
+    TiledMap(asset_server.load("tiled/maps/demo.tmx")),
+    TilemapAnchor::Center,
+    // 等距地图必须：小 chunk + y-sort，否则前后遮挡顺序错乱（地形会显示成条纹）
+    TilemapRenderSettings { render_chunk_size: UVec2::new(1, 1), y_sort: true },
+));
 ```
 
 - `bevy_ecs_tiled` 0.15.x 对应 Bevy 0.20；`tiled` crate 负责解析，`bevy_ecs_tilemap` 负责渲染。
+- **等距地图必须开 `y_sort`**（并配小 chunk）。实测不开时：后面行的侧面会盖住前面行的顶面，
+  整片地形看起来像"横条纹"；diag 验证里 6×6 全泥土地图最明显。
+- tileset 里的 `<grid orientation="isometric">` 只影响 Tiled 编辑器；Bevy 的等距几何由**地图**的
+  `orientation/tilewidth/tileheight` 决定（插件 FAQ 里"不支持等距 tileset"指的是 tile 形状/UV 假设，
+  我们这种"正交 32×32 图块贴到等距地图"的用法是正常的）。
 - 资源路径：`.tmx` 在 `assets/tiled/maps/`，`.tsx` 在 `assets/tiled/`，图集在
   `assets/spritesheet.png`；`.tsx` 里写 `../spritesheet.png`，插件按"相对 tmx/tsx 的父目录"
   解析后交给 AssetServer，能正常读到（**这个相对路径约定不要在 Tiled 里改成绝对路径**）。
 - 高度是**画在图块里的**，插件只管按格子贴图；不需要额外的 z 偏移或高度逻辑。
-- 等距地图的格子尺寸、y-sort、锚点偏移都由插件按 tmx 自动处理，不需要手写 `TilemapBundle`。
 - 运行时 `Concept` 层是隐藏的，Bevy 不会渲染它；如果以后要读概念层做逻辑（碰撞/寻路），
   在 `MapCreated` 事件里用 `TiledMapStorage` 拿层和 tile 数据即可。
+
+### 7.1 8 方向角色演示（`assets/characters/`）
+
+- 素材：smallscaleint 的 HD 8 方向角色包，`Idle / Walk / CastSpell` 各一张 1920×1024 图集
+  （15 列 × 8 行、帧 128×128），行序 **E/SE/S/SW/W/NW/N/NE**（逐帧 PNG 比对得出）。
+- 角色是独立 `Sprite`，按 `WASD/方向键` 8 向移动、`空格/J` 施法、`Tab` 切自动演示。
+- 每个方向脚底锚点不同（影子在帧内位置有偏差），代码里按方向查 `ANCHORS` 表定位，否则换方向会跳。
+- 目前只做表现层：角色 z 高于地图（不做 y-sort 遮挡）、不接碰撞/寻路。
+
+| 行走 | 施法（CastSpell 带火焰） |
+|---|---|
+| ![walk](_wip/character-demo/walk.png) | ![cast](_wip/character-demo/cast.png) |
 
 ---
 

@@ -241,6 +241,12 @@ def build_concept_tiles_png(path: Path) -> None:
 
 
 def build_terrain_tsx() -> None:
+    """地形图块集。
+
+    图块集声明为 isometric 网格只是给 Tiled 编辑器看的（码放预览更直观）；
+    Bevy 侧真正决定等距几何的是 **地图**（orientation=isometric + tilewidth/tileheight），
+    所以 tileset 的 grid 不影响 bevy_ecs_tiled 渲染。
+    """
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<tileset version="1.10" tiledversion="{TILED_VERSION}" name="terrain" tilewidth="32" tileheight="32" tilecount="121" columns="11">',
