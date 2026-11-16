@@ -71,9 +71,9 @@ cargo run -p test_tiled
   注意 bevy 的 `TilePos.y` 是**翻转**的（`tiled_y = 地图高度 - 1 - bevy_y`，bevy_ecs_tiled 的约定），
   所以看标签请以 Tiled 坐标为准（和 Tiled 编辑器一致）。
 
-| 调试叠加层（每格边框 + Tiled 坐标） |
-|---|
-| ![overlay](../../docs/design/_wip/character-demo/overlay.png) |
+| 调试叠加层（每格边框 + Tiled 坐标） | 角色 sprite 帧边框（H） |
+|---|---|
+| ![overlay](../../docs/design/_wip/character-demo/overlay.png) | ![sprite frame](../../docs/design/_wip/character-demo/sprite_frame.png) |
 
 | 行走 | 施法 |
 |---|---|
