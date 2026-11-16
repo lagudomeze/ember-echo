@@ -65,6 +65,24 @@ impl MapGeometry {
         ) * self.world_scale
     }
 
+    /// 地图尺寸（宽、高，单位：格）。
+    pub fn bounds(&self) -> (u32, u32) {
+        (self.map_size.x, self.map_size.y)
+    }
+
+    /// 一个格子的等距菱形尺寸（世界像素，已乘 world_scale）。
+    pub fn tile_diamond(&self) -> Vec2 {
+        Vec2::new(self.grid.x, self.grid.y) * self.world_scale
+    }
+
+    /// bevy 的 TilePos -> Tiled 坐标（bevy_ecs_tiled 会翻转 y 轴）。
+    pub fn tiled_coords(&self, tile: TilePos) -> (u32, u32) {
+        (
+            tile.x,
+            self.map_size.y.saturating_sub(1).saturating_sub(tile.y),
+        )
+    }
+
     /// 把格子坐标夹到地图范围内。
     pub fn clamp_tile(&self, tile: TilePos) -> TilePos {
         TilePos {

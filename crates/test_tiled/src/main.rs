@@ -27,6 +27,7 @@
 
 mod character;
 mod controller;
+mod debug_overlay;
 mod map;
 mod movement;
 
@@ -37,6 +38,7 @@ use bevy_tweening::{AnimationSystem, TweeningPlugin};
 
 use character::CharacterPlugin;
 use controller::ControllerPlugin;
+use debug_overlay::DebugOverlayPlugin;
 use map::MapPlugin;
 use movement::MovementPlugin;
 
@@ -90,6 +92,7 @@ fn main() {
             CharacterPlugin,
             MovementPlugin,
             ControllerPlugin,
+            DebugOverlayPlugin,
         ))
         .add_systems(Startup, spawn_hud_text)
         .run();
@@ -99,7 +102,7 @@ fn main() {
 fn spawn_hud_text(mut commands: Commands) {
     commands.spawn((
         Text::new(
-            "WASD / Arrows : step one tile (8 dirs)\nSpace / J : cast attack\nTab : auto demo on / off\n[ / ] : sprite scale (default 1.0 = native pixels)",
+            "WASD / Arrows : step one tile (8 dirs)\nSpace / J : cast attack\nTab : auto demo on / off\n[ / ] : sprite scale (default 1.0 = native pixels)\nG : tile grid + coordinates",
         ),
         TextFont {
             font_size: 20.0.into(),
