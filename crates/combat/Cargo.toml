@@ -8,13 +8,17 @@ publish.workspace = true
 description = "战斗判定：概率 / 对抗 / 强度倍率（纯逻辑）"
 
 [dependencies]
+adjust = { path = "../adjust" }
+bevy_ecs.workspace = true
 rand.workspace = true
+recompute = { path = "../recompute" }
+resource = { path = "../resource" }
 value = { path = "../value" }
 
 [dev-dependencies]
-adjust = { path = "../adjust" }
-bevy_ecs.workspace = true
-recompute = { path = "../recompute" }
+bevy_app.workspace = true
+bevy_asset.workspace = true
+bevy_scene = "0.20"
 
 [lints]
 workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "resource"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "资源池与刻度（Pool / Gauge）"
+
+[dependencies]
+adjust = { path = "../adjust" }
+bevy_ecs.workspace = true
+recompute = { path = "../recompute" }
+value = { path = "../value" }
+
+[lints]
+workspace = true
