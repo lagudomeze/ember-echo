@@ -313,11 +313,14 @@ cargo run -p test_tiled
 
 ## 7. Bevy 侧
 
-`crates/test_tiled/src/main.rs` 负责三件事：加载地图、spawn 相机、驱动一个 8 方向角色。
+`crates/test_tiled/src/` 按职责拆成四个插件：`map`（地图加载 + 格子 ↔ 世界坐标）、`character`
+（角色资产 / 实体层级 / 帧动画）、`movement`（按格移动）、`controller`（键盘输入 + 自动演示）；
+`main.rs` 只做 App 组装。系统按 `DemoSet::{Input, Intent, CastIntent, Completion, Sync}` 排序。
 
 ```rust
 app.add_plugins(DefaultPlugins.set(ImagePlugin::default_nearest()))
-   .add_plugins(TiledPlugin::default());
+   .add_plugins(TiledPlugin::default())
+   .add_plugins(TweeningPlugin);
 
 commands.spawn((
     TiledMap(asset_server.load("tiled/maps/demo.tmx")),
@@ -341,6 +344,11 @@ commands.spawn((
 - 高度是**画在图块里的**，插件只管按格子贴图；不需要额外的 z 偏移或高度逻辑。
 - 运行时 `Concept` 层是隐藏的，Bevy 不会渲染它；如果以后要读概念层做逻辑（碰撞/寻路），
   在 `MapCreated` 事件里用 `TiledMapStorage` 拿层和 tile 数据即可。
+- 角色的**位移和帧动画都由 `bevy_tweening` 0.17 驱动**：位移用 `Tween<Transform>` +
+  `TransformPositionLens`（0.22s/格），帧动画用自定义 `Lens<Sprite>`（按播放比例取整选帧；
+  Idle/Walk 用 `RepeatCount::Infinite` 循环，Cast 播一次、由 `AnimCompletedEvent` 收尾）。
+  `bevy_tweening` 每个实体只能挂一个 `TweenAnim`（一个动画实例只针对一个目标组件），
+  所以角色拆成「根节点（位移写 `Transform`）+ 精灵子实体（帧动画写 `Sprite`）」两个实体。
 
 ### 7.1 8 方向角色演示（`assets/characters/`）
 

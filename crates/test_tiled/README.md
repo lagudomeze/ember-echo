@@ -14,7 +14,11 @@
 | `assets/tiled/` | Tiled 项目：概念图块集、规则地图、样板地图 |
 | `tools/tiled_pipeline.py` | 生成 `assets/tiled/` 下所有 tsx/tmx/规则（含布局自检 + 参考实现） |
 | `assets/characters/3wizard/` | 8 方向角色图集：`Idle / Walk / CastSpell`（128×128 帧，15 列 × 8 行） |
-| `src/main.rs` | `bevy_ecs_tiled` 加载 `demo.tmx` + 角色移动/攻击演示 |
+| `src/main.rs` | App 组装：插件、HUD、`DemoSet` 系统顺序 |
+| `src/map.rs` | `MapPlugin`：地图加载、`MapGeometry`（格子 ↔ 世界坐标） |
+| `src/character.rs` | `CharacterPlugin`：角色资产、实体层级、`bevy_tweening` 帧动画 |
+| `src/movement.rs` | `MovementPlugin`：按格移动（`Tween<Transform>`）、落格 |
+| `src/controller.rs` | `ControllerPlugin`：键盘输入、自动演示（只产意图消息） |
 
 ## 跑起来
 
@@ -33,6 +37,21 @@ cargo run -p test_tiled
 
 移动是**格子制**的：每次按键把角色从当前 `TilePos` 挪到 8 邻域之一，用 0.22s 插值过去，
 落地时脚底正好落在目标格的菱形中心（世界坐标用 `TilePos::center_in_world` + `TilemapAnchor::Center` 算）。
+
+## 实现结构（ECS / bevy_tweening）
+
+按职责拆成四个 `Plugin`，系统用 `DemoSet` 排序：
+`Input`（读输入/自动演示）→ `Intent`（起位移 tween）→ `CastIntent`（起施法）→ `AnimationUpdate`（tween 推进）→
+`Completion`（tween 完成收尾）→ `Sync`（同步精灵偏移与帧动画）。
+
+- **位移动画**：`Tween<Transform>` + `TransformPositionLens`，每格 0.22s；完成事件把逻辑格子落到目标格。
+- **帧动画**：自定义 `Lens<Sprite>` 按播放比例取整选帧（图集 index = `row * 15 + frame`）；
+  Idle/Walk 用 `RepeatCount::Infinite` 循环，Cast 播一次，靠 `AnimCompletedEvent` 收尾。
+- **实体层级**：根节点（`Character`，逻辑格子/朝向/缩放）挂子实体（`CharacterSprite`，真正渲染 `Sprite`）。
+  因为 `bevy_tweening` 每个实体只能挂一个 `TweenAnim`，位移要写 `Transform`、帧动画要写 `Sprite`，
+  拆成父子两个实体后两个 tween 可以同时跑；脚底锚点偏移放在子实体的 `Transform` 上。
+- 输入/自动演示只写意图消息（`MoveRequest` / `CastRequest`），起步、落格、施法状态机都在 ECS 系统里，
+  手动操作和自动演示走完全相同的规则。
 
 | 行走 | 施法 |
 |---|---|
