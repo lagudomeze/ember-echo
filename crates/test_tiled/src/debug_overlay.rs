@@ -11,13 +11,16 @@ use bevy::prelude::*;
 use bevy_ecs_tiled::prelude::TilePos;
 
 use crate::DemoSet;
-use crate::character::Character;
+use crate::character::{Character, CharacterSprite, SHEET_FRAME};
 use crate::map::{MainCamera, MapGeometry};
 
 /// 叠加层状态（`G` 切换）。
 #[derive(Resource)]
 pub struct OverlayState {
+    /// 格子边框 + 坐标标签（G）。
     pub visible: bool,
+    /// 角色 sprite 的帧边框 + 脚底标记（H）。
+    pub sprite_frame: bool,
     /// 坐标标签根实体（地图几何就绪后 spawn 一次）。
     labels: Option<Entity>,
 }
@@ -26,6 +29,7 @@ impl Default for OverlayState {
     fn default() -> Self {
         Self {
             visible: true,
+            sprite_frame: true,
             labels: None,
         }
     }
@@ -53,6 +57,7 @@ impl Plugin for DebugOverlayPlugin {
                         .chain()
                         .in_set(DemoSet::Sync),
                     draw_tile_borders.in_set(DemoSet::Sync),
+                    draw_sprite_frame.in_set(DemoSet::Sync),
                     update_tile_info.in_set(DemoSet::Sync),
                 ),
             );
@@ -62,6 +67,9 @@ impl Plugin for DebugOverlayPlugin {
 fn toggle_overlay(keys: Res<ButtonInput<KeyCode>>, mut overlay: ResMut<OverlayState>) {
     if keys.just_pressed(KeyCode::KeyG) {
         overlay.visible = !overlay.visible;
+    }
+    if keys.just_pressed(KeyCode::KeyH) {
+        overlay.sprite_frame = !overlay.sprite_frame;
     }
 }
 
@@ -154,6 +162,48 @@ fn draw_tile_borders(
     }
 }
 
+/// 角色 sprite 的 128×128 帧边框 + 脚底标记（H 开关）。
+fn draw_sprite_frame(
+    mut gizmos: Gizmos,
+    overlay: Res<OverlayState>,
+    characters: Query<&GlobalTransform, (With<Character>, Without<CharacterSprite>)>,
+    sprites: Query<&GlobalTransform, With<CharacterSprite>>,
+) {
+    if !overlay.sprite_frame {
+        return;
+    }
+    let (Ok(feet), Ok(sprite)) = (characters.single(), sprites.single()) else {
+        return;
+    };
+    let feet = feet.translation().truncate();
+    let center = sprite.translation().truncate();
+    let scale = sprite.scale().x;
+    let half = SHEET_FRAME.as_vec2() * scale * 0.5;
+    let frame = Color::srgba(1.0, 0.95, 0.2, 0.9);
+    let corners = [
+        center + Vec2::new(-half.x, half.y),
+        center + Vec2::new(half.x, half.y),
+        center + Vec2::new(half.x, -half.y),
+        center + Vec2::new(-half.x, -half.y),
+        center + Vec2::new(-half.x, half.y),
+    ];
+    gizmos.linestrip_2d(corners, frame);
+
+    // 脚底（= 格子菱形中心）画一个红色十字
+    let cross = 6.0;
+    let foot_color = Color::srgb(1.0, 0.2, 0.2);
+    gizmos.line_2d(
+        feet + Vec2::new(-cross, 0.0),
+        feet + Vec2::new(cross, 0.0),
+        foot_color,
+    );
+    gizmos.line_2d(
+        feet + Vec2::new(0.0, -cross),
+        feet + Vec2::new(0.0, cross),
+        foot_color,
+    );
+}
+
 fn spawn_tile_info_text(mut commands: Commands) {
     commands.spawn((
         Text::new(""),
@@ -194,7 +244,7 @@ fn update_tile_info(
         _ => 1.0,
     };
     text.0 = format!(
-        "tile  bevy=({}, {})   tiled=({}, {})   zoom={:.1}x   [G] grid / coords   [- =] (Z / X) zoom",
+        "tile  bevy=({}, {})   tiled=({}, {})   zoom={:.1}x   [G] grid  [H] sprite frame  [- =] (Z / X) zoom",
         character.tile.x, character.tile.y, tx, ty, zoom
     );
 }
