@@ -12,7 +12,7 @@ use bevy_ecs_tiled::prelude::TilePos;
 
 use crate::DemoSet;
 use crate::character::Character;
-use crate::map::MapGeometry;
+use crate::map::{MainCamera, MapGeometry};
 
 /// 叠加层状态（`G` 切换）。
 #[derive(Resource)]
@@ -176,6 +176,7 @@ fn spawn_tile_info_text(mut commands: Commands) {
 fn update_tile_info(
     geometry: Option<Res<MapGeometry>>,
     characters: Query<&Character>,
+    cameras: Query<&Projection, With<MainCamera>>,
     mut texts: Query<&mut Text, With<TileInfoText>>,
 ) {
     let Some(geometry) = geometry else {
@@ -188,8 +189,12 @@ fn update_tile_info(
         return;
     };
     let (tx, ty) = geometry.tiled_coords(character.tile);
+    let zoom = match cameras.single() {
+        Ok(Projection::Orthographic(orthographic)) => 1.0 / orthographic.scale,
+        _ => 1.0,
+    };
     text.0 = format!(
-        "tile  bevy=({}, {})   tiled=({}, {})   [G] grid + coords",
-        character.tile.x, character.tile.y, tx, ty
+        "tile  bevy=({}, {})   tiled=({}, {})   zoom={:.1}x   [G] grid / coords   [- =] (Z / X) zoom",
+        character.tile.x, character.tile.y, tx, ty, zoom
     );
 }

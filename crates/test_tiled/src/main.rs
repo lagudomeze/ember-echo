@@ -102,7 +102,7 @@ fn main() {
 fn spawn_hud_text(mut commands: Commands) {
     commands.spawn((
         Text::new(
-            "WASD / Arrows : step one tile (8 dirs)\nSpace / J : cast attack\nTab : auto demo on / off\n[ / ] : sprite scale (default 1.0 = native pixels)\nG : tile grid + coordinates",
+            "WASD / Arrows : step one tile (8 dirs)\nSpace / J : cast attack\nTab : auto demo on / off\n[ / ] : sprite scale (default 1.0 = native pixels)\n- / = : camera zoom (default 2x)\nG : tile grid + coordinates",
         ),
         TextFont {
             font_size: 20.0.into(),
