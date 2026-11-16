@@ -34,6 +34,7 @@ cargo run -p test_tiled
 | `空格` / `J` | 施法攻击（播完整段 CastSpell，期间不能走） |
 | `Tab` | 自动演示 开 / 关 |
 | `[` / `]` | 角色缩放（0.25 一档；默认 1.0 = 原生像素，本体约 1 格高） |
+| `G` | 开关格子调试叠加层（每格边框 + 坐标标签；左下角常显角色当前格） |
 
 移动是**格子制**的：每次按键把角色从当前 `TilePos` 挪到 8 邻域之一，用 0.22s 插值过去，
 落地时脚底正好落在目标格的菱形中心（世界坐标用 `TilePos::center_in_world` + `TilemapAnchor::Center` 算，
@@ -59,6 +60,15 @@ cargo run -p test_tiled
   拆成父子两个实体后两个 tween 可以同时跑；脚底锚点偏移放在子实体的 `Transform` 上。
 - 输入/自动演示只写意图消息（`MoveRequest` / `CastRequest`），起步、落格、施法状态机都在 ECS 系统里，
   手动操作和自动演示走完全相同的规则。
+- **调试叠加层**（`src/debug_overlay.rs`，`G` 开关）：用 `Gizmos` 画每格等距菱形边框、用 400 个
+  `Text2d` 在每格中心标 **Tiled 坐标** `x,y`；左下角 HUD 常显角色当前格的 bevy `TilePos` 与 Tiled 坐标。
+  用来核对「格子 ↔ 世界坐标」：如果坐标换算错了，边框/标签会和地图图块对不上。
+  注意 bevy 的 `TilePos.y` 是**翻转**的（`tiled_y = 地图高度 - 1 - bevy_y`，bevy_ecs_tiled 的约定），
+  所以看标签请以 Tiled 坐标为准（和 Tiled 编辑器一致）。
+
+| 调试叠加层（每格边框 + Tiled 坐标） |
+|---|
+| ![overlay](../../docs/design/_wip/character-demo/overlay.png) |
 
 | 行走 | 施法 |
 |---|---|
@@ -108,3 +118,5 @@ python crates/test_tiled/tools/tiled_pipeline.py
    （`chunk 世界变换 = 地图根变换 × 平移(anchor_offset) × 格子局部变换`），所以给地图根实体加
    `Transform::from_scale(2.0)` 后，渲染位置 = `2 × (center_in_world)`。角色/移动的目标坐标必须
    同样乘 2（`MapGeometry::tile_world`），否则差半张图；相机也要相应 `scale = 1.0` 才保持视野不变。
+5. **bevy 的 `TilePos.y` 和 Tiled 的 y 是翻转的**（`bevy_y = 地图高度 - 1 - tiled_y`）：
+   按 G 打开调试叠加层，标签显示 Tiled 坐标、左下角同时显示两种坐标，可直接和 Tiled 编辑器对照。
