@@ -33,10 +33,11 @@ cargo run -p test_tiled
 | `WASD` / 方向键 | **按一下走一格**（8 邻域；按住不放不会连续走；手动操作会自动关掉自动演示） |
 | `空格` / `J` | 施法攻击（播完整段 CastSpell，期间不能走） |
 | `Tab` | 自动演示 开 / 关 |
-| `[` / `]` | 角色缩放（0.25 一档；默认 1.0 = 原生像素，角色约 2 格高） |
+| `[` / `]` | 角色缩放（0.25 一档；默认 1.0 = 原生像素，本体约 1 格高） |
 
 移动是**格子制**的：每次按键把角色从当前 `TilePos` 挪到 8 邻域之一，用 0.22s 插值过去，
-落地时脚底正好落在目标格的菱形中心（世界坐标用 `TilePos::center_in_world` + `TilemapAnchor::Center` 算）。
+落地时脚底正好落在目标格的菱形中心（世界坐标用 `TilePos::center_in_world` + `TilemapAnchor::Center` 算，
+再乘地图放大系数，见下）。
 
 ## 实现结构（ECS / bevy_tweening）
 
@@ -44,6 +45,12 @@ cargo run -p test_tiled
 `Input`（读输入/自动演示）→ `Intent`（起位移 tween）→ `CastIntent`（起施法）→ `AnimationUpdate`（tween 推进）→
 `Completion`（tween 完成收尾）→ `Sync`（同步精灵偏移与帧动画）。
 
+- **地图放大 2 倍**：图块是 32px 美术、角色帧 128px / 本体 64px，为了适配，把地图根实体的
+  `Transform` 缩放 `MAP_SCALE = 2.0`（32px 图块 → 64px 世界像素），相机 `scale = 0.5 * MAP_SCALE = 1.0`
+  保持原来的屏幕视野。**坐标换算必须同步乘这个系数**：
+  `tile_world = center_in_world(...) * MAP_SCALE`（`center_in_world` 返回的是地图局部坐标，
+  含 `TilemapAnchor::Center` 偏移；地图实体缩放时渲染层会把 anchor 偏移一起放大，所以直接乘即可）。
+  漏掉这一步就会「角色只走到半格 / 和地图错开半张图」。
 - **位移动画**：`Tween<Transform>` + `TransformPositionLens`，每格 0.22s；完成事件把逻辑格子落到目标格。
 - **帧动画**：自定义 `Lens<Sprite>` 按播放比例取整选帧（图集 index = `row * 15 + frame`）；
   Idle/Walk 用 `RepeatCount::Infinite` 循环，Cast 播一次，靠 `AnimCompletedEvent` 收尾。
@@ -62,10 +69,11 @@ cargo run -p test_tiled
 - 来源：smallscaleint 的 *HD 8 Directional Top Down Character Pack 1*（用户本地素材，见 `tield/Spritesheets/`）。
 - 图集布局：每张 1920×1024 = **15 列 × 8 行**，帧 128×128（官方说明也是 128×128）；实测行序为
   `E / SE / S / SW / W / NW / N / NE`（顺时针，0 = 东），是把逐帧 PNG 与图集逐行做像素比对得到的。
-- **尺寸/像素**：帧 128×128 = 4×4 个 32px 图格，但角色**本体只有约 64×64**（帧中间，四周是动画留白）。
-  地图图块是 32px、按 1 美术像素 = 1 世界像素贴图；角色默认 `scale = 1.0`（1 美术像素 = 1 世界像素），
-  于是本体 ≈ 2 格高、角色像素和地图像素**一样大**（最锐利）。**缩放地图不会改变角色/格子的比例**，
-  比例只由角色 scale 决定；想让角色 1 格高就按 `[` 调到 0.5（此时角色像素比地图细一倍）。
+- **尺寸/像素**：角色帧 128×128、本体约 64×64（帧中间，四周是动画留白）。地图图块是 32px 美术，
+  按 `MAP_SCALE = 2.0` 放大成 64px 世界像素渲染，所以角色 `scale = 1.0` 时：
+  **本体 ≈ 1 格高、帧 = 2×2 格**（一个格子的宽度正好是本体高度）。角色美术像素 = 1 世界像素，
+  地图像素被放大 2 倍，因此角色看起来更细腻（HD 角色 + 放大后的 SD 地图）。
+  `[` / `]` 可实时改角色缩放；`scale = 0.5` 时本体约半格高。
   ![scale comparison](../../docs/design/_wip/character-demo/scale_compare.png)
 - **脚底对齐**：帧中心 (64,64) 并不是脚底。用的是「带阴影」图集，影子质心就是接地点，逐方向实测约在帧内
   `(60..73, 82..89)`（比帧中心低 18~25px）；`ANCHORS` 表存每个方向的影子质心，
@@ -96,3 +104,7 @@ python crates/test_tiled/tools/tiled_pipeline.py
 2. tileset 里的 `<grid orientation="isometric">` 只影响 Tiled 编辑器；Bevy 的等距几何由**地图**的
    `orientation/tilewidth/tileheight` 决定。
 3. 图块高度画在美术里（陆地 2 级、浅水 1 级、深水 0 级，每级 8px），Bevy 只管按格子贴图。
+4. **地图整体缩放时坐标要一起缩放**：`TilemapAnchor` 的偏移是渲染层在「地图局部坐标」里应用的
+   （`chunk 世界变换 = 地图根变换 × 平移(anchor_offset) × 格子局部变换`），所以给地图根实体加
+   `Transform::from_scale(2.0)` 后，渲染位置 = `2 × (center_in_world)`。角色/移动的目标坐标必须
+   同样乘 2（`MapGeometry::tile_world`），否则差半张图；相机也要相应 `scale = 1.0` 才保持视野不变。
