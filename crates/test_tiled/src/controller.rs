@@ -58,20 +58,20 @@ fn read_keyboard(
     mut casts: MessageWriter<CastRequest>,
     mut characters: Query<&mut Character>,
 ) {
-    // 方向输入（WASD 的字母映射沿用当前版本：A=上、W=左、S=右、D=下；
-    // 方向键始终是屏幕方向）。按住不放不会连续走：只响应 just_pressed。
+    // 方向输入：WASD / 方向键都是屏幕方向（A 左、D 右、W 上、S 下）。
+    // 按住不放不会连续走：只响应 just_pressed。
     let mut dir = Vec2::ZERO;
     if keys.any_pressed([KeyCode::KeyA, KeyCode::ArrowUp]) {
-        dir.y += 1.0;
-    }
-    if keys.any_pressed([KeyCode::KeyD, KeyCode::ArrowDown]) {
-        dir.y -= 1.0;
-    }
-    if keys.any_pressed([KeyCode::KeyW, KeyCode::ArrowLeft]) {
         dir.x -= 1.0;
     }
-    if keys.any_pressed([KeyCode::KeyS, KeyCode::ArrowRight]) {
+    if keys.any_pressed([KeyCode::KeyD, KeyCode::ArrowDown]) {
         dir.x += 1.0;
+    }
+    if keys.any_pressed([KeyCode::KeyW, KeyCode::ArrowLeft]) {
+        dir.y += 1.0;
+    }
+    if keys.any_pressed([KeyCode::KeyS, KeyCode::ArrowRight]) {
+        dir.y -= 1.0;
     }
     let moving_key = keys.any_just_pressed([
         KeyCode::KeyW,

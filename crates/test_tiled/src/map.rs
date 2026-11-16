@@ -14,8 +14,19 @@ use crate::character::{CHARACTER_Z, Character};
 /// 等距地图资源路径。
 pub const MAP_PATH: &str = "tiled/maps/demo.tmx";
 
-/// 相机缩放：等距 32×16 格子偏小，放大 2 倍看。
-const CAMERA_SCALE: f32 = 0.5;
+/// 地图放大倍数：图块是 32px 美术，放大到 64px 世界像素。
+///
+/// 这样 128×128 帧、本体约 64px 的角色（`character` 插件里 `scale = 1.0`）
+/// 正好「本体 = 1 格高、帧 = 2×2 格」。
+///
+/// 实现方式是缩放地图根实体的 `Transform`（渲染层：chunk 的 GlobalTransform 会跟着缩），
+/// 所以**所有「格子 → 世界坐标」都必须乘这个系数**（见 [`MapGeometry::tile_world`]）。
+/// 忘记乘就会出现「角色只走到半格 / 差半张地图」的现象。
+pub const MAP_SCALE: f32 = 2.0;
+
+/// 相机缩放：`1.0` = 1 世界像素对应 1 屏幕像素。
+/// 地图放大 2 倍后取 1.0，屏幕视野与旧版（32px 图块 + 0.5 缩放）保持一致。
+const CAMERA_SCALE: f32 = 0.5 * MAP_SCALE;
 
 /// 等距地图的渲染设置：
 /// - `y_sort` 按块排序，所以**块高度必须是 1 格**，否则前后遮挡会错序；
@@ -33,10 +44,17 @@ pub struct MapGeometry {
     grid: TilemapGridSize,
     tile_size: TilemapTileSize,
     map_type: TilemapType,
+    /// 地图根实体的缩放（格子局部坐标 → 世界坐标）。
+    world_scale: f32,
 }
 
 impl MapGeometry {
-    /// 格子中心的世界坐标（含 `TilemapAnchor::Center` 偏移）。
+    /// 格子中心的世界坐标。
+    ///
+    /// `center_in_world()` 返回的是「地图局部坐标」（已含 `TilemapAnchor::Center` 的偏移）；
+    /// 地图根实体在渲染时还会整体缩放 `world_scale` 倍，所以这里乘回去。
+    /// 实测：地图实体 `Transform::from_scale(2.0)` 时，anchor 偏移也会被一起放大，
+    /// 因此直接 `center_in_world * world_scale` 与渲染出来的位置完全一致。
     pub fn tile_world(&self, tile: TilePos) -> Vec2 {
         tile.center_in_world(
             &self.map_size,
@@ -44,7 +62,7 @@ impl MapGeometry {
             &self.tile_size,
             &self.map_type,
             &TilemapAnchor::Center,
-        )
+        ) * self.world_scale
     }
 
     /// 把格子坐标夹到地图范围内。
@@ -89,6 +107,8 @@ fn spawn_map(mut commands: Commands, asset_server: Res<AssetServer>) {
             render_chunk_size: RENDER_CHUNK_SIZE,
             y_sort: true,
         },
+        // 地图整体放大：32px 图块 → 64px 世界像素（坐标换算见 MapGeometry::tile_world）
+        Transform::from_scale(Vec3::splat(MAP_SCALE)),
     ));
     commands.insert_resource(MapHandle(map_handle));
 }
@@ -111,6 +131,7 @@ fn cache_map_geometry(
         grid: grid_size_from_map(&map_asset.map),
         tile_size: map_asset.largest_tile_size,
         map_type: tilemap_type_from_map(&map_asset.map),
+        world_scale: MAP_SCALE,
     });
 }
 
