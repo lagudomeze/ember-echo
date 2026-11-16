@@ -349,11 +349,19 @@ commands.spawn((
   Idle/Walk 用 `RepeatCount::Infinite` 循环，Cast 播一次、由 `AnimCompletedEvent` 收尾）。
   `bevy_tweening` 每个实体只能挂一个 `TweenAnim`（一个动画实例只针对一个目标组件），
   所以角色拆成「根节点（位移写 `Transform`）+ 精灵子实体（帧动画写 `Sprite`）」两个实体。
+- **三个「2 倍」要分清**：① 素材适配 `MAP_SCALE = 2`（32px 图块 → 64px 世界像素，坐标要乘 2）；
+  ② 屏幕整体大小由相机 `Projection.scale` 控制（默认 0.5 = 屏幕上再放大 2×；`-`/`=` 或 Z/X 实时调，
+  调回 1× 就是总览）；③ 角色 `scale = 1.0`（1:1 像素、本体 1 格高）。相机 zoom 只影响显示，
+  **不影响世界坐标和移动逻辑**。
 - **地图放大 2 倍适配角色**：图块是 32px 美术、角色帧 128px / 本体 64px，所以给地图根实体加
-  `Transform::from_scale(2.0)`（32px 图块 → 64px 世界像素），相机 `scale = 0.5 * MAP_SCALE = 1.0`
-  保持视野。渲染层里 chunk 世界变换 = 地图根变换 × 平移(anchor 偏移) × 格子局部变换，
-  anchor 偏移会跟着一起放大，因此**格子 → 世界坐标要乘同一个系数**：
-  `tile_world = center_in_world(...) * MAP_SCALE`。漏乘就会「角色差半张图 / 只走半格」。
+  `Transform::from_scale(2.0)`（32px 图块 → 64px 世界像素）。渲染层里 chunk 世界变换 =
+  地图根变换 × 平移(anchor 偏移) × 格子局部变换，anchor 偏移会跟着一起放大，因此
+  **格子 → 世界坐标要乘同一个系数**：`tile_world = center_in_world(...) * MAP_SCALE`。
+  漏乘就会「角色差半张图 / 只走半格」。
+- **调试叠加层**（`G` 开关）：`Gizmos` 画每格等距菱形边框 + 每格 `Text2d` 标签（Tiled 坐标），
+  左下角 HUD 常显角色当前格的 bevy `TilePos`、Tiled 坐标与当前 zoom。bevy 的 `TilePos.y`
+  与 Tiled 的 y 是翻转的（`bevy_y = 高度 - 1 - tiled_y`），对照时看标签的 Tiled 坐标；
+  坐标换算正确时菱形边框正好压在地图图块边界上。
 
 ### 7.1 8 方向角色演示（`assets/characters/`）
 

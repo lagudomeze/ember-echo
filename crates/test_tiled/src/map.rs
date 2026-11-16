@@ -24,9 +24,19 @@ pub const MAP_PATH: &str = "tiled/maps/demo.tmx";
 /// 忘记乘就会出现「角色只走到半格 / 差半张地图」的现象。
 pub const MAP_SCALE: f32 = 2.0;
 
-/// 相机缩放：`1.0` = 1 世界像素对应 1 屏幕像素。
-/// 地图放大 2 倍后取 1.0，屏幕视野与旧版（32px 图块 + 0.5 缩放）保持一致。
-const CAMERA_SCALE: f32 = 0.5 * MAP_SCALE;
+/// 相机缩放：`scale` 越小画面越大（屏幕像素 = 世界像素 / scale）。
+///
+/// 世界坐标/角色比例由 `MAP_SCALE` 决定，屏幕上的整体大小由相机 zoom 决定——
+/// 想「全部放大 2 倍」只调这里，坐标换算完全不用动。
+/// 默认 0.5：屏幕再放大 2 倍（1 世界像素 = 2 屏幕像素），`-` / `=` 可实时调。
+const DEFAULT_CAMERA_SCALE: f32 = 0.5;
+const MIN_CAMERA_SCALE: f32 = 0.2;
+const MAX_CAMERA_SCALE: f32 = 2.0;
+const CAMERA_ZOOM_STEP: f32 = 0.1;
+
+/// 主相机标记（zoom 系统只改它）。
+#[derive(Component)]
+pub struct MainCamera;
 
 /// 等距地图的渲染设置：
 /// - `y_sort` 按块排序，所以**块高度必须是 1 格**，否则前后遮挡会错序；
@@ -99,9 +109,12 @@ impl Plugin for MapPlugin {
         app.add_systems(Startup, (spawn_camera, spawn_map).chain())
             .add_systems(
                 Update,
-                (cache_map_geometry, place_character_on_start_tile)
-                    .chain()
-                    .in_set(DemoSet::Input),
+                (
+                    (cache_map_geometry, place_character_on_start_tile)
+                        .chain()
+                        .in_set(DemoSet::Input),
+                    zoom_camera.in_set(DemoSet::Input),
+                ),
             );
     }
 }
@@ -109,11 +122,46 @@ impl Plugin for MapPlugin {
 fn spawn_camera(mut commands: Commands) {
     commands.spawn((
         Camera2d,
+        MainCamera,
         Projection::Orthographic(OrthographicProjection {
-            scale: CAMERA_SCALE,
+            scale: DEFAULT_CAMERA_SCALE,
             ..OrthographicProjection::default_2d()
         }),
     ));
+}
+
+/// `-` 缩小 / `=` 放大相机 zoom（屏幕整体放大 = `scale` 变小）。
+fn zoom_camera(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut cameras: Query<&mut Projection, With<MainCamera>>,
+) {
+    let mut delta = 0.0;
+    if keys.just_pressed(KeyCode::Minus)
+        || keys.just_pressed(KeyCode::NumpadSubtract)
+        || keys.just_pressed(KeyCode::KeyZ)
+    {
+        delta += CAMERA_ZOOM_STEP;
+    }
+    if keys.just_pressed(KeyCode::Equal)
+        || keys.just_pressed(KeyCode::NumpadAdd)
+        || keys.just_pressed(KeyCode::KeyX)
+    {
+        delta -= CAMERA_ZOOM_STEP;
+    }
+    if delta == 0.0 {
+        return;
+    }
+    let Ok(mut projection) = cameras.single_mut() else {
+        return;
+    };
+    if let Projection::Orthographic(orthographic) = &mut *projection {
+        orthographic.scale = (orthographic.scale + delta).clamp(MIN_CAMERA_SCALE, MAX_CAMERA_SCALE);
+        info!(
+            "camera zoom = {:.2}× (scale {:.2})",
+            1.0 / orthographic.scale,
+            orthographic.scale
+        );
+    }
 }
 
 fn spawn_map(mut commands: Commands, asset_server: Res<AssetServer>) {
