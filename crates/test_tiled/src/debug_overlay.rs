@@ -11,7 +11,9 @@ use bevy::prelude::*;
 use bevy_ecs_tiled::prelude::TilePos;
 
 use crate::DemoSet;
-use crate::character::{Character, CharacterSprite, SHEET_FRAME};
+use crate::character::{
+    Character, CharacterSprite, ROW_NAMES, SHEET_CELL, SHEET_FRAME, SPRITE_ANCHOR,
+};
 use crate::map::{MainCamera, MapGeometry};
 
 /// 叠加层状态（`G` 切换）。
@@ -162,45 +164,111 @@ fn draw_tile_borders(
     }
 }
 
-/// 角色 sprite 的 128×128 帧边框 + 脚底标记（H 开关）。
+/// 轴向对齐矩形的 5 个点（首尾闭合，给 `linestrip_2d` 用）。
+fn rect_points(center: Vec2, half: Vec2) -> [Vec2; 5] {
+    [
+        center + Vec2::new(-half.x, -half.y),
+        center + Vec2::new(half.x, -half.y),
+        center + Vec2::new(half.x, half.y),
+        center + Vec2::new(-half.x, half.y),
+        center + Vec2::new(-half.x, -half.y),
+    ]
+}
+
+/// 画一个轴向对齐矩形。gizmo 线宽是按屏幕像素的，放大后偏细，
+/// 这里用 3 个 1px 偏移叠一条“粗线”，方便肉眼对照。
+fn draw_rect(gizmos: &mut Gizmos, center: Vec2, half: Vec2, color: Color) {
+    let points = rect_points(center, half);
+    for offset in [Vec2::ZERO, Vec2::new(1.0, 0.0), Vec2::new(0.0, 1.0)] {
+        gizmos.linestrip_2d(points.map(|p| p + offset), color);
+    }
+}
+
+/// 角色 sprite 的结构框（`H` 开关）：
+/// - 黄：128×128 帧框；
+/// - 白细线：4×4 个 32px 小格；
+/// - 洋红：中间 4 格（中央 2×2，64×64）；
+/// - 青：脚底两格（中间 4 格的下方两格，64×32）——它的中心就是结构锚点；
+/// - 红：角色当前所在格子的等距菱形。
+///
+/// 红菱形正好内切于青色 footprint 框 = 结构锚点对齐了地图格。
 fn draw_sprite_frame(
     mut gizmos: Gizmos,
     overlay: Res<OverlayState>,
-    characters: Query<&GlobalTransform, (With<Character>, Without<CharacterSprite>)>,
+    geometry: Option<Res<MapGeometry>>,
+    characters: Query<&Character>,
     sprites: Query<&GlobalTransform, With<CharacterSprite>>,
 ) {
     if !overlay.sprite_frame {
         return;
     }
-    let (Ok(feet), Ok(sprite)) = (characters.single(), sprites.single()) else {
+    let (Ok(character), Ok(sprite), Some(geometry)) =
+        (characters.single(), sprites.single(), geometry.as_deref())
+    else {
         return;
     };
-    let feet = feet.translation().truncate();
     let center = sprite.translation().truncate();
     let scale = sprite.scale().x;
-    let half = SHEET_FRAME.as_vec2() * scale * 0.5;
-    let frame = Color::srgba(1.0, 0.95, 0.2, 0.9);
-    let corners = [
-        center + Vec2::new(-half.x, half.y),
-        center + Vec2::new(half.x, half.y),
-        center + Vec2::new(half.x, -half.y),
-        center + Vec2::new(-half.x, -half.y),
-        center + Vec2::new(-half.x, half.y),
-    ];
-    gizmos.linestrip_2d(corners, frame);
+    let frame_half = SHEET_FRAME.as_vec2() * scale * 0.5;
+    let cell = SHEET_CELL * scale;
 
-    // 脚底（= 格子菱形中心）画一个红色十字
-    let cross = 6.0;
-    let foot_color = Color::srgb(1.0, 0.2, 0.2);
-    gizmos.line_2d(
-        feet + Vec2::new(-cross, 0.0),
-        feet + Vec2::new(cross, 0.0),
-        foot_color,
+    // 128×128 帧框（黄）
+    draw_rect(
+        &mut gizmos,
+        center,
+        frame_half,
+        Color::srgba(1.0, 0.95, 0.2, 0.95),
     );
-    gizmos.line_2d(
-        feet + Vec2::new(0.0, -cross),
-        feet + Vec2::new(0.0, cross),
-        foot_color,
+
+    // 4×4 个 32px 小格（灰细线）
+    let grid_color = Color::srgba(1.0, 1.0, 1.0, 0.25);
+    for i in 1..4 {
+        let offset = cell * i as f32;
+        let x = center.x - frame_half.x + offset;
+        let y = center.y - frame_half.y + offset;
+        gizmos.line_2d(
+            Vec2::new(x, center.y - frame_half.y),
+            Vec2::new(x, center.y + frame_half.y),
+            grid_color,
+        );
+        gizmos.line_2d(
+            Vec2::new(center.x - frame_half.x, y),
+            Vec2::new(center.x + frame_half.x, y),
+            grid_color,
+        );
+    }
+
+    // 中间 4 格（中央 2×2，64×64，洋红）
+    draw_rect(
+        &mut gizmos,
+        center,
+        Vec2::splat(cell),
+        Color::srgb(1.0, 0.2, 1.0),
+    );
+
+    // 脚底两格（中间 4 格的下方两格，64×32，绿）：中心 = 结构锚点
+    let footprint_center = Vec2::new(center.x, center.y - cell * 0.5);
+    let footprint_half = Vec2::new(cell, cell * 0.5);
+    draw_rect(
+        &mut gizmos,
+        footprint_center,
+        footprint_half,
+        Color::srgb(0.2, 1.0, 1.0),
+    );
+
+    // 当前格：等距菱形 + 外接矩形（红）
+    let tile_center = geometry.tile_world(character.tile);
+    let diamond = geometry.tile_diamond() * 0.5;
+    let red = Color::srgb(1.0, 0.25, 0.25);
+    gizmos.linestrip_2d(
+        [
+            tile_center + Vec2::new(0.0, diamond.y),
+            tile_center + Vec2::new(diamond.x, 0.0),
+            tile_center + Vec2::new(0.0, -diamond.y),
+            tile_center + Vec2::new(-diamond.x, 0.0),
+            tile_center + Vec2::new(0.0, diamond.y),
+        ],
+        red,
     );
 }
 
@@ -244,7 +312,14 @@ fn update_tile_info(
         _ => 1.0,
     };
     text.0 = format!(
-        "tile  bevy=({}, {})   tiled=({}, {})   zoom={:.1}x   [G] grid  [H] sprite frame  [- =] (Z / X) zoom",
-        character.tile.x, character.tile.y, tx, ty, zoom
+        "tile  bevy=({}, {})   tiled=({}, {})   facing={}   anchor=({:.0},{:.0})   zoom={:.1}x   [G] grid  [H] sprite  [- =] zoom",
+        character.tile.x,
+        character.tile.y,
+        tx,
+        ty,
+        ROW_NAMES[character.facing % ROW_NAMES.len()],
+        SPRITE_ANCHOR.x,
+        SPRITE_ANCHOR.y,
+        zoom
     );
 }
