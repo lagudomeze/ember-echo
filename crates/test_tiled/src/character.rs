@@ -36,18 +36,19 @@ pub const MAX_SPRITE_SCALE: f32 = 2.0;
 
 /// 图集行 = 屏幕方向，顺时针 0=E：`E / SE / S / SW / W / NW / N / NE`。
 /// 这是把逐帧 PNG 与图集逐行做像素比对得到的，不要随意改。
+pub const ROW_NAMES: [&str; 8] = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
+
+/// 帧内 4×4 小格的格边长（像素）。
+pub const SHEET_CELL: f32 = SHEET_FRAME.x as f32 / 4.0;
+
+/// **结构锚点**：帧内「脚底 footprint」的中心（帧坐标）。
 ///
-/// 每个方向的脚底锚点（帧内像素坐标，= 影子质心；帧中心是 (64,64)）。顺序同上。
-pub const ANCHORS: [Vec2; 8] = [
-    Vec2::new(68.0, 88.0),
-    Vec2::new(64.0, 89.0),
-    Vec2::new(61.0, 88.0),
-    Vec2::new(60.0, 88.0),
-    Vec2::new(62.0, 84.0),
-    Vec2::new(67.0, 82.0),
-    Vec2::new(73.0, 88.0),
-    Vec2::new(72.0, 87.0),
-];
+/// 128×128 帧切成 4×4 个 32px 小格；取**中间 4 格（中央 2×2）里的下方两格**
+/// （帧坐标 x∈[32,96)、y∈[64,96)，合计 64×32）作为脚底 footprint。
+/// 64×32 正好是一个地图砖块的 bbox（等距 64×32 菱形），
+/// 所以放置规则是：**让这个 64×32 矩形的中心 (64, 80) 对齐当前格中心**。
+/// 这是结构对齐，不依赖影子像素的质心（影子在美术里各方向本身略有偏移）。
+pub const SPRITE_ANCHOR: Vec2 = Vec2::new(64.0, 80.0);
 
 /// 角色动画：Idle / Walk 循环，Cast 播一次。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -148,12 +149,14 @@ impl Plugin for CharacterPlugin {
     }
 }
 
-/// 脚底锚点 → 精灵中心相对脚底的偏移（世界单位）。
-pub fn sprite_offset(row: usize, scale: f32) -> Vec2 {
-    let anchor = ANCHORS[row % ANCHORS.len()];
+/// 结构锚点 → 精灵中心相对脚底的偏移（世界单位）。
+///
+/// `sprite_center = feet + (SPRITE_ANCHOR - 帧中心) * scale`（美术 y 向下、世界 y 向上），
+/// 也就是固定偏移 `(0, +16*scale)`：脚底 footprint 的 64×32 矩形正好套在当前格上。
+pub fn sprite_offset(scale: f32) -> Vec2 {
     Vec2::new(
-        (SHEET_FRAME.x as f32 / 2.0 - anchor.x) * scale,
-        (anchor.y - SHEET_FRAME.y as f32 / 2.0) * scale,
+        (SHEET_FRAME.x as f32 / 2.0 - SPRITE_ANCHOR.x) * scale,
+        (SPRITE_ANCHOR.y - SHEET_FRAME.y as f32 / 2.0) * scale,
     )
 }
 
@@ -245,7 +248,7 @@ fn spawn_character(mut commands: Commands, assets: Res<CharacterAssets>) {
                     },
                 ),
                 Transform {
-                    translation: sprite_offset(row, scale).extend(0.0),
+                    translation: sprite_offset(scale).extend(0.0),
                     scale: Vec3::splat(scale),
                     ..default()
                 },
@@ -302,7 +305,7 @@ fn sync_sprite_transform(
     mut sprite_transforms: Query<&mut Transform, With<CharacterSprite>>,
 ) {
     for (character, children) in &characters {
-        let offset = sprite_offset(character.facing, character.scale);
+        let offset = sprite_offset(character.scale);
         for child in children.iter() {
             if let Ok(mut transform) = sprite_transforms.get_mut(child) {
                 transform.translation = offset.extend(0.0);
