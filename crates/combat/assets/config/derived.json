@@ -1,0 +1,23 @@
+{
+  "accuracy_base": "15.000",
+  "accuracy_per_dex": "0.6000",
+  "evasion_base": "8.000",
+  "evasion_per_dex": "0.5000",
+  "armor_per_str": "0.3000",
+  "physical_power_base": "10.000",
+  "physical_power_per_str": "0.8000",
+  "spell_power_base": "10.000",
+  "spell_power_per_mag": "0.8000",
+  "mind_power_base": "10.000",
+  "mind_power_per_cun": "0.6000",
+  "mind_power_per_wil": "0.2000",
+  "physical_save_base": "10.000",
+  "physical_save_per_con": "0.4000",
+  "physical_save_per_str": "0.2000",
+  "spell_save_base": "10.000",
+  "spell_save_per_mag": "0.4000",
+  "spell_save_per_wil": "0.2000",
+  "mind_save_base": "10.000",
+  "mind_save_per_cun": "0.4000",
+  "mind_save_per_wil": "0.2000"
+}

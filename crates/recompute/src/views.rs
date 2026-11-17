@@ -1,6 +1,7 @@
 //! 重算视图与过滤器。
 
 use adjust::{Adjusts, EntitySpec, compute};
+use bevy_asset::Assets;
 use bevy_ecs::prelude::*;
 use bevy_ecs::query::QueryData;
 use value::Milli;
@@ -19,6 +20,7 @@ where
     resolved: &'static mut Final<T>,
     inputs: T::Input,
     adjusts: Adjusts<R, T>,
+    this: &'static T,
 }
 
 impl<'w, 's, T, R> ComputedMutItem<'w, 's, T, R>
@@ -29,7 +31,9 @@ where
     /// 算 base → 叠加关系修正 → 写回；返回"值是否发生变化"。
     ///
     /// 值没变不写：避免把 `Changed` 置脏、级联唤醒下游。
-    pub fn recompute(&mut self, params: &T::Params) -> bool {
+    pub fn recompute(&mut self, assets: &Assets<T::Params>) -> bool {
+        let params = self.this.handle().and_then(|handle| assets.get(handle));
+
         let base = T::compute_base(&self.inputs, params);
         let next = compute(base, self.adjusts.modifiers());
         if self.resolved.value() == next {
@@ -52,14 +56,14 @@ pub type ComputedFilter<T, R> = Or<(<T as Computable>::InputFilter, <R as Entity
 ///
 /// 注册时实例化：`recompute_system::<Strength, (Equipment,)>`。
 pub fn recompute_system<T, R>(
-    params: Res<T::Params>,
+    assets: Res<Assets<T::Params>>,
     mut query: Query<ComputedMut<T, R>, ComputedFilter<T, R>>,
 ) where
     T: Computable,
     R: EntitySpec,
 {
     for mut item in &mut query {
-        item.recompute(&params);
+        item.recompute(&assets);
     }
 }
 
@@ -68,7 +72,9 @@ mod tests {
     use super::*;
     use crate::computable::NoParams;
     use adjust::{Adjust, restore_empty};
+    use bevy_asset::{Asset, Handle};
     use bevy_ecs::schedule::Schedule;
+    use bevy_reflect::TypePath;
     use value::Factor;
 
     #[derive(Component)]
@@ -84,7 +90,7 @@ mod tests {
 
         fn compute_base<'w, 's>(
             input: &<Self::Input as QueryData>::Item<'w, 's>,
-            _params: &NoParams,
+            _params: Option<&Self::Params>,
         ) -> Milli {
             Milli::from_int(input.0 * 10)
         }
@@ -103,17 +109,17 @@ mod tests {
     struct Changes(Vec<bool>);
 
     fn recompute(
-        params: Res<NoParams>,
+        assets: Res<Assets<NoParams>>,
         mut query: Query<ComputedMut<Strength, (Equipment,)>>,
         mut changes: ResMut<Changes>,
     ) {
         for mut item in &mut query {
-            changes.0.push(item.recompute(&params));
+            changes.0.push(item.recompute(&assets));
         }
     }
 
     fn recompute_filtered(
-        params: Res<NoParams>,
+        assets: Res<Assets<NoParams>>,
         mut query: Query<
             ComputedMut<Strength, (Equipment,)>,
             ComputedFilter<Strength, (Equipment,)>,
@@ -121,16 +127,17 @@ mod tests {
         mut changes: ResMut<Changes>,
     ) {
         for mut item in &mut query {
-            changes.0.push(item.recompute(&params));
+            changes.0.push(item.recompute(&assets));
         }
     }
 
     fn setup() -> (World, Schedule, Entity) {
         let mut world = World::new();
-        world.insert_resource(NoParams);
+        world.init_resource::<Assets<NoParams>>();
         world.init_resource::<Changes>();
         let actor = world
             .spawn((
+                Strength,
                 Final::<Strength>::new(Milli::ZERO),
                 Level(2),
                 Equipment::default(),
@@ -210,20 +217,20 @@ mod tests {
         struct PlainChanges(Vec<bool>);
 
         fn recompute_plain(
-            params: Res<NoParams>,
+            assets: Res<Assets<NoParams>>,
             mut query: Query<ComputedMut<Strength, ()>>,
             mut changes: ResMut<PlainChanges>,
         ) {
             for mut item in &mut query {
-                changes.0.push(item.recompute(&params));
+                changes.0.push(item.recompute(&assets));
             }
         }
 
         let mut world = World::new();
-        world.insert_resource(NoParams);
+        world.init_resource::<Assets<NoParams>>();
         world.init_resource::<PlainChanges>();
         let actor = world
-            .spawn((Final::<Strength>::new(Milli::ZERO), Level(3)))
+            .spawn((Strength, Final::<Strength>::new(Milli::ZERO), Level(3)))
             .id();
         world.flush();
 
@@ -239,31 +246,47 @@ mod tests {
         assert_eq!(world.resource::<PlainChanges>().0, vec![true]);
     }
 
-    #[derive(Resource)]
+    #[derive(Asset, TypePath)]
     struct Tuning(i32);
 
     #[derive(Component)]
-    struct Cunning;
+    struct Cunning(Handle<Tuning>);
 
     impl Computable for Cunning {
         type Input = &'static Level;
         type InputFilter = Changed<Level>;
         type Params = Tuning;
 
+        fn handle(&self) -> Option<&Handle<Self::Params>> {
+            Some(&self.0)
+        }
+
         fn compute_base<'w, 's>(
             input: &<Self::Input as QueryData>::Item<'w, 's>,
-            params: &Tuning,
+            params: Option<&Self::Params>,
         ) -> Milli {
-            Milli::from_int(input.0 * params.0)
+            if let Some(tuning) = params {
+                // from config asset
+                Milli::from_int(input.0 * tuning.0)
+            } else {
+                // default
+                Milli::from_int(input.0 * 20)
+            }
         }
     }
 
     #[test]
     fn global_params_resource_reaches_the_formula() {
         let mut world = World::new();
-        world.insert_resource(Tuning(4));
+        let mut assets = Assets::<Tuning>::default();
+        let handle = assets.add(Tuning(4));
+        world.insert_resource(assets);
         let actor = world
-            .spawn((Final::<Cunning>::new(Milli::ZERO), Level(2)))
+            .spawn((
+                Cunning(handle),
+                Final::<Cunning>::new(Milli::ZERO),
+                Level(2),
+            ))
             .id();
         world.flush();
 

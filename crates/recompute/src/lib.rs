@@ -15,6 +15,8 @@ mod computable;
 mod final_value;
 mod views;
 
+pub use bevy_asset::{Asset, Assets, Handle, HandleTemplate};
+pub use bevy_reflect::{TypePath, prelude::*};
 pub use computable::{Computable, NoParams};
 pub use final_value::Final;
 pub use views::{ComputedFilter, ComputedMut, recompute_system};

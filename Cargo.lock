@@ -2227,10 +2227,12 @@ dependencies = [
  "bevy_app",
  "bevy_asset",
  "bevy_ecs",
+ "bevy_reflect",
  "bevy_scene",
- "rand",
  "recompute",
  "resource",
+ "serde",
+ "serde_json",
  "value",
 ]
 
@@ -4697,7 +4699,9 @@ name = "recompute"
 version = "0.1.0"
 dependencies = [
  "adjust",
+ "bevy_asset",
  "bevy_ecs",
+ "bevy_reflect",
  "value",
 ]
 
