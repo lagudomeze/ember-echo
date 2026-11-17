@@ -17,6 +17,7 @@ use crate::character::{
     CastRequest, Character, MAX_SPRITE_SCALE, MIN_SPRITE_SCALE, SPRITE_SCALE_STEP, row_from_heading,
 };
 use crate::movement::MoveRequest;
+use crate::viewer::ViewerState;
 
 /// 自动演示的巡逻方向（图集行号），绕着走一圈。
 const PATROL: [usize; 8] = [1, 2, 3, 4, 5, 6, 7, 0];
@@ -57,6 +58,7 @@ fn read_keyboard(
     mut moves: MessageWriter<MoveRequest>,
     mut casts: MessageWriter<CastRequest>,
     mut characters: Query<&mut Character>,
+    viewer: Res<ViewerState>,
 ) {
     // 方向输入：WASD / 方向键都是屏幕方向（A 左、D 右、W 上、S 下）。
     // 按住不放不会连续走：只响应 just_pressed。
@@ -83,21 +85,23 @@ fn read_keyboard(
         KeyCode::ArrowLeft,
         KeyCode::ArrowRight,
     ]);
-    if moving_key && dir != Vec2::ZERO {
-        demo.auto = false;
-        moves.write(MoveRequest {
-            row: row_from_heading(dir.normalize_or_zero()),
-        });
-    }
+    if !viewer.active {
+        if moving_key && dir != Vec2::ZERO {
+            demo.auto = false;
+            moves.write(MoveRequest {
+                row: row_from_heading(dir.normalize_or_zero()),
+            });
+        }
 
-    if keys.just_pressed(KeyCode::Space) || keys.just_pressed(KeyCode::KeyJ) {
-        casts.write(CastRequest);
-    }
+        if keys.just_pressed(KeyCode::Space) || keys.just_pressed(KeyCode::KeyJ) {
+            casts.write(CastRequest);
+        }
 
-    if keys.just_pressed(KeyCode::Tab) {
-        demo.auto = !demo.auto;
-        demo.step.reset();
-        demo.attack.reset();
+        if keys.just_pressed(KeyCode::Tab) {
+            demo.auto = !demo.auto;
+            demo.step.reset();
+            demo.attack.reset();
+        }
     }
 
     let scale_delta = if keys.just_pressed(KeyCode::BracketLeft) {
@@ -121,8 +125,9 @@ fn autopilot(
     mut demo: ResMut<DemoMode>,
     mut moves: MessageWriter<MoveRequest>,
     mut casts: MessageWriter<CastRequest>,
+    viewer: Res<ViewerState>,
 ) {
-    if !demo.auto {
+    if !demo.auto || viewer.active {
         return;
     }
     demo.step.tick(time.delta());

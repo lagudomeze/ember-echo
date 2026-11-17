@@ -8,7 +8,9 @@
 //! - [`map::MapPlugin`]：Tiled 地图加载、地图几何缓存（格子 ↔ 世界坐标）；
 //! - [`character::CharacterPlugin`]：角色资产、根节点（位移）+ 精灵子实体（帧动画）；
 //! - [`movement::MovementPlugin`]：按格移动意图 → 位移 tween → 完成后落格；
-//! - [`controller::ControllerPlugin`]：键盘输入 + 自动演示，只产出意图消息。
+//! - [`controller::ControllerPlugin`]：键盘输入 + 自动演示，只产出意图消息；
+//! - [`viewer::ViewerPlugin`] + [`ui::ViewerUiPlugin`]：角色/动作查看器（`V`），
+//!   浏览本地角色包里的 9 个角色 × 29~30 个动作 × 8 方向（右侧 UI 面板操作）。
 //!
 //! 位移和精灵帧动画都由 `bevy_tweening` 驱动：
 //! - 位移：`Tween<Transform>` + `TransformPositionLens`（每格 `STEP_SECONDS` 秒）；
@@ -19,6 +21,7 @@
 //! - `空格` / `J`：施法攻击（播放一次 CastSpell，期间不能走）
 //! - `Tab`：自动演示开 / 关（默认开）
 //! - `[` / `]`：角色缩放（默认 1.0 = 原生像素，本体约 1 格高）
+//! - `V`：角色/动作查看器（右侧 UI：角色、动作、方向、速度、播放/暂停）
 //!
 //! 脚底对齐（**结构对齐**，不猜影子像素）：128×128 帧切成 4×4 个 32px 小格，
 //! 取中间 4 格里的**下方两格**（帧坐标 x∈[32,96)、y∈[64,96)，共 64×32）作为脚底 footprint——
@@ -31,6 +34,8 @@ mod controller;
 mod debug_overlay;
 mod map;
 mod movement;
+mod ui;
+mod viewer;
 
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
@@ -42,6 +47,8 @@ use controller::ControllerPlugin;
 use debug_overlay::DebugOverlayPlugin;
 use map::MapPlugin;
 use movement::MovementPlugin;
+use ui::ViewerUiPlugin;
+use viewer::ViewerPlugin;
 
 /// 各插件共用的系统顺序（同一帧内：读输入 → 起动画 → 动画推进 → 收尾 → 同步渲染）。
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -94,6 +101,8 @@ fn main() {
             MovementPlugin,
             ControllerPlugin,
             DebugOverlayPlugin,
+            ViewerPlugin,
+            ViewerUiPlugin,
         ))
         .add_systems(Startup, spawn_hud_text)
         .run();
@@ -103,7 +112,7 @@ fn main() {
 fn spawn_hud_text(mut commands: Commands) {
     commands.spawn((
         Text::new(
-            "WASD / Arrows : step one tile (8 dirs)\nSpace / J : cast attack\nTab : auto demo on / off\n[ / ] : sprite scale (default 1.0 = native pixels)\n- / = : camera zoom (default 2x)\nG : tile grid + coordinates",
+            "WASD / Arrows : step one tile (8 dirs)\nSpace / J : cast attack\nTab : auto demo on / off\n[ / ] : sprite scale (default 1.0 = native pixels)\n- / = : camera zoom (default 2x)\nG : tile grid + coordinates\nV : character / animation viewer",
         ),
         TextFont {
             font_size: 20.0.into(),

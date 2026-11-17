@@ -17,7 +17,7 @@ use crate::character::{
 use crate::map::{MainCamera, MapGeometry};
 
 /// 叠加层状态（`G` 切换）。
-#[derive(Resource)]
+#[derive(Resource, Default)]
 pub struct OverlayState {
     /// 格子边框 + 坐标标签（G）。
     pub visible: bool,
@@ -25,16 +25,6 @@ pub struct OverlayState {
     pub sprite_frame: bool,
     /// 坐标标签根实体（地图几何就绪后 spawn 一次）。
     labels: Option<Entity>,
-}
-
-impl Default for OverlayState {
-    fn default() -> Self {
-        Self {
-            visible: true,
-            sprite_frame: true,
-            labels: None,
-        }
-    }
 }
 
 /// 标签根实体标记。

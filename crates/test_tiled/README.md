@@ -13,16 +13,23 @@
 | `assets/spritesheet.png` | 352×352 等距图集（11×11 个 32×32 图块），`terrain.tsx` 引用它 |
 | `assets/tiled/` | Tiled 项目：概念图块集、规则地图、样板地图 |
 | `tools/tiled_pipeline.py` | 生成 `assets/tiled/` 下所有 tsx/tmx/规则（含布局自检 + 参考实现） |
-| `assets/characters/3wizard/` | 8 方向角色图集：`Idle / Walk / CastSpell`（128×128 帧，15 列 × 8 行） |
+| `assets/characters/3wizard/` | 8 方向角色图集：`Idle / Walk / CastSpell`（128×128 帧，15 列 × 8 行），演示模式用 |
+| `assets/characters/pack/` | **本地导入**的完整角色包（9 角色 × 29~30 动作，约 189MB，**不入库**），查看器用 |
+| `tools/import_character_pack.py` | 从 `tield/Spritesheets/With shadow` 导入完整角色包到 `assets/characters/pack/` |
 | `src/main.rs` | App 组装：插件、HUD、`DemoSet` 系统顺序 |
 | `src/map.rs` | `MapPlugin`：地图加载、`MapGeometry`（格子 ↔ 世界坐标） |
 | `src/character.rs` | `CharacterPlugin`：角色资产、实体层级、`bevy_tweening` 帧动画 |
 | `src/movement.rs` | `MovementPlugin`：按格移动（`Tween<Transform>`）、落格 |
 | `src/controller.rs` | `ControllerPlugin`：键盘输入、自动演示（只产意图消息） |
+| `src/viewer.rs` | `ViewerPlugin`：扫描角色包目录、按需加载 sheet、查看器模式 |
+| `src/ui.rs` | `ViewerUiPlugin`：右侧查看器面板（角色/动作/方向/速度/播放） |
 
 ## 跑起来
 
 ```powershell
+# 一次性：导入本地角色包（约 189MB，只有这个 demo 用；不提交到 git）
+python crates/test_tiled/tools/import_character_pack.py
+
 cargo run -p test_tiled
 ```
 
@@ -36,6 +43,12 @@ cargo run -p test_tiled
 | `[` / `]` | 角色缩放（0.25 一档；默认 1.0 = 原生像素，本体约 1 格高） |
 | `-` / `=`（也可 `Z` / `X`） | 相机 zoom（默认 2× 放大；调到 1× 可看整张地图） |
 | `G` | 开关格子调试叠加层（每格边框 + 坐标标签；左下角常显角色当前格 + 当前 zoom） |
+| `H` | 开关 sprite 结构框（128 帧 / 4×4 小格 / 中间 4 格 / 脚底两格 / 当前砖块菱形） |
+| `V` | 开关**角色/动作查看器**（右侧 UI 面板；激活时禁用移动/施法/自动演示） |
+| `1`~`9` | 查看器里直接选第 N 个角色 |
+| `,` / `.`（或 ←/→） | 查看器里切上一个 / 下一个动作 |
+| `↑` / `↓` | 查看器里切 8 个方向 |
+| `P` | 查看器里播放 / 暂停 |
 
 移动是**格子制**的：每次按键把角色从当前 `TilePos` 挪到 8 邻域之一，用 0.22s 插值过去，
 落地时脚底正好落在目标格的菱形中心（世界坐标用 `TilePos::center_in_world` + `TilemapAnchor::Center` 算，
@@ -65,11 +78,17 @@ cargo run -p test_tiled
   拆成父子两个实体后两个 tween 可以同时跑；脚底锚点偏移放在子实体的 `Transform` 上。
 - 输入/自动演示只写意图消息（`MoveRequest` / `CastRequest`），起步、落格、施法状态机都在 ECS 系统里，
   手动操作和自动演示走完全相同的规则。
+- **角色/动作查看器**（`src/viewer.rs` + `src/ui.rs`，`V` 开关）：
+  启动时扫描 `assets/characters/pack/` 得到「9 角色 × 29~30 动作」目录；
+  选中项变化时按需加载对应 sheet（1920×1024、15×8 帧），一次只把当前一张图放显存；
+  右侧 UI 面板可点选 角色 / 动作 / 8 方向 / 速度（0.25x~2x）/ 播放暂停，
+  也支持键盘（`1..9`、`,` `.`、`↑` `↓`、`P`）。查看器激活时精灵由 `ViewerSprite` 标记接管，
+  移动/施法/自动演示暂停；按 `V` 或面板 `BACK TO DEMO` 退出，演示动画会自动恢复。
 - **调试叠加层**（`src/debug_overlay.rs`，`G` 开关）：用 `Gizmos` 画每格等距菱形边框、用 400 个
   `Text2d` 在每格中心标 **Tiled 坐标** `x,y`；左下角 HUD 常显角色当前格的 bevy `TilePos` 与 Tiled 坐标。
   用来核对「格子 ↔ 世界坐标」：如果坐标换算错了，边框/标签会和地图图块对不上。
   注意 bevy 的 `TilePos.y` 是**翻转**的（`tiled_y = 地图高度 - 1 - bevy_y`，bevy_ecs_tiled 的约定），
-  所以看标签请以 Tiled 坐标为准（和 Tiled 编辑器一致）。
+  所以看标签请以 Tiled 坐标为准（和 Tiled 编辑器一致）。叠加层默认关（`G`/`H` 打开）。
 
 | 调试叠加层（每格边框 + Tiled 坐标） | 角色 sprite 帧边框（H） |
 |---|---|
@@ -82,8 +101,12 @@ cargo run -p test_tiled
 ## 角色素材说明
 
 - 来源：smallscaleint 的 *HD 8 Directional Top Down Character Pack 1*（用户本地素材，见 `tield/Spritesheets/`）。
+- **完整包导入**：`tools/import_character_pack.py` 把 `tield/Spritesheets/With shadow/<角色>/*.png` 复制到
+  `assets/characters/pack/`（9 角色、267 个 sheet、约 189MB）。该目录在 `.gitignore` 里（体积太大不入库），
+  换机器跑查看器前重新执行一次导入即可；只跑「走路演示」不需要它（`3wizard` 三张图已入库）。
 - 图集布局：每张 1920×1024 = **15 列 × 8 行**，帧 128×128（官方说明也是 128×128）；实测行序为
   `E / SE / S / SW / W / NW / N / NE`（顺时针，0 = 东），是把逐帧 PNG 与图集逐行做像素比对得到的。
+  267 个 sheet 全部是 15×8，所以帧数统一 15。
 - **尺寸/像素**：角色帧 128×128、本体约 64×64（帧中间，四周是动画留白）。地图图块是 32px 美术，
   按 `MAP_SCALE = 2.0` 放大成 64px 世界像素渲染，所以角色 `scale = 1.0` 时：
   **本体 ≈ 1 格高、帧 = 2×2 格**（一个格子的宽度正好是本体高度）。角色美术像素 = 1 世界像素，

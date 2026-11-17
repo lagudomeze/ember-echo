@@ -118,8 +118,8 @@ pub struct CharacterSprite;
 /// 当前精灵帧动画：记录已经建好的 tween 属于哪个动画 / 朝向，避免每帧重建。
 #[derive(Component)]
 pub struct AnimationState {
-    kind: AnimKind,
-    row: usize,
+    pub kind: AnimKind,
+    pub row: usize,
 }
 
 /// 正在施法（CastSpell 播完前不能移动）。
@@ -171,33 +171,52 @@ pub fn row_from_heading(heading: Vec2) -> usize {
 struct SpriteFrameLens {
     row: usize,
     frames: usize,
+    cols: usize,
 }
 
 impl Lens<Sprite> for SpriteFrameLens {
     fn lerp(&mut self, mut target: Mut<Sprite>, ratio: f32) {
         let frame = ((ratio * self.frames as f32) as usize).min(self.frames.saturating_sub(1));
         if let Some(atlas) = &mut target.texture_atlas {
-            atlas.index = self.row * SHEET_COLS as usize + frame;
+            atlas.index = self.row * self.cols + frame;
         }
     }
 }
 
-/// 构造某个动画/朝向的帧动画 tween。
-fn frame_tween(kind: AnimKind, row: usize) -> Tween {
+/// 通用帧动画 tween：`cols` 列 × 8 行图集，从 `row` 行第 0 帧开始，一轮 `duration`。
+pub(crate) fn frame_tween_with(
+    cols: usize,
+    row: usize,
+    frames: usize,
+    duration: Duration,
+    loops: bool,
+) -> Tween {
     let mut tween = Tween::new(
         EaseFunction::Linear,
-        kind.duration(),
+        duration,
         SpriteFrameLens {
             row: row % SHEET_ROWS as usize,
-            frames: SHEET_COLS as usize,
+            frames: frames.max(1),
+            cols: cols.max(1),
         },
     );
-    tween.set_repeat_count(if kind.loops() {
+    tween.set_repeat_count(if loops {
         RepeatCount::Infinite
     } else {
         RepeatCount::Finite(1)
     });
     tween
+}
+
+/// 构造演示模式（3wizard 图集）某个动画/朝向的帧动画 tween。
+fn frame_tween(kind: AnimKind, row: usize) -> Tween {
+    frame_tween_with(
+        SHEET_COLS as usize,
+        row,
+        SHEET_COLS as usize,
+        kind.duration(),
+        kind.loops(),
+    )
 }
 
 fn load_character_assets(
@@ -315,15 +334,26 @@ fn sync_sprite_transform(
     }
 }
 
+/// 精灵子实体的动画查询（含查看器接管标记）。
+type SpriteAnimationQuery<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Sprite,
+        &'static mut AnimationState,
+        Option<&'static mut TweenAnim>,
+        Has<crate::viewer::ViewerSprite>,
+    ),
+    With<CharacterSprite>,
+>;
+
 /// 动画状态（施法中 > 走格中 > 待机）变化时，重建精灵帧动画 tween。
+/// 查看器模式（精灵上有 `ViewerSprite`）时由 `viewer` 插件接管，这里不碰。
 fn sync_animation(
     mut commands: Commands,
     assets: Res<CharacterAssets>,
     characters: Query<(&Character, &Children, Has<Casting>, Has<MoveState>)>,
-    mut sprites: Query<
-        (&mut Sprite, &mut AnimationState, Option<&mut TweenAnim>),
-        With<CharacterSprite>,
-    >,
+    mut sprites: SpriteAnimationQuery,
 ) {
     for (character, children, casting, moving) in &characters {
         let kind = if casting {
@@ -335,9 +365,12 @@ fn sync_animation(
         };
         let row = character.facing % SHEET_ROWS as usize;
         for child in children.iter() {
-            let Ok((mut sprite, mut state, anim)) = sprites.get_mut(child) else {
+            let Ok((mut sprite, mut state, anim, viewer_owned)) = sprites.get_mut(child) else {
                 continue;
             };
+            if viewer_owned {
+                continue;
+            }
             if state.kind == kind && state.row == row {
                 continue;
             }

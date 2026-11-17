@@ -367,8 +367,15 @@ commands.spawn((
 
 - 素材：smallscaleint 的 HD 8 方向角色包，`Idle / Walk / CastSpell` 各一张 1920×1024 图集
   （15 列 × 8 行、帧 128×128），行序 **E/SE/S/SW/W/NW/N/NE**（逐帧 PNG 比对得出）。
+  完整包（9 角色 × 29~30 动作，267 张 sheet，约 189MB）由
+  `tools/import_character_pack.py` 从 `tield/Spritesheets/With shadow` 导入到
+  `assets/characters/pack/`（`.gitignore` 里不入库；演示走路只需入库的 `3wizard` 三张）。
 - 角色是独立 `Sprite`，**按格移动**：`WASD/方向键` 每次按键走一格（8 邻域，0.22s 插值过去），
   `空格/J` 施法，`Tab` 切自动演示，`[`/`]` 调角色缩放；按住方向键不会连续走。
+- **角色/动作查看器**（`viewer.rs` + `ui.rs`，`V`）：扫描 `assets/characters/pack/` 得到角色→动作列表，
+  按需加载当前 sheet（一次一张，1920×1024、15×8 帧）；右侧 UI 面板（以及 `1..9`、`,`/`.`、`↑/↓`、`P`）
+  选 角色 / 动作 / 方向 / 速度 / 播放暂停。查看器激活时精灵打上 `ViewerSprite` 标记，演示动画系统跳过，
+  移动/施法/自动演示暂停；退出后 `AnimationState` 标脏、下一帧恢复演示动画。
 - **尺寸/像素**：帧 128×128、本体约 64×64（帧中间是动画留白）。地图图块 32px 美术按
   `MAP_SCALE = 2.0` 放大成 64px 世界像素渲染，所以角色 `scale = 1.0` 时**本体 ≈ 1 格高、
   帧 = 2×2 格**；角色美术像素 = 1 世界像素，地图像素被放大 2 倍，角色看起来更细腻。
