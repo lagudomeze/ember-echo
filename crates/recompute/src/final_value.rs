@@ -9,21 +9,48 @@ use value::Milli;
 ///
 /// 初值 0；只对外暴露读取，写入由 [`crate::ComputedMut::recompute`] 负责。
 #[derive(Component, Debug, Clone, Copy)]
-pub struct Final<T: Component> {
+pub struct Final<T> {
     value: Milli,
     marker: PhantomData<T>,
 }
 
-impl<T: Component> Default for Final<T> {
+pub struct FinalTemplate<T> {
+    marker: PhantomData<T>,
+    pub value: i32,
+}
+
+impl<T> Default for FinalTemplate<T> {
     fn default() -> Self {
         Self {
-            value: Milli::ZERO,
-            marker: PhantomData,
+            marker: Default::default(),
+            value: Default::default(),
         }
     }
 }
 
-impl<T: Component> Final<T> {
+impl<T> Template for FinalTemplate<T> {
+    type Output = Final<T>;
+
+    fn build_template(&self, _: &mut bevy_ecs::template::TemplateContext) -> Result<Self::Output> {
+        Ok(Self::Output {
+            marker: self.marker,
+            value: Milli::from_int(self.value),
+        })
+    }
+
+    fn clone_template(&self) -> Self {
+        Self {
+            marker: self.marker,
+            value: self.value,
+        }
+    }
+}
+
+impl<T> FromTemplate for Final<T> {
+    type Template = FinalTemplate<T>;
+}
+
+impl<T> Final<T> {
     pub const fn new(value: Milli) -> Self {
         Self {
             value,

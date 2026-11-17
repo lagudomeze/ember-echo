@@ -1,13 +1,17 @@
 //! "怎么算 base"：输入、输入过滤、公式与全局配置。
 
-use bevy_ecs::prelude::*;
-use bevy_ecs::query::{QueryData, QueryFilter, ReadOnlyQueryData};
+use bevy_asset::{Asset, Handle};
+use bevy_ecs::{
+    prelude::*,
+    query::{QueryData, QueryFilter, ReadOnlyQueryData},
+};
+use bevy_reflect::TypePath;
 use value::Milli;
 
 /// 没有全局配置的公式用它。
 ///
 /// 需要资源存在（`Res<NoParams>`），测试/启动时 `insert_resource(NoParams)`。
-#[derive(Resource, Default)]
+#[derive(Asset, TypePath, Default, Clone)]
 pub struct NoParams;
 
 /// 可重算的派生值。
@@ -22,10 +26,17 @@ pub trait Computable: Component {
     type InputFilter: QueryFilter;
 
     /// 全局配置资源；没有参数时填 [`NoParams`]。
-    type Params: Resource;
+    type Params: Asset;
 
+    /// asset的id
+    #[inline]
+    fn handle(&self) -> Option<&Handle<Self::Params>> {
+        None
+    }
+
+    // 可能asset不存在
     fn compute_base<'w, 's>(
         input: &<Self::Input as QueryData>::Item<'w, 's>,
-        params: &Self::Params,
+        params: Option<&Self::Params>,
     ) -> Milli;
 }

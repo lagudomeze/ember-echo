@@ -5,20 +5,24 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "战斗判定：概率 / 对抗 / 强度倍率（纯逻辑）"
-
-[dependencies]
-adjust = { path = "../adjust" }
-bevy_ecs.workspace = true
-rand.workspace = true
-recompute = { path = "../recompute" }
-resource = { path = "../resource" }
-value = { path = "../value" }
+description = "战斗：基础属性与二级属性（recompute）"
 
 [dev-dependencies]
 bevy_app.workspace = true
 bevy_asset.workspace = true
-bevy_scene = "0.20"
+serde.workspace = true
+serde_json.workspace = true
+
+[dependencies]
+bevy_ecs.workspace = true
+bevy_scene.workspace = true
+bevy_asset.workspace = true
+bevy_reflect.workspace = true
+adjust = { path = "../adjust" }
+recompute = { path = "../recompute" }
+resource = { path = "../resource" }
+serde.workspace = true
+value = { path = "../value" }
 
 [lints]
 workspace = true

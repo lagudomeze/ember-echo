@@ -1,0 +1,9 @@
+{
+  "health_base": "25.000",
+  "health_per_con": "3.5000",
+  "mana_base": "50.000",
+  "mana_per_mag": "3.0000",
+  "mana_per_wil": "2.0000",
+  "stamina_base": "100.000",
+  "stamina_per_wil": "2.0000"
+}

@@ -3,28 +3,70 @@
 use core::marker::PhantomData;
 
 use adjust::EntitySpec;
-use bevy_ecs::prelude::*;
-use bevy_ecs::query::{QueryData, QueryFilter, ReadOnlyQueryData};
-use recompute::{Computable, ComputedFilter, ComputedMut, Final};
+use bevy_ecs::{
+    prelude::*,
+    query::{QueryData, QueryFilter, ReadOnlyQueryData},
+};
+use recompute::{
+    Asset, Assets, Computable, ComputedFilter, ComputedMut, Final, Handle, HandleTemplate,
+};
 use value::Milli;
 
 /// 池上限的标记；`Max<Hp>` 与 `Max<Mana>` 是不同类型。
-#[derive(Component, Debug, Clone, Copy)]
+#[derive(Component, Debug, Clone)]
 pub struct Max<P: Pool> {
     marker: PhantomData<P>,
+    pub handle: Handle<P::MaxParams>,
 }
 
-impl<P: Pool> Max<P> {
-    pub const fn new() -> Self {
+pub struct MaxTemplate<P: Pool> {
+    pub handle: HandleTemplate<P::MaxParams>,
+}
+
+impl<P: Pool> Default for MaxTemplate<P> {
+    fn default() -> Self {
         Self {
-            marker: PhantomData,
+            handle: Default::default(),
         }
     }
 }
 
-impl<P: Pool> Default for Max<P> {
-    fn default() -> Self {
-        Self::new()
+impl<P: Pool> Template for MaxTemplate<P> {
+    type Output = Max<P>;
+
+    fn build_template(
+        &self,
+        context: &mut bevy_ecs::template::TemplateContext,
+    ) -> Result<Self::Output> {
+        let handle = self.handle.build_template(context)?;
+
+        Ok(Self::Output {
+            marker: Default::default(),
+            handle,
+        })
+    }
+
+    fn clone_template(&self) -> Self {
+        Self {
+            handle: self.handle.clone_template(),
+        }
+    }
+}
+
+impl<P: Pool> FromTemplate for Max<P> {
+    type Template = MaxTemplate<P>;
+}
+
+impl<P: Pool> Max<P> {
+    #[expect(
+        clippy::new_without_default,
+        reason = "Max has a custom FromTemplate; adding Default would conflict with the blanket impl"
+    )]
+    pub fn new() -> Self {
+        Self {
+            marker: PhantomData,
+            handle: Handle::<P::MaxParams>::default(),
+        }
     }
 }
 
@@ -34,11 +76,11 @@ pub trait Pool: Component {
     type MaxSources: EntitySpec;
     type MaxInput: ReadOnlyQueryData;
     type MaxFilter: QueryFilter;
-    type MaxParams: Resource;
+    type MaxParams: Asset + Clone;
 
     fn max_base<'w, 's>(
         input: &<Self::MaxInput as QueryData>::Item<'w, 's>,
-        params: &Self::MaxParams,
+        params: Option<&Self::MaxParams>,
     ) -> Milli;
 
     /// 初始化三件套：当前值 + 上限标记 + 上限缓存。
@@ -48,8 +90,8 @@ pub trait Pool: Component {
     {
         (
             Current::<Self>::new(current),
-            Max::<Self>::default(),
-            Final::<Max<Self>>::default(),
+            Max::<Self>::new(),
+            Final::<Max<Self>>::new(Milli::ZERO),
         )
     }
 }
@@ -59,9 +101,15 @@ impl<P: Pool> Computable for Max<P> {
     type InputFilter = P::MaxFilter;
     type Params = P::MaxParams;
 
+    #[inline]
+    fn handle(&self) -> Option<&Handle<Self::Params>> {
+        Some(&self.handle)
+    }
+
+    #[inline]
     fn compute_base<'w, 's>(
         input: &<Self::Input as QueryData>::Item<'w, 's>,
-        params: &Self::Params,
+        params: Option<&Self::Params>,
     ) -> Milli {
         P::max_base(input, params)
     }
@@ -70,8 +118,14 @@ impl<P: Pool> Computable for Max<P> {
 /// 当前值。
 #[derive(Component, Debug, Clone, Copy)]
 pub struct Current<P: Pool> {
-    current: Milli,
+    pub current: Milli,
     marker: PhantomData<P>,
+}
+
+impl<P: Pool> Default for Current<P> {
+    fn default() -> Self {
+        Self::new(Milli::ZERO)
+    }
 }
 
 impl<P: Pool> Current<P> {
@@ -103,8 +157,8 @@ pub struct PoolMaxMut<P: Pool> {
 }
 
 impl<'w, 's, P: Pool> PoolMaxMutItem<'w, 's, P> {
-    pub fn recompute(&mut self, params: &P::MaxParams) {
-        self.max.recompute(params);
+    pub fn recompute(&mut self, assets: &Assets<P::MaxParams>) {
+        self.max.recompute(assets);
         let max = PoolMut::<P>::clamp_max(self.max.value());
         let next = PoolMut::<P>::clamp_zero_max(self.current.current(), max);
         if self.current.current() != next {
@@ -115,11 +169,11 @@ impl<'w, 's, P: Pool> PoolMaxMutItem<'w, 's, P> {
 
 /// 重算系统。
 pub fn recompute_pool_system<P: Pool>(
-    params: Res<P::MaxParams>,
+    assets: Res<Assets<P::MaxParams>>,
     mut query: Query<PoolMaxMut<P>, PoolMaxFilter<P>>,
 ) {
     for mut item in &mut query {
-        item.recompute(&params);
+        item.recompute(&assets);
     }
 }
 
@@ -273,7 +327,7 @@ mod tests {
 
         fn max_base<'w, 's>(
             input: &<Self::MaxInput as QueryData>::Item<'w, 's>,
-            _params: &NoParams,
+            _params: Option<&Self::MaxParams>,
         ) -> Milli {
             input.0
         }
@@ -281,7 +335,7 @@ mod tests {
 
     fn setup(current: Milli, max: Milli) -> (World, Schedule, Entity) {
         let mut world = World::new();
-        world.insert_resource(NoParams);
+        world.init_resource::<Assets<NoParams>>();
         let entity = world
             .spawn((Hp::bundle(current), BaseMaxHealth(max), Gears::default()))
             .id();

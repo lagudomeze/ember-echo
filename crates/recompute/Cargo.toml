@@ -10,6 +10,8 @@ description = "派生值重算：Final<T> 缓存 + Computable 输入公式 + 关
 [dependencies]
 adjust = { path = "../adjust" }
 bevy_ecs.workspace = true
+bevy_asset.workspace = true
+bevy_reflect.workspace = true
 value = { path = "../value" }
 
 [lints]

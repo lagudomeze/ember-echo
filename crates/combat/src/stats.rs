@@ -1,109 +1,226 @@
-//! 战斗派生值的读取视图。
+//! 六项基础属性。
 
-use bevy_ecs::prelude::*;
-use bevy_ecs::query::QueryData;
-use recompute::{Computable, Final, NoParams};
+use std::marker::PhantomData;
+
+use adjust::EntitySpec;
+use bevy_ecs::{prelude::*, query::QueryData, schedule::Schedule};
+use bevy_scene::{Scene, SceneComponent, bsn};
+use recompute::{Computable, Final, NoParams, recompute_system};
 use value::Milli;
 
-/// 命中：`accuracy vs evasion` 的攻方。
-#[derive(Component, Debug, Clone, Copy)]
-pub struct Accuracy;
-/// 闪避：`accuracy vs evasion` 的守方。
-#[derive(Component, Debug, Clone, Copy)]
-pub struct Evasion;
-/// 护甲：物理伤害的平减来源。
-#[derive(Component, Debug, Clone, Copy)]
-pub struct Armor;
-/// 物理强度：物理伤害公式与状态强度的输入。
-#[derive(Component, Debug, Clone, Copy)]
-pub struct PhysicalPower;
-/// 法术强度：法术伤害公式与状态强度的输入。
-#[derive(Component, Debug, Clone, Copy)]
-pub struct SpellPower;
-/// 精神强度：精神伤害公式与状态强度的输入。
-#[derive(Component, Debug, Clone, Copy)]
-pub struct MindPower;
-/// 物理豁免：抵抗物理控制/减益。
-#[derive(Component, Debug, Clone, Copy)]
-pub struct PhysicalSave;
-/// 法术豁免：抵抗法术控制/减益。
-#[derive(Component, Debug, Clone, Copy)]
-pub struct SpellSave;
-/// 精神豁免：抵抗精神控制/减益。
-#[derive(Component, Debug, Clone, Copy)]
-pub struct MindSave;
-/// 抗性：v0 先用一个统一值，后续按元素拆。
-#[derive(Component, Debug, Clone, Copy)]
-pub struct Resist;
-
-/// 一次读取所有派生值；缺失的字段为 `None`。
-#[derive(QueryData)]
-pub struct StatView {
-    pub accuracy: Option<&'static Final<Accuracy>>,
-    pub evasion: Option<&'static Final<Evasion>>,
-    pub armor: Option<&'static Final<Armor>>,
-    pub physical_power: Option<&'static Final<PhysicalPower>>,
-    pub spell_power: Option<&'static Final<SpellPower>>,
-    pub mind_power: Option<&'static Final<MindPower>>,
-    pub physical_save: Option<&'static Final<PhysicalSave>>,
-    pub spell_save: Option<&'static Final<SpellSave>>,
-    pub mind_save: Option<&'static Final<MindSave>>,
-    pub resist: Option<&'static Final<Resist>>,
-}
-
-pub fn accuracy(view: &StatViewItem<'_, '_>) -> Option<Milli> {
-    view.accuracy.map(|value| value.value())
-}
-
-pub fn evasion(view: &StatViewItem<'_, '_>) -> Option<Milli> {
-    view.evasion.map(|value| value.value())
-}
-
-pub fn armor(view: &StatViewItem<'_, '_>) -> Option<Milli> {
-    view.armor.map(|value| value.value())
-}
-
-pub fn physical_power(view: &StatViewItem<'_, '_>) -> Option<Milli> {
-    view.physical_power.map(|value| value.value())
-}
-
-pub fn spell_power(view: &StatViewItem<'_, '_>) -> Option<Milli> {
-    view.spell_power.map(|value| value.value())
-}
-
-pub fn mind_power(view: &StatViewItem<'_, '_>) -> Option<Milli> {
-    view.mind_power.map(|value| value.value())
-}
-
-pub fn physical_save(view: &StatViewItem<'_, '_>) -> Option<Milli> {
-    view.physical_save.map(|value| value.value())
-}
-
-pub fn spell_save(view: &StatViewItem<'_, '_>) -> Option<Milli> {
-    view.spell_save.map(|value| value.value())
-}
-
-pub fn mind_save(view: &StatViewItem<'_, '_>) -> Option<Milli> {
-    view.mind_save.map(|value| value.value())
-}
-
-pub fn resist(view: &StatViewItem<'_, '_>) -> Option<Milli> {
-    view.resist.map(|value| value.value())
-}
-
-/// 物理强度重算的输入（v0 的示例用）。
+/// 基础属性的场景参数。
 #[derive(Component, Debug, Clone, Copy, Default)]
-pub struct BasePower(pub Milli);
+pub struct Stat<T: StatTag> {
+    marker: PhantomData<T>,
+    value: Milli,
+}
 
-impl Computable for PhysicalPower {
-    type Input = &'static BasePower;
-    type InputFilter = Changed<BasePower>;
+impl<T: StatTag> Stat<T> {
+    pub const fn new(value: Milli) -> Self {
+        Self {
+            marker: PhantomData,
+            value,
+        }
+    }
+}
+
+pub trait StatTag: 'static + Send + Sync {}
+
+impl<T> Computable for Stat<T>
+where
+    T: StatTag,
+{
+    type Input = &'static Self;
+
+    type InputFilter = Changed<Self>;
+
+    // maybe to configfile
     type Params = NoParams;
 
+    #[inline]
     fn compute_base<'w, 's>(
         input: &<Self::Input as QueryData>::Item<'w, 's>,
-        _params: &NoParams,
+        _: Option<&Self::Params>,
     ) -> Milli {
-        input.0
+        input.value
+    }
+}
+
+macro_rules! tags {
+    ($($T:ident),*) => {
+        $(
+            #[derive(Debug, Clone, Copy, Default)]
+            pub struct $T;
+            impl StatTag for $T {}
+
+        )*
+    };
+}
+
+tags!(
+    StrengthTag,
+    DexterityTag,
+    ConstitutionTag,
+    MagicTag,
+    WillpowerTag,
+    CunningTag
+);
+
+/// 力量。
+pub type Strength = Stat<StrengthTag>;
+/// 敏捷。
+pub type Dexterity = Stat<DexterityTag>;
+/// 体质。
+pub type Constitution = Stat<ConstitutionTag>;
+/// 魔法。
+pub type Magic = Stat<MagicTag>;
+/// 意志。
+pub type Willpower = Stat<WillpowerTag>;
+/// 狡诈。
+pub type Cunning = Stat<CunningTag>;
+
+#[derive(SceneComponent, Debug, Clone, Copy, Default)]
+#[scene(StatsProps)]
+pub struct Stats;
+
+#[derive(Debug, Default)]
+pub struct StatsProps {
+    pub strength: i32,
+    pub dexterity: i32,
+    pub constitution: i32,
+    pub magic: i32,
+    pub willpower: i32,
+    pub cunning: i32,
+}
+
+impl Stats {
+    pub fn scene(props: StatsProps) -> impl Scene {
+        let StatsProps {
+            strength,
+            dexterity,
+            constitution,
+            magic,
+            willpower,
+            cunning,
+        } = props;
+        let strength = Milli::from_int(strength);
+        let dexterity = Milli::from_int(dexterity);
+        let constitution = Milli::from_int(constitution);
+        let magic = Milli::from_int(magic);
+        let willpower = Milli::from_int(willpower);
+        let cunning = Milli::from_int(cunning);
+        bsn! {
+            Stat::<StrengthTag> { value: strength }
+            Final::<Strength>
+            Stat::<DexterityTag> { value: dexterity }
+            Final::<Dexterity>
+            Stat::<ConstitutionTag> { value: constitution }
+            Final::<Constitution>
+            Stat::<MagicTag> { value: magic }
+            Final::<Magic>
+            Stat::<WillpowerTag> { value: willpower }
+            Final::<Willpower>
+            Stat::<CunningTag> { value: cunning }
+            Final::<Cunning>
+        }
+    }
+}
+
+/// 六项基础属性的最终值。
+#[derive(QueryData)]
+pub struct StatsView {
+    pub strength: &'static Final<Strength>,
+    pub dexterity: &'static Final<Dexterity>,
+    pub constitution: &'static Final<Constitution>,
+    pub magic: &'static Final<Magic>,
+    pub willpower: &'static Final<Willpower>,
+    pub cunning: &'static Final<Cunning>,
+}
+
+/// 注册六项基础属性的重算系统。
+///
+/// 必须排在 [`crate::add_derived_systems`] 之前。
+pub fn add_stats_systems<R>(schedule: &mut Schedule)
+where
+    R: 'static,
+    R: EntitySpec,
+{
+    schedule.add_systems((
+        recompute_system::<Strength, R>,
+        recompute_system::<Dexterity, R>,
+        recompute_system::<Constitution, R>,
+        recompute_system::<Magic, R>,
+        recompute_system::<Willpower, R>,
+        recompute_system::<Cunning, R>,
+    ));
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy_app::{App, TaskPoolPlugin};
+    use bevy_asset::{AssetPlugin, Assets};
+    use bevy_scene::{ScenePlugin, WorldSceneExt};
+
+    use super::*;
+
+    fn setup() -> (App, Schedule, Entity) {
+        let mut app = App::new();
+        app.add_plugins((
+            TaskPoolPlugin::default(),
+            AssetPlugin::default(),
+            ScenePlugin,
+        ));
+        app.init_resource::<Assets<NoParams>>();
+        app.finish();
+        app.cleanup();
+
+        let entity = app
+            .world_mut()
+            .spawn_scene(bsn! {
+                @Stats {
+                    @strength: 20,
+                    @dexterity: 18,
+                    @constitution: 16,
+                    @magic: 14,
+                    @willpower: 12,
+                    @cunning: 10
+                }
+            })
+            .expect("spawn scene failed")
+            .id();
+        let mut schedule = Schedule::default();
+        add_stats_systems::<()>(&mut schedule);
+        (app, schedule, entity)
+    }
+
+    #[test]
+    fn attributes_are_recomputed_into_final_values() {
+        let (mut app, mut schedule, entity) = setup();
+        schedule.run(app.world_mut());
+
+        assert_eq!(
+            app.world().get::<Final<Strength>>(entity).unwrap().value(),
+            Milli::from_int(20)
+        );
+        assert_eq!(
+            app.world().get::<Final<Dexterity>>(entity).unwrap().value(),
+            Milli::from_int(18)
+        );
+        assert_eq!(
+            app.world().get::<Final<Cunning>>(entity).unwrap().value(),
+            Milli::from_int(10)
+        );
+    }
+
+    #[test]
+    fn stats_view_reads_final_values() {
+        let (mut app, mut schedule, entity) = setup();
+        schedule.run(app.world_mut());
+
+        let world = app.world_mut();
+        let mut query = world.query::<StatsView>();
+        let view = query.get(world, entity).unwrap();
+        assert_eq!(view.strength.value(), Milli::from_int(20));
+        assert_eq!(view.willpower.value(), Milli::from_int(12));
     }
 }
