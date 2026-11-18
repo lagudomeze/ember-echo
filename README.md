@@ -31,16 +31,18 @@
 └── research-env-sim/    # 外部仓库克隆（Brogue 源码），仅本地研究，不纳入版本库
 ```
 
-## 分层
+## 分层（旧实现，准备重写）
 
-**只有一条运行时**：`content`。`prototype` 是它依赖的机制库，`app` 是它的表现层；
-`test_config` 是 BSN 用法示例，不参与生产。详见
-[`docs/design/工程约束-v1.md`](docs/design/工程约束-v1.md)。
+> ⚠️ **`content` / `prototype` / `app` 都是旧实现，准备重写并拆成更小的 crate。**
+> 旧代码可以读、可以作为参考，但**新代码不受它的 crate 边界和分层规则约束**。
+> 新架构方向：以 **`scene` 组合**为核心（配置化非必选，`bsn!` 可直接组合），
+> 具体 crate 切法与 scene 方案待选型——见 [`docs/ROADMAP.md` §3](docs/ROADMAP.md) 与
+> [重建方向](docs/discussions/2026-11-18-重建方向-旧crate与scene组合.md)。
+>
+> 下面这段描述的是**现状（旧实现）**，不是目标架构。
 
-> ⚠️ **当前有一处待收口的分叉**：`crates/combat` 正按
-> [D17](docs/discussions/2026-11-16-待决策清单.md) 重建战斗规则（暂不分层，全部放一个 crate），
-> 目前只有测试在用，`app` 仍跑在 `content` 上。**两份实现必须选一份**，
-> 决策与代价见 [`docs/ROADMAP.md` §3](docs/ROADMAP.md)。
+**现在只有一条运行时**：`content`。`prototype` 是它依赖的机制库，`app` 是它的表现层；
+`test_config` 是"配置组合 scene"的验证用例，不参与生产。
 
 | crate | 只允许出现 | 不能出现 |
 |---|---|---|
@@ -90,6 +92,9 @@ cargo doc --offline --open -p prototype
 
 ## 状态
 
+> ⚠️ 以下均为**旧实现**的状态（`content`/`prototype`/`app`），用于说明"已经证明能做到什么"；
+> 重写后落点会变。
+>
 > 最近核对：2026-11-18（`cargo test --offline --workspace` = **376 passed / 0 failed / 3 ignored**）。
 > 里程碑与验收见 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
 
