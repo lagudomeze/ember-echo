@@ -1,221 +1,130 @@
-//! 时间与动作调度：绝对时刻、到期收集、施法完成、冷却就绪。
+//! 时间与动作调度：绝对时刻 + 固定步 + Bevy 原生时钟。
+//!
+//! ## 时钟只有 `Time<Fixed>`
+//!
+//! 模拟只在固定步（`FixedUpdate`）里跑，`Time<Fixed>::elapsed()` 每步只增加一个
+//! `timestep()`，是唯一可复现的逻辑时间。暂停 / 倍速由上层
+//! `Time<Virtual>::pause()` / `set_relative_speed()` 完成（Virtual 停下时 Fixed
+//! 不再推进），本模块**不自己维护时钟，也不维护暂停状态**。
+//!
+//! 规范来源：`docs/design/调度与暂停规范-v1.md`。
+//!
+//! ## 为什么是绝对时刻，不是 `Timer` / 倒计时
+//!
+//! 动作、冷却都记录“到哪个时刻”，在第一个 `now >= deadline` 的固定步结算：
+//! 比较是 O(1)，漏步 / 长帧不会累积漂移，暂停时绝对时刻天然冻结。因此这里不使用
+//! `Timer`，也不存“剩余时间”——剩余量按需用 [`Deadline::remaining`] 现算。
+//!
+//! ## 为什么没有统一的 `Due` 资源
+//!
+//! [`Deadline`] 是一次性的：到点结算后立刻移除（重复类动作用“改写下一次 deadline”
+//! 表达），所以不存在需要维护 / 去重的排期队列。每个消费者直接查
+//! `(Entity, &自己的组件, &Deadline)`，每步扫一遍即可——**扫描量正比于“带 deadline
+//! 的动作数”，与实体总数无关**。
+//!
+//! 不共享 `Due` 的收益：
+//!
+//! - 没有“collector 必须先跑”的隐性顺序依赖（漏排练就是读旧值）；
+//! - 没有每步 `clear + 全量排序` 一份全局列表的开销。
+//!
+//! 代价是：同一个系统内若一步有多个到期事件，顺序需要自己保证。做法是只对
+//! **本次到点子集**按 `(deadline, entity)` 排序（通常 0～2 个），让结算顺序不依赖
+//! ECS 的迭代顺序（确定性回放的前提）。
 
 use core::time::Duration;
 
 use bevy_ecs::prelude::*;
+use bevy_ecs::query::QueryData;
+use bevy_time::{Fixed, Time};
 
-/// 游戏时钟：只保存绝对时刻，不保存 delta。
-#[derive(Resource, Debug, Clone, Copy, Default)]
-pub struct Clock {
-    now: Duration,
-}
-
-impl Clock {
-    pub const fn new(now: Duration) -> Self {
-        Self { now }
-    }
-
-    pub const fn now(&self) -> Duration {
-        self.now
-    }
-
-    pub fn advance(&mut self, delta: Duration) {
-        self.now = self.now.saturating_add(delta);
-    }
-
-    pub fn set(&mut self, now: Duration) {
-        self.now = now;
-    }
-}
-
-/// 绝对到期时刻。
-#[derive(Component, Debug, Clone, Copy)]
+/// 绝对到期时刻（`Time<Fixed>::elapsed()` 时间轴上）。
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Deadline {
     pub at: Duration,
 }
 
 impl Deadline {
+    /// `now + delay`；饱和加法，不会 panic。
     pub fn after(now: Duration, delay: Duration) -> Self {
         Self {
             at: now.saturating_add(delay),
         }
     }
 
+    /// 是否已到期：`now >= at`。
     pub fn is_due(&self, now: Duration) -> bool {
         now >= self.at
     }
-}
 
-/// 本帧到期的实体（由 [`collect_due_system`] 填充）。
-#[derive(Resource, Debug, Default)]
-pub struct Due {
-    pub entities: Vec<Entity>,
-}
-
-pub fn collect_due_system(
-    clock: Res<Clock>,
-    deadlines: Query<(Entity, &Deadline)>,
-    mut due: ResMut<Due>,
-) {
-    due.entities.clear();
-    for (entity, deadline) in &deadlines {
-        if deadline.is_due(clock.now()) {
-            due.entities.push(entity);
-        }
+    /// 距到期还剩多久；已到期返回 [`Duration::ZERO`]。
+    pub fn remaining(&self, now: Duration) -> Duration {
+        self.at.saturating_sub(now)
     }
-    due.entities.sort_unstable_by_key(|entity| entity.index());
 }
 
-/// 正在执行的动作（施法/前摇）；和 [`Deadline`] 一起挂在施法者上。
-#[derive(Component, Debug, Clone)]
-pub struct Casting {
-    pub talent: Entity,
-    pub caster: Entity,
-    pub targets: Vec<Entity>,
+/// [`Deadline`] 的 UI 视图：替 UI 把“绝对时刻”换算成剩余时间，UI 不自己碰 `elapsed()`。
+///
+/// ```text
+/// for view in &deadlines {
+///     bar.width = view.remaining(&time).as_secs_f32() / total;
+/// }
+/// ```
+#[derive(QueryData)]
+pub struct DeadlineView {
+    pub deadline: &'static Deadline,
 }
 
-/// 动作执行完成，交给天赋/效果系统处理。
-#[derive(Message, Debug, Clone)]
-pub struct ActionTriggered {
-    pub talent: Entity,
-    pub caster: Entity,
-    pub targets: Vec<Entity>,
-}
+impl DeadlineViewItem<'_, '_> {
+    /// 距到期还剩多久；已到期返回 `Duration::ZERO`。
+    pub fn remaining(&self, time: &Time<Fixed>) -> Duration {
+        self.deadline.remaining(time.elapsed())
+    }
 
-pub fn finish_casting_system(
-    due: Res<Due>,
-    castings: Query<&Casting>,
-    mut triggered: MessageWriter<ActionTriggered>,
-    mut commands: Commands,
-) {
-    for entity in &due.entities {
-        let Ok(casting) = castings.get(*entity) else {
-            continue;
-        };
-        triggered.write(ActionTriggered {
-            talent: casting.talent,
-            caster: casting.caster,
-            targets: casting.targets.clone(),
-        });
-        commands.entity(*entity).remove::<(Casting, Deadline)>();
+    /// 是否已到期。
+    pub fn is_due(&self, time: &Time<Fixed>) -> bool {
+        self.deadline.is_due(time.elapsed())
     }
 }
 
 /// 冷却：天赋上的绝对就绪时刻。
-#[derive(Component, Debug, Clone, Copy)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ReadyAt {
     pub at: Duration,
 }
 
 impl ReadyAt {
+    /// `now + cooldown`；饱和加法，不会 panic。
     pub fn after(now: Duration, cooldown: Duration) -> Self {
         Self {
             at: now.saturating_add(cooldown),
         }
     }
 
+    /// 是否已就绪：`now >= at`。
     pub fn is_ready(&self, now: Duration) -> bool {
         now >= self.at
     }
+
+    /// 距离就绪还剩多久；已就绪返回 [`Duration::ZERO`]。
+    pub fn remaining(&self, now: Duration) -> Duration {
+        self.at.saturating_sub(now)
+    }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use bevy_ecs::schedule::Schedule;
+/// [`ReadyAt`] 的 UI 视图：替 UI 把“绝对时刻”换算成剩余冷却时间。
+#[derive(QueryData)]
+pub struct ReadyAtView {
+    pub ready_at: &'static ReadyAt,
+}
 
-    #[derive(Resource, Default)]
-    struct Last(Option<ActionTriggered>);
-
-    fn record(mut reader: MessageReader<ActionTriggered>, mut last: ResMut<Last>) {
-        for event in reader.read() {
-            last.0 = Some(event.clone());
-        }
+impl ReadyAtViewItem<'_, '_> {
+    /// 距就绪还剩多久；已就绪返回 `Duration::ZERO`。
+    pub fn remaining(&self, time: &Time<Fixed>) -> Duration {
+        self.ready_at.remaining(time.elapsed())
     }
 
-    #[test]
-    fn clock_advances_by_delta() {
-        let mut clock = Clock::default();
-        clock.advance(Duration::from_millis(250));
-        assert_eq!(clock.now(), Duration::from_millis(250));
-    }
-
-    #[test]
-    fn due_collects_only_reached_deadlines() {
-        let mut world = World::new();
-        world.insert_resource(Clock::default());
-        world.init_resource::<Due>();
-
-        let soon = world
-            .spawn(Deadline::after(Duration::ZERO, Duration::from_secs(1)))
-            .id();
-        let later = world
-            .spawn(Deadline::after(Duration::ZERO, Duration::from_secs(2)))
-            .id();
-
-        let mut schedule = Schedule::default();
-        schedule.add_systems(collect_due_system);
-
-        schedule.run(&mut world);
-        assert!(world.resource::<Due>().entities.is_empty());
-
-        world
-            .resource_mut::<Clock>()
-            .advance(Duration::from_secs(1));
-        schedule.run(&mut world);
-        assert_eq!(world.resource::<Due>().entities, vec![soon]);
-
-        world
-            .resource_mut::<Clock>()
-            .advance(Duration::from_secs(1));
-        schedule.run(&mut world);
-        assert_eq!(world.resource::<Due>().entities, vec![soon, later]);
-    }
-
-    #[test]
-    fn casting_finishes_on_deadline_and_emits_action() {
-        let mut world = World::new();
-        world.insert_resource(Clock::default());
-        world.init_resource::<Due>();
-        world.init_resource::<Last>();
-        world.init_resource::<Messages<ActionTriggered>>();
-
-        let talent = world.spawn_empty().id();
-        let target = world.spawn_empty().id();
-        let caster = world.spawn_empty().id();
-        world.entity_mut(caster).insert((
-            Casting {
-                talent,
-                caster,
-                targets: vec![target],
-            },
-            Deadline::after(Duration::ZERO, Duration::from_secs(2)),
-        ));
-
-        let mut schedule = Schedule::default();
-        schedule.add_systems((collect_due_system, finish_casting_system, record).chain());
-
-        schedule.run(&mut world);
-        assert!(world.resource::<Last>().0.is_none());
-        assert!(world.get::<Casting>(caster).is_some());
-
-        world
-            .resource_mut::<Clock>()
-            .advance(Duration::from_secs(2));
-        schedule.run(&mut world);
-
-        let event = world.resource::<Last>().0.clone().unwrap();
-        assert_eq!(event.talent, talent);
-        assert_eq!(event.caster, caster);
-        assert_eq!(event.targets, vec![target]);
-        assert!(world.get::<Casting>(caster).is_none());
-        assert!(world.get::<Deadline>(caster).is_none());
-    }
-
-    #[test]
-    fn ready_at_compares_absolute_time() {
-        let ready = ReadyAt::after(Duration::from_secs(1), Duration::from_secs(2));
-        assert!(!ready.is_ready(Duration::from_secs(2)));
-        assert!(ready.is_ready(Duration::from_secs(3)));
+    /// 是否已就绪。
+    pub fn is_ready(&self, time: &Time<Fixed>) -> bool {
+        self.ready_at.is_ready(time.elapsed())
     }
 }
