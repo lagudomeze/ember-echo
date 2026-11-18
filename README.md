@@ -5,20 +5,29 @@
 核心玩法设想：动作有前摇，敌人可以威胁你，你可以用**反射 / 反制 / 打断**插进别人的动作——
 不到最后一刻，谁也不知道战斗会怎么收场。
 
+**先看文档**：[目标与边界](docs/00-goal.md)｜[路线图与当前进度](docs/ROADMAP.md)｜[文档索引](docs/README.md)。
+
 ## 仓库结构
 
 ```
 .
 ├── crates/
+│   ├── value/           # 定点 Value / Factor / Accumulator（四类修正）
+│   ├── adjust/          # 属性修正与关系输入
+│   ├── recompute/       # Computed 派生链
+│   ├── resource/        # Pool / Gauge
 │   ├── prototype/       # 抽象机制层：不定义任何游戏内容
-│   ├── content/         # 唯一的规则+内容运行时：data/ 资产 + loader + 战斗/体素/制造
+│   ├── combat/          # 战斗规则（按 D17 暂不分层：属性/伤害/状态/天赋/投射物）
+│   ├── content/         # 规则+内容运行时：data/ 资产 + loader + 战斗/体素/制造
 │   ├── app/             # 表现层 M1：窗口/像素渲染/输入/HUD/AI 编排（可玩切片）
 │   └── test_config/     # 配置化 BSN 示例（配置 → 私有 enum → ScenePatch）
-├── data/                # 游戏内容配置（77 个 .scn.json）+ visuals/ 像素素材（PixelForge 生成）
-├── docs/                # 设计文档
+├── data/                # 游戏内容配置（87 个 .scn.json）+ visuals/ 像素素材（PixelForge 生成）
+├── docs/                # 设计文档（入口：docs/README.md）
+│   ├── 00-goal.md       #   目标与边界（唯一权威）
+│   ├── ROADMAP.md       #   路线图与验收
 │   ├── design/          #   机制 / 空间 / 时间 / 内容 / 技术规格 / 配置化内容层
 │   ├── _research/       #   调研笔记（同类游戏、数值、环境交互）
-│   └── README.md        #   文档索引
+│   └── discussions/     #   决策记录与讨论（D1-D32 在 2026-11-16-待决策清单）
 └── research-env-sim/    # 外部仓库克隆（Brogue 源码），仅本地研究，不纳入版本库
 ```
 
@@ -27,6 +36,11 @@
 **只有一条运行时**：`content`。`prototype` 是它依赖的机制库，`app` 是它的表现层；
 `test_config` 是 BSN 用法示例，不参与生产。详见
 [`docs/design/工程约束-v1.md`](docs/design/工程约束-v1.md)。
+
+> ⚠️ **当前有一处待收口的分叉**：`crates/combat` 正按
+> [D17](docs/discussions/2026-11-16-待决策清单.md) 重建战斗规则（暂不分层，全部放一个 crate），
+> 目前只有测试在用，`app` 仍跑在 `content` 上。**两份实现必须选一份**，
+> 决策与代价见 [`docs/ROADMAP.md` §3](docs/ROADMAP.md)。
 
 | crate | 只允许出现 | 不能出现 |
 |---|---|---|
@@ -76,18 +90,22 @@ cargo doc --offline --open -p prototype
 
 ## 状态
 
-- ✅ 机制层：值 / 属性 / 二级属性 / 时间 / 空间 / 随机 / 对抗 / 关系 / 动作调度
+> 最近核对：2026-11-18（`cargo test --offline --workspace` = **376 passed / 0 failed / 3 ignored**）。
+> 里程碑与验收见 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
+
+- ✅ 机制层：值 / 属性 / 二级属性 / 时间 / 空间 / 随机 / 对抗 / 关系 / 动作调度（`DecisionSlot` 已实现，**尚未接进运行时**）
 - ✅ 配置化内容层：9 个数据领域 + NPC 场景生成 + 施法/反应/打断 + 体素查询 + 制造系统
-  （`data/` 79 个配置全量加载；规范见 `docs/design/配置化内容层-v1.md`）
-- ✅ 241 个测试全绿（prototype 100 / content 108 / app 33），3 个 ignored
+  （`data/` 87 个配置全量加载；规范见 `docs/design/配置化内容层-v1.md`）
+- ✅ 376 个测试全绿（combat 63 / content 108 / prototype 100 / app 33 / app 渲染等其余），3 个 ignored
 - ✅ `cargo fmt --check` 通过、`clippy --workspace --all-targets -- -D warnings` 零警告，CI 强制
 - ✅ 分层约束有机器检查（`crates/content/tests/layering.rs`），规则见 `docs/design/工程约束-v1.md`
 - ✅ 规则层：六项主属性 → 九项二级属性的 `BaseStat → Computed → Final` 派生链（数据只写输入）
 - ✅ 资源层：生命/耐力/法力走 `prototype` 的 `Pool`，上限由主属性派生
 - ✅ 时间层：施法相位与效果到期/周期走 `Deadline`/`ExpiresAt` 绝对时刻；效果是实体
-- ✅ 规则接线：效果豁免（`Potency`）、AoE 衰减（`Falloff`）
-- ⬜ 规则层：装备生效、行动调度
-- ⬜ 表现层：动画插值、UI 打磨
+- ✅ 规则接线：效果豁免（`Potency`）、AoE 衰减（`Falloff`）、装备生效（`Loadout` → 装备实体 → `Adjust`）
+- 🔄 战斗重建：`crates/combat` 按 D17-D32 重建属性/伤害/状态/天赋/投射物，v0 切片（火球 + 战吼）测试通过，**未接进 `app`**
+- ⬜ 行动调度：`DecisionSlot` + `SimFlow` + 暂停联动，见 ROADMAP §4 迭代 2
+- ⬜ 表现层：动画插值、UI 打磨、正式美术
 
 ## 许可
 
