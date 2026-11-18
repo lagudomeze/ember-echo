@@ -140,8 +140,11 @@ fn verify_hero(parts: HeroParts) {
         assert_eq!(health.current, 200.0, "current 跟着 max 派生");
         // base_unit 给 10/10/10，mage 后声明 → 覆盖成 6/8/10
         assert_eq!(strength.0, 6.0, "mage 应覆盖 base_unit 的 strength");
-        assert_eq!(dexterity.0, 8.0);
-        assert_eq!(constitution.0, 10.0);
+        assert_eq!(dexterity.0, 8.0, "mage 覆盖 base_unit 后的 dexterity");
+        assert_eq!(
+            constitution.0, 10.0,
+            "mage 覆盖 base_unit 后的 constitution"
+        );
         // 没人覆盖 speed → 保留 base_unit 的值
         assert_eq!(
             speed.0, 300.0,
@@ -149,8 +152,8 @@ fn verify_hero(parts: HeroParts) {
         );
         // mage 新增
         assert_eq!(mana.0, 60.0, "beast_race 覆盖 mage 的 80");
-        assert_eq!(name.0, "英雄");
-        assert_eq!(*faction, Faction::Player);
+        assert_eq!(name.0, "英雄", "name 来自 mage 场景");
+        assert_eq!(*faction, Faction::Player, "faction 来自 mage 场景");
 
         info!("✅ hero 覆盖语义验证通过");
     }
@@ -161,8 +164,8 @@ type ItemParts<'w, 's> = Query<'w, 's, (&'static ItemDamage, &'static ItemSlot),
 fn verify_item(items: ItemParts) {
     for (damage, slot) in &items {
         info!("🎉 item 实体已生成：damage={} slot={}", damage.0, slot.0);
-        assert_eq!(damage.0, 11);
-        assert_eq!(slot.0, "main_hand");
+        assert_eq!(damage.0, 11, "item 的 damage 值");
+        assert_eq!(slot.0, "main_hand", "item 的槽位");
         info!("✅ 第二个领域（item）独立工作");
     }
 }
