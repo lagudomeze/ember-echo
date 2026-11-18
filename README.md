@@ -9,6 +9,7 @@
 
 ```
 .
+├── AGENTS.md            # Rust / Bevy 编码约束（给 AI agent 与 reviewer）
 ├── crates/
 │   ├── prototype/       # 抽象机制层：不定义任何游戏内容
 │   ├── content/         # 唯一的规则+内容运行时：data/ 资产 + loader + 战斗/体素/制造
@@ -73,6 +74,13 @@ cargo test --offline          # 全部测试
 cargo test --offline -p prototype
 cargo doc --offline --open -p prototype
 ```
+
+## 给 AI agent 的约束
+
+- [`AGENTS.md`](AGENTS.md)：Rust 写法、Bevy 0.20 约定、ECS 静默 bug、测试与文档、评审顺序。
+- [`docs/design/工程约束-v1.md`](docs/design/工程约束-v1.md)：分层、唯一运行时、数据与代码一致性、lint 政策。
+- [`.agents/skills/rust-best-practices/SKILL.md`](.agents/skills/rust-best-practices/SKILL.md)：
+  同规则的 Agent Skill 版本（支持 skills 的客户端会自动加载）。
 
 ## 状态
 
