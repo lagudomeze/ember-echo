@@ -96,7 +96,7 @@ cargo doc --offline --open -p prototype
 - ✅ 机制层：值 / 属性 / 二级属性 / 时间 / 空间 / 随机 / 对抗 / 关系 / 动作调度（`DecisionSlot` 已实现，**尚未接进运行时**）
 - ✅ 配置化内容层：9 个数据领域 + NPC 场景生成 + 施法/反应/打断 + 体素查询 + 制造系统
   （`data/` 87 个配置全量加载；规范见 `docs/design/配置化内容层-v1.md`）
-- ✅ 376 个测试全绿（combat 63 / content 108 / prototype 100 / app 33 / app 渲染等其余），3 个 ignored
+- ✅ 376 个测试全绿（2026-11-18 快照，3 ignored）；数值随目录变动会变，动手前以当次 `cargo test` 为准
 - ✅ `cargo fmt --check` 通过、`clippy --workspace --all-targets -- -D warnings` 零警告，CI 强制
 - ✅ 分层约束有机器检查（`crates/content/tests/layering.rs`），规则见 `docs/design/工程约束-v1.md`
 - ✅ 规则层：六项主属性 → 九项二级属性的 `BaseStat → Computed → Final` 派生链（数据只写输入）

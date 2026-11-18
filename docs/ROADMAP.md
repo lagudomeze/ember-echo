@@ -7,34 +7,41 @@
 
 ---
 
-## 0. 当前位置（2026-11-18 快照）
+## 0. 当前位置（2026-11-18 快照，commit `5e78c3e`）
+
+> 本节的数字都是**在这一版代码上跑出来的**。目录在动（同日有过一次 combat 重建提交又被回退），
+> 所以看进度先确认 commit。
 
 | 指标 | 值 | 怎么得到的 |
 |---|---|---|
-| 工作区测试 | **376 passed / 0 failed / 3 ignored** | `cargo test --offline --workspace` |
-| 其中 `crates/combat` | 63 | `cargo test --offline -p combat` |
+| 快照 commit | `5e78c3e` | `git rev-parse --short HEAD` |
+| 工作区测试 | 最近一次全量测量 **376 passed / 0 failed / 3 ignored**（2026-11-18，测于 combat 重建在场时） | `cargo test --offline --workspace` |
 | 内容配置 | 87 个 `.scn.json`（9 个领域 + 片段） | `data/**/*.scn.json` |
-| 代码规模 | content 14.4k / app 5.9k / prototype 2.9k / combat 3.2k 行 | `Get-Content | Measure-Object -Line` |
-| 可玩切片 | 窗口 + headless 600 帧 | `cargo run -p app -- --headless --frames 600` |
+| 代码规模 | content 14.4k / app 5.9k / prototype 2.9k / combat 1.4k 行 | `Get-Content \| Measure-Object -Line` |
+| 可玩切片 | 窗口 + headless 600 帧（`interrupts=2 paused_frames=10`） | `cargo run -p app -- --headless --frames 600` |
 | CI | fmt + clippy `-D warnings` + test | `.github/workflows/ci.yml` |
+
+> ⚠️ **测试数字只代表测量的那一刻**。同日 `combat` 有过一次重建提交（`b32e0fc`）被回退，
+> 目录在动，测试总数会随之变化。**动手前先重跑一次** `cargo test --offline --workspace`，
+> 以当次结果为准；本节不再逐次追数字。
 
 **一句话状态**：**M1 已封板；M2 正在做，但卡在一个架构分叉上（§3）。**
 
-能力现状：
+能力现状（按 `5e78c3e` 的实际文件归属）：
 
 | 能力 | 状态 | 落在哪 |
 |---|---|---|
-| 数值底座（定点/倍率/四类修正/累加器） | ✅ | `prototype`、`value` |
-| 六主属性 → 九派生（数据只写输入） | ✅ | `content/attributes.rs`、`combat/{stats,derived}` |
-| 资源池（HP/MP/精力，派生上限 + 自动截断） | ✅ | `prototype::resource`、`combat/pools` |
-| 绝对时刻调度（Deadline / ExpiresAt / 冷却） | ✅ | `prototype::{action,time}`、`combat/time` |
-| 命中 / 减伤 / 强度 / 概率原语 | ✅ | `combat/{hit,mitigation,potency,contest,chance}` |
-| 天赋 / 状态 / 投射物容器 | ✅ | `combat/{talent,effect,projectile}`、`content/combat/*` |
+| 数值底座（定点 `Milli`/倍率 `Factor`/四类修正/`Accumulator`） | ✅ | `value`、`prototype::value` |
+| 六主属性 → 九派生（数据只写输入） | ✅ | `content/attributes.rs`；`combat/{stats,derived}` 另有一份未接入 |
+| 资源池（HP/MP/精力，派生上限 + 自动截断） | ✅ | `prototype::resource`、`resource`、`content/resource.rs`；`combat/pools` 另一份 |
+| 绝对时刻调度（`Deadline` / `ExpiresAt` / 冷却） | ✅ | `prototype::{action,time}`、`combat/time` |
+| 判定原语（概率 / 对抗 / 强度 / 衰减） | ✅ | `prototype::combat`、`content/combat/contest.rs` |
+| 天赋 / 状态 / 投射物 / 施法相位 | ✅ | `content/combat/{talent_instance,effect_runtime,projectile,cast,interrupt}` |
 | 配置化内容层（9 领域 loader + 私有 enum） | ✅ | `content/loaders/*`、`data/**` |
-| 战斗 v0 切片（火球 + 战吼） | ✅ 仅测试 | `combat/v0_slice.rs` |
 | 可玩切片（森林空地 + 4 单位 + 反应窗口 + HUD） | ✅ | `app` + `content` |
+| 战斗 v0 切片（火球 + 战吼，D14 口径） | ⚠️ **只在 backup 分支** | `backup/combat-v0-slice-b32e0fc` 的 `combat/v0_slice.rs`，main 上没有 |
 | **行动调度（决策槽 → 暂停 → 行动实体）** | ⬜ **未接线** | `prototype::action::DecisionSlot` 只有定义，`content`/`app` 零引用 |
-| **地图生成** | ⬜ | 现在只有一张手写体素场景 |
+| 地图生成 | ⬜ | 现在只有一张手写体素场景 |
 | 存档 / 读档 | ⬜ | |
 | 音效 / 动画帧 / 正式美术 | ⬜ | 静态素材已接入，动画只有 4 个待机 sheet |
 
@@ -48,7 +55,7 @@
 |---|---|---|---|---|
 | M0 | 地基 | 数值/资源/时间/随机/对抗五件套 + 分层规则 + CI | ✅ 2026-11-12 | — |
 | M1 | 可玩切片 | 能开窗口打一场有反应窗口的仗 | ✅ 2026-11-08 | 已完成 |
-| **M2** | **战斗收口** | **战斗规则只有一份实现，可玩切片跑在它上面** | 🔄 **进行中** | 2-3 周 |
+| **M2** | **战斗收口** | **战斗规则只有一份实现，可玩切片跑在它上面** | ⏸ **待拍板**（§3） | 2-3 周 |
 | M3 | 世界 | 环境连锁 + 地图生成 + 部位 | ⬜ | 3-4 周 |
 | M4 | 单局 | 5 幕 + 商店 + Boss + 存档 + meta | ⬜ | 6-8 周 |
 | M5 | 1.0 | 6 职业 + 平衡 + 本地化 + 性能 | ⬜ | 3-4 月 |
@@ -102,21 +109,26 @@
 
 这是整理文档时发现的最重要的一件事，不解决它，M2 就无法验收。
 
-**现状**：
+**现状**（快照 `5e78c3e`）：
 
 | | `crates/content` | `crates/combat` |
 |---|---|---|
-| 规模 | 14.4k 行，9 个 loader，87 份配置 | 3.2k 行，63 个测试 |
-| 依据 | `配置化内容层-v1`（唯一运行时） | `待决策清单` D17-D32（暂缓分层，全放一个 crate） |
-| 谁在用 | `app`（可玩切片的全部规则） | 只有自己的测试 + `v0_slice` |
-| 最新活动 | 11-13 之后基本冻结 | 11-16 → 11-18 连续提交 |
+| 规模 | 14.4k 行，9 个 loader，87 份配置 | 1.4k 行：`stats` / `derived` / `pools` / `time` |
+| 承载 | 全部规则 + 内容加载 + 体素 + 制造 | 只有**数值底座**（六属性、九派生、资源池、绝对时刻） |
+| 依赖方向 | 不依赖 combat | 依赖 `value` / `adjust` / `recompute` / `resource` |
+| 谁在用 | `app`（可玩切片的全部规则） | **没有消费者** |
+| 重复部分 | `attributes.rs`、`resource.rs`、`combat/*` | `stats.rs`、`derived.rs`、`pools.rs`、`time.rs` |
+
+**已经发生过一次尝试**：2026-11-18 有一份更完整的重建（伤害 / 状态 / 天赋 / 投射物 / 六段系统顺序 / v0 切片，
+23 个文件 +2767 行，63 个测试）提交过又被回退，完整内容保留在分支
+**`backup/combat-v0-slice-b32e0fc`**。所以"要不要走 D17 这条路"其实已经写过一版代码，可以直接拿回来评估。
 
 **三选一**：
 
 | 方案 | 做法 | 代价 | 建议 |
 |---|---|---|---|
-| **A（推荐）** | `combat` 成为唯一战斗规则；`content` 降级为**资产 + 加载 + 体素/制造**层，删掉 `content/combat/*` | 需要把 app 的规则调用切到 combat，约 1-2 周 | ✅ 与 D17/D18/D19 一致，也符合"同一概念一份定义" |
-| B | `content` 继续做唯一运行时，`combat` 验证完沉淀回 content，然后删掉 combat crate | 丢掉 D18（伤害类型用 scene 组件）那条路线 | 只有在 D18 被证伪时才选 |
+| **A（推荐）** | `combat` 成为唯一战斗规则（把 backup 分支那版拿回来收口）；`content` 降级为**资产 + 加载 + 体素/制造**层，删掉 `content/attributes.rs`、`content/resource.rs`、`content/combat/*` | 需要把 app 的规则调用切到 combat，约 1-2 周 | ✅ 与 D17/D18/D19 一致，也符合"同一概念一份定义" |
+| B | `content` 继续做唯一运行时，把 `combat` 里值得留的部分（`derived`/`time`）并回 content，然后删掉 combat crate | 丢掉 D18（伤害类型用 scene 组件）那条路线 | 只有在 D18 被证伪时才选 |
 | C | 长期并存 | 两份规则必然漂移——这正是 [工程约束](design/工程约束-v1.md) 列过的头号事故 | ❌ |
 
 > **拍板方式**：在 `docs/discussions/` 新开一篇，按 D33 记录结论，然后回来更新本节和 M2 验收。
@@ -177,5 +189,6 @@
 | 2026-11-13 | 数值层收敛到 `prototype::util`；数值与战斗分层重建 |
 | 2026-11-16 | D1-D19 拍板；战斗改半即时；`combat` 开始按 D17 重建 |
 | 2026-11-17 | 属性/资源池/时间调度改用 asset 参数 |
-| 2026-11-18 | `combat` 时间层改 `Time<Fixed>`，重建伤害/状态/天赋/投射物 v0 切片（376 测试） |
+| 2026-11-18 | `combat` 时间层改 `Time<Fixed>`，重建伤害/状态/天赋/投射物 v0 切片（23 文件 +2767 行） |
+| 2026-11-18 | 该重建提交 `b32e0fc` 从 `main` 回退，完整内容保留在 `backup/combat-v0-slice-b32e0fc`，待 §3 拍板后决定是否恢复 |
 | 2026-11-18 | 文档整理：确立 [00-goal](00-goal.md) 与本文为唯一目标/进度来源；暴露 §3 分叉 |
