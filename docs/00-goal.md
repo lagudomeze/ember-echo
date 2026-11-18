@@ -118,7 +118,7 @@
 | 3 | **回合制 vs 半即时** | `06-spec.md` / `design/README.md` 早期：回合制（能量制）<br>`完整设计` / 仓库 README / 代码：半即时 + 决策槽暂停 | **半即时**。动作有绝对 deadline，槽位空/遇威胁时暂停 (`Time<Virtual>::pause()`) |
 | 4 | **里程碑口径** | `06-spec.md` §7：MVP 原型 4-6 周 → 垂直切片 → Alpha → EA → 1.0（时间口径）<br>`完整设计` §15：M1-M5（内容口径） | **主线用 M1-M5（内容口径）**，`06-spec` 的 Alpha/EA 只作为"对外发布阶段"的映射，见 [ROADMAP §5](ROADMAP.md) |
 | 5 | **确定性** | `06-spec`：同 seed 逐格一致是验收项<br>`待决策清单` D8：v0 不要求可复现 | **v0/v1 不强制，1.0 前必须补**。D8 只在切片阶段成立，不构成永久豁免 |
-| 6 | **运行时归属** | `工程约束` §1 / 仓库 README：唯一运行时是 `content`<br>实际：`crates/combat` 正按 D17 重建战斗 | **暂未收口，见 [ROADMAP §3](ROADMAP.md)**。这是当前最需要拍板的一件事 |
+| 6 | **运行时归属** | `工程约束` §1 / 仓库 README：唯一运行时是 `content`<br>实际：`crates/combat` 有一套独立的数值底座（属性/派生/池/时间），`content` 里还有一份同名实现，且 `content` 不依赖 `combat` | **暂未收口，见 [ROADMAP §3](ROADMAP.md)**。这是当前最需要拍板的一件事；`backup/combat-v0-slice-b32e0fc` 里有一版更完整的重建可直接评估 |
 
 ---
 
