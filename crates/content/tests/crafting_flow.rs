@@ -191,7 +191,7 @@ fn craft_flow_start_progress_completed() {
     world.write_message(CraftRequest {
         actor,
         workbench: bench,
-        recipe: recipe_handle.clone(),
+        recipe: recipe_handle,
     });
 
     // 第一步：start_system 写入 CraftingJob（材料此时还没被扣）。
@@ -442,7 +442,7 @@ fn craft_fails_when_enchant_target_missing() {
         1,
         Some(IngredientSlot::Tool),
         vec![input(IngredientSlot::Ore, ore.clone(), 1)],
-        output(ring.clone(), 1),
+        output(ring, 1),
         vec![],
         WorkbenchKind::EnchantingAltar,
         1,
@@ -459,7 +459,7 @@ fn craft_fails_when_enchant_target_missing() {
 
     let actor = world
         .spawn((
-            Inventory::from_stacks([(ore.clone(), 5), (essence.clone(), 5)]),
+            Inventory::from_stacks([(ore, 5), (essence, 5)]),
             KnownRecipes {
                 unlocked: vec![recipe_a.clone(), recipe_b.clone()],
             },
@@ -564,7 +564,7 @@ fn craft_fails_when_recipe_not_known_or_skill_too_low() {
     // C：等级够了再请求 -> 成功开工；同一 actor 再请求 -> JobInProgress。
     let strong = world
         .spawn((
-            Inventory::from_stacks([(ore.clone(), 5)]),
+            Inventory::from_stacks([(ore, 5)]),
             KnownRecipes {
                 unlocked: vec![recipe_handle.clone()],
             },

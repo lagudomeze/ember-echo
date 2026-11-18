@@ -230,7 +230,11 @@ fn hand_built_asset() -> VoxelAsset {
 /// 5 个 cell + 2×2 volume = 9 个格子。
 fn hand_built_world() -> VoxelWorld {
     let mut world = VoxelWorld::new();
-    assert_eq!(world.install(&hand_built_asset()), 9);
+    assert_eq!(
+        world.install(&hand_built_asset()),
+        9,
+        "5 个 cell + 2×2 volume"
+    );
     world
 }
 
