@@ -67,7 +67,7 @@ pub fn app() -> App {
 }
 
 /// 加载资产并推进 App 直到就绪。
-pub fn load<T: Asset>(app: &mut App, path: &'static str) -> Handle<T> {
+pub fn load<'a, T: Asset>(app: &'a mut App, path: &'static str) -> Handle<T> {
     let server = app.world().resource::<AssetServer>().clone();
     let handle = server.load(path);
     while !server.is_loaded(&handle) {
