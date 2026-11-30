@@ -6,10 +6,12 @@
 //! 时间推进已交给 `timeline`：到期用 `ExpiresAt`、周期用 `Deadline`，
 //! 本文件不再有任何 `dt` 累加。
 //!
-//! 未实现（数据可写、运行时暂不解释）：`EffectTick::StatModifier` / `EffectTick::Control`。
+//! 未实现：`EffectTick::StatModifier`（周期型 modifier，当前只有 `EffectAsset.modifiers` 的持续修正）。
+//! `EffectTick::Control` **已实现**（v1 解释 `frozen`）：`effects::sync_control_effects` 给宿主挂
+//! [`crate::effects::Frozen`]，`cast_start` / 移动 / AI / 行动槽都会跳过被冻结单位。
 //! 注意区分：`EffectAsset.modifiers`（持续期属性修正）**已实现**——效果实体挂
 //! `ModifierOf` + `Adjust<T>` 进属性重算链（见 `effects::sync_effect_modifiers`）；
-//! 未实现的是 `tick.kind = stat_modifier`（把它当周期性行为的那条变体）。
+//! `tick.kind = stat_modifier` 仍未实现（把它当周期性行为的那条变体）。
 
 use bevy::asset::Handle;
 use contest::Potency;

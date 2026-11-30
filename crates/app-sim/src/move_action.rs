@@ -21,6 +21,7 @@ use core::time::Duration;
 use bevy::prelude::*;
 use content::action::ActionOf;
 use content::components::Facing;
+use content::effects::Frozen;
 use spatial::{Footprint, TilePos};
 use timeline::Deadline;
 use voxel::query::VoxelWorld;
@@ -46,6 +47,7 @@ pub fn spawn_move_actions(
     time: Res<Time<Fixed>>,
     mut requests: MessageReader<MoveRequest>,
     mut movers: Query<(Entity, &mut Footprint, Option<&mut Facing>)>,
+    frozen: Query<(), With<Frozen>>,
     actions: Query<(Entity, &ActionOf, Option<&MoveStep>)>,
     mut deadlines: Query<&mut Deadline>,
     world: Option<Res<VoxelWorld>>,
@@ -65,6 +67,10 @@ pub fn spawn_move_actions(
     }
 
     for request in requests.read() {
+        // 冻结/控制中：不能移动。
+        if frozen.contains(request.actor) {
+            continue;
+        }
         let Ok((entity, mut footprint, facing)) = movers.get_mut(request.actor) else {
             continue;
         };
@@ -147,6 +153,7 @@ pub fn expire_move_actions(
 mod tests {
     use bevy::prelude::*;
     use content::action::ActionOf;
+    use content::effects::Frozen;
     use spatial::{Footprint, TilePos};
     use timeline::Deadline;
 
@@ -247,5 +254,25 @@ mod tests {
         );
         let deadline = app.world().get::<Deadline>(first).expect("Deadline").at;
         assert!(deadline > Duration::from_secs_f32(MOVE_ACTION_SECS) - Duration::from_millis(5));
+    }
+
+    #[test]
+    fn frozen_unit_cannot_move() {
+        let mut app = app_with_movers();
+        let owner = player(&mut app);
+        app.update();
+        app.world_mut().entity_mut(owner).insert(Frozen);
+        app.world_mut().write_message(MoveRequest {
+            actor: owner,
+            dir: TilePos::new(1, 0),
+        });
+        app.update();
+
+        let footprint = app.world().get::<Footprint>(owner).expect("Footprint");
+        assert_eq!(footprint.origin, TilePos::new(0, 0), "冻结中不能移动");
+        assert!(
+            action_of(&mut app, owner).is_none(),
+            "冻结中不应生成移动 action"
+        );
     }
 }
