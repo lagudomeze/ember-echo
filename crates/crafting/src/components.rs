@@ -5,8 +5,8 @@
 
 use bevy::prelude::*;
 
-use crate::crafting::loader::{RecipeAsset, WorkbenchAsset, WorkbenchKind};
-use crate::loaders::object_loader::ObjectAsset;
+use crate::loader::{RecipeAsset, WorkbenchAsset, WorkbenchKind};
+use content_data::loaders::object_loader::ObjectAsset;
 
 // ---------------------------------------------------------------------------
 // 背包

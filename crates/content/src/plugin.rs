@@ -186,7 +186,7 @@ impl Plugin for ContentPlugin {
         );
 
         // 5. 领域自己的接线：制造（消息 + 系统链）。体素由 VoxelPlugin 自己装配。
-        crate::crafting::systems::add_crafting_messages(app);
-        crate::crafting::systems::add_crafting_systems_to_fixed_update(app);
+        crafting::systems::add_crafting_messages(app);
+        crafting::systems::add_crafting_systems_to_fixed_update(app);
     }
 }

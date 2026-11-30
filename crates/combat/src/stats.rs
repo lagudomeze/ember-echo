@@ -128,6 +128,20 @@ impl Stats {
     }
 }
 
+/// 角色等级：伤害成长曲线与制造需求的输入。
+///
+/// 它**不是**属性（没有修正来源、不参与对抗计算），只是角色身上的标量；
+/// 放在 `combat` 是因为战斗成长与制造门槛共用同一个"等级"概念。
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Level(pub u32);
+
+impl Default for Level {
+    fn default() -> Self {
+        // 等级从 1 起：`Level::default()` 必须是 1，否则制造需求的等级门槛会被静默放宽。
+        Self(1)
+    }
+}
+
 /// 六项基础属性的最终值。
 #[derive(QueryData)]
 pub struct StatsView {

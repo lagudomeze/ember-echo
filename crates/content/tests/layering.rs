@@ -146,38 +146,35 @@ const DOMAIN_ENUMS: &[(&str, &[&str])] = &[
     (
         "EffectTick",
         &[
-            "content/src/loaders/effect_loader.rs",
+            "content-data/src/loaders/effect_loader.rs",
             "content/src/combat/effect_runtime.rs",
         ],
     ),
     (
         "Stacking",
         &[
-            "content/src/loaders/effect_loader.rs",
+            "content-data/src/loaders/effect_loader.rs",
             "content/src/combat/effect_runtime.rs",
         ],
     ),
     (
         "AmountKind",
         &[
-            "content/src/loaders/effect_loader.rs",
+            "content-data/src/loaders/effect_loader.rs",
             "content/src/combat/effect_runtime.rs",
         ],
     ),
-    ("ObjectKind", &["content/src/loaders/object_loader.rs"]),
-    ("EquipSlot", &["content/src/loaders/object_loader.rs"]),
+    ("ObjectKind", &["content-data/src/loaders/object_loader.rs"]),
+    ("EquipSlot", &["content-data/src/loaders/object_loader.rs"]),
     (
         "VoxelShape",
         &["voxel/src/loader.rs", "voxel/src/systems.rs"],
     ),
     (
         "RecipeKind",
-        &[
-            "content/src/crafting/loader.rs",
-            "content/src/crafting/systems.rs",
-        ],
+        &["crafting/src/loader.rs", "crafting/src/systems.rs"],
     ),
-    ("WorkbenchKind", &["content/src/crafting/loader.rs"]),
+    ("WorkbenchKind", &["crafting/src/loader.rs"]),
 ];
 
 #[test]
@@ -356,6 +353,8 @@ fn domain_leaf_crates_only_depend_downwards() {
             ],
         ),
         ("content-asset", &[]),
+        ("content-data", &["content-asset"]),
+        ("crafting", &["combat", "content-asset", "content-data"]),
         ("voxel", &["content-asset"]),
     ];
 

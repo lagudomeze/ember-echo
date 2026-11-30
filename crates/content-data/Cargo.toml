@@ -1,0 +1,18 @@
+[package]
+name = "content-data"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "内容数据层：纯配置 schema + 各领域 loader（数据 → Asset），不依赖运行时组件"
+
+[dependencies]
+bevy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+content-asset = { path = "../content-asset" }
+
+[lints]
+workspace = true

@@ -1,0 +1,21 @@
+[package]
+name = "crafting"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "制造领域：配方/工作台资产、背包与制造系统"
+
+[dependencies]
+bevy.workspace = true
+rng = { path = "../rng" }
+serde.workspace = true
+serde_json.workspace = true
+
+combat = { path = "../combat" }
+content-asset = { path = "../content-asset" }
+content-data = { path = "../content-data" }
+
+[lints]
+workspace = true

@@ -37,22 +37,9 @@ use content_asset::bundle_scene;
 
 /// 主属性与二级属性的最终值类型：公式在 `combat`，这里只 re-export 方便上层引用。
 pub use combat::{
-    Accuracy, Armor, Constitution, Cunning, Dexterity, Evasion, Magic, MindPower, MindSave,
+    Accuracy, Armor, Constitution, Cunning, Dexterity, Evasion, Level, Magic, MindPower, MindSave,
     PhysicalPower, PhysicalSave, SpellPower, SpellSave, Strength, Willpower,
 };
-
-/// 角色等级：伤害成长曲线与制造需求的输入。
-///
-/// 它不是属性（没有修正来源、不参与对抗计算），只是内容层的标量。
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Level(pub u32);
-
-impl Default for Level {
-    fn default() -> Self {
-        // 等级从 1 起：`Level::default()` 必须是 1，否则制造需求的等级门槛会被静默放宽。
-        Self(1)
-    }
-}
 
 // ---------------------------------------------------------------------------
 // 配置 → 实体
