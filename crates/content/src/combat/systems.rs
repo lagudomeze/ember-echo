@@ -19,7 +19,6 @@
 //! Messages    双缓冲清理（本步最后）
 //! ```
 
-use crate::resource::{PoolMut, PoolView};
 use bevy::asset::Handle;
 use bevy::ecs::message::message_update_system;
 use bevy::prelude::*;
@@ -27,9 +26,11 @@ use bevy::time::Fixed;
 use prototype::combat::Potency;
 use prototype::random::{Chance, Random};
 use prototype::value::{Factor, Value};
+use resource::{PoolMut, PoolView};
 use spatial::{Footprint, chebyshev};
 use timeline::{Deadline, Due, collect_due};
 use timeline::{Expired, ExpiresAt, expire_deadlines};
+use value::Milli;
 
 use crate::attributes::Level;
 use crate::combat::cast::{
@@ -55,7 +56,7 @@ use crate::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use crate::loaders::effect_loader::EffectAsset;
 use crate::loaders::talent_loader::{CooldownFrom, TalentKind, TalentParts};
 use crate::loaders::variant_loader::VariantAsset;
-use crate::vitals::{Health, Mana, Stamina};
+use combat::{Health, Mana, Stamina};
 
 /// 反应窗口的有效距离（格）。v1 固定值；以后可挪进 ai/talent 数据。
 pub const REACT_RANGE_TILES: u32 = 10;
@@ -787,11 +788,7 @@ pub fn damage_system(
         let landed = match healths.get_mut(event.target) {
             Ok(mut health) => {
                 let before = health.current();
-                health.set_current(Value::from_raw(
-                    before
-                        .raw()
-                        .saturating_sub(Value::from_int(outcome.amount).raw()),
-                ));
+                health.take(Milli::from_int(outcome.amount));
                 before.to_int() - health.current().to_int()
             }
             Err(_) => 0,
@@ -993,13 +990,13 @@ pub fn resource_regen_system(
         if let Some(mut mana) = mana {
             let point = regen.accrue(dt, mana.max().to_int(), 0.03, RegenKind::Mana);
             if point > 0 {
-                mana.restore(Value::from_int(point));
+                mana.restore(Milli::from_int(point));
             }
         }
         if let Some(mut stamina) = stamina {
             let point = regen.accrue(dt, stamina.max().to_int(), 0.03, RegenKind::Stamina);
             if point > 0 {
-                stamina.restore(Value::from_int(point));
+                stamina.restore(Milli::from_int(point));
             }
         }
     }
@@ -1145,7 +1142,7 @@ pub fn tick_effects_system(
                     });
                 }
                 effect_runtime::StatusTickEvent::Heal { amount } => {
-                    pool.restore(Value::from_int(amount));
+                    pool.restore(Milli::from_int(amount));
                 }
             }
         }
@@ -1187,6 +1184,9 @@ pub fn build_world() -> World {
     world.init_resource::<Assets<DamageTypeAsset>>();
     world.init_resource::<Assets<VariantAsset>>();
     world.init_resource::<Assets<crate::loaders::object_loader::ObjectAsset>>();
+    // 属性/池重算需要的公式参数资源（没有配置资产时走默认值）。
+    crate::attributes::init_assets(&mut world);
+    world.init_resource::<Assets<combat::VitalsParams>>();
 
     bevy::ecs::message::MessageRegistry::register_message::<CastRequest>(&mut world);
     bevy::ecs::message::MessageRegistry::register_message::<CastStarted>(&mut world);

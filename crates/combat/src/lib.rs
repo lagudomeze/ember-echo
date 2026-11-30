@@ -23,6 +23,7 @@ pub use action::{Action, ActionTriggered, MIN_WINDUP, Targeting, finish_action_s
 pub use derived::{
     Accuracy, Armor, DerivedParams, DerivedProps, DerivedStats, DerivedView, Evasion, MindPower,
     MindSave, PhysicalPower, PhysicalSave, SpellPower, SpellSave, add_derived_systems,
+    derived_systems,
 };
 pub use effect::{
     DamageTriggered, Effect, FireDamage, OnComplete, PhysicalDamage, TriggerContext,
@@ -37,6 +38,6 @@ pub use rng::{Chance, Random};
 pub use spatial::TilePos;
 pub use stats::{
     Constitution, Cunning, Dexterity, Magic, Stat, StatTag, Stats, StatsProps, StatsView,
-    StatsViewItem, Strength, Willpower, add_stats_systems,
+    StatsViewItem, Strength, Willpower, add_stats_systems, stats_systems,
 };
 pub use timeline::{Deadline, DeadlineView, ReadyAt, ReadyAtView};

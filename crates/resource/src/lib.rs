@@ -11,5 +11,6 @@ mod pool;
 
 pub use gauge::{Gauge, GaugeValue, GaugeView, GaugeViewMut};
 pub use pool::{
-    Current, Max, Pool, PoolMaxFilter, PoolMaxMut, PoolMut, PoolView, recompute_pool_system,
+    Current, FillOnSpawn, Max, Pool, PoolMaxFilter, PoolMaxMut, PoolMut, PoolMutItem, PoolView,
+    PoolViewItem, fill_new_pools, recompute_pool_system,
 };

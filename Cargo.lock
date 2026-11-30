@@ -264,9 +264,12 @@ name = "app"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "combat",
  "content",
  "prototype",
+ "resource",
  "spatial",
+ "value",
 ]
 
 [[package]]
@@ -2356,12 +2359,17 @@ dependencies = [
 name = "content"
 version = "0.1.0"
 dependencies = [
+ "adjust",
  "bevy",
+ "combat",
  "prototype",
+ "recompute",
+ "resource",
  "serde",
  "serde_json",
  "spatial",
  "timeline",
+ "value",
 ]
 
 [[package]]

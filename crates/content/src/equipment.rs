@@ -1,20 +1,17 @@
 //! 装备：`Loadout` 里的句柄 → 关系实体 + `Adjust<T>` 修正。
 //!
 //! 数据只描述"改哪个属性、怎么改、多少"（`ObjectAsset.modifiers`），
-//! 真正的累加交给 `prototype` 的 `Adjust` + `Final<T>`：
+//! 真正的累加交给机制层：`adjust::Adjust` + `recompute::Final<T>`。
 //! 属性链的关系组是 `(&Equipment,)`，所以挂在装备实体上的
 //! `Adjust<Strength>` 会自动进入 `Final<Strength>`，再级联到派生属性。
 //!
-//! 关系：`EquipOf(角色)` ←→ `Equipment(Vec<Entity>)`，与 `prototype::util` 的
-//! 关系修正机制一致（收集的是**关系目标**上的 `Adjust`）。
+//! 关系：`EquipOf(角色)` ←→ `Equipment(Vec<Entity>)`；收集的是**关系目标**上
+//! 的 `Adjust`（`adjust::EntitySpec` 的约定）。
 
-use core::marker::PhantomData;
-
+use adjust::{Adjust, restore_empty};
 use bevy::asset::Handle;
 use bevy::prelude::*;
-use prototype::base::Adjust;
-use prototype::relationship::restore_empty;
-use prototype::value::{Factor, Value};
+use value::{Factor, Milli};
 
 use crate::attributes::{
     Accuracy, Armor, Constitution, Cunning, Dexterity, Evasion, Magic, MindPower, MindSave,
@@ -138,47 +135,43 @@ fn apply_modifier(
 fn adjust<T: Component>(op: ObjectModifierOp, value: f32) -> Adjust<T> {
     match op {
         ObjectModifierOp::Set | ObjectModifierOp::Add => {
-            Adjust::Flat(Value::from_int(value.round() as i32), PhantomData)
+            Adjust::flat(Milli::from_int(value.round() as i32))
         }
         // `mul` 的 `value` 是**倍率本身**（`0.5` = ×0.5）。
-        ObjectModifierOp::Mul => {
-            Adjust::More(Factor::new((value * 100.0).round() as i32), PhantomData)
-        }
+        ObjectModifierOp::Mul => Adjust::more(Factor::from_percent((value * 100.0).round() as i32)),
         // `more` 的 `value` 是**增量**（`0.1` = ×1.1）。
-        ObjectModifierOp::More => Adjust::More(
-            Factor::new(((1.0 + value) * 100.0).round() as i32),
-            PhantomData,
-        ),
+        ObjectModifierOp::More => {
+            Adjust::more(Factor::from_percent(((1.0 + value) * 100.0).round() as i32))
+        }
     }
 }
 
 /// 固定值修正（`+N`）。
 fn flat<T: Component>(value: i32) -> Adjust<T> {
-    Adjust::Flat(Value::from_int(value), PhantomData)
+    Adjust::flat(Milli::from_int(value))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use adjust::Modifier;
 
     #[test]
     fn modifier_ops_map_to_adjust() {
         assert!(matches!(
-            adjust::<Strength>(ObjectModifierOp::Add, 2.0),
-            Adjust::Flat(_, _)
+            adjust::<Strength>(ObjectModifierOp::Add, 2.0).modifier(),
+            Modifier::Flat(_)
         ));
-        assert!(matches!(
-            adjust::<Strength>(ObjectModifierOp::More, 0.1),
-            Adjust::More(_, _)
-        ));
-        match adjust::<Strength>(ObjectModifierOp::Mul, 0.5) {
-            Adjust::More(factor, _) => assert_eq!(factor.raw(), 50, "mul 的 value 是倍率本身"),
-            _ => panic!("应为 More"),
+        match adjust::<Strength>(ObjectModifierOp::Mul, 0.5).modifier() {
+            Modifier::More(factor) => {
+                assert_eq!(factor, Factor::from_percent(50), "mul 的 value 是倍率本身")
+            }
+            other => panic!("应为 More，实际 {other:?}"),
         }
         // `more` 0.1 = ×1.1
-        match adjust::<Strength>(ObjectModifierOp::More, 0.1) {
-            Adjust::More(factor, _) => assert_eq!(factor.raw(), 110),
-            _ => panic!("应为 More"),
+        match adjust::<Strength>(ObjectModifierOp::More, 0.1).modifier() {
+            Modifier::More(factor) => assert_eq!(factor, Factor::from_percent(110)),
+            other => panic!("应为 More，实际 {other:?}"),
         }
     }
 }

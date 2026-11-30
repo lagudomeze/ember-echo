@@ -12,7 +12,6 @@
 
 use std::io;
 
-use crate::resource::PoolMutItem;
 use bevy::asset::io::Reader;
 use bevy::asset::{AssetLoader, Handle, LoadContext};
 use bevy::ecs::query::QueryData;
@@ -21,8 +20,9 @@ use bevy::reflect::TypePath;
 use bevy::scene::{
     ResolveContext, ResolveSceneError, ResolvedScene, Scene, SceneDependencies, ScenePatch,
 };
-use prototype::value::Value;
+use resource::PoolMutItem;
 use serde::Deserialize;
+use value::Milli;
 
 use crate::asset::{
     MergeIntoEntity, component_scene, damage_path, effect_path, insert_component, invalid_data,
@@ -31,7 +31,7 @@ use crate::asset::{
 use crate::loaders::damage_loader::DamageTypeAsset;
 use crate::loaders::effect_loader::EffectAsset;
 use crate::loaders::variant_loader::VariantAsset;
-use crate::vitals::{Mana, Stamina};
+use combat::{Mana, Stamina};
 
 // 兼容旧契约：路径 helper 集中定义在 `crate::asset`。
 pub use crate::asset::talent_path;
@@ -196,7 +196,7 @@ impl ResourceCost {
         stamina: Option<&mut PoolMutItem<'_, '_, Stamina>>,
         level: u8,
     ) -> bool {
-        let amount = Value::from_int(self.amount(level));
+        let amount = Milli::from_int(self.amount(level));
         match self.kind {
             ResourceKind::Mana => mana.is_some_and(|pool| pool.spend(amount)),
             ResourceKind::Stamina => stamina.is_some_and(|pool| pool.spend(amount)),

@@ -12,15 +12,15 @@ use std::collections::HashSet;
 
 use bevy::prelude::*;
 use bevy::time::Virtual;
+use combat::Health;
 use content::combat::cast::{CastInterrupted, CastRequest, CastStarted};
 use content::combat::react::{CounterEvent, ReactWindow};
 use content::combat::systems::{ContentSet, DamageApplied};
 use content::combat::talent_instance::{CooldownRemaining, TalentList};
 use content::components::{Facing, Faction};
 use content::loaders::talent_loader::TalentParts;
-use content::resource::{PoolView, PoolViewItem};
-use content::vitals::Health;
 use content::voxel::query::VoxelWorld;
+use resource::{PoolView, PoolViewItem};
 use spatial::{Footprint, TilePos, chebyshev};
 
 use crate::display::{display_name, display_talent};

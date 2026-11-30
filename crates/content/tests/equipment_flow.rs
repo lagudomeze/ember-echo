@@ -10,7 +10,7 @@ use content::components::{CombatStats, Loadout};
 use content::loaders::object_loader::{
     EquipSlot, ModifierSpec, ObjectAsset, ObjectKind, ObjectModifierOp,
 };
-use prototype::base::Final as FinalValue;
+use recompute::Final as FinalValue;
 
 fn stats() -> CombatStats {
     CombatStats::default()
@@ -45,7 +45,7 @@ fn strength(world: &World, actor: Entity) -> i32 {
     world
         .get::<FinalValue<Strength>>(actor)
         .expect("Final<Strength>")
-        .val()
+        .value()
         .to_int()
 }
 

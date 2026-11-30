@@ -60,6 +60,22 @@ impl Milli {
     pub const fn to_permille(self) -> i32 {
         self.0
     }
+
+    /// 取整（四舍五入，`.5` 远离零）：`2.7` → `3`、`-2.7` → `-3`。
+    ///
+    /// 给**以整数为契约**的接口用（伤害结算、日志、存档）：这类接口要的是"点数"，
+    /// 不是定点数。要截断时调用方自己用 `Milli::trunc_int`（需要再加）。
+    pub const fn to_int(self) -> i32 {
+        let whole = self.0 / Self::SCALE;
+        let frac = self.0 % Self::SCALE;
+        if frac >= Self::SCALE / 2 {
+            whole.saturating_add(1)
+        } else if frac <= -(Self::SCALE / 2) {
+            whole.saturating_sub(1)
+        } else {
+            whole
+        }
+    }
 }
 
 impl fmt::Display for Milli {
@@ -242,6 +258,15 @@ mod tests {
         assert_eq!(Milli::ZERO.to_permille(), 0);
         assert_eq!(Milli::from_percent(64).to_permille(), 640);
         assert_eq!(Milli::ONE.to_permille(), 1_000);
+    }
+
+    #[test]
+    fn to_int_rounds_half_away_from_zero() {
+        assert_eq!(Milli::from_f32(2.7).to_int(), 3);
+        assert_eq!(Milli::from_f32(-2.7).to_int(), -3);
+        assert_eq!(Milli::from_f32(2.5).to_int(), 3);
+        assert_eq!(Milli::from_f32(-2.5).to_int(), -3);
+        assert_eq!(Milli::from_int(-3).to_int(), -3);
     }
 
     #[test]
