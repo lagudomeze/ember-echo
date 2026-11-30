@@ -300,6 +300,7 @@ dependencies = [
  "resource",
  "spatial",
  "timeline",
+ "value",
 ]
 
 [[package]]

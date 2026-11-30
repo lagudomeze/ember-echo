@@ -34,6 +34,7 @@ use content::action::ActionOf;
 use content::combat::cast::{CastPhase, CastState};
 use content::combat::react::ReactWindow;
 use content::combat::systems::DamageApplied;
+use content::combat::talent_instance::TalentLevel;
 use content::combat::talent_instance::{CooldownRemaining, TalentList};
 use content::components::ActionGauge;
 use content::effects::{Effects, Frozen};
@@ -42,6 +43,7 @@ use content::loaders::talent_loader::TalentParts;
 use resource::PoolView;
 use spatial::Footprint;
 use timeline::ExpiresAt;
+use value::Milli;
 
 use app_core::tile_to_world;
 use app_core::{ArenaState, CombatLog, Player};
@@ -745,10 +747,62 @@ type SkillSlotNodes<'w, 's> = Query<
     Or<(With<HudSkillPart>, With<HudSkillIcon>)>,
 >;
 
+/// 技能格的可施放状态（HUD 展示用；判定在 `talent::TalentParts::affordable`）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SkillState {
+    /// 可以施放。
+    Ready,
+    /// 冷却中（剩余秒数）。
+    Cooldown(f32),
+    /// 资源不足。
+    Unaffordable,
+    /// 没有这个技能（未学会/实例未就绪）。
+    Locked,
+}
+
+/// 由三个条件推出技能格状态（纯函数）：未学会 > 冷却 > 资源 > 就绪。
+pub fn skill_slot_state(has_parts: bool, cooldown: f32, affordable: bool) -> SkillState {
+    if !has_parts {
+        return SkillState::Locked;
+    }
+    if cooldown > 0.05 {
+        return SkillState::Cooldown(cooldown);
+    }
+    if !affordable {
+        return SkillState::Unaffordable;
+    }
+    SkillState::Ready
+}
+
+/// 技能格状态文案（纯函数）。
+pub fn skill_state_label(state: SkillState) -> String {
+    match state {
+        SkillState::Ready => "READY".to_string(),
+        SkillState::Cooldown(remaining) => format!("CD {remaining:.1}s"),
+        SkillState::Unaffordable => "NO RES".to_string(),
+        SkillState::Locked => String::new(),
+    }
+}
+
+/// 技能格状态颜色（纯函数）：就绪绿、冷却橙、缺资源蓝灰、未学会暗。
+pub fn skill_state_color(state: SkillState) -> Color {
+    match state {
+        SkillState::Ready => GREEN,
+        SkillState::Cooldown(_) => ORANGE,
+        SkillState::Unaffordable => Color::srgb(0.55, 0.68, 0.92),
+        SkillState::Locked => DIM,
+    }
+}
+
+/// 技能格是否"当前不可用"（图标/技能名变暗）。
+pub fn skill_state_dims(state: SkillState) -> bool {
+    !matches!(state, SkillState::Ready)
+}
 /// 底部技能栏：真图标（PixelForge `icons/*.png`）+ 冷却；图标不可用时回退技能名文字。
 fn update_skill_bar(
-    player: Query<&TalentList, With<Player>>,
+    player: Query<(&TalentList, PoolView<Mana>), With<Player>>,
     talents: Query<TalentParts>,
+    levels: Query<&TalentLevel>,
     cooldowns: Query<&CooldownRemaining>,
     visuals: Res<VisualAssets>,
     images: Res<Assets<Image>>,
@@ -758,12 +812,13 @@ fn update_skill_bar(
     struct SlotData {
         name: String,
         cooldown_remaining: f32,
+        affordable: bool,
         icon: Option<Handle<Image>>,
     }
 
     // 先把玩家的天赋实例解析成槽位数据，避免在查询循环里反复借列表/assets。
     let mut slots: [Option<SlotData>; SKILL_SLOTS] = std::array::from_fn(|_| None);
-    if let Ok(list) = player.single() {
+    if let Ok((list, mana)) = player.single() {
         for (slot, data) in slots.iter_mut().enumerate() {
             let Some(&instance) = list.collection().get(slot) else {
                 continue;
@@ -775,12 +830,18 @@ fn update_skill_bar(
                 .and_then(|parts| visuals.icon_for_talent(parts.id()))
                 .filter(|handle| images.get(handle.id()).is_some())
                 .cloned();
+            let level = levels.get(instance).map_or(1, |level| level.0);
+            let name = parts.as_ref().map_or_else(
+                || "...".to_string(),
+                |parts| safe_label(parts.name(), parts.id()),
+            );
+            let affordable = parts
+                .as_ref()
+                .is_none_or(|parts| parts.affordable(mana.current(), Milli::ZERO, level));
             *data = Some(SlotData {
-                name: parts.map_or_else(
-                    || "...".to_string(),
-                    |parts| safe_label(parts.name(), parts.id()),
-                ),
+                name,
                 cooldown_remaining: cooldowns.get(instance).map_or(0.0, |cooldown| cooldown.0),
+                affordable,
                 icon,
             });
         }
@@ -795,10 +856,21 @@ fn update_skill_bar(
                 .and_then(|data| data.icon.clone());
             match icon {
                 Some(handle) => {
+                    let slot_state = slots
+                        .get(icon_marker.0)
+                        .and_then(|slot| slot.as_ref())
+                        .map_or(SkillState::Locked, |data| {
+                            skill_slot_state(true, data.cooldown_remaining, data.affordable)
+                        });
                     if let Some(mut image_node) = image_node {
                         image_node.image = handle.clone();
                         image_node.image_mode = NodeImageMode::Stretch;
-                        image_node.color = Color::WHITE;
+                        // 冷却/缺资源时图标变暗，"能放"的技能一眼可辨。
+                        image_node.color = if skill_state_dims(slot_state) {
+                            Color::srgba(0.55, 0.55, 0.55, 0.85)
+                        } else {
+                            Color::WHITE
+                        };
                     }
                     // 等比缩放到 40 高（不同图标宽高比不同）。
                     let size = images
@@ -824,6 +896,9 @@ fn update_skill_bar(
             continue;
         };
         let data = slots.get(part.slot).and_then(|slot| slot.as_ref());
+        let state = data.map_or(SkillState::Locked, |data| {
+            skill_slot_state(true, data.cooldown_remaining, data.affordable)
+        });
         match part.part {
             SkillPart::Key => {
                 // 数字键在构建时已写好，这里只按是否学会调颜色。
@@ -837,7 +912,15 @@ fn update_skill_bar(
                     set_text(&mut text, &value);
                 }
                 if let Some(mut color) = color {
-                    color.0 = if data.is_some() { WHITE } else { DIM };
+                    color.0 = if data.is_some() {
+                        if matches!(state, SkillState::Ready) {
+                            WHITE
+                        } else {
+                            Color::srgba(0.72, 0.72, 0.70, 0.9)
+                        }
+                    } else {
+                        DIM
+                    };
                 }
                 // 有真图标时隐藏文字，否则显示（回退路径）。
                 let show = data.and_then(|data| data.icon.as_ref()).is_none();
@@ -847,17 +930,12 @@ fn update_skill_bar(
                 }
             }
             SkillPart::Cooldown => {
-                let on_cooldown = data.is_some_and(|data| data.cooldown_remaining > 0.05);
-                let value = match data {
-                    Some(data) if on_cooldown => format!("CD {:.1}s", data.cooldown_remaining),
-                    Some(_) => "READY".to_string(),
-                    None => String::new(),
-                };
+                let value = skill_state_label(state);
                 if let Some(mut text) = text {
                     set_text(&mut text, &value);
                 }
                 if let Some(mut color) = color {
-                    color.0 = if on_cooldown { ORANGE } else { GREEN };
+                    color.0 = skill_state_color(state);
                 }
             }
         }
@@ -1369,5 +1447,39 @@ mod tests {
         assert!(was && pulse < 1.0, "保持蓄满时脉冲应衰减");
         let (_, pulse) = ready_pulse_after(true, false, 0.0, 0.016);
         assert_eq!(pulse, 0.0, "掉出蓄满状态不触发");
+    }
+
+    #[test]
+    fn skill_state_precedence_and_labels() {
+        // 未学会 > 冷却 > 缺资源 > 就绪
+        assert_eq!(skill_slot_state(false, 0.0, true), SkillState::Locked);
+        assert_eq!(skill_slot_state(true, 1.2, true), SkillState::Cooldown(1.2));
+        assert_eq!(skill_slot_state(true, 0.0, false), SkillState::Unaffordable);
+        assert_eq!(skill_slot_state(true, 0.0, true), SkillState::Ready);
+
+        assert_eq!(skill_state_label(SkillState::Ready), "READY");
+        assert_eq!(skill_state_label(SkillState::Cooldown(1.24)), "CD 1.2s");
+        assert_eq!(skill_state_label(SkillState::Unaffordable), "NO RES");
+        assert!(skill_state_label(SkillState::Locked).is_empty());
+    }
+
+    #[test]
+    fn skill_state_colors_differ_and_dimming() {
+        assert_ne!(
+            skill_state_color(SkillState::Ready),
+            skill_state_color(SkillState::Cooldown(1.0))
+        );
+        assert_ne!(
+            skill_state_color(SkillState::Cooldown(1.0)),
+            skill_state_color(SkillState::Unaffordable)
+        );
+        assert!(!skill_state_dims(SkillState::Ready), "就绪不暗");
+        for state in [
+            SkillState::Cooldown(0.5),
+            SkillState::Unaffordable,
+            SkillState::Locked,
+        ] {
+            assert!(skill_state_dims(state), "{state:?} 应显示为不可用");
+        }
     }
 }
