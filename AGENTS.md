@@ -17,12 +17,15 @@
   按 **机制层 → 领域层 → 表现层** 拆成小 crate；组合用 Bevy `Plugin`，差异用 trait 关联类型。
   完整的 crate 地图、迁移阶段与验收见
   [`docs/discussions/2026-11-30-新crate地图与迁移计划.md`](docs/discussions/2026-11-30-新crate地图与迁移计划.md)。
-- **当前状态**：迁移期。旧 crate 冻结（只搬不改），新代码写进小 crate：
-  - 机制层：`value` / `adjust` / `recompute` / `resource` / `rng` / `spatial` / `timeline` / `contest`；
-  - 领域层：`combat` / `combat-rules` / `voxel` / `crafting` / `content-data`；
+- **当前状态（2026-11-30）**：`prototype` 已删除，机制层收口完成；`content` / `app` 是仅剩的
+  两个组合根，正在按 D33 继续拆小：
+  - 机制层（9 个，已完成）：`value` / `adjust` / `recompute` / `resource` / `rng` / `spatial` /
+    `timeline` / `contest`；
+  - 领域层：`combat`（属性/池/动作/Effect），以及待从 `content` 拆出的 `combat-rules` /
+    `voxel` / `crafting` / `content-data`；
   - 组合根：`content`（内容装配）、`app`（表现层装配 + `main`）。
-- **不要写新代码进旧 `prototype`**；它是被搬走的对象。机制层小 crate 里有的，直接用；
-  不够就改小 crate，不许在业务层另写一份。
+- **机制层小 crate 里有的直接用**；不够就改小 crate，不许在业务层另写一份。
+  新逻辑不再有 `prototype` 这个落点（已删除），旧文档里提到它的地方按历史口径读。
 - 数据驱动：数值与内容写在 `data/**.scn.json`，Rust 里只写规则与结构；配置是**内容输入**，
   不是架构核心（组合用 `Scene` / `bsn!`）。
 - 中文写文档与注释，英文写标识符；模块顶部 `//!` 说明"负责什么、不负责什么"。
