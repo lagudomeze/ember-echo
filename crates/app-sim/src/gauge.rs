@@ -1,67 +1,24 @@
-//! 行动槽（gauge）：行动单位按速度累积"行动力"，蓄满才进入决策/出手（M2 行动节奏）。
+//! 行动槽（gauge）的运行时：行动单位按速度累积"行动力"，蓄满才能行动（M2 行动节奏）。
 //!
 //! ```text
+//! Update:      ensure_action_gauges（所有带 Footprint 的单位挂槽，rate 由 CombatStats.speed 缩放）
 //! FixedUpdate: current += rate × dt（暂停时不跑）→ 上限 1.0
-//! 有 action 时：蓄满 → 清空（一次行动消耗一格）
-//! 玩家决策：gauge 未满 → DecisionSlot 保持 busy（时间继续，敌人先动）；
-//!          蓄满且无 action → 槽空 → 暂停等玩家决策
+//!              有 action 且槽满 → 消耗一格（一次行动消耗一次行动力）
+//! 决策槽:      gauge 未满 → DecisionSlot 保持 busy（时间继续、敌人先动）
+//!              gauge 蓄满且无 action → 槽空 → 暂停等玩家决策
 //! ```
 //!
-//! v1 口径：蓄满时间固定 1s（[`FILL_SECONDS`]），单位差异由 `CombatStats.speed` 缩放
-//! （speed=1.0 → 1s 一格）。速度机制正式接入后改成"按速度计算蓄满时间"。
+//! 组件定义在 `combat-rules::action_gauge`（表现层 HUD 也读它，不必依赖本 crate）；
+//! v1：固定 1s 蓄满（[`content::components::ActionGauge`] / `FILL_SECONDS`），
+//! 速度机制正式接入后改成"按速度计算蓄满时间"。
 //!
-//! 本模块只管**节奏**，不含战斗结算；AI 暂不按 gauge 节流（见模块测试后的说明）。
+//! 本模块只管**节奏**，不含战斗结算。AI 在 `ai::ai_decide_system` 里按同一规则节流。
 
 use bevy::prelude::*;
 use content::action::ActionOf;
-use content::components::CombatStats;
+use content::components::{ActionGauge, CombatStats};
 use spatial::Footprint;
 use value::Milli;
-
-/// 行动槽蓄满所需的基准秒数（speed = 1.0 时）。
-pub const FILL_SECONDS: f32 = 1.0;
-
-/// 行动槽：`current` 0..=1（`Milli::ONE` = 满），`rate` = 每秒填充量（Milli）。
-#[derive(Component, Debug, Clone, Copy, PartialEq)]
-pub struct ActionGauge {
-    pub current: Milli,
-    /// 每秒填充量；speed=1.0 → `Milli::ONE`（1 秒蓄满）。
-    pub rate: Milli,
-}
-
-impl Default for ActionGauge {
-    fn default() -> Self {
-        Self {
-            current: Milli::ZERO,
-            rate: Milli::ONE,
-        }
-    }
-}
-
-impl ActionGauge {
-    /// 按速度构造：speed=1.0 → 1 秒蓄满；速度 ≤ 0 按最小正速率处理（避免永远不动）。
-    pub fn for_speed(speed: f32) -> Self {
-        let speed = if speed.is_finite() && speed > 0.0 {
-            speed
-        } else {
-            f32::EPSILON
-        };
-        Self {
-            current: Milli::ZERO,
-            rate: Milli::from_f32(speed / FILL_SECONDS),
-        }
-    }
-
-    /// 是否蓄满（可以行动）。
-    pub fn ready(self) -> bool {
-        self.current >= Milli::ONE
-    }
-
-    /// 消耗一格（回到 0）。
-    pub fn consume(&mut self) {
-        self.current = Milli::ZERO;
-    }
-}
 
 /// 行动槽插件：挂到 `LogicPlugin`（headless/窗口共用；暂停由 `Time<Fixed>` 自然停摆）。
 pub struct GaugePlugin;
@@ -119,9 +76,10 @@ fn consume_gauges_on_action(actions: Query<&ActionOf>, mut gauges: Query<&mut Ac
 #[cfg(test)]
 mod tests {
     use bevy::prelude::*;
+    use content::components::ActionGauge;
     use value::Milli;
 
-    use super::{ActionGauge, GaugePlugin};
+    use super::GaugePlugin;
 
     fn test_app() -> App {
         let mut app = App::new();
