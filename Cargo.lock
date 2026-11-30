@@ -299,6 +299,7 @@ dependencies = [
  "content",
  "resource",
  "spatial",
+ "timeline",
 ]
 
 [[package]]

@@ -16,6 +16,7 @@ app-visuals = { path = "../app-visuals" }
 combat = { path = "../combat" }
 resource = { path = "../resource" }
 spatial = { path = "../spatial" }
+timeline = { path = "../timeline" }
 
 [lints]
 workspace = true

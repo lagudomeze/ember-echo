@@ -36,9 +36,12 @@ use content::combat::react::ReactWindow;
 use content::combat::systems::DamageApplied;
 use content::combat::talent_instance::{CooldownRemaining, TalentList};
 use content::components::ActionGauge;
+use content::effects::{Effects, Frozen};
+use content::loaders::effect_loader::EffectAsset;
 use content::loaders::talent_loader::TalentParts;
 use resource::PoolView;
 use spatial::Footprint;
+use timeline::ExpiresAt;
 
 use app_core::tile_to_world;
 use app_core::{ArenaState, CombatLog, Player};
@@ -49,21 +52,24 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, setup_hud).add_systems(
-            Update,
-            (
-                update_vitals,
-                update_skill_bar,
-                update_cast_bar,
-                update_action_gauge,
-                update_reaction_prompt,
-                update_combat_log,
-                update_wave_text,
-                update_result_banner,
-                spawn_damage_texts,
-                update_floating_texts,
-            ),
-        );
+        app.init_resource::<HudAnim>()
+            .add_systems(Startup, setup_hud)
+            .add_systems(
+                Update,
+                (
+                    update_vitals,
+                    update_skill_bar,
+                    update_cast_bar,
+                    update_action_gauge,
+                    update_status_effects,
+                    update_reaction_prompt,
+                    update_combat_log,
+                    update_wave_text,
+                    update_result_banner,
+                    spawn_damage_texts,
+                    update_floating_texts,
+                ),
+            );
     }
 }
 
@@ -103,6 +109,23 @@ struct HudGaugeFill;
 
 #[derive(Component)]
 struct HudGaugeLabel;
+
+/// HP 掉血残影条（比真实血条滞后落下，让掉血量可见）。
+#[derive(Component)]
+struct HudHpGhost;
+
+/// 状态效果行（玩家身上的 buff/debuff 名称 + 剩余时间）。
+#[derive(Component)]
+struct HudStatusText;
+
+/// HUD 动画状态（掉血残影）。
+#[derive(Resource, Debug, Default)]
+pub struct HudAnim {
+    /// 残影血条当前比例（0..=1）。
+    pub ghost_hp: f32,
+    /// 残影开始下落前的停留时间（秒）。
+    pub hold: f32,
+}
 
 #[derive(Component)]
 struct HudVitalsText;
@@ -227,6 +250,17 @@ fn spawn_status_panel(root: &mut ChildSpawnerCommands<'_>) {
                 BackgroundColor(BAR_BG),
             ))
             .with_children(|bar| {
+                // 残影层：掉血后滞后落下的暗红色，让"刚刚掉了多少"看得见。
+                bar.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgb(0.92, 0.55, 0.28)),
+                    HudHpGhost,
+                ));
                 bar.spawn((
                     Node {
                         width: Val::Percent(100.0),
@@ -280,6 +314,10 @@ fn spawn_status_panel(root: &mut ChildSpawnerCommands<'_>) {
                 ));
             });
         panel.spawn((label(12.0, DIM, "ACT 0%"), HudGaugeLabel));
+        panel.spawn((
+            label(12.0, Color::srgb(0.88, 0.78, 0.52), ""),
+            HudStatusText,
+        ));
         panel.spawn((label(13.0, WHITE, "HP 60/60    MP 44/44"), HudVitalsText));
     });
 }
@@ -471,7 +509,7 @@ fn spawn_controls(root: &mut ChildSpawnerCommands<'_>) {
     .with_children(|panel| {
         for line in [
             "WASD  move",
-            "1-4  cast",
+            "1-5  cast",
             "Tab  target",
             "Space  react",
             "Esc  pause",
@@ -526,6 +564,8 @@ fn set_text(text: &mut Text, value: &str) {
 }
 
 /// HP / MP 填充条（用可选标记区分是哪一条，避免两套查询）。
+///
+/// 残影条（`HudHpGhost`）用 `Without` 互斥，避免同系统两个 `&mut Node` 查询冲突。
 type VitalFills<'w, 's> = Query<
     'w,
     's,
@@ -534,13 +574,35 @@ type VitalFills<'w, 's> = Query<
         Option<&'static HudHpFill>,
         Option<&'static HudMpFill>,
     ),
-    Or<(With<HudHpFill>, With<HudMpFill>)>,
+    (Or<(With<HudHpFill>, With<HudMpFill>)>, Without<HudHpGhost>),
 >;
 
 /// 左上 HP/MP 条与数值。
+/// HP 残影开始回落前的停留时间（秒）：先"顿"一下，掉血量才看得清。
+pub const GHOST_HOLD_SECS: f32 = 0.35;
+/// HP 残影回落速度（比例/秒）。
+pub const GHOST_FALL_PER_SEC: f32 = 0.85;
+
+/// 残影血条推进（纯函数）：涨血瞬移、掉血先停留再匀速回落，永不越过真实值。
+pub fn advance_ghost(current: f32, ghost: f32, dt: f32, hold: &mut f32) -> f32 {
+    let current = current.clamp(0.0, 1.0);
+    if current >= ghost {
+        *hold = GHOST_HOLD_SECS;
+        return current;
+    }
+    if *hold > 0.0 {
+        *hold = (*hold - dt).max(0.0);
+        return ghost;
+    }
+    (ghost - GHOST_FALL_PER_SEC * dt).max(current)
+}
+
 fn update_vitals(
     player: Query<(PoolView<Health>, PoolView<Mana>), With<Player>>,
+    real: Res<Time<Real>>,
+    mut anim: ResMut<HudAnim>,
     mut fills: VitalFills,
+    mut ghosts: Query<&mut Node, (With<HudHpGhost>, Without<HudHpFill>)>,
     mut texts: Query<&mut Text, With<HudVitalsText>>,
 ) {
     let Ok((health, mana)) = player.single() else {
@@ -548,6 +610,16 @@ fn update_vitals(
     };
     let hp_pct = percent(health.current().to_int(), health.max().to_int());
     let mp_pct = percent(mana.current().to_int(), mana.max().to_int());
+
+    // 残影血条：比真实血条慢一拍，掉血有"拖影"。
+    let mut hold = anim.hold;
+    let ghost = advance_ghost(hp_pct / 100.0, anim.ghost_hp, real.delta_secs(), &mut hold);
+    anim.ghost_hp = ghost;
+    anim.hold = hold;
+    for mut ghost_node in &mut ghosts {
+        ghost_node.width = Val::Percent(ghost * 100.0);
+    }
+
     for (mut node, hp, mp) in &mut fills {
         if hp.is_some() {
             node.width = Val::Percent(hp_pct);
@@ -565,6 +637,80 @@ fn update_vitals(
     );
     for mut text in &mut texts {
         set_text(&mut text, &value);
+    }
+}
+
+/// 状态效果行文本：`BURNING x2 2.1s  ·  WET 1.4s`（最多 4 条，多余折成 +N）。
+pub fn format_status_line(entries: &[(String, u8, f32)]) -> String {
+    const MAX_SHOWN: usize = 4;
+    if entries.is_empty() {
+        return String::new();
+    }
+    let mut parts: Vec<String> = entries
+        .iter()
+        .take(MAX_SHOWN)
+        .map(|(name, stacks, secs)| {
+            let left = if secs.is_finite() {
+                format!("{secs:.1}s")
+            } else {
+                "--".to_string()
+            };
+            if *stacks > 1 {
+                format!("{name} x{stacks} {left}")
+            } else {
+                format!("{name} {left}")
+            }
+        })
+        .collect();
+    if entries.len() > MAX_SHOWN {
+        parts.push(format!("+{}", entries.len() - MAX_SHOWN));
+    }
+    parts.join("  ·  ")
+}
+
+/// 玩家身上的状态效果：名称（ASCII id）+ 层数 + 剩余秒数；被控制时整行变红。
+fn update_status_effects(
+    players: Query<(Entity, Option<&Effects>), With<Player>>,
+    frozen: Query<(), With<Frozen>>,
+    instances: Query<(&content::effects::EffectInstance, Option<&ExpiresAt>)>,
+    effects: Res<Assets<EffectAsset>>,
+    time: Res<Time<Fixed>>,
+    mut texts: Query<(&mut Text, &mut TextColor), With<HudStatusText>>,
+) {
+    let Ok((player, list)) = players.single() else {
+        return;
+    };
+    let now = time.elapsed();
+    let mut entries: Vec<(String, u8, f32)> = Vec::new();
+    if let Some(list) = list {
+        for &entity in list.collection() {
+            let Ok((instance, expires)) = instances.get(entity) else {
+                continue;
+            };
+            let name = effects
+                .get(&instance.effect)
+                .map_or_else(|| "?".to_string(), |asset| asset.id.to_uppercase());
+            let secs = expires.map_or(f32::INFINITY, |expires| {
+                expires.remaining(now).as_secs_f32()
+            });
+            entries.push((name, instance.stacks, secs));
+        }
+    }
+    let control = frozen.contains(player);
+    let mut line = format_status_line(&entries);
+    if control && !line.is_empty() {
+        line = format!("CONTROLLED  {line}");
+    }
+    let color = if control {
+        Color::srgb(1.0, 0.45, 0.40)
+    } else {
+        Color::srgb(0.88, 0.78, 0.52)
+    };
+    for (mut text, mut text_color) in &mut texts {
+        set_text(&mut text, &line);
+        if text_color.0 != color {
+            text_color.0 = color;
+        }
     }
 }
 
@@ -966,6 +1112,17 @@ fn spawn_damage_texts(
 }
 
 /// 飘字：上飘 + 淡出 + TTL despawn。
+/// 飘字弹出动画时长（秒）：先放大再回到 1.0，砸出来的数字才有"劲"。
+pub const DAMAGE_POP_SECS: f32 = 0.12;
+
+/// 飘字弹出缩放（纯函数）：`t=0` 为 1.45 → 快速回落到 1.0。
+pub fn damage_pop_scale(age: f32, pop: f32) -> f32 {
+    let t = (age / pop.max(f32::EPSILON)).clamp(0.0, 1.0);
+    // 缓出：前段变化快，后段贴合 1.0。
+    let eased = 1.0 - (1.0 - t) * (1.0 - t);
+    1.45 - 0.45 * eased
+}
+
 fn update_floating_texts(
     mut commands: Commands,
     time: Res<Time>,
@@ -976,6 +1133,9 @@ fn update_floating_texts(
         floating.age += dt;
         let t = (floating.age / floating.ttl).clamp(0.0, 1.0);
         transform.translation.y += floating.rise * dt;
+        // 弹出缩放（只影响显示）。
+        let scale = damage_pop_scale(floating.age, DAMAGE_POP_SECS);
+        transform.scale = Vec3::splat(scale);
         let base = floating.base_color.to_srgba();
         color.0 = Color::srgba(base.red, base.green, base.blue, 1.0 - t);
         if floating.age >= floating.ttl {
@@ -1031,5 +1191,63 @@ mod tests {
         ] {
             assert!(phase_label(phase).is_ascii());
         }
+    }
+
+    #[test]
+    fn ghost_holds_then_falls_toward_current() {
+        let mut hold = GHOST_HOLD_SECS;
+        // 掉血瞬间：残影保持不动（先"顿"一下）。
+        let g = advance_ghost(0.5, 1.0, 0.1, &mut hold);
+        assert_eq!(g, 1.0, "停留期内残影不动");
+        assert!(hold < GHOST_HOLD_SECS, "停留时间应递减");
+
+        // 停留结束后匀速回落，但永远不越过真实值。
+        let mut hold = 0.0;
+        let g = advance_ghost(0.5, 1.0, 0.2, &mut hold);
+        assert!(
+            (0.5..1.0).contains(&g),
+            "残影应回落且不低于真实值，实际 {g}"
+        );
+        let mut hold = 0.0;
+        for _ in 0..200 {
+            let g = advance_ghost(0.5, 1.0, 0.1, &mut hold);
+            assert!(g >= 0.5, "残影不能低于真实血量");
+        }
+    }
+
+    #[test]
+    fn ghost_snaps_when_healed() {
+        let mut hold = 0.0;
+        let g = advance_ghost(0.9, 0.4, 0.1, &mut hold);
+        assert_eq!(g, 0.9, "回血时残影直接跟上");
+        assert_eq!(hold, GHOST_HOLD_SECS, "并重新开始一次停留计时");
+    }
+
+    #[test]
+    fn status_line_lists_name_stacks_and_remaining() {
+        let line = format_status_line(&[
+            ("BURNING".to_string(), 2, 2.14),
+            ("WET".to_string(), 1, 1.5),
+        ]);
+        assert_eq!(line, "BURNING x2 2.1s  ·  WET 1.5s");
+    }
+
+    #[test]
+    fn status_line_truncates_after_four() {
+        let entries: Vec<(String, u8, f32)> =
+            (0..6).map(|index| (format!("E{index}"), 1, 1.0)).collect();
+        let line = format_status_line(&entries);
+        assert!(line.ends_with("+2"), "超出 4 条应折成 +N，实际 {line}");
+        assert!(format_status_line(&[]).is_empty(), "没有效果时留空");
+    }
+
+    #[test]
+    fn damage_number_pops_then_settles() {
+        let start = damage_pop_scale(0.0, DAMAGE_POP_SECS);
+        assert!((start - 1.45).abs() < 1e-3, "起手应放大到 1.45");
+        let mid = damage_pop_scale(DAMAGE_POP_SECS * 0.5, DAMAGE_POP_SECS);
+        assert!(mid < start && mid > 1.0, "中段应回落，实际 {mid}");
+        let end = damage_pop_scale(DAMAGE_POP_SECS * 3.0, DAMAGE_POP_SECS);
+        assert!((end - 1.0).abs() < 1e-3, "动画结束回到 1.0");
     }
 }

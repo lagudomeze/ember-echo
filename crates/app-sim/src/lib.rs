@@ -10,6 +10,7 @@
 
 pub mod ai;
 pub mod decision;
+pub mod feedback;
 
 pub use decision::DecisionPausePlugin;
 pub mod flow;
@@ -33,6 +34,7 @@ impl Plugin for LogicPlugin {
             gameplay::GameplayPlugin,
             flow::SimFlowPlugin,
             gauge::GaugePlugin,
+            feedback::FeedbackPlugin,
         ));
     }
 }
