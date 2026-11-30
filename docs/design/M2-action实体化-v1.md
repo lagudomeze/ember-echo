@@ -74,7 +74,8 @@ Action（执行实体，一次使用一个）
   headless STG 脚本已落地（`--headless --stg`：槽空 → 一次意图 → 行动结束再暂停）；
   移动已升级为真实 action 实体（`app-sim::move_action`：`ActionOf + MoveStep + Deadline`，
   位移在开始时结算，到期 despawn，连续按住复用同一实体）；
-  后续待做：AI 行动槽、行动槽速度 gauge、冲锋/位移技能 action 实体。
+  行动槽（gauge）已落地（`app-sim::gauge`：1s 蓄满 / speed 缩放；槽满才允许清 `DecisionSlot`）；
+  后续待做：AI 行动槽节流、按速度计算蓄满时间、冲锋/位移技能 action 实体。
 
 ## 5. 与 M2 验收的关系
 
