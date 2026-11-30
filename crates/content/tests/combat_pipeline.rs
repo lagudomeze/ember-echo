@@ -4,11 +4,15 @@
 //! 命中/暴击的掷骰在 `damage_system` 里用种子随机测（同一 seed 可复现）。
 
 use bevy::prelude::*;
-use content::attributes::Level;
+use content::attributes::{
+    Accuracy, Armor, Evasion, Level, MindPower, MindSave, PhysicalPower, PhysicalSave, SpellPower,
+    SpellSave,
+};
 use content::combat::cast::{CastRequest, CastState};
 use content::combat::projectile::Projectile;
 use content::combat::systems::{
-    DamageApplied, DamageEvent, build_schedule, build_world, damage_stages, step, step_n,
+    AttackProfile, DamageApplied, DamageEvent, DefenseProfile, build_schedule, build_world,
+    damage_stages, step, step_n,
 };
 use content::combat::talent_instance::spawn_talent_instance;
 use content::components::{CombatStats, DamageReduction, Faction, Penetrations, Resistances};
@@ -20,6 +24,7 @@ use content::loaders::talent_loader::{
     Targeting, TargetingSpec,
 };
 use content::vitals::{Health, fixed_health};
+use recompute::Final;
 use resource::Current;
 use spatial::{Footprint, TilePos};
 use value::{Factor, Milli};
@@ -28,8 +33,19 @@ use value::{Factor, Milli};
 // 纯伤害阶段测试
 // ---------------------------------------------------------------------------
 
-fn stats() -> CombatStats {
-    CombatStats::default()
+/// 最小九项派生值：`DerivedView` 要求九个 `Final` 同时存在。
+fn derived_finals(accuracy: i32, evasion: i32, armor: i32) -> impl Bundle + Clone {
+    (
+        Final::<Accuracy>::new(Milli::from_int(accuracy)),
+        Final::<Evasion>::new(Milli::from_int(evasion)),
+        Final::<Armor>::new(Milli::from_int(armor)),
+        Final::<PhysicalPower>::new(Milli::ZERO),
+        Final::<SpellPower>::new(Milli::ZERO),
+        Final::<MindPower>::new(Milli::ZERO),
+        Final::<PhysicalSave>::new(Milli::ZERO),
+        Final::<SpellSave>::new(Milli::ZERO),
+        Final::<MindSave>::new(Milli::ZERO),
+    )
 }
 
 fn physical_type() -> DamageTypeAsset {
@@ -52,22 +68,31 @@ fn fire_type() -> DamageTypeAsset {
     }
 }
 
+/// 伤害阶段攻方：暴击倍率与护甲穿透（都是旋钮，来自 `CombatStats`）。
+fn attack_profile(crit_mult: f32, armor_pen: i32) -> AttackProfile {
+    AttackProfile {
+        crit_mult,
+        armor_pen: Milli::from_int(armor_pen),
+    }
+}
+
+/// 伤害阶段守方：护甲（`Final<Armor>`）与韧性（旋钮）。
+fn defense_profile(armor: i32, hardiness: f32) -> DefenseProfile {
+    DefenseProfile {
+        armor: Milli::from_int(armor),
+        hardiness,
+    }
+}
+
 #[test]
 fn damage_stages_armor_uses_hardiness_cap() {
-    let attacker = CombatStats {
-        armor_pen: Milli::from_int(0),
-        ..stats()
-    };
-    let mut defender = stats();
-    defender.armor = Milli::from_int(50);
-    defender.hardiness = 0.30;
     let outcome = damage_stages(
         Milli::from_int(100),
         true,
         false,
         true,
-        Some(&attacker),
-        Some(&defender),
+        Some(attack_profile(1.0, 0)),
+        Some(defense_profile(50, 0.30)),
         Some(&physical_type()),
         None,
         None,
@@ -80,20 +105,13 @@ fn damage_stages_armor_uses_hardiness_cap() {
 
 #[test]
 fn damage_stages_armor_penetration_reduces_armor() {
-    let attacker = CombatStats {
-        armor_pen: Milli::from_int(40),
-        ..stats()
-    };
-    let mut defender = stats();
-    defender.armor = Milli::from_int(50);
-    defender.hardiness = 1.0;
     let outcome = damage_stages(
         Milli::from_int(100),
         true,
         false,
         true,
-        Some(&attacker),
-        Some(&defender),
+        Some(attack_profile(1.0, 40)),
+        Some(defense_profile(50, 1.0)),
         Some(&physical_type()),
         None,
         None,
@@ -106,14 +124,6 @@ fn damage_stages_armor_penetration_reduces_armor() {
 
 #[test]
 fn damage_stages_crit_then_armor_then_resist_then_reduction_then_cover() {
-    let attacker = CombatStats {
-        armor_pen: Milli::from_int(0),
-        crit_mult: 1.5,
-        ..stats()
-    };
-    let mut defender = stats();
-    defender.armor = Milli::from_int(20);
-    defender.hardiness = 1.0;
     let resistances = Resistances::default().with("physical", 0.50);
     let penetrations = Penetrations::default().with("physical", 0.10);
     let reductions = DamageReduction::default().with("physical", 5);
@@ -124,8 +134,8 @@ fn damage_stages_crit_then_armor_then_resist_then_reduction_then_cover() {
         true,
         true,
         true,
-        Some(&attacker),
-        Some(&defender),
+        Some(attack_profile(1.5, 0)),
+        Some(defense_profile(20, 1.0)),
         Some(&physical_type()),
         Some(&resistances),
         Some(&penetrations),
@@ -139,17 +149,14 @@ fn damage_stages_crit_then_armor_then_resist_then_reduction_then_cover() {
 
 #[test]
 fn spell_damage_skips_armor_but_keeps_resist() {
-    let mut defender = stats();
-    defender.armor = Milli::from_int(100);
-    defender.hardiness = 1.0;
     let resistances = Resistances::default().with("fire", 0.30);
     let outcome = damage_stages(
         Milli::from_int(100),
         true,
         false,
         true,
-        Some(&stats()),
-        Some(&defender),
+        Some(attack_profile(1.0, 0)),
+        Some(defense_profile(100, 1.0)),
         Some(&fire_type()),
         Some(&resistances),
         None,
@@ -162,9 +169,6 @@ fn spell_damage_skips_armor_but_keeps_resist() {
 
 #[test]
 fn dot_skips_hit_crit_and_armor_but_keeps_resist_and_reduction() {
-    let mut defender = stats();
-    defender.armor = Milli::from_int(100);
-    defender.hardiness = 1.0;
     let resistances = Resistances::default().with("fire", 0.50);
     let reductions = DamageReduction::default().with("fire", 2);
     let outcome = damage_stages(
@@ -172,8 +176,8 @@ fn dot_skips_hit_crit_and_armor_but_keeps_resist_and_reduction() {
         true,
         false,
         false, // DoT：不是攻击
-        Some(&stats()),
-        Some(&defender),
+        Some(attack_profile(1.0, 0)),
+        Some(defense_profile(100, 1.0)),
         Some(&fire_type()),
         Some(&resistances),
         None,
@@ -231,8 +235,7 @@ fn miss_deals_zero() {
 }
 
 // ---------------------------------------------------------------------------
-// damage_system 掷骰测试
-// ---------------------------------------------------------------------------
+// damage_system 掷骰测试// ---------------------------------------------------------------------------
 
 #[derive(Resource, Default)]
 struct AppliedLog(Vec<DamageApplied>);
@@ -252,21 +255,22 @@ fn damage_system_rolls_hit_and_crit_deterministically() {
 
     // 攻方命中 95%（Accuracy 极大），守方闪避 0；暴击 100%。
     let attacker = world
-        .spawn(CombatStats {
-            accuracy: Milli::from_int(10_000),
-            crit_chance: 1.0,
-            ..Default::default()
-        })
+        .spawn((
+            CombatStats {
+                crit_chance: 1.0,
+                ..Default::default()
+            },
+            derived_finals(10_000, 0, 0),
+        ))
         .id();
     let target = world
         .spawn((
             fixed_health(10_000),
             CombatStats {
-                evasion: Milli::from_int(0),
-                armor: Milli::from_int(0),
                 hardiness: 0.0,
                 ..Default::default()
             },
+            derived_finals(0, 0, 0),
         ))
         .id();
 
@@ -504,16 +508,13 @@ fn projectile_count(world: &mut World) -> usize {
 fn environmental_true_damage_skips_armor() {
     let mut true_type = physical_type();
     true_type.environmental = true;
-    let mut defender = stats();
-    defender.armor = Milli::from_int(1_000);
-    defender.hardiness = 1.0;
     let outcome = damage_stages(
         Milli::from_int(100),
         true,
         false,
         true,
-        Some(&stats()),
-        Some(&defender),
+        Some(attack_profile(1.0, 0)),
+        Some(defense_profile(1_000, 1.0)),
         Some(&true_type),
         None,
         None,
@@ -532,8 +533,8 @@ fn negative_resistance_increases_damage_with_vulnerability_cap() {
         true,
         false,
         true,
-        Some(&stats()),
-        Some(&stats()),
+        Some(attack_profile(1.0, 0)),
+        Some(defense_profile(0, 0.0)),
         Some(&fire_type()),
         Some(&vulnerable),
         None,
@@ -549,8 +550,8 @@ fn negative_resistance_increases_damage_with_vulnerability_cap() {
         true,
         false,
         true,
-        Some(&stats()),
-        Some(&stats()),
+        Some(attack_profile(1.0, 0)),
+        Some(defense_profile(0, 0.0)),
         Some(&fire_type()),
         Some(&extreme),
         None,
@@ -570,8 +571,8 @@ fn penetration_cannot_amplify_positive_resistance_past_full_damage() {
         true,
         false,
         true,
-        Some(&stats()),
-        Some(&stats()),
+        Some(attack_profile(1.0, 0)),
+        Some(defense_profile(0, 0.0)),
         Some(&fire_type()),
         Some(&resistances),
         Some(&penetrations),

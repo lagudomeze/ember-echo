@@ -7,16 +7,16 @@
 
 ---
 
-## 0. 当前位置（2026-11-30 快照，D33 迁移中）
+## 0. 当前位置（2026-11-30 快照，D33 完成 / M2 进行中）
 
 > 本节的数字都是**在这一版代码上跑出来的**。目录在动，看进度先确认 commit。
 
 | 指标 | 值 | 怎么得到的 |
 |---|---|---|
 | 快照 commit | 见 `git log --oneline -1` | `git rev-parse --short HEAD` |
-| 工作区测试 | 最近一次全量测量 **268 passed / 0 failed / 3 ignored**（2026-11-30，P0/P1 完成后；`prototype` 的机制单测已迁到机制层 crate） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
+| 工作区测试 | 最近一次全量测量 **272 passed / 0 failed / 2 ignored**（2026-11-30，M2 伤害管线 Milli 化 + `Final<T>` 直读后） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
 | 内容配置 | 87 个 `.scn.json`（9 个领域 + 片段） | `data/**/*.scn.json` |
-| 代码规模 | 机制层 9 个小 crate + `combat` / `content` / `app` 两个组合根 | `Get-ChildItem crates/*/src -Recurse` |
+| 代码规模 | 机制层 8 个 + 领域层 8 个 + 表现层 6 个 = 22 个工作区 crate（另 2 个验证 crate） | `Get-ChildItem crates/*/src -Recurse` |
 | 可玩切片 | 窗口 + headless 600 帧（`interrupts=2 paused_frames=10`） | `cargo run -p app -- --headless --frames 600` |
 | CI | fmt + clippy `-D warnings` + test | `.github/workflows/ci.yml` |
 
@@ -34,7 +34,7 @@
 | 能力 | 状态 | 落在哪 |
 |---|---|---|
 | 数值底座（定点 `Milli`/倍率 `Factor`/修正/`Accumulator`） | ✅ | `value` / `adjust` / `recompute` |
-| 六主属性 → 九派生（数据只写输入） | ✅ | `combat::{stats,derived}`（content 只做实体接线 + i32 快照） |
+| 六主属性 → 九派生（数据只写输入） | ✅ | `combat::{stats,derived}` + `Final<T>` 直读（无快照缓存） |
 | 资源池（HP/MP/精力，派生上限 + 自动截断） | ✅ | `resource` + `combat::pools`（content 只做接线） |
 | 绝对时刻调度（`Deadline` / `ExpiresAt` / 冷却） | ✅ | `timeline` |
 | 判定原语（概率 / 对抗 / 强度 / 时长 / 衰减） | ✅ | `contest` + `rng` |
@@ -180,11 +180,12 @@
       阶段之间不再取整（落地直接扣 `Milli` 池；`to_int()` 只用于显示/阈值）
 - [x] 属性快照 `CombatStats` 的 i32 字段改成 `Milli`（`Final` → `Milli` 快照；
       命中/闪避/护甲/三系强度/三系豁免全部定点，`power`/`save` 返回 `Milli`）
-- [ ] `Final<T>` 直读（去掉 `CombatStats` 快照）属 M2 属性链重写，和 action 实体化一起做
+- [x] `Final<T>` 直读：删除 `CombatStats` 派生字段快照，伤害/效果系统从 `DerivedView`
+      现场读 `Final<Accuracy/Evasion/Armor/三系强度/三系豁免>`；组件只剩旋钮
 - [x] 决策槽机制接线：`SimFlowPlugin` 把 `DecisionSlot` 空槽 → `Time<Virtual>` 暂停、
       填槽 + `timeline::resume` → 继续推进接进 `LogicPlugin`（3 个单测覆盖）
-- [ ] M2：action 实体化后给玩家挂槽，并在 action 开始/结束时填/清（M1 无 action 实体，
-      当前关卡没有 `DecisionSlot`，机制对 M1 是空操作，不改变现有节奏）
+- [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
+      切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0` ✅
 
 ### P3-P4 · content / app 拆包 ✅
@@ -196,8 +197,8 @@
 - [x] 各小 crate 能单独 `cargo test -p`；headless 600 帧通过
 - 出口：✅ `content` < 1k、`app` < 500；D33 领域/表现层拆分全部完成
 
-> 剩余 P2 的"i32 战斗管线 → Milli"与"决策槽暂停"属于行为级重构（M2），
-> 不影响 crate 边界；已在 ROADMAP §4 P2 单独跟踪。
+> P2 的数值/暂停机制已收口；剩余的是 M2 主线：action 实体化 + D1-D32 战斗重写
+> （见 §3 M2 段）。它属于行为级重构，不动 crate 边界。
 
 
 ---
@@ -241,4 +242,5 @@
 | 2026-11-30 | **P2 伤害管线定点化**：`DamageEvent`/`DamageApplied`/`DamageOutcome`/`damage_stages` 切到 `Milli`，阶段间不再取整；天赋成长曲线返回 `Milli`；无头仍跑完施法/命中/打断 |
 | 2026-11-30 | **P2 决策槽接线**：`SimFlowPlugin` 接 `DecisionSlot` 空槽暂停/填槽恢复（3 个单测）；M1 无 action 实体，对现有关卡空操作 |
 | 2026-11-30 | **P2 属性快照定点化**：`CombatStats` 的 i32 字段全部改 `Milli`（`Final` → `Milli` 快照），`power`/`save` 返回 `Milli`；伤害管线不再做 `from_int` 往返 |
+| 2026-11-30 | **M2 属性链直读**：删除 `CombatStats` 派生字段快照，伤害/效果系统从 `DerivedView` 直读 `Final<T>`；组件只剩旋钮；测试 272 passed |
 | 2026-11-30 | **分支合并收尾**：补合并 `origin/docs/combat-cheatsheet-review`（战斗小抄对照 review 文档，修复 main 上的悬空链接） |
