@@ -5,11 +5,11 @@
 //!
 //! 坐标用格（`TilePos`），`progress ∝ 飞行时间`；表现层按 `from → to` 插值画火球。
 
-use crate::resource::PoolView;
 use bevy::asset::Handle;
 use bevy::prelude::*;
 use prototype::combat::Falloff;
 use prototype::value::Factor;
+use resource::PoolView;
 use spatial::{Footprint, TilePos, chebyshev};
 
 use crate::combat::systems::{ApplyEffect, DamageEvent};
@@ -20,7 +20,7 @@ use crate::loaders::talent_loader::{
     ProjectileBehavior, ProjectileSpec, TalentParts, TargetShape, Targeting, TargetingSpec,
 };
 use crate::loaders::variant_loader::VariantAsset;
-use crate::vitals::Health;
+use combat::Health;
 
 /// 正在飞行的投射物（运行时组件）。
 #[derive(Component, Debug, Clone)]

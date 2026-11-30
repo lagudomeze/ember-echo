@@ -13,17 +13,18 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use bevy::prelude::*;
+use combat::Health;
 use content::combat::cast::{CastRequest, CastState};
 use content::combat::react::{ReactChoice, ReactWindow};
 use content::combat::talent_instance::{CooldownRemaining, ReactReady, TalentList, TalentSource};
 use content::components::AiBrain;
 use content::loaders::ai_loader::AiProfileAsset;
 use content::loaders::talent_loader::TalentParts;
-use content::resource::PoolView;
-use content::vitals::Health;
 use content::voxel::query::VoxelWorld;
 use prototype::random::{Chance, Random};
+use resource::PoolView;
 use spatial::{Footprint, TilePos, chebyshev};
+use value::Milli;
 
 use crate::Player;
 use crate::gameplay::{AppSet, ArenaBounds, Dead, MoveRequest, direction_toward};
@@ -247,8 +248,8 @@ fn ai_decide_system(
         };
         let pos = footprint.origin;
         let distance = chebyshev(pos, player_pos);
-        let hp_pct = if health.max().raw() > 0 {
-            health.current().raw() as f32 / health.max().raw() as f32
+        let hp_pct = if health.max() > Milli::ZERO {
+            health.ratio().to_f32_for_display()
         } else {
             0.0
         };

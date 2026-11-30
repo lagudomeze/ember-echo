@@ -251,7 +251,8 @@ impl<'w, 's, P: Pool> PoolMutItem<'w, 's, P> {
     }
 
     pub fn spend(&mut self, amount: Milli) -> bool {
-        if amount <= Milli::ZERO {
+        // 0 点消耗是合法的（免费技能/反应技）：请求"花 0"应该成功。
+        if amount < Milli::ZERO {
             return false;
         }
         let current = self.current();
@@ -294,6 +295,36 @@ impl<'w, 's, P: Pool> PoolMutItem<'w, 's, P> {
 
     pub fn is_full(&self) -> bool {
         self.current() >= self.max()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 新池填满
+// ---------------------------------------------------------------------------
+
+/// 标记：这个池在第一次上限重算后被填满（配置生成的角色从满血开始）。
+///
+/// 每个池一个标记，所以三个池的填充互不干扰；手工构造的固定数值池不带这个标记，
+/// 不会被覆盖。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct FillOnSpawn<P: Pool>(PhantomData<P>);
+
+impl<P: Pool> Default for FillOnSpawn<P> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+/// 新池从满开始：填一次，然后移除标记。
+///
+/// 必须排在池上限重算**之后**运行——否则上限还是 0，填完立刻被夹回 0。
+pub fn fill_new_pools<P: Pool>(
+    mut commands: Commands,
+    mut query: Query<(Entity, PoolMut<P>), With<FillOnSpawn<P>>>,
+) {
+    for (entity, mut view) in &mut query {
+        view.fill();
+        commands.entity(entity).remove::<FillOnSpawn<P>>();
     }
 }
 
@@ -396,5 +427,18 @@ mod tests {
         assert!(view.is_full());
         assert!(view.take(Milli::from_int(100)));
         assert!(view.is_empty());
+    }
+
+    #[test]
+    fn zero_cost_spend_succeeds_and_negative_cost_fails() {
+        let (mut world, mut schedule, _entity) = setup(Milli::from_int(100), Milli::from_int(60));
+        schedule.run(&mut world);
+
+        let mut query = world.query::<PoolMut<Hp>>();
+        let mut view = query.single_mut(&mut world).unwrap();
+        // 免费技能/反应技：消耗 0 必须成功，否则"零消耗"会被当成资源不足。
+        assert!(view.spend(Milli::ZERO), "0 点消耗应成功");
+        assert_eq!(view.current(), Milli::from_int(60), "0 点消耗不改当前值");
+        assert!(!view.spend(-Milli::from_int(1)), "负数消耗非法");
     }
 }

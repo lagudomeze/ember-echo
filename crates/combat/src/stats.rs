@@ -3,7 +3,9 @@
 use std::marker::PhantomData;
 
 use adjust::EntitySpec;
-use bevy_ecs::{prelude::*, query::QueryData, schedule::Schedule};
+use bevy_ecs::schedule::{IntoScheduleConfigs, Schedule, ScheduleConfigs};
+use bevy_ecs::system::ScheduleSystem;
+use bevy_ecs::{prelude::*, query::QueryData};
 use bevy_scene::{Scene, SceneComponent, bsn};
 use recompute::{Computable, Final, NoParams, recompute_system};
 use value::Milli;
@@ -137,7 +139,26 @@ pub struct StatsView {
     pub cunning: &'static Final<Cunning>,
 }
 
-/// 注册六项基础属性的重算系统。
+/// 六项基础属性的重算系统链，可直接交给 `App::add_systems`。
+///
+/// `R` 是修正来源（装备/天赋/状态）的关系组，例如 `(Equipment,)`；没有修正来源时用 `()`。
+pub fn stats_systems<R>() -> ScheduleConfigs<ScheduleSystem>
+where
+    R: 'static,
+    R: EntitySpec,
+{
+    (
+        recompute_system::<Strength, R>,
+        recompute_system::<Dexterity, R>,
+        recompute_system::<Constitution, R>,
+        recompute_system::<Magic, R>,
+        recompute_system::<Willpower, R>,
+        recompute_system::<Cunning, R>,
+    )
+        .chain()
+}
+
+/// 注册六项基础属性的重算系统（`Schedule` 版本）。
 ///
 /// 必须排在 [`crate::add_derived_systems`] 之前。
 pub fn add_stats_systems<R>(schedule: &mut Schedule)
@@ -145,14 +166,7 @@ where
     R: 'static,
     R: EntitySpec,
 {
-    schedule.add_systems((
-        recompute_system::<Strength, R>,
-        recompute_system::<Dexterity, R>,
-        recompute_system::<Constitution, R>,
-        recompute_system::<Magic, R>,
-        recompute_system::<Willpower, R>,
-        recompute_system::<Cunning, R>,
-    ));
+    schedule.add_systems(stats_systems::<R>());
 }
 
 #[cfg(test)]

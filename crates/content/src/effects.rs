@@ -15,9 +15,9 @@
 //! 旧实现把效果存在目标实体的 `Vec<StatusEntry>` 里，用 `remaining -= dt` 与
 //! `tick_accum += dt` 推进——漏一步就漂，也没法复用到期机制。
 
+use adjust::restore_empty;
 use bevy::asset::Handle;
 use bevy::prelude::*;
-use prototype::relationship::restore_empty;
 
 use crate::loaders::effect_loader::EffectAsset;
 

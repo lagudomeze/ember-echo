@@ -20,8 +20,8 @@ use content::loaders::talent_loader::{
     TalentKind, TalentKindComp, TalentLevels, TalentLevelsComp, TalentProjectile, TalentTargeting,
     TalentTiming, TargetShape, Targeting, TargetingSpec,
 };
-use content::resource::Current;
 use content::vitals::{Health, fixed_health, fixed_mana, fixed_stamina};
+use resource::Current;
 use spatial::{Footprint, TilePos};
 
 // ---------------------------------------------------------------------------

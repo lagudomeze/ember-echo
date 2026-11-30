@@ -16,7 +16,10 @@ bevy.workspace = true
 content = { path = "../content" }
 prototype = { path = "../prototype" }
 
+combat = { path = "../combat" }
+resource = { path = "../resource" }
 spatial = { path = "../spatial" }
+value = { path = "../value" }
 
 [lints]
 workspace = true

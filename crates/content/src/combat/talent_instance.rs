@@ -13,10 +13,10 @@
 //! 冷却、等级、反应解锁是每角色独立的运行时状态；共享定义实体会让所有角色
 //! 共用同一份等级/冷却，所以这里改成"句柄 → 每角色一份实例"。
 
+use adjust::restore_empty;
 use bevy::asset::{AssetId, Handle};
 use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance};
-use prototype::relationship::restore_empty;
 
 use crate::loaders::talent_loader::{TalentId, TalentLevelsComp, TalentReact};
 

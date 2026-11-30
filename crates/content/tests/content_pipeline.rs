@@ -35,13 +35,14 @@ use content::loaders::talent_loader::{
     TalentReact, TalentVariants,
 };
 use content::loaders::variant_loader::VariantAsset;
-use content::resource::{Current, Max};
 use content::vitals::Health;
 use content::voxel::loader::{VoxelAsset, VoxelLoader, VoxelMaterialClass};
 use content::voxel::query::VoxelWorld;
 use content::voxel::systems::VoxelSource;
-use prototype::base::Final;
+use recompute::Final;
+use resource::{Current, Max};
 use spatial::TilePos;
+use value::Milli;
 
 // ---------------------------------------------------------------------------
 // 测试基础设施
@@ -406,7 +407,7 @@ fn spawns_npcs_from_real_scene_configs() {
                 && app
                     .world()
                     .get::<Final<Max<Health>>>(entity)
-                    .is_some_and(|max| max.val().raw() > 0)
+                    .is_some_and(|max| max.value() > Milli::ZERO)
                 && instances_ready(app, entity)
         })
     });
@@ -415,7 +416,7 @@ fn spawns_npcs_from_real_scene_configs() {
         .world()
         .get::<Final<Max<Health>>>(wolf)
         .expect("wolf 生命上限");
-    assert_eq!(health_max.val().to_int(), 46, "25 + 3.5×6");
+    assert_eq!(health_max.value().to_int(), 46, "25 + 3.5×6");
     let health = app
         .world()
         .get::<Current<Health>>(wolf)
@@ -488,7 +489,7 @@ fn spawns_npcs_from_real_scene_configs() {
         .world()
         .get::<Final<Max<content::vitals::Mana>>>(player)
         .expect("player 法力上限");
-    assert_eq!(mana_max.val().to_int(), 104, "50 + 3×10 + 2×12");
+    assert_eq!(mana_max.value().to_int(), 104, "50 + 3×10 + 2×12");
     assert_eq!(
         app.world()
             .get::<TalentList>(player)

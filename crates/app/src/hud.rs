@@ -27,14 +27,14 @@
 use bevy::prelude::*;
 use bevy::time::Fixed;
 
+use combat::Health;
+use combat::Mana;
 use content::combat::cast::{CastPhase, CastState};
 use content::combat::react::ReactWindow;
 use content::combat::systems::DamageApplied;
 use content::combat::talent_instance::{CooldownRemaining, TalentList};
 use content::loaders::talent_loader::TalentParts;
-use content::resource::PoolView;
-use content::vitals::Health;
-use content::vitals::Mana;
+use resource::PoolView;
 use spatial::Footprint;
 
 use crate::render::tile_to_world;

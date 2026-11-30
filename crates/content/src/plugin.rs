@@ -12,7 +12,7 @@
 //! 数据根目录约定为仓库根 `data/`；测试里用
 //! `AssetPlugin { file_path: <仓库根>/data 绝对路径, ..default() }`。
 
-use bevy::asset::AssetPlugin;
+use bevy::asset::{AssetPlugin, Assets};
 use bevy::prelude::*;
 use bevy::scene::ScenePlugin;
 use bevy::time::Fixed;
@@ -85,6 +85,11 @@ impl Plugin for ContentPlugin {
             .init_asset::<WorkbenchAsset>()
             .register_asset_loader(WorkbenchLoader)
             .register_asset_loader(NpcSceneLoader);
+
+        // 属性/池重算需要的公式参数资源：没有配置资产时走 `Default`（与旧公式一致）。
+        app.init_resource::<Assets<recompute::NoParams>>()
+            .init_resource::<Assets<combat::DerivedParams>>()
+            .init_resource::<Assets<combat::VitalsParams>>();
 
         // 天赋实例由 `TalentLoadout` 增量同步生成；参数组件由 `ScenePatchInstance`
         // 异步 apply，因此读取方必须容忍组件缺失。

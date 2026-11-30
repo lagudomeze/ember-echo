@@ -2,7 +2,9 @@
 
 use adjust::EntitySpec;
 use bevy_asset::{Asset, Handle};
-use bevy_ecs::{prelude::*, query::QueryData, schedule::Schedule};
+use bevy_ecs::schedule::{IntoScheduleConfigs, Schedule, ScheduleConfigs};
+use bevy_ecs::system::ScheduleSystem;
+use bevy_ecs::{prelude::*, query::QueryData};
 use bevy_reflect::TypePath;
 use bevy_scene::{Scene, SceneComponent, bsn};
 use recompute::{Computable, Final, recompute_system};
@@ -376,12 +378,16 @@ pub fn spell_power(view: &DerivedViewItem<'_, '_>) -> Milli {
     view.spell_power.value()
 }
 
-/// 注册九项二级属性的重算系统；`R` 是修正来源（装备/天赋/状态）的关系组。
+/// 九项二级属性的重算系统链，可直接交给 `App::add_systems`。
 ///
-/// 输入是基础属性的 `Final`，必须排在 [`crate::add_stats_systems`] 之后；
+/// 输入是基础属性的 `Final`，必须排在 [`crate::stats_systems`] 之后；
 /// 需要先插入 `Assets<DerivedParams>` 资源。
-pub fn add_derived_systems<R: EntitySpec + 'static>(schedule: &mut Schedule) {
-    schedule.add_systems((
+pub fn derived_systems<R>() -> ScheduleConfigs<ScheduleSystem>
+where
+    R: 'static,
+    R: EntitySpec,
+{
+    (
         recompute_system::<Accuracy, R>,
         recompute_system::<Evasion, R>,
         recompute_system::<Armor, R>,
@@ -391,5 +397,14 @@ pub fn add_derived_systems<R: EntitySpec + 'static>(schedule: &mut Schedule) {
         recompute_system::<PhysicalSave, R>,
         recompute_system::<SpellSave, R>,
         recompute_system::<MindSave, R>,
-    ));
+    )
+        .chain()
+}
+
+/// 注册九项二级属性的重算系统；`R` 是修正来源（装备/天赋/状态）的关系组。
+///
+/// 输入是基础属性的 `Final`，必须排在 [`crate::add_stats_systems`] 之后；
+/// 需要先插入 `Assets<DerivedParams>` 资源。
+pub fn add_derived_systems<R: EntitySpec + 'static>(schedule: &mut Schedule) {
+    schedule.add_systems(derived_systems::<R>());
 }
