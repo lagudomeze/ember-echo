@@ -15,6 +15,7 @@ pub use decision::DecisionPausePlugin;
 pub mod flow;
 pub mod gameplay;
 pub mod input;
+pub mod move_action;
 pub mod scene;
 
 use bevy::prelude::*;
