@@ -5,6 +5,7 @@
 
 use bevy::prelude::*;
 use timeline::Deadline;
+use value::Milli;
 
 use crate::combat::cast::{CastInterrupted, CastPhase, CastState};
 use crate::combat::talent_instance::CooldownRemaining;
@@ -17,7 +18,7 @@ pub struct InterruptEvent {
     pub target: Entity,
     pub class: InterruptClass,
     /// v1：保留数值，用于以后做「打断强度 vs 抗打断」；当前类别匹配即成功。
-    pub power: i32,
+    pub power: Milli,
     /// 忽略类别匹配（伤害打断阈值用它：够痛就能打断，不看伤害系别）。
     pub ignore_class: bool,
 }
@@ -67,7 +68,7 @@ pub fn interrupt_system(
 }
 
 /// 便捷构造：打断一个目标。
-pub fn interrupt_event(target: Entity, class: InterruptClass, power: i32) -> InterruptEvent {
+pub fn interrupt_event(target: Entity, class: InterruptClass, power: Milli) -> InterruptEvent {
     InterruptEvent {
         target,
         class,

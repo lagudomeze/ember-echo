@@ -22,10 +22,10 @@ pub enum StatusTickEvent {
     /// 周期伤害（走伤害消息，享受抗性/平减等统一规则）。
     Damage {
         damage_type: Handle<DamageTypeAsset>,
-        amount: i32,
+        amount: Milli,
     },
     /// 周期治疗（直接回池）。
-    Heal { amount: i32 },
+    Heal { amount: Milli },
 }
 
 /// 把 `EffectAsset::stacking` 翻译成运行时规则（效果域内部 match）。
@@ -37,16 +37,20 @@ pub fn stack_rule(stacking: Stacking) -> StackRule {
     }
 }
 
-/// 按 `amount_kind` 把资产里的整数换算成实际数值。
+/// 按 `amount_kind` 把资产里的**整数配置**换算成定点的实际数值。
 ///
-/// 只依赖 `(当前生命, 最大生命)` 两个整数，不认识生命池是怎么存的。
-pub fn resolve_amount(amount: i32, amount_kind: AmountKind, current_hp: i32, max_hp: i32) -> i32 {
+/// 配置里写整数（`Flat` = 点数、`*Pct` = 百分比），运行时统一产出 [`Milli`]：
+/// 百分比走 `Factor::from_percent`，不再经 `f32` 中转。
+pub fn resolve_amount(
+    amount: i32,
+    amount_kind: AmountKind,
+    current_hp: Milli,
+    max_hp: Milli,
+) -> Milli {
     match amount_kind {
-        AmountKind::Flat => amount,
-        AmountKind::MaxHpPct => ((max_hp as f32) * (amount as f32 / 100.0)).round() as i32,
-        AmountKind::CurrentHpPct => {
-            ((current_hp.max(0) as f32) * (amount as f32 / 100.0)).round() as i32
-        }
+        AmountKind::Flat => Milli::from_int(amount),
+        AmountKind::MaxHpPct => max_hp * Factor::from_percent(amount),
+        AmountKind::CurrentHpPct => current_hp.max(Milli::ZERO) * Factor::from_percent(amount),
     }
 }
 
@@ -66,8 +70,8 @@ pub fn interval_of(asset: &EffectAsset) -> f32 {
 pub fn tick_event(
     asset: &EffectAsset,
     stacks: u8,
-    current_hp: i32,
-    max_hp: i32,
+    current_hp: Milli,
+    max_hp: Milli,
 ) -> Option<StatusTickEvent> {
     match &asset.tick {
         EffectTick::DamageOverTime {
@@ -77,8 +81,8 @@ pub fn tick_event(
             interval,
         } if *interval > 0.0 => {
             let total = resolve_amount(*amount, *amount_kind, current_hp, max_hp)
-                .saturating_mul(stacks as i32);
-            (total > 0).then(|| StatusTickEvent::Damage {
+                * Factor::from_percent(i32::from(stacks) * 100);
+            (total > Milli::ZERO).then(|| StatusTickEvent::Damage {
                 damage_type: damage_type.clone(),
                 amount: total,
             })
@@ -89,8 +93,8 @@ pub fn tick_event(
             interval,
         } if *interval > 0.0 => {
             let total = resolve_amount(*amount, *amount_kind, current_hp, max_hp)
-                .saturating_mul(stacks as i32);
-            (total > 0).then_some(StatusTickEvent::Heal { amount: total })
+                * Factor::from_percent(i32::from(stacks) * 100);
+            (total > Milli::ZERO).then_some(StatusTickEvent::Heal { amount: total })
         }
         _ => None,
     }
@@ -150,8 +154,12 @@ mod tests {
 
     #[test]
     fn amount_kinds_resolve() {
-        assert_eq!(resolve_amount(3, AmountKind::Flat, 50, 100), 3);
-        assert_eq!(resolve_amount(3, AmountKind::MaxHpPct, 50, 100), 3);
-        assert_eq!(resolve_amount(10, AmountKind::CurrentHpPct, 50, 100), 5);
+        let (hp, max) = (Milli::from_int(50), Milli::from_int(100));
+        assert_eq!(resolve_amount(3, AmountKind::Flat, hp, max).to_int(), 3);
+        assert_eq!(resolve_amount(3, AmountKind::MaxHpPct, hp, max).to_int(), 3);
+        assert_eq!(
+            resolve_amount(10, AmountKind::CurrentHpPct, hp, max).to_int(),
+            5
+        );
     }
 }

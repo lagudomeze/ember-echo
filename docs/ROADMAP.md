@@ -243,4 +243,5 @@
 | 2026-11-30 | **P2 决策槽接线**：`SimFlowPlugin` 接 `DecisionSlot` 空槽暂停/填槽恢复（3 个单测）；M1 无 action 实体，对现有关卡空操作 |
 | 2026-11-30 | **P2 属性快照定点化**：`CombatStats` 的 i32 字段全部改 `Milli`（`Final` → `Milli` 快照），`power`/`save` 返回 `Milli`；伤害管线不再做 `from_int` 往返 |
 | 2026-11-30 | **M2 属性链直读**：删除 `CombatStats` 派生字段快照，伤害/效果系统从 `DerivedView` 直读 `Final<T>`；组件只剩旋钮；测试 272 passed |
+| 2026-11-30 | **P2 数值接口定点化**：效果 tick 伤害/治疗、打断强度、资源回复全部走 `Milli`/`Factor`；配置整数只在边界换算，战斗数值不再有 `i32` 接口 |
 | 2026-11-30 | **分支合并收尾**：补合并 `origin/docs/combat-cheatsheet-review`（战斗小抄对照 review 文档，修复 main 上的悬空链接） |

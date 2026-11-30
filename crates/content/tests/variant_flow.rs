@@ -257,7 +257,11 @@ fn interrupted_cast_does_not_refund_consumed_stacks() {
     assert_eq!(stacks_of(&world, target, &stagger), 0, "预扣除");
 
     // 打断（法术对法术）。
-    world.write_message(interrupt_event(caster, InterruptClass::Magical, 3));
+    world.write_message(interrupt_event(
+        caster,
+        InterruptClass::Magical,
+        value::Milli::from_int(3),
+    ));
     step(&mut world, &mut schedule);
 
     assert_eq!(

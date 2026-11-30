@@ -62,18 +62,18 @@ pub struct ResourceRegen {
 }
 
 impl ResourceRegen {
-    /// 按上限百分比累积并返回可以并入池的整数点数。
+    /// 按上限百分比累积并返回可以并入池的定点点数（不足 1 点先攒着）。
     ///
     /// `max` 是池的上限；`pct_per_sec = 0.03` 表示每秒回 3%。
-    pub fn accrue(&mut self, dt: f32, max: i32, pct_per_sec: f32, which: RegenKind) -> i32 {
+    pub fn accrue(&mut self, dt: f32, max: Milli, pct_per_sec: f32, which: RegenKind) -> Milli {
         let slot = match which {
             RegenKind::Mana => &mut self.mana_frac,
             RegenKind::Stamina => &mut self.stamina_frac,
         };
-        *slot += max as f32 * pct_per_sec * dt;
+        *slot += max.to_f32() * pct_per_sec * dt;
         let whole = slot.floor();
         *slot -= whole;
-        whole as i32
+        Milli::from_int(whole as i32)
     }
 }
 
@@ -344,24 +344,28 @@ mod regen_tests {
     fn regen_accumulates_fractions() {
         let mut regen = ResourceRegen::default();
         // 80 上限 × 3%/s = 2.4/s；dt=1/60 → 0.04/帧，要多帧才攒出 1 点。
-        let mut gained = 0;
+        let mut gained = Milli::ZERO;
         for _ in 0..25 {
-            gained += regen.accrue(1.0 / 60.0, 80, 0.03, RegenKind::Mana);
+            gained += regen.accrue(1.0 / 60.0, Milli::from_int(80), 0.03, RegenKind::Mana);
         }
-        assert_eq!(gained, 1, "25 帧 ≈ 1 点法力");
+        assert_eq!(gained.to_int(), 1, "25 帧 ≈ 1 点法力");
 
-        let mut total = 0;
+        let mut total = Milli::ZERO;
         for _ in 0..600 {
-            total += regen.accrue(1.0 / 60.0, 80, 0.03, RegenKind::Mana);
+            total += regen.accrue(1.0 / 60.0, Milli::from_int(80), 0.03, RegenKind::Mana);
         }
-        assert_eq!(total, 24, "80 上限 × 3%/s × 10s = 24 点");
+        assert_eq!(total.to_int(), 24, "80 上限 × 3%/s × 10s = 24 点");
     }
 
     #[test]
     fn mana_and_stamina_accumulate_independently() {
         let mut regen = ResourceRegen::default();
-        let mana = regen.accrue(1.0, 100, 0.03, RegenKind::Mana);
-        let stamina = regen.accrue(1.0, 200, 0.03, RegenKind::Stamina);
-        assert_eq!((mana, stamina), (3, 6), "1 秒：3% × 100 / 3% × 200");
+        let mana = regen.accrue(1.0, Milli::from_int(100), 0.03, RegenKind::Mana);
+        let stamina = regen.accrue(1.0, Milli::from_int(200), 0.03, RegenKind::Stamina);
+        assert_eq!(
+            (mana.to_int(), stamina.to_int()),
+            (3, 6),
+            "1 秒：3% × 100 / 3% × 200"
+        );
     }
 }

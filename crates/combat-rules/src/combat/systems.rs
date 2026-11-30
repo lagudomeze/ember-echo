@@ -884,7 +884,7 @@ pub fn damage_interrupt_system(
             interrupts.write(InterruptEvent {
                 target: event.target,
                 class: cast.interrupt_class,
-                power: event.amount.to_int(),
+                power: event.amount,
                 ignore_class: true,
             });
         }
@@ -947,7 +947,7 @@ pub fn react_choice_system(
                 interrupts.write(InterruptEvent {
                     target: source,
                     class: parts.interrupt_class(),
-                    power: 3,
+                    power: Milli::from_int(3),
                     ignore_class: false,
                 });
             }
@@ -1039,15 +1039,15 @@ pub fn resource_regen_system(
             continue;
         };
         if let Some(mut mana) = mana {
-            let point = regen.accrue(dt, mana.max().to_int(), 0.03, RegenKind::Mana);
-            if point > 0 {
-                mana.restore(Milli::from_int(point));
+            let point = regen.accrue(dt, mana.max(), 0.03, RegenKind::Mana);
+            if point > Milli::ZERO {
+                mana.restore(point);
             }
         }
         if let Some(mut stamina) = stamina {
-            let point = regen.accrue(dt, stamina.max().to_int(), 0.03, RegenKind::Stamina);
-            if point > 0 {
-                stamina.restore(Milli::from_int(point));
+            let point = regen.accrue(dt, stamina.max(), 0.03, RegenKind::Stamina);
+            if point > Milli::ZERO {
+                stamina.restore(point);
             }
         }
     }
@@ -1175,12 +1175,9 @@ pub fn tick_effects_system(
             continue;
         };
 
-        if let Some(event) = effect_runtime::tick_event(
-            asset,
-            instance.stacks,
-            pool.current().to_int(),
-            pool.max().to_int(),
-        ) {
+        if let Some(event) =
+            effect_runtime::tick_event(asset, instance.stacks, pool.current(), pool.max())
+        {
             match event {
                 effect_runtime::StatusTickEvent::Damage {
                     damage_type,
@@ -1189,7 +1186,7 @@ pub fn tick_effects_system(
                     damage.write(DamageEvent {
                         source: None,
                         target: effect_of.0,
-                        amount: Milli::from_int(amount),
+                        amount,
                         damage_type: Some(damage_type),
                         // 持续伤害不走命中/暴击/护甲，只吃抗性/平减。
                         is_attack: false,
@@ -1198,7 +1195,7 @@ pub fn tick_effects_system(
                     });
                 }
                 effect_runtime::StatusTickEvent::Heal { amount } => {
-                    pool.restore(Milli::from_int(amount));
+                    pool.restore(amount);
                 }
             }
         }
