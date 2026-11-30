@@ -71,7 +71,8 @@ Action（执行实体，一次使用一个）
 - **落地差异（S3 实际实现）**：决策槽插件 `DecisionPausePlugin` **只装窗口版**；
   `LogicPlugin`/headless/测试保持连续推进（无"玩家空闲"概念）。移动暂用固定
   `MOVE_ACTION_SECS = 0.25s` busy 窗口模拟耗时，等移动做成真实 action 实体后换成 `ends_at`。
-  后续待做：headless STG 脚本、AI 行动槽、行动槽速度 gauge、移动/冲锋 action 实体。
+  headless STG 脚本已落地（`--headless --stg`：槽空 → 一次意图 → 行动结束再暂停）；
+  后续待做：AI 行动槽、行动槽速度 gauge、移动/冲锋 action 实体。
 
 ## 5. 与 M2 验收的关系
 

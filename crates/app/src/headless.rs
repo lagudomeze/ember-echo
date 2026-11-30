@@ -21,6 +21,7 @@ use content::combat::react::{ReactChoice, ReactWindow};
 use content::combat::systems::DamageApplied;
 use resource::PoolView;
 use spatial::{Footprint, TilePos, chebyshev};
+use timeline::DecisionSlot;
 use voxel::query::VoxelWorld;
 
 use crate::ai::next_path_step;
@@ -46,8 +47,12 @@ pub struct HeadlessScript {
     pub react_windows: u32,
     /// 当前是否在反应窗口里（用于数上升沿）。
     pub in_window: bool,
-    /// 被 `Time<Virtual>` 暂停的帧数（反应暂停生效的证据）。
+    /// 被 `Time<Virtual>` 暂停的帧数（反应暂停/决策暂停生效的证据）。
     pub paused_frames: u32,
+    /// 半即时（决策槽暂停）模式。
+    pub stg: bool,
+    /// 半即时模式下的决策次数（每次槽空下一次意图）。
+    pub decisions: u32,
 }
 
 /// 统计。
@@ -73,7 +78,7 @@ pub struct HeadlessReport {
     clippy::print_stderr,
     reason = "无头模式把统计打到 stdout、失败信息打到 stderr，这就是它的产品行为"
 )]
-pub fn run(frames: u32) {
+pub fn run(frames: u32, stg: bool) {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -87,16 +92,23 @@ pub fn run(frames: u32) {
     app.insert_resource(Time::<Fixed>::from_hz(60.0))
         .insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
     app.add_plugins(crate::EmberLogicPlugin);
-    app.init_resource::<HeadlessScript>()
-        .init_resource::<HeadlessStats>()
-        .init_resource::<HeadlessReport>()
-        .add_systems(
-            Update,
-            (
-                headless_driver_system.in_set(AppSet::Input),
-                headless_stats_system,
-            ),
-        );
+    if stg {
+        // 半即时模式：窗口版同款决策槽暂停（槽空 → 冻结 → 下意图 → 继续）。
+        app.add_plugins(app_sim::DecisionPausePlugin);
+    }
+    app.insert_resource(HeadlessScript {
+        stg,
+        ..Default::default()
+    })
+    .init_resource::<HeadlessStats>()
+    .init_resource::<HeadlessReport>()
+    .add_systems(
+        Update,
+        (
+            headless_driver_system.in_set(AppSet::Input),
+            headless_stats_system,
+        ),
+    );
     app.finish();
     app.cleanup();
 
@@ -142,6 +154,7 @@ fn headless_driver_system(
     ready: Res<SceneReady>,
     virtual_time: Res<Time<Virtual>>,
     players: PlayerScriptState,
+    slots: Query<&DecisionSlot>,
     enemies: Query<(Entity, &Footprint), With<Enemy>>,
     footprints: Query<&Footprint>,
     world: Res<VoxelWorld>,
@@ -204,6 +217,47 @@ fn headless_driver_system(
         return;
     };
     let pos = footprint.origin;
+
+    // ---- 半即时模式：每个"槽空"决策点只下一次意图，然后等行动结束再暂停 ----
+    if script.stg {
+        let waiting = slots.iter().any(|slot| slot.is_empty());
+        if !waiting {
+            return;
+        }
+        script.decisions += 1;
+        if distance > 1 {
+            let desired = bounds
+                .as_deref()
+                .and_then(|bounds| {
+                    let mut walls: HashSet<TilePos> = footprints
+                        .iter()
+                        .map(|footprint| footprint.origin)
+                        .collect();
+                    walls.remove(&pos);
+                    walls.remove(&target_pos);
+                    next_path_step(pos, target_pos, *bounds, &world, &walls)
+                        .map(|next| direction_toward(pos, next))
+                })
+                .filter(|dir| *dir != TilePos::new(0, 0))
+                .unwrap_or_else(|| direction_toward(pos, target_pos));
+            if desired != TilePos::new(0, 0) {
+                moves.write(MoveRequest {
+                    actor,
+                    dir: desired,
+                });
+            }
+        } else {
+            // 贴身：轮换 引燃(2) → 火花(0) → 火球(1)，覆盖 DoT/直接伤害/投射物三条管线。
+            let slot = match script.decisions % 4 {
+                0 | 3 => 2,
+                1 => 0,
+                _ => 1,
+            };
+            let at = (slot == 1).then_some(target_pos);
+            casts.write(PlayerCastIntent { slot, at });
+        }
+        return;
+    }
 
     // 走到敌人身边（dist<=1）站桩，让敌人真的进入攻击距离，触发 AI 施法/反应窗口/打断。
     // BFS 把树/石/水与其它单位当墙，避免直线走位卡在水池边。
@@ -297,9 +351,14 @@ fn build_report(app: &mut App, frames: u32) -> Report {
         .resource::<HeadlessReport>()
         .ready_frame
         .unwrap_or(u32::MAX);
-    let (react_windows, paused_frames) = {
+    let (react_windows, paused_frames, stg, decisions) = {
         let script = world.resource::<HeadlessScript>();
-        (script.react_windows, script.paused_frames)
+        (
+            script.react_windows,
+            script.paused_frames,
+            script.stg,
+            script.decisions,
+        )
     };
     let (damage_events, damage_total, crits, misses, casts_started, interrupts) = {
         let stats = world.resource::<HeadlessStats>();
@@ -382,11 +441,18 @@ fn build_report(app: &mut App, frames: u32) -> Report {
         format!(
             "headless: damage_events={damage_events} damage_total={damage_total} crits={crits} misses={misses} casts_started={casts_started} interrupts={interrupts}",
         ),
-        format!("headless: react_windows={react_windows} paused_frames={paused_frames}",),
+        format!(
+            "headless: react_windows={react_windows} paused_frames={paused_frames} stg={stg} decisions={decisions}",
+        ),
         format!("headless: log={log_lines:?}"),
     ];
 
-    let ok =
-        ready && player_spawned && voxel_cells > 0 && ready_frame <= SCENE_READY_TIMEOUT_FRAMES;
+    // 半即时模式额外验收：确实发生过决策暂停 + 施法 + 命中。
+    let stg_ok = !stg || (paused_frames > 0 && casts_started > 0 && damage_events > 0);
+    let ok = ready
+        && player_spawned
+        && voxel_cells > 0
+        && ready_frame <= SCENE_READY_TIMEOUT_FRAMES
+        && stg_ok;
     Report { lines, ok }
 }
