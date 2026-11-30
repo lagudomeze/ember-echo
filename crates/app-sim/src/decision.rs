@@ -24,6 +24,7 @@ use timeline::DecisionSlot;
 
 use crate::flow::collect_slot_pause;
 use crate::gameplay::{AppSet, Dead, MoveRequest, PlayerCastIntent};
+use crate::gauge::ActionGauge;
 use app_core::{ArenaState, Player};
 
 /// 窗口版专用的决策槽插件（见模块文档：不要加进 `LogicPlugin`）。
@@ -52,6 +53,7 @@ fn player_decision_slot_system(
     mut players: Query<(Entity, Option<&mut DecisionSlot>), With<Player>>,
     dead: Query<(), With<Dead>>,
     actions: Query<(Entity, &ActionOf)>,
+    gauges: Query<&ActionGauge>,
     mut moves: MessageReader<MoveRequest>,
     mut casts: MessageReader<PlayerCastIntent>,
 ) {
@@ -80,8 +82,11 @@ fn player_decision_slot_system(
         .iter()
         .find(|(_, action_of)| action_of.0 == player)
         .map(|(entity, _)| entity);
+    // 行动槽未满：时间继续推进（敌人先动），玩家还不能决策 → 填槽保持不暂停。
+    let gauge_ready = gauges.get(player).map_or(true, |gauge| gauge.ready());
     let game_over = arena.cleared || arena.failed || dead.contains(player);
-    let busy = !game_over && (action.is_some() || intent);
+    // 游戏结束：填槽避免暂停；否则 action / 意图 / gauge 未满都算 busy。
+    let busy = game_over || action.is_some() || intent || !gauge_ready;
 
     let next = if busy {
         // 槽里优先放真实 action 实体；只有意图时用玩家自己当占位。
@@ -102,6 +107,7 @@ mod tests {
 
     use super::DecisionPausePlugin;
     use crate::gameplay::{MoveRequest, PlayerCastIntent};
+    use crate::gauge::ActionGauge;
     use crate::scene::SceneReady;
     use app_core::{ArenaState, Player};
 
@@ -171,6 +177,29 @@ mod tests {
         app.world_mut().entity_mut(action).despawn();
         app.update();
         assert!(slot_is_empty(&mut app), "action 结束应清槽");
+    }
+
+    #[test]
+    fn gauge_not_ready_keeps_slot_busy() {
+        let mut app = test_app();
+        let owner = player(&mut app);
+        app.world_mut().entity_mut(owner).insert(ActionGauge {
+            current: value::Milli::ZERO,
+            rate: value::Milli::ONE,
+        });
+        app.update();
+        app.update();
+        assert!(
+            !slot_is_empty(&mut app),
+            "行动槽未满时不能进入决策（时间继续）"
+        );
+
+        app.world_mut().entity_mut(owner).insert(ActionGauge {
+            current: value::Milli::ONE,
+            rate: value::Milli::ONE,
+        });
+        app.update();
+        assert!(slot_is_empty(&mut app), "蓄满后应清槽等玩家决策");
     }
 
     /// 与真实暂停链路联调：槽空 → 冻结；下意图 → 解除；行动结束 → 再冻结。
