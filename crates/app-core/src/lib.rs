@@ -45,6 +45,20 @@ pub struct Selection {
     pub selected: Option<Entity>,
 }
 
+/// 单位阵亡（表现层播死亡特效/提示；权威死亡状态仍由 `Health`/`Dead` 表达）。
+///
+/// 由 `app-sim` 在 despawn 前发出：渲染层拿它播爆散/震动，HUD 拿它播"击倒"提示。
+#[derive(Message, Debug, Clone)]
+pub struct UnitDefeated {
+    pub unit: Entity,
+    /// 阵亡位置（表现层据此播特效）。
+    pub pos: TilePos,
+    /// 是否敌对单位（敌人才播爆散/击倒提示）。
+    pub hostile: bool,
+    /// 显示名（已做 ASCII 兜底）。
+    pub name: String,
+}
+
 /// 竞技场波次/胜负状态（HUD 与玩法共享）。
 #[derive(Resource, Debug, Clone)]
 pub struct ArenaState {

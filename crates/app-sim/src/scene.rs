@@ -310,7 +310,9 @@ type DefeatedEnemies<'w, 's> =
 fn despawn_defeated_enemies(
     mut commands: Commands,
     enemies: DefeatedEnemies,
+    footprints: Query<&Footprint>,
     mut log: ResMut<CombatLog>,
+    mut defeated: MessageWriter<app_core::UnitDefeated>,
 ) {
     for (entity, health, name) in &enemies {
         if !health.is_empty() {
@@ -318,6 +320,15 @@ fn despawn_defeated_enemies(
         }
         let name = name.map_or_else(|| "Enemy".to_string(), |name| display_name(name.as_str()));
         log.push(format!("{name} defeated"));
+        // despawn 之前广播：渲染层要位置播死亡爆散，HUD 要播"击倒"提示。
+        if let Ok(footprint) = footprints.get(entity) {
+            defeated.write(app_core::UnitDefeated {
+                unit: entity,
+                pos: footprint.origin,
+                hostile: true,
+                name: display_name(&name),
+            });
+        }
         commands.entity(entity).despawn();
     }
 }

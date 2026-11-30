@@ -23,7 +23,7 @@ use spatial::{Footprint, TilePos, chebyshev};
 use crate::flow::PauseReasons;
 use crate::move_action::{expire_move_actions, spawn_move_actions};
 use app_core::display::{display_name, display_talent};
-use app_core::{ArenaState, CombatLog, Player};
+use app_core::{ArenaState, CombatLog, Player, UnitDefeated};
 
 // ---------------------------------------------------------------------------
 // app 本地系统集（把"输入 → 移动/施法 → content 结算 → 观测"排成确定顺序）
@@ -117,6 +117,7 @@ pub struct GameplayPlugin;
 impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Selection>()
+            .add_message::<UnitDefeated>()
             .add_message::<MoveRequest>()
             .add_message::<PlayerCastIntent>()
             .add_message::<PlayerReactIntent>()
@@ -413,8 +414,10 @@ type AlivePlayerHealth<'w, 's> =
 fn handle_player_death(
     mut commands: Commands,
     players: AlivePlayerHealth,
+    footprints: Query<&Footprint>,
     mut arena: ResMut<ArenaState>,
     mut log: ResMut<CombatLog>,
+    mut defeated: MessageWriter<UnitDefeated>,
 ) {
     for (entity, health) in &players {
         if !health.is_empty() {
@@ -423,5 +426,13 @@ fn handle_player_death(
         arena.failed = true;
         commands.entity(entity).insert(Dead);
         log.push("You have fallen... M1 challenge failed");
+        if let Ok(footprint) = footprints.get(entity) {
+            defeated.write(UnitDefeated {
+                unit: entity,
+                pos: footprint.origin,
+                hostile: false,
+                name: "PYROMANCER".to_string(),
+            });
+        }
     }
 }
