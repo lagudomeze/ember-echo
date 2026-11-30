@@ -1,6 +1,6 @@
 # M2 · Action 实体化（v1 设计）
 
-> 状态：**S1/S2/S4 已落地**（2026-11-30）；S3（决策槽接线）未完。目标：把"一次行动"从施法者身上的 `CastState`
+> 状态：**S1/S2/S4 已落地；S3 窗口版已落地**（2026-11-30）。目标：把"一次行动"从施法者身上的 `CastState`
 > 升格为**独立实体**，让"行动进行中"能被 `DecisionSlot`、暂停模型、时间线统一观测。
 >
 > 依据：
@@ -53,7 +53,7 @@ Action（执行实体，一次使用一个）
 |---|---|---|
 | **S1 ✅ 已落地** | `combat-rules` 新增 `action` 模块：`ActionOf` 关系、`ScheduledAction`、`start_action(owner, talent, target)`、`advance_actions`（到 `resolve_at` 发 `CastActivated`、到 `end_at` 发 `CastFinished` 并 despawn）；`CastState` 移到 action 实体 | 既有 `cast_flow` 测试全绿（把断言从"角色身上"改到"action 实体"） |
 | **S2 ✅ 已落地**（与 S1 同批） | 中断/反应/投射物/天赋实例全部改查 `ActionOf`；施法者身上不再有 `CastState` | 打断、反应窗口、投射物测试全绿 |
-| **S3 ⬜ 下一步** | 玩家施法/移动生成 action 并填/清 `DecisionSlot`；`PauseReasons.pc_slot_empty` 生效 | 无头脚本下 `paused_frames` 增加；日志仍跑完"施法→命中→打断→状态" |
+| **S3 🟡 窗口版已落地** | 玩家施法/移动生成 action 并填/清 `DecisionSlot`；`PauseReasons.pc_slot_empty` 生效 | 无头脚本下 `paused_frames` 增加；日志仍跑完"施法→命中→打断→状态" |
 | **S4 ✅ 表现层已改读关系**（窗口版手测待做） | 表现层（HUD 前摇条、AI "正在施法"判定）改读 action 实体关系 | 窗口版手测无回归 |
 
 ## 4. 不做 / 风险
@@ -68,6 +68,10 @@ Action（执行实体，一次使用一个）
   就是 resolve/end 两个时刻，避免两份时间表；等 S3 出现"非施法 action"（移动/冲锋）时再抽独立组件。
 - **落地差异（行为）**：action 实体改变 archetype 顺序，AI 查询遍历顺序随之变化，
   同 seed 的无头 smoke 数值会与拆分前略有差异（`hp`/`damage_total` 变化），属预期。
+- **落地差异（S3 实际实现）**：决策槽插件 `DecisionPausePlugin` **只装窗口版**；
+  `LogicPlugin`/headless/测试保持连续推进（无"玩家空闲"概念）。移动暂用固定
+  `MOVE_ACTION_SECS = 0.25s` busy 窗口模拟耗时，等移动做成真实 action 实体后换成 `ends_at`。
+  后续待做：headless STG 脚本、AI 行动槽、行动槽速度 gauge、移动/冲锋 action 实体。
 
 ## 5. 与 M2 验收的关系
 
