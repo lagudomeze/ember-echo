@@ -177,8 +177,8 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     let recipe_ids = ids_in("crafting/recipes", ".recipe.scn.json");
     let workbench_ids = ids_in("crafting/workbenches", ".workbench.scn.json");
 
-    assert_eq!(talent_ids.len(), 20, "talents 数量");
-    assert_eq!(effect_ids.len(), 8, "effects 数量");
+    assert_eq!(talent_ids.len(), 21, "talents 数量");
+    assert_eq!(effect_ids.len(), 9, "effects 数量");
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
     assert_eq!(ai_ids.len(), 4, "ai 数量");
     assert!(object_ids.len() >= 18, "objects 数量");
@@ -242,7 +242,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         let mut query = world.query::<&TalentId>();
         query.iter(world).count()
     };
-    assert_eq!(talent_id_count, 20, "20 条天赋应各生成一个实例");
+    assert_eq!(talent_id_count, 21, "21 条天赋应各生成一个实例");
 
     let execution = talent_entity(&mut app, "execution_ember");
     let fireball = talent_entity(&mut app, "fireball");

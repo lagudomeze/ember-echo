@@ -166,6 +166,7 @@ impl Plugin for ContentPlugin {
                     expire_deadlines,
                     tick_effects_system,
                     cleanup_expired_effects,
+                    crate::effects::sync_effect_modifiers,
                 )
                     .chain()
                     .in_set(ContentSet::Status),

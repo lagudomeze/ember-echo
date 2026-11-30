@@ -91,8 +91,8 @@ impl AttributesProps {
     }
 }
 
-/// 属性重算的修正来源关系组：装备实体上的 `Adjust<属性>`。
-type EquipmentSources = (Equipment,);
+/// 属性重算的修正来源关系组：装备实体 + 状态效果实体上的 `Adjust<属性>`\n///\n/// `Modifiers` 是资源池也用的关系目标（`ModifierOf`）；状态效果（buff/debuff）\n/// 通过它把 `Adjust<属性>` 挂到角色身上，与装备走同一条重算链。
+type EquipmentSources = (Equipment, Modifiers);
 
 /// 属性块（不含 [`CombatStats`] 快照）。
 ///

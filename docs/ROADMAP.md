@@ -14,7 +14,7 @@
 | 指标 | 值 | 怎么得到的 |
 |---|---|---|
 | 快照 commit | 见 `git log --oneline -1` | `git rev-parse --short HEAD` |
-| 工作区测试 | 最近一次全量测量 **287 passed / 0 failed / 2 ignored**（2026-11-30，AI 行动槽节流 + HUD 行动槽后） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
+| 工作区测试 | 最近一次全量测量 **291 passed / 0 failed / 2 ignored**（2026-11-30，状态效果属性修正 + 战吼切片后） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
 | 内容配置 | 87 个 `.scn.json`（9 个领域 + 片段） | `data/**/*.scn.json` |
 | 代码规模 | 机制层 8 个 + 领域层 8 个 + 表现层 6 个 = 22 个工作区 crate（另 2 个验证 crate） | `Get-ChildItem crates/*/src -Recurse` |
 | 可玩切片 | 窗口 + headless 两种模式：连续推进（`interrupts=2 paused_frames=10`）与半即时 `--stg`（行动槽节奏：`paused_frames=10 decisions=9 casts_started=1 damage_events=1`） | `cargo run -p app -- --headless --frames 600 [--stg]` |
@@ -205,7 +205,11 @@
       有 action 且槽满 → 消耗一格；玩家**槽满才清空 DecisionSlot 进入决策**（槽未满时时间继续、敌人先动）
 - [x] **AI 行动槽节流 + HUD 行动槽**：AI 决策与玩家同规则（槽未满不出手，反应系统不节流）；
       `ActionGauge` 定义移到 `combat-rules`，HUD 在状态面板画蓄力条（表现层不必依赖 `app-sim`）
-- [ ] 后续：按速度计算蓄满时间、冲锋/位移技能 action 实体
+- [x] **状态效果属性修正 + 战吼切片**：`EffectAsset.modifiers` → 效果实体 `ModifierOf` + `Adjust<T>` →
+      与装备同一条 `Final<T>` 重算链（buff/debuff 真正改数值，到期还原）；新增 `self` 目标模式供自施法；
+      新增 `data/effects/rally.effect.scn.json`（+2 力量/+3 护甲 5s）与 `data/talents/warcry.talent.scn.json`
+      （战吼）；设备/效果共用属性名映射抽到 `stat_modifiers`（唯一解释处）
+- [ ] 后续：`EffectTick::StatModifier/Control`、战吼接玩家技能栏、按速度计算蓄满时间、冲锋/位移技能 action 实体
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0` ✅
@@ -274,4 +278,5 @@
 | 2026-11-30 | **移动 action 实体化**：`MoveRequest` → 校验后立即位移 + `MoveStep/Deadline` action 实体；到期回收、连续按住复用；281 tests 全绿 |
 | 2026-11-30 | **行动槽 gauge**：`ActionGauge`（1s 蓄满 / speed 缩放）驱动半即时节奏；玩家槽满才进入决策暂停；285 tests 全绿 |
 | 2026-11-30 | **AI 行动槽节流 + HUD 行动槽**：AI 槽未满不出手；`ActionGauge` 下移 `combat-rules`，HUD 状态面板显示蓄力条；287 tests 全绿 |
+| 2026-11-30 | **状态效果属性修正 + 战吼**：效果修正接入 `Final<T>` 重算链；`self` 施法目标；rally 效果 + warcry 天赋数据；291 tests 全绿 |
 | 2026-11-30 | **分支合并收尾**：补合并 `origin/docs/combat-cheatsheet-review`（战斗小抄对照 review 文档，修复 main 上的悬空链接） |

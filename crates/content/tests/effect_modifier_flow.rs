@@ -1,0 +1,165 @@
+//! 状态效果的**属性修正**：buff/debuff 走与装备同一条重算链（`Modifiers` → `Adjust<T>` → `Final<T>`）。
+//!
+//! 这些测试锁两件事：
+//! 1. 效果资产里的 `modifiers` 真的会改 `Final<主属性/派生值>`，到期后还原；
+//! 2. 战吼（`data/talents/warcry.talent.scn.json`）与它的效果（`data/effects/rally.effect.scn.json`）
+//!    能被 loader 正常加载（数据文件不是死配置）。
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use bevy::asset::AssetPlugin;
+use bevy::prelude::*;
+use bevy::scene::ScenePlugin;
+use content::attributes::{self, Armor, AttributesProps, Strength};
+use content::combat::systems::{ApplyEffect, build_schedule, build_world, step, step_n};
+use content::components::CombatStats;
+use content::effects::Effects;
+use content::loaders::damage_loader::PowerKind;
+use content::loaders::effect_loader::{
+    EffectAsset, EffectModifier, EffectTick, ModifierOp, Stacking,
+};
+use recompute::Final;
+use value::Milli;
+
+fn final_int<T: Component>(world: &World, entity: Entity) -> i32 {
+    world
+        .get::<Final<T>>(entity)
+        .expect("Final<属性>")
+        .value()
+        .to_int()
+}
+
+/// 一条只带属性修正、没有周期行为的效果：+2 力量、+3 护甲，持续 `duration` 秒。
+fn rally_effect(duration: f32) -> EffectAsset {
+    EffectAsset {
+        id: "rally".into(),
+        name: "战吼".into(),
+        tick: EffectTick::None,
+        stacking: Stacking::Refresh,
+        max_stacks: 1,
+        duration,
+        modifiers: vec![
+            EffectModifier {
+                stat: "strength".into(),
+                op: ModifierOp::Add,
+                value: 2.0,
+            },
+            EffectModifier {
+                stat: "armor".into(),
+                op: ModifierOp::Add,
+                value: 3.0,
+            },
+        ],
+        consumed_by: None,
+    }
+}
+
+#[test]
+fn effect_modifiers_change_finals_until_expiry() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let unit = attributes::spawn_block(
+        &mut world,
+        AttributesProps::default(),
+        CombatStats::default(),
+    );
+    world.entity_mut(unit).insert(Effects::default());
+    step(&mut world, &mut schedule);
+
+    let base_strength = final_int::<Strength>(&world, unit);
+    let base_armor = final_int::<Armor>(&world, unit);
+    assert_eq!(base_strength, 10, "默认力量 10");
+
+    let handle = world
+        .resource_mut::<Assets<EffectAsset>>()
+        .add(rally_effect(5.0));
+    world.write_message(ApplyEffect {
+        target: unit,
+        effect: handle,
+        stacks: 1,
+        power: Milli::ZERO,
+        kind: PowerKind::Physical,
+    });
+
+    // 效果实体在 Status 阶段生成；修正同步在下一帧进入重算链。
+    step_n(&mut world, &mut schedule, 2);
+    assert_eq!(
+        final_int::<Strength>(&world, unit),
+        base_strength + 2,
+        "战吼应 +2 力量"
+    );
+    assert!(
+        final_int::<Armor>(&world, unit) >= base_armor + 3,
+        "战吼应至少 +3 护甲（力量提升也会通过派生公式加护甲）"
+    );
+
+    // 持续 5s ≈ 300 步；到期后效果实体 despawn，修正随之移除。
+    step_n(&mut world, &mut schedule, 330);
+    assert_eq!(
+        final_int::<Strength>(&world, unit),
+        base_strength,
+        "效果到期后力量应还原"
+    );
+    assert_eq!(
+        final_int::<Armor>(&world, unit),
+        base_armor,
+        "效果到期后护甲应还原"
+    );
+}
+
+fn data_dir() -> String {
+    // `crates/content` → 上一级 `crates` → 上一级仓库根。
+    let content_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    content_dir
+        .ancestors()
+        .nth(2)
+        .expect("workspace root")
+        .join("data")
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// 数据文件能被真实 loader 加载：战吼天赋 + 战吼效果。
+#[test]
+fn warcry_data_loads() {
+    use bevy::asset::{AssetServer, Assets};
+    use bevy::scene::ScenePatch;
+    use content::loaders::effect_loader::EffectAsset;
+
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        AssetPlugin {
+            file_path: data_dir(),
+            ..default()
+        },
+        ScenePlugin,
+        content::ContentPlugin,
+    ));
+    app.finish();
+    app.cleanup();
+
+    let server = app.world().resource::<AssetServer>().clone();
+    let effect: Handle<EffectAsset> = server.load("effects/rally.effect.scn.json");
+    let talent: Handle<ScenePatch> = server.load("talents/warcry.talent.scn.json");
+
+    let started = Instant::now();
+    while !(server.is_loaded_with_dependencies(&effect)
+        && server.is_loaded_with_dependencies(&talent))
+    {
+        app.update();
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "战吼资产加载超时 effect_loaded={} talent_loaded={}",
+            server.is_loaded_with_dependencies(&effect),
+            server.is_loaded_with_dependencies(&talent),
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+
+    let effects = app.world().resource::<Assets<EffectAsset>>();
+    let rally = effects.get(&effect).expect("rally effect 应已加载");
+    assert_eq!(rally.modifiers.len(), 2, "战吼效果应有两条属性修正");
+    assert_eq!(rally.modifiers[0].stat, "strength");
+}

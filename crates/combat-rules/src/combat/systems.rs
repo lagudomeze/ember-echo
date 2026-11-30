@@ -56,7 +56,7 @@ use combat::{DerivedView, Health, Mana, Stamina};
 use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content_data::loaders::effect_loader::EffectAsset;
 use content_data::loaders::variant_loader::VariantAsset;
-use talent::{CooldownFrom, TalentKind, TalentParts};
+use talent::{CooldownFrom, TalentKind, TalentParts, Targeting};
 
 /// 反应窗口的有效距离（格）。v1 固定值；以后可挪进 ai/talent 数据。
 pub const REACT_RANGE_TILES: u32 = 10;
@@ -516,6 +516,29 @@ pub fn talent_effect_system(
                 PowerKind::Spell => view.spell_power.value(),
                 PowerKind::Mind => view.mind_power.value(),
             });
+
+        // 自施法（战吼/护盾类）：效果只施加给施法者自己，不参与命中/伤害结算。
+        if parts.targeting_spec().mode == Targeting::SelfCast {
+            for apply in parts.applies() {
+                apply_effect.write(ApplyEffect {
+                    target: event.actor,
+                    effect: apply.effect.clone(),
+                    stacks: apply.stacks,
+                    power: attack_power,
+                    kind: save_kind,
+                });
+            }
+            for apply in variant_asset.map_or(&[][..], |variant| &variant.applies) {
+                apply_effect.write(ApplyEffect {
+                    target: event.actor,
+                    effect: apply.effect.clone(),
+                    stacks: apply.stacks,
+                    power: attack_power,
+                    kind: save_kind,
+                });
+            }
+            continue;
+        }
 
         // 投射物技能：飞行 → 命中时结算（伤害/效果在 projectile_system 里统一写）。
         if let Some(spec) = parts.projectile_spec() {
@@ -1319,6 +1342,7 @@ pub fn build_schedule() -> Schedule {
             expire_deadlines,
             tick_effects_system,
             cleanup_expired_effects,
+            crate::effects::sync_effect_modifiers,
         )
             .chain()
             .in_set(ContentSet::Status),
