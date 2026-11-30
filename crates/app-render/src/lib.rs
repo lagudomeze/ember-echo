@@ -79,6 +79,7 @@ const PROP_ART_WAIT_SECS: f32 = 2.0;
 pub const TERRAIN_ID: &str = "forest_clearing";
 
 pub mod feedback;
+pub mod targeting;
 
 /// 渲染插件（只挂窗口版 App；headless 不加载）。
 pub struct RenderPlugin;
@@ -88,6 +89,7 @@ impl Plugin for RenderPlugin {
         app.insert_resource(ClearColor(Color::srgb(0.035, 0.075, 0.045)))
             .add_plugins(feedback::FeedbackPlugin)
             .init_resource::<VisualAssets>()
+            .init_resource::<app_core::Selection>()
             .init_resource::<TerrainState>()
             .add_systems(Startup, (setup_camera, app_visuals::setup_visuals).chain())
             .add_systems(
@@ -106,6 +108,7 @@ impl Plugin for RenderPlugin {
                     spawn_impact_rings,
                     update_impact_rings,
                     draw_cast_telegraphs,
+                    targeting::draw_target_ring,
                 ),
             );
     }

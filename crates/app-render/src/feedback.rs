@@ -94,6 +94,110 @@ impl HitFlash {
     }
 }
 
+// ---------------------------------------------------------------------------
+// 命中火花
+// ---------------------------------------------------------------------------
+
+/// 火花最大存活时间（秒）。
+pub const SPARK_TTL_SECS: f32 = 0.22;
+/// 每次命中生成的火花数（暴击更多）。
+pub const SPARK_COUNT: usize = 3;
+
+/// 命中火花：小方块粒子，向外飞散 + 减速 + 淡出。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct HitSpark {
+    /// 世界速度（像素/秒）。
+    pub velocity: Vec2,
+    pub age: f32,
+    pub ttl: f32,
+    pub color: Color,
+}
+
+/// 火花初速度方向（纯函数）：`index` 均匀分布在圆周上并带一点随机感。
+pub fn spark_velocity(index: usize, seed: u32) -> Vec2 {
+    let golden = 2.399_963_2_f32; // 黄金角：均匀散布不自聚
+    let angle = (index as f32) * golden + (seed % 17) as f32 * 0.37;
+    let speed = 70.0 + (seed % 41) as f32 * 1.6;
+    Vec2::new(angle.cos(), angle.sin() * 0.75) * speed
+}
+
+/// 火花淡出颜色（纯函数）：`t` 0→1 从原色淡到透明。
+pub fn spark_color(color: Color, t: f32) -> Color {
+    let srgba = color.to_srgba();
+    Color::srgba(
+        srgba.red,
+        srgba.green,
+        srgba.blue,
+        (1.0 - t.clamp(0.0, 1.0)).max(0.0),
+    )
+}
+
+fn spawn_hit_sparks(
+    mut commands: Commands,
+    mut applied: MessageReader<DamageApplied>,
+    visuals: Query<(&UnitVisual, &Transform)>,
+    mut seed: Local<u32>,
+) {
+    for event in applied.read() {
+        if !event.hit {
+            continue;
+        }
+        let Some((_, transform)) = visuals
+            .iter()
+            .find(|(visual, _)| visual.unit == event.target && visual.kind == UnitVisualKind::Body)
+        else {
+            continue;
+        };
+        let origin = transform.translation.truncate() + Vec2::new(0.0, 4.0);
+        let color = if event.crit {
+            Color::srgb(1.0, 0.86, 0.30)
+        } else {
+            Color::srgb(1.0, 0.62, 0.32)
+        };
+        let count = if event.crit {
+            SPARK_COUNT * 2
+        } else {
+            SPARK_COUNT
+        };
+        for index in 0..count {
+            commands.spawn((
+                HitSpark {
+                    velocity: spark_velocity(index, *seed),
+                    age: 0.0,
+                    ttl: SPARK_TTL_SECS,
+                    color,
+                },
+                Sprite::from_color(color, Vec2::splat(3.0)),
+                Transform::from_xyz(origin.x, origin.y, crate::IMPACT_Z + 0.5),
+                Name::new("hit_spark"),
+            ));
+        }
+        *seed = seed.wrapping_add(1);
+    }
+}
+
+fn update_hit_sparks(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    mut sparks: Query<(Entity, &mut HitSpark, &mut Transform, &mut Sprite)>,
+) {
+    let dt = real.delta_secs();
+    for (entity, mut spark, mut transform, mut sprite) in &mut sparks {
+        spark.age += dt;
+        let t = (spark.age / spark.ttl).clamp(0.0, 1.0);
+        transform.translation.x += spark.velocity.x * dt;
+        transform.translation.y += spark.velocity.y * dt;
+        // 空气阻力：越飞越慢。
+        spark.velocity *= (-dt * 6.0).exp();
+        sprite.color = spark_color(spark.color, t);
+        let size = 3.0 * (1.0 - t * 0.6);
+        sprite.custom_size = Some(Vec2::splat(size.max(1.0)));
+        if spark.age >= spark.ttl {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
 /// 表现层反馈插件（只挂窗口版；headless 不需要相机/闪白）。
 pub struct FeedbackPlugin;
 
@@ -106,6 +210,8 @@ impl Plugin for FeedbackPlugin {
                 update_camera_shake,
                 feed_hit_flash,
                 update_hit_flash,
+                spawn_hit_sparks,
+                update_hit_sparks,
             ),
         );
     }

@@ -37,6 +37,14 @@ pub fn data_dir_string() -> String {
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct Player;
 
+/// 玩家当前锁定的目标（Tab 选择；输入/施法/渲染共享）。
+///
+/// 只是一份"表现层的意图指针"：目标可能已经死亡/消失，使用方必须自己校验实体是否还在。
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct Selection {
+    pub selected: Option<Entity>,
+}
+
 /// 竞技场波次/胜负状态（HUD 与玩法共享）。
 #[derive(Resource, Debug, Clone)]
 pub struct ArenaState {

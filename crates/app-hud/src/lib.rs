@@ -62,6 +62,7 @@ impl Plugin for HudPlugin {
                     update_cast_bar,
                     update_action_gauge,
                     update_status_effects,
+                    update_target_line,
                     update_reaction_prompt,
                     update_combat_log,
                     update_wave_text,
@@ -118,6 +119,10 @@ struct HudHpGhost;
 #[derive(Component)]
 struct HudStatusText;
 
+/// 当前锁定目标（Tab）。
+#[derive(Component)]
+struct HudTargetText;
+
 /// HUD 动画状态（掉血残影）。
 #[derive(Resource, Debug, Default)]
 pub struct HudAnim {
@@ -125,6 +130,10 @@ pub struct HudAnim {
     pub ghost_hp: f32,
     /// 残影开始下落前的停留时间（秒）。
     pub hold: f32,
+    /// 行动槽"刚蓄满"的脉冲强度（1 → 0，用于闪烁提示"轮到你"）。
+    pub ready_pulse: f32,
+    /// 上一帧行动槽是否已满（用于检测上升沿）。
+    pub was_ready: bool,
 }
 
 #[derive(Component)]
@@ -923,9 +932,32 @@ fn update_cast_bar(
     }
 }
 
+/// "刚蓄满"脉冲的衰减速度（每秒）。
+pub const READY_PULSE_DECAY: f32 = 3.2;
+
+/// 行动槽蓄满的上升沿检测：`was_ready → ready` 时触发脉冲（纯函数）。
+///
+/// 返回 `(新的 was_ready, 新的脉冲强度)`；脉冲用于"轮到你"的闪烁提示。
+pub fn ready_pulse_after(was_ready: bool, ready: bool, pulse: f32, dt: f32) -> (bool, f32) {
+    if ready && !was_ready {
+        return (ready, 1.0);
+    }
+    (ready, (pulse - READY_PULSE_DECAY * dt).max(0.0))
+}
+
+/// 行动力填充条颜色（纯函数）：蓄满绿色；刚蓄满的脉冲期间闪烁亮白。
+pub fn gauge_fill_color(ready: bool, pulse: f32) -> Color {
+    if pulse > 0.0 && (pulse * 16.0).sin() > 0.0 {
+        return WHITE;
+    }
+    if ready { GREEN } else { GOLD }
+}
+
 /// 状态面板里的行动槽：玩家蓄力进度（蓄满才能决策/出手）。
 fn update_action_gauge(
     players: Query<Entity, With<Player>>,
+    real: Res<Time<Real>>,
+    mut anim: ResMut<HudAnim>,
     gauges: Query<&ActionGauge>,
     mut fills: Query<(&mut Node, &mut BackgroundColor), With<HudGaugeFill>>,
     mut labels: Query<&mut Text, With<HudGaugeLabel>>,
@@ -936,15 +968,21 @@ fn update_action_gauge(
         .and_then(|player| gauges.get(player).ok());
     let ratio = gauge.map_or(0.0, |gauge| gauge.current.to_f32().clamp(0.0, 1.0));
     let ready = gauge.is_some_and(|gauge| gauge.ready());
+    let (was_ready, pulse) =
+        ready_pulse_after(anim.was_ready, ready, anim.ready_pulse, real.delta_secs());
+    anim.was_ready = was_ready;
+    anim.ready_pulse = pulse;
+
+    let fill_color = gauge_fill_color(ready, pulse);
     for (mut fill, mut color) in &mut fills {
         fill.width = Val::Percent(ratio * 100.0);
-        let want = if ready { GREEN } else { GOLD };
-        if color.0 != want {
-            color.0 = want;
+        if color.0 != fill_color {
+            color.0 = fill_color;
         }
     }
     // 蓄满时间随速度变化（`fill_seconds = FILL_SECONDS / speed`）：显示还剩多少秒。
     let text = match gauge {
+        Some(_) if ready && pulse > 0.0 => "ACT READY!".to_string(),
         Some(_) if ready => "ACT READY".to_string(),
         Some(gauge) => format!(
             "ACT {:.0}%  {:.1}s",
@@ -957,6 +995,24 @@ fn update_action_gauge(
         set_text(&mut label, &text);
     }
 }
+
+/// 状态面板里的"当前锁定目标"：Tab 选中谁就显示谁（失效则显示 -）。
+fn update_target_line(
+    selection: Res<app_core::Selection>,
+    names: Query<&Name>,
+    mut texts: Query<&mut Text, With<HudTargetText>>,
+) {
+    let target = selection
+        .selected
+        .and_then(|entity| names.get(entity).ok())
+        .map(|name| safe_label(name.as_str(), "enemy").to_ascii_uppercase())
+        .unwrap_or_else(|| "-".to_string());
+    let value = format!("TARGET  {target}");
+    for mut text in &mut texts {
+        set_text(&mut text, &value);
+    }
+}
+
 fn phase_label(phase: CastPhase) -> &'static str {
     match phase {
         CastPhase::Idle => "READY",
@@ -968,11 +1024,38 @@ fn phase_label(phase: CastPhase) -> &'static str {
 }
 
 /// 中央反应窗口提示。
+/// 反应提示文案（纯函数）：`SPACE: INTERRUPT [block]  0.8s`。
+///
+/// 剩余时间不足 0.4s 时加 `!` 提醒"快来不及了"。
+pub fn react_hint_text(kind: &str, talent: &str, remaining: f32) -> String {
+    let secs = remaining.max(0.0);
+    if secs < 0.4 {
+        format!("SPACE: {kind} [{talent}]  {secs:.1}s !")
+    } else {
+        format!("SPACE: {kind} [{talent}]  {secs:.1}s")
+    }
+}
+
+/// 反应提示的闪烁颜色（纯函数）：越接近到期越红、越快。
+pub fn react_hint_color(remaining: f32, clock: f32) -> Color {
+    if remaining >= 0.4 {
+        return Color::srgb(1.0, 0.92, 0.55);
+    }
+    let blink = (clock * 18.0).sin() > 0.0;
+    if blink {
+        Color::srgb(1.0, 0.42, 0.30)
+    } else {
+        Color::srgb(1.0, 0.92, 0.55)
+    }
+}
+
 fn update_reaction_prompt(
     player: Query<&ReactWindow, With<Player>>,
+    time: Res<Time<Fixed>>,
+    real: Res<Time<Real>>,
     talents: Query<TalentParts>,
     mut roots: Query<&mut Node, With<HudReactRoot>>,
-    mut texts: Query<&mut Text, With<HudReactText>>,
+    mut texts: Query<(&mut Text, &mut TextColor), With<HudReactText>>,
 ) {
     let window = player.single().ok();
     for mut root in &mut roots {
@@ -993,9 +1076,18 @@ fn update_reaction_prompt(
             .ok()
             .map(|parts| safe_label(parts.name(), parts.id()))
             .unwrap_or_else(|| "react".to_string());
-        let value = format!("SPACE: {kind} [{talent}]");
-        for mut text in &mut texts {
+        // 倒计时：窗口到期时刻 - 当前模拟时刻（绝对时间，不需要累加）。
+        let remaining = window
+            .expires_at
+            .saturating_sub(time.elapsed())
+            .as_secs_f32();
+        let value = react_hint_text(&kind, &talent, remaining);
+        let color = react_hint_color(remaining, real.elapsed_secs());
+        for (mut text, mut text_color) in &mut texts {
             set_text(&mut text, &value);
+            if text_color.0 != color {
+                text_color.0 = color;
+            }
         }
     }
 }
@@ -1249,5 +1341,33 @@ mod tests {
         assert!(mid < start && mid > 1.0, "中段应回落，实际 {mid}");
         let end = damage_pop_scale(DAMAGE_POP_SECS * 3.0, DAMAGE_POP_SECS);
         assert!((end - 1.0).abs() < 1e-3, "动画结束回到 1.0");
+    }
+
+    #[test]
+    fn react_hint_shows_countdown_and_warns_when_late() {
+        let normal = react_hint_text("INTERRUPT", "block", 0.84);
+        assert_eq!(normal, "SPACE: INTERRUPT [block]  0.8s");
+        let late = react_hint_text("INTERRUPT", "block", 0.21);
+        assert!(late.ends_with('!'), "快到期要提醒，实际 {late}");
+    }
+
+    #[test]
+    fn react_hint_color_turns_red_when_late() {
+        let calm = react_hint_color(1.0, 0.0);
+        assert_eq!(calm, Color::srgb(1.0, 0.92, 0.55));
+        // 同一时刻不同闪烁相位会给出两种颜色（一红一亮）。
+        let red = react_hint_color(0.2, 0.0);
+        let gold = react_hint_color(0.2, 0.09);
+        assert_ne!(red, gold, "临近到期应有闪烁");
+    }
+
+    #[test]
+    fn ready_pulse_fires_on_rising_edge_only() {
+        let (was, pulse) = ready_pulse_after(false, true, 0.0, 0.016);
+        assert!(was && (pulse - 1.0).abs() < 1e-6, "刚蓄满应触发满脉冲");
+        let (was, pulse) = ready_pulse_after(true, true, 1.0, 0.1);
+        assert!(was && pulse < 1.0, "保持蓄满时脉冲应衰减");
+        let (_, pulse) = ready_pulse_after(true, false, 0.0, 0.016);
+        assert_eq!(pulse, 0.0, "掉出蓄满状态不触发");
     }
 }
