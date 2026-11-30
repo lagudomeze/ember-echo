@@ -34,7 +34,7 @@ use value::{Factor, Milli};
 use crate::attributes::Level;
 use crate::combat::cast::{
     CastActivated, CastFinished, CastInterrupted, CastPhase, CastRequest, CastStarted, CastState,
-    now_secs, secs,
+    secs,
 };
 use crate::combat::contest::{Accuracy, Evasion};
 use crate::combat::effect_runtime;
@@ -306,7 +306,7 @@ pub fn react_system(
     voxel: Option<Res<voxel::query::VoxelWorld>>,
     mut commands: Commands,
 ) {
-    let now = now_secs(&time);
+    let now = time.elapsed();
     for event in started.read() {
         let Ok((caster_faction, caster_footprint)) = casters.get(event.actor) else {
             continue;
@@ -336,32 +336,43 @@ pub fn react_system(
                 let Some(react) = parts.react_at(level.0) else {
                     continue;
                 };
-                commands.entity(entity).insert(ReactWindow {
-                    source_cast: event.actor,
-                    expires_at: now + react.window,
-                    allowed: react.kind,
-                    talent: instance,
-                });
+                let window = secs(react.window);
+                commands.entity(entity).insert((
+                    ReactWindow {
+                        source_cast: event.actor,
+                        expires_at: now + window,
+                        allowed: react.kind,
+                        talent: instance,
+                    },
+                    ExpiresAt::after(now, window),
+                ));
                 break;
             }
         }
     }
 }
 
-/// 清理已过期的反应窗口。
+/// 关闭一个反应窗口：窗口本体 + 它的到期时刻 / 到期标记一起移除。
+///
+/// 必须三个一起移除：只删 `ReactWindow` 会把 `ExpiresAt` 留在单位上，
+/// 之后 `expire_deadlines` 会给这个单位打 `Expired`（误伤其它领域）。
+fn close_react_window(commands: &mut Commands, entity: Entity) {
+    commands
+        .entity(entity)
+        .remove::<(ReactWindow, ExpiresAt, Expired)>();
+}
+
+/// 清理已到期（`Expired` 标记）的反应窗口。
 ///
 /// 窗口只在 `ReactChoice` 被消费时才会移除，若玩家/AI 不反应就会永久挂着，
-/// 使该单位再也开不出新窗口。这里按 `Time<Fixed>` 累计时间统一回收。
-pub fn expire_react_windows(
-    time: Res<Time<Fixed>>,
-    windows: Query<(Entity, &ReactWindow)>,
+/// 使该单位再也开不出新窗口。到期判定交给 `timeline::expire_deadlines`
+/// （与效果、投射物共用同一套 `ExpiresAt` 机制），这里只做组件回收。
+pub fn cleanup_expired_react_windows(
     mut commands: Commands,
+    expired: Query<Entity, (With<ReactWindow>, With<Expired>)>,
 ) {
-    let now = now_secs(&time);
-    for (entity, window) in &windows {
-        if now > window.expires_at {
-            commands.entity(entity).remove::<ReactWindow>();
-        }
+    for entity in &expired {
+        close_react_window(&mut commands, entity);
     }
 }
 
@@ -910,13 +921,13 @@ pub fn react_choice_system(
     mut interrupts: MessageWriter<InterruptEvent>,
     mut counters: MessageWriter<CounterEvent>,
 ) {
-    let now = now_secs(&time);
+    let now = time.elapsed();
     for choice in choices.read() {
         let Ok(window) = windows.get(choice.actor) else {
             continue;
         };
         if now > window.expires_at || window.allowed != choice.kind {
-            commands.entity(choice.actor).remove::<ReactWindow>();
+            close_react_window(&mut commands, choice.actor);
             continue;
         }
         // 窗口里的实例必须属于反应者（窗口是挂在反应者身上的）。
@@ -933,7 +944,7 @@ pub fn react_choice_system(
         let mut mana = manas.get_mut(choice.actor).ok();
         let mut stamina = staminas.get_mut(choice.actor).ok();
         if !react.cost.try_spend(mana.as_mut(), stamina.as_mut(), level) {
-            commands.entity(choice.actor).remove::<ReactWindow>();
+            close_react_window(&mut commands, choice.actor);
             continue;
         }
         if let Ok(mut cooldown) = cooldowns.get_mut(window.talent) {
@@ -959,7 +970,7 @@ pub fn react_choice_system(
                 });
             }
         }
-        commands.entity(choice.actor).remove::<ReactWindow>();
+        close_react_window(&mut commands, choice.actor);
     }
 }
 
@@ -1316,7 +1327,7 @@ pub fn build_schedule() -> Schedule {
             .in_set(ContentSet::Damage),
     );
     schedule.add_systems(
-        (expire_react_windows, react_choice_system)
+        (cleanup_expired_react_windows, react_choice_system)
             .chain()
             .in_set(ContentSet::ReactChoice),
     );

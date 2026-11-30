@@ -166,11 +166,6 @@ pub struct CastInterrupted {
     pub class: InterruptClass,
 }
 
-/// 把 `Time<Fixed>` 的累计时长换成秒（资产/组件用 f32 秒）。
-pub fn now_secs(time: &Time<Fixed>) -> f32 {
-    time.elapsed().as_secs_f32()
-}
-
 /// 把秒数换成 `Duration`（给后续绝对时刻调度留的桥）。
 pub fn secs(value: f32) -> Duration {
     Duration::from_secs_f32(value.max(0.0))

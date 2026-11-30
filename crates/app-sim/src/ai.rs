@@ -10,6 +10,7 @@
 //!
 //! 计时器放 `Resource<AiTimers>`（`HashMap<Entity, ..>`），**不新增 ECS 组件**。
 
+use core::time::Duration;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use bevy::prelude::*;
@@ -46,7 +47,7 @@ pub struct AiTimers {
     /// 正在执行的侧向绕行：(方向, 剩余拍数)。
     pub detour: HashMap<Entity, (TilePos, u32)>,
     /// 每个单位已经对哪个反应窗口掷过骰（`source_cast` + 到期时刻，避免同一窗口逐帧重复判定）。
-    pub react_attempted: HashMap<Entity, (Entity, f32)>,
+    pub react_attempted: HashMap<Entity, (Entity, Duration)>,
 }
 
 pub struct AiPlugin;
