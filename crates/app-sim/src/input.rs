@@ -17,13 +17,13 @@ use bevy::window::PrimaryWindow;
 use content::combat::react::{ReactChoice, ReactWindow};
 use spatial::TilePos;
 
-use crate::Player;
 use crate::gameplay::{
     AppSet, Dead, MoveRequest, PlayerCastIntent, PlayerReactIntent, SelectNearest, TogglePause,
 };
+use app_core::Player;
 
 // 鼠标瞄准只在窗口模式下有意义；世界格尺寸复用渲染层的唯一常量。
-use crate::render::TILE;
+use app_core::TILE;
 
 /// 按住方向的连发间隔（秒）。
 pub const MOVE_REPEAT_INTERVAL: f32 = 0.15;

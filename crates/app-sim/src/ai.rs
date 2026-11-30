@@ -26,8 +26,8 @@ use spatial::{Footprint, TilePos, chebyshev};
 use value::Milli;
 use voxel::query::VoxelWorld;
 
-use crate::Player;
 use crate::gameplay::{AppSet, ArenaBounds, Dead, MoveRequest, direction_toward};
+use app_core::Player;
 
 /// AI 决策间隔（秒）。任务约定 0.5s。
 pub const DECISION_INTERVAL: f32 = 0.5;

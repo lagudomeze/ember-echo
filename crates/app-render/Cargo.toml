@@ -1,0 +1,25 @@
+[package]
+name = "app-render"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "表现层渲染：相机、体素地面、单位 sprite、y-sort、telegraph、投射物与命中特效"
+
+[dependencies]
+bevy.workspace = true
+combat = { path = "../combat" }
+content = { path = "../content" }
+content-asset = { path = "../content-asset" }
+spatial = { path = "../spatial" }
+voxel = { path = "../voxel" }
+
+app-core = { path = "../app-core" }
+app-visuals = { path = "../app-visuals" }
+
+[dev-dependencies]
+app-hud = { path = "../app-hud" }
+
+[lints]
+workspace = true

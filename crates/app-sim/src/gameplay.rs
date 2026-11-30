@@ -23,8 +23,8 @@ use resource::{PoolView, PoolViewItem};
 use spatial::{Footprint, TilePos, chebyshev};
 use voxel::query::VoxelWorld;
 
-use crate::display::{display_name, display_talent};
-use crate::{ArenaState, CombatLog, Player};
+use app_core::display::{display_name, display_talent};
+use app_core::{ArenaState, CombatLog, Player};
 
 // ---------------------------------------------------------------------------
 // app 本地系统集（把"输入 → 移动/施法 → content 结算 → 观测"排成确定顺序）

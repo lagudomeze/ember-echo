@@ -1,0 +1,148 @@
+//! 表现层共享底座（不依赖 content、不依赖渲染后端）。
+//!
+//! 只放"多个表现层 crate 都要用"的东西：
+//!
+//! - **共享状态**：[`Player`] / [`ArenaState`] / [`CombatLog`]
+//! - **调度顺序**：[`AppSet`]（输入 → 暂停 → 决策 → 移动 → 观测）
+//! - **格坐标**：[`ArenaBounds`] / [`MoveRequest`] / [`direction_toward`] / [`TILE`] / [`tile_to_world`]
+//! - **显示名**：[`display`]（数据里是中文，表现层统一 ASCII 显示）
+//!
+//! 依赖只有 `bevy` + `spatial`：可以在无窗口、无 content 的环境里单测。
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+
+use bevy::prelude::*;
+use spatial::TilePos;
+
+pub mod display;
+
+/// 开发期数据根目录：仓库根 `data/`。
+///
+/// 定义在共享底座里，表现层各 crate 的测试都用同一个数据根
+/// （`CARGO_MANIFEST_DIR` 对 `crates/app-core` 与 `crates/app` 都指到仓库根下两级）。
+pub fn data_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("data")
+}
+
+/// [`data_dir`] 的字符串形式（Bevy `AssetPlugin { file_path }` 用）。
+pub fn data_dir_string() -> String {
+    data_dir().to_string_lossy().into_owned()
+}
+
+/// 玩家标记（app 本地；玩法权威状态仍来自 content 组件）。
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct Player;
+
+/// 竞技场波次/胜负状态（HUD 与玩法共享）。
+#[derive(Resource, Debug, Clone)]
+pub struct ArenaState {
+    pub wave: u32,
+    pub total_waves: u32,
+    pub cleared: bool,
+    pub failed: bool,
+}
+
+impl Default for ArenaState {
+    fn default() -> Self {
+        Self {
+            wave: 0,
+            total_waves: 2,
+            cleared: false,
+            failed: false,
+        }
+    }
+}
+
+/// 战斗日志（HUD 显示最近 N 条）。
+#[derive(Resource, Debug, Default)]
+pub struct CombatLog {
+    pub lines: VecDeque<String>,
+}
+
+impl CombatLog {
+    pub const CAPACITY: usize = 8;
+
+    pub fn push(&mut self, line: impl Into<String>) {
+        self.lines.push_back(line.into());
+        while self.lines.len() > Self::CAPACITY {
+            self.lines.pop_front();
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 调度顺序
+// ---------------------------------------------------------------------------
+
+/// 表现层本地调度 Set。
+///
+/// - `Update`：(Input → Pause) 链；
+/// - `FixedUpdate`：(Decide → Move) 在 `ContentSet::CastStart` 之前，`Observe` 在 `ContentSet::Cooldown` 之后。
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AppSet {
+    /// 输入/脚本意图（写入 app 消息）。
+    Input,
+    /// 反应窗口暂停控制（必须在 Input 之后，才能同帧解除暂停）。
+    Pause,
+    /// AI 决策（写 `MoveRequest` / `CastRequest`）。
+    Decide,
+    /// 移动与玩家施法桥接。
+    Move,
+    /// content 结算后的观测：日志/死亡。
+    Observe,
+}
+
+// ---------------------------------------------------------------------------
+// 格坐标
+// ---------------------------------------------------------------------------
+
+/// 一格的世界尺寸（像素完美 1:1：1 world unit = 1 逻辑像素）。
+pub const TILE: f32 = 32.0;
+
+/// 格坐标 → 世界坐标（`y` 轴向下为正的画面坐标）。
+pub fn tile_to_world(tile: TilePos) -> Vec2 {
+    Vec2::new(tile.x as f32 * TILE, -(tile.y as f32) * TILE)
+}
+
+/// 竞技场可用格范围（闭区间）。
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArenaBounds {
+    pub min: TilePos,
+    pub max: TilePos,
+}
+
+impl ArenaBounds {
+    /// 某个格是否在范围内。
+    pub fn contains(&self, pos: TilePos) -> bool {
+        (self.min.x..=self.max.x).contains(&pos.x) && (self.min.y..=self.max.y).contains(&pos.y)
+    }
+}
+
+/// 请求把一个单位移动一格（8 方向；对角线会被收敛成主轴）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct MoveRequest {
+    pub actor: Entity,
+    pub dir: TilePos,
+}
+
+/// 玩家已死亡（避免重复写 failed / AI 继续追尸）。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Dead;
+
+/// 朝目标方向走一步；对角线收敛成主轴（先 x 后 y 的平局规则）。
+pub fn direction_toward(from: TilePos, to: TilePos) -> TilePos {
+    let dx = (to.x - from.x).signum();
+    let dy = (to.y - from.y).signum();
+    if dx == 0 && dy == 0 {
+        return TilePos::new(0, 0);
+    }
+    if dx.abs() >= dy.abs() {
+        TilePos::new(dx, 0)
+    } else {
+        TilePos::new(0, dy)
+    }
+}

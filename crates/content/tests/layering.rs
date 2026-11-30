@@ -326,7 +326,38 @@ fn domain_leaf_crates_only_depend_downwards() {
     /// 只允许出现在 `[dev-dependencies]` 的依赖。
     const DEV_ONLY: &[&str] = &["serde_json"];
     /// `(crate, 允许依赖的更底层领域 crate)`。
-    const POLICIES: &[(&str, &[&str])] = &[("content-asset", &[]), ("voxel", &["content-asset"])];
+    ///
+    /// `app-render -> app-hud` 只出现在 `[dev-dependencies]`（渲染集成测试要装配完整表现层）。
+    const POLICIES: &[(&str, &[&str])] = &[
+        ("app-core", &[]),
+        (
+            "app-sim",
+            &[
+                "app-core",
+                "app-visuals",
+                "combat",
+                "content",
+                "content-asset",
+                "voxel",
+            ],
+        ),
+        ("app-visuals", &[]),
+        ("app-hud", &["app-core", "app-visuals", "combat", "content"]),
+        (
+            "app-render",
+            &[
+                "app-core",
+                "app-hud",
+                "app-visuals",
+                "combat",
+                "content",
+                "content-asset",
+                "voxel",
+            ],
+        ),
+        ("content-asset", &[]),
+        ("voxel", &["content-asset"]),
+    ];
 
     let mut violations = Vec::new();
     for (crate_name, lower) in POLICIES {

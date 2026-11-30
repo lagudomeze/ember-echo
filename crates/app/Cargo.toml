@@ -15,6 +15,11 @@ path = "src/main.rs"
 bevy.workspace = true
 content = { path = "../content" }
 
+app-core = { path = "../app-core" }
+app-hud = { path = "../app-hud" }
+app-render = { path = "../app-render" }
+app-sim = { path = "../app-sim" }
+app-visuals = { path = "../app-visuals" }
 combat = { path = "../combat" }
 content-asset = { path = "../content-asset" }
 resource = { path = "../resource" }
