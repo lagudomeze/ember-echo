@@ -139,9 +139,9 @@ impl AssetLoader for AiLoader {
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
         let (meta, merged) =
-            crate::asset::compose_scene_file(load_context, "ai", "ai.scn.json", reader).await?;
-        let meta: AiMeta = serde_json::from_value(meta).map_err(crate::asset::invalid_data)?;
-        let file: AiFile = serde_json::from_value(merged).map_err(crate::asset::invalid_data)?;
+            content_asset::compose_scene_file(load_context, "ai", "ai.scn.json", reader).await?;
+        let meta: AiMeta = serde_json::from_value(meta).map_err(content_asset::invalid_data)?;
+        let file: AiFile = serde_json::from_value(merged).map_err(content_asset::invalid_data)?;
         let behavior = file.behavior.unwrap_or_default();
 
         let skills = file
@@ -150,7 +150,7 @@ impl AssetLoader for AiLoader {
             .into_iter()
             .map(|skill| AiSkill {
                 // 资产根相对路径；`LoadContext::load` 会把依赖登记进资产图。
-                talent: load_context.load(crate::asset::talent_path(&skill.talent)),
+                talent: load_context.load(content_asset::talent_path(&skill.talent)),
                 priority: skill.priority,
                 range: skill.range,
             })
@@ -160,7 +160,7 @@ impl AssetLoader for AiLoader {
             .reaction_talents
             .unwrap_or_default()
             .iter()
-            .map(|id| load_context.load::<ScenePatch>(crate::asset::talent_path(id)))
+            .map(|id| load_context.load::<ScenePatch>(content_asset::talent_path(id)))
             .collect();
 
         Ok(AiProfileAsset {

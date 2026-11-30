@@ -38,10 +38,10 @@ use crate::loaders::npc_loader::NpcSceneLoader;
 use crate::loaders::object_loader::{ObjectAsset, ObjectLoader};
 use crate::loaders::talent_loader::TalentLoader;
 use crate::loaders::variant_loader::{VariantAsset, VariantLoader};
-use crate::voxel::loader::{VoxelAsset, VoxelLoader};
 use rng::Random;
 use timeline::expire_deadlines;
 use timeline::{Due, collect_due};
+use voxel::VoxelPlugin;
 
 /// 配置化内容层插件。
 #[derive(Default)]
@@ -65,6 +65,9 @@ impl Plugin for ContentPlugin {
             );
         }
 
+        // 体素是独立领域 crate：资产类型 + loader + 系统都由它自己的 Plugin 装配。
+        app.add_plugins(VoxelPlugin);
+
         // 1. 资产类型 + loader（一个领域一个 loader，互不抢扩展名）。
         // 天赋 loader 产出 `ScenePatch`（类型由 ScenePlugin 初始化），定义实体在加载后生成。
         app.register_asset_loader(TalentLoader)
@@ -78,8 +81,6 @@ impl Plugin for ContentPlugin {
             .register_asset_loader(ObjectLoader)
             .init_asset::<AiProfileAsset>()
             .register_asset_loader(AiLoader)
-            .init_asset::<VoxelAsset>()
-            .register_asset_loader(VoxelLoader)
             .init_asset::<RecipeAsset>()
             .register_asset_loader(RecipeLoader)
             .init_asset::<WorkbenchAsset>()
@@ -184,8 +185,7 @@ impl Plugin for ContentPlugin {
             ),
         );
 
-        // 5. 领域自己的接线：体素（资产 → VoxelWorld + 受击）与制造（消息 + 系统链）。
-        crate::voxel::systems::register_voxel_systems(app);
+        // 5. 领域自己的接线：制造（消息 + 系统链）。体素由 VoxelPlugin 自己装配。
         crate::crafting::systems::add_crafting_messages(app);
         crate::crafting::systems::add_crafting_systems_to_fixed_update(app);
     }

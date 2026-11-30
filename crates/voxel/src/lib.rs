@@ -16,8 +16,9 @@
 //!
 //! ## 装配顺序
 //!
-//! 1. `plugin.rs`：`init_asset::<VoxelAsset>()` + `register_asset_loader(VoxelLoader)`；
-//! 2. `plugin.rs`：`register_voxel_systems(app)`；
+//! 组合根 `add_plugins(VoxelPlugin)` 即可：
+//! 1. `init_asset::<VoxelAsset>()` + `register_asset_loader(VoxelLoader)`；
+//! 2. `register_voxel_systems(app)`；
 //! 3. 资产加载后把 handle 放进 `VoxelSource.handles` → 系统自动装入 `VoxelWorld`。
 
 pub mod loader;
@@ -30,3 +31,18 @@ pub use systems::{
     VoxelDamageRequest, VoxelDamaged, VoxelDestroyed, VoxelSource, apply_voxel_damage,
     install_loaded_voxels, register_voxel_systems,
 };
+
+use bevy::asset::AssetApp;
+use bevy::prelude::*;
+
+/// 体素领域的组合入口：资产类型 + loader + 系统。
+#[derive(Default)]
+pub struct VoxelPlugin;
+
+impl Plugin for VoxelPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_asset::<VoxelAsset>()
+            .register_asset_loader(VoxelLoader);
+        register_voxel_systems(app);
+    }
+}

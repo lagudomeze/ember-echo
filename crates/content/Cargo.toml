@@ -13,14 +13,16 @@ serde.workspace = true
 serde_json.workspace = true
 
 adjust = { path = "../adjust" }
-contest = { path = "../contest" }
 combat = { path = "../combat" }
+content-asset = { path = "../content-asset" }
+contest = { path = "../contest" }
 recompute = { path = "../recompute" }
 resource = { path = "../resource" }
 rng = { path = "../rng" }
 spatial = { path = "../spatial" }
 timeline = { path = "../timeline" }
 value = { path = "../value" }
+voxel = { path = "../voxel" }
 
 [lints]
 workspace = true

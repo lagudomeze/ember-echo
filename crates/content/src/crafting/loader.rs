@@ -5,7 +5,7 @@
 //! - 配方 / 工作台都是**数据型**资产：文件是 `{ meta, scenes }` 信封，loader 把 meta
 //!   与合并后的 scenes 拼成一个对象，再解析成领域 `Asset`。
 //! - 跨领域引用（配方里的材料 / 产物）在 JSON 里只写 object **id**；loader 里用
-//!   [`crate::asset::object_path`] 拼资产根相对路径，再用 `LoadContext::load` 解析成
+//!   [`content_asset::object_path`] 拼资产根相对路径，再用 `LoadContext::load` 解析成
 //!   `Handle<ObjectAsset>`。**运行时系统不依赖 `AssetServer`，只认句柄**。
 //! - `RecipeKind` / `IngredientSlot` / `WorkbenchKind` 三个私有 enum 的 `match`
 //!   **只允许**出现在本文件和 `crafting/systems.rs`（契约 §5）。
@@ -19,14 +19,14 @@ use bevy::asset::{Asset, AssetLoader, Handle, LoadContext, VisitAssetDependencie
 use bevy::reflect::TypePath;
 use serde::Deserialize;
 
-use crate::asset::read_composed_json;
 use crate::loaders::object_loader::ObjectAsset;
+use content_asset::read_composed_json;
 
 /// id → 资产根相对路径（`objects/{id}.object.scn.json`）。
 ///
-/// Lead 已把全部领域的 id→路径映射集中在 [`crate::asset`]，这里只做转出，
+/// Lead 已把全部领域的 id→路径映射集中在 [`content_asset`]，这里只做转出，
 /// 方便测试 / 其它领域从制造模块取用，避免重复定义。
-pub use crate::asset::object_path;
+pub use content_asset::object_path;
 
 // ---------------------------------------------------------------------------
 // 私有 enum（match 只在本文件 + crafting/systems.rs）

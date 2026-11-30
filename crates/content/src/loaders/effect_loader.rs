@@ -267,11 +267,11 @@ impl AssetLoader for EffectLoader {
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
         let (meta, merged) =
-            crate::asset::compose_scene_file(load_context, "effects", "effect.scn.json", reader)
+            content_asset::compose_scene_file(load_context, "effects", "effect.scn.json", reader)
                 .await?;
-        let meta: EffectMeta = serde_json::from_value(meta).map_err(crate::asset::invalid_data)?;
+        let meta: EffectMeta = serde_json::from_value(meta).map_err(content_asset::invalid_data)?;
         let file: EffectFile =
-            serde_json::from_value(merged).map_err(crate::asset::invalid_data)?;
+            serde_json::from_value(merged).map_err(content_asset::invalid_data)?;
         file.build(meta, load_context)
     }
 
@@ -280,9 +280,9 @@ impl AssetLoader for EffectLoader {
     }
 }
 
-/// 转发 `crate::asset::effect_path`：`effects/{id}.effect.scn.json`。
+/// 转发 `content_asset::effect_path`：`effects/{id}.effect.scn.json`。
 pub fn effect_path(id: &str) -> AssetPath<'static> {
-    crate::asset::effect_path(id)
+    content_asset::effect_path(id)
 }
 
 // ---------------------------------------------------------------------------

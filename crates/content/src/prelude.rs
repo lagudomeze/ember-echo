@@ -2,10 +2,6 @@
 //!
 //! 领域内部的私有 enum 不在这里导出——引用方只该看到 `Handle<T>` 和组件。
 
-pub use crate::asset::{
-    MergeIntoEntity, ai_path, component_scene, damage_path, effect_path, insert_component,
-    npc_path, object_path, recipe_path, talent_path, voxel_path, workbench_path,
-};
 pub use crate::combat::cast::{CastPhase, CastRequest, CastStarted, CastState};
 pub use crate::combat::interrupt::{InterruptClass, InterruptEvent};
 pub use crate::combat::react::{CounterEvent, ReactChoice, ReactKind, ReactWindow};
@@ -29,6 +25,10 @@ pub use crate::loaders::talent_loader::{
     TalentTiming, TalentVariants,
 };
 pub use crate::plugin::ContentPlugin;
-pub use crate::voxel::loader::VoxelAsset;
-pub use crate::voxel::query::{VoxelCollider, VoxelWorld};
-pub use crate::voxel::systems::VoxelSource;
+pub use content_asset::{
+    MergeIntoEntity, ai_path, component_scene, damage_path, effect_path, insert_component,
+    npc_path, object_path, recipe_path, talent_path, voxel_path, workbench_path,
+};
+pub use voxel::loader::VoxelAsset;
+pub use voxel::query::{VoxelCollider, VoxelWorld};
+pub use voxel::systems::VoxelSource;

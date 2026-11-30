@@ -13,14 +13,14 @@
 use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance};
 use combat::Health;
-use content::asset::{npc_path, voxel_path};
 use content::combat::talent_instance::TalentList;
 use content::loaders::talent_loader::TalentParts;
-use content::voxel::loader::VoxelAsset;
-use content::voxel::query::VoxelWorld;
-use content::voxel::systems::{VoxelSource, install_loaded_voxels};
+use content_asset::{npc_path, voxel_path};
 use resource::PoolView;
 use spatial::{Footprint, TilePos};
+use voxel::loader::VoxelAsset;
+use voxel::query::VoxelWorld;
+use voxel::systems::{VoxelSource, install_loaded_voxels};
 
 use crate::display::display_name;
 use crate::gameplay::{AppSet, ArenaBounds};

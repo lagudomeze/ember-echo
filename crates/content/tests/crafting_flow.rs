@@ -17,7 +17,6 @@ use std::time::{Duration, Instant};
 use bevy::app::TaskPoolPlugin;
 use bevy::asset::{AssetApp, AssetPlugin, AssetServer, Assets, Handle};
 use bevy::prelude::*;
-use content::asset::{recipe_path, workbench_path};
 use content::attributes::Level;
 use content::crafting::components::{CraftingJob, Inventory, KnownRecipes, Workbench};
 use content::crafting::loader::{IngredientSlot, RecipeByproduct, RecipeLoader, WorkbenchLoader};
@@ -27,6 +26,7 @@ use content::crafting::{
     add_crafting_systems, init_crafting_messages,
 };
 use content::loaders::object_loader::ObjectAsset;
+use content_asset::{recipe_path, workbench_path};
 use rng::Random;
 
 // =============================================================================

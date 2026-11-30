@@ -11,7 +11,7 @@
 //!
 //! 所有等待都是**限时 10s 的 `app.update()` 循环**，没有死循环、没有固定 sleep 断言。
 //!
-//! 运行：`cargo test --offline -p content --test voxel_query`
+//! 运行：`cargo test --offline -p voxel --test voxel_query`
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -20,12 +20,12 @@ use bevy::app::TaskPoolPlugin;
 use bevy::asset::AssetApp;
 use bevy::asset::{AssetPlugin, AssetServer, Assets};
 use bevy::prelude::*;
-use content::voxel::loader::{VoxelAsset, VoxelLoader, VoxelMaterialClass, VoxelShape};
-use content::voxel::query::VoxelWorld;
-use content::voxel::systems::{
+use spatial::TilePos;
+use voxel::loader::{VoxelAsset, VoxelLoader, VoxelMaterialClass, VoxelShape};
+use voxel::query::VoxelWorld;
+use voxel::systems::{
     VoxelDamageRequest, VoxelDamaged, VoxelDestroyed, VoxelSource, register_voxel_systems,
 };
-use spatial::TilePos;
 
 // =============================================================================
 // 0. 测试基础设施
@@ -247,7 +247,7 @@ fn line_of_sight_cover_and_voxel_queries() {
     let wall = world.voxel_at(TilePos::new(4, 0)).expect("墙应存在");
     assert_eq!(
         wall,
-        content::voxel::VoxelCollider {
+        voxel::VoxelCollider {
             solid: true,
             occluder: true,
             cover: 1.0,

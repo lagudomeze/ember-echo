@@ -43,12 +43,12 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use bevy::time::Fixed;
 
-use content::asset::voxel_path;
 use content::combat::cast::{CastPhase, CastState};
 use content::combat::projectile::{Projectile, ProjectileImpact};
 use content::components::{Facing, Faction};
-use content::voxel::loader::VoxelAsset;
+use content_asset::voxel_path;
 use spatial::{Footprint, TilePos};
+use voxel::loader::VoxelAsset;
 
 use crate::visuals::{
     self, FALLBACK_GRAY, IdleAnim, MaterialLook, RenderUnit, UnitLook, VisualAssets, hash2,
@@ -1164,7 +1164,7 @@ mod tests {
     use content::combat::systems::DamageApplied;
     use content::combat::talent_instance::spawn_talent_instance;
     use content::loaders::talent_loader::{TalentId, TalentName};
-    use content::voxel::loader::{
+    use voxel::loader::{
         VoxelCellSpec, VoxelMaterial, VoxelMaterialClass, VoxelShape, VoxelVolumeSpec,
     };
 

@@ -31,8 +31,8 @@ use bevy::asset::{Asset, AssetLoader, Handle, LoadContext};
 use bevy::reflect::TypePath;
 use serde::Deserialize;
 
-use crate::asset::{effect_path, read_composed_json};
 use crate::loaders::effect_loader::EffectAsset;
+use content_asset::{effect_path, read_composed_json};
 
 /// 变体的触发条件：目标身上至少有 `stacks` 层 `effect`。
 #[derive(Debug, Clone, PartialEq)]

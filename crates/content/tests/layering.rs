@@ -168,10 +168,7 @@ const DOMAIN_ENUMS: &[(&str, &[&str])] = &[
     ("EquipSlot", &["content/src/loaders/object_loader.rs"]),
     (
         "VoxelShape",
-        &[
-            "content/src/voxel/loader.rs",
-            "content/src/voxel/systems.rs",
-        ],
+        &["voxel/src/loader.rs", "voxel/src/systems.rs"],
     ),
     (
         "RecipeKind",
@@ -304,6 +301,67 @@ fn mechanism_crates_only_depend_on_mechanisms() {
     assert!(
         violations.is_empty(),
         "机制层 crate 只允许依赖机制层与 {EXTERNAL:?}，发现：{violations:?}（D33）"
+    );
+}
+
+/// 领域叶子 crate：只能依赖机制层 + 更底层的领域 crate + bevy/serde。
+///
+/// 锁的是"领域 crate 不反向依赖组合根"：`voxel` 不能 import `content` / `combat`，
+/// `content-asset` 不能 import 任何领域 crate。见 [D33 crate 地图](../../docs/discussions/2026-11-30-新crate地图与迁移计划.md)。
+#[test]
+fn domain_leaf_crates_only_depend_downwards() {
+    /// 机制层 crate（叶子可以依赖它们）。
+    const MECHANISMS: &[&str] = &[
+        "adjust",
+        "contest",
+        "recompute",
+        "resource",
+        "rng",
+        "spatial",
+        "timeline",
+        "value",
+    ];
+    /// 允许的外部依赖（领域 crate 可以用完整 Bevy + serde）。
+    const EXTERNAL: &[&str] = &["bevy", "serde", "serde_json"];
+    /// 只允许出现在 `[dev-dependencies]` 的依赖。
+    const DEV_ONLY: &[&str] = &["serde_json"];
+    /// `(crate, 允许依赖的更底层领域 crate)`。
+    const POLICIES: &[(&str, &[&str])] = &[("content-asset", &[]), ("voxel", &["content-asset"])];
+
+    let mut violations = Vec::new();
+    for (crate_name, lower) in POLICIES {
+        let manifest = format!("crates/{crate_name}/Cargo.toml");
+        let Some(text) = std::fs::read_to_string(repo_root().join(&manifest)).ok() else {
+            violations.push(format!("{crate_name}: 清单缺失 {manifest}"));
+            continue;
+        };
+        let mut section = String::new();
+        for line in text.lines() {
+            let line = line.trim();
+            if line.starts_with('[') {
+                section = line.to_string();
+                continue;
+            }
+            let in_deps = section == "[dependencies]" || section == "[dev-dependencies]";
+            if !in_deps || line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let Some(dep) = line.split(['.', ' ', '=']).next() else {
+                continue;
+            };
+            let allowed = MECHANISMS.contains(&dep)
+                || EXTERNAL.contains(&dep)
+                || lower.contains(&dep)
+                || (section == "[dev-dependencies]" && DEV_ONLY.contains(&dep));
+            if !allowed {
+                violations.push(format!("{crate_name} -> {dep}"));
+            }
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "领域叶子 crate 只能依赖机制层/更底层领域/{EXTERNAL:?}，发现：{violations:?}（D33）"
     );
 }
 

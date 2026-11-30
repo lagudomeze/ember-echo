@@ -31,9 +31,9 @@ use combat::{DerivedParams, DerivedView, Modifiers};
 use recompute::{Final, NoParams};
 use value::Milli;
 
-use crate::asset::bundle_scene;
 use crate::components::CombatStats;
 use crate::equipment::Equipment;
+use content_asset::bundle_scene;
 
 /// 主属性与二级属性的最终值类型：公式在 `combat`，这里只 re-export 方便上层引用。
 pub use combat::{

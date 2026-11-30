@@ -1,0 +1,21 @@
+[package]
+name = "voxel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "体素领地：VoxelAsset/Loader、VoxelWorld 查询与受击/破坏系统"
+
+[dependencies]
+bevy.workspace = true
+serde.workspace = true
+
+content-asset = { path = "../content-asset" }
+spatial = { path = "../spatial" }
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

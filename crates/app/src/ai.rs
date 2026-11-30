@@ -20,11 +20,11 @@ use content::combat::talent_instance::{CooldownRemaining, ReactReady, TalentList
 use content::components::AiBrain;
 use content::loaders::ai_loader::AiProfileAsset;
 use content::loaders::talent_loader::TalentParts;
-use content::voxel::query::VoxelWorld;
 use resource::PoolView;
 use rng::{Chance, Random};
 use spatial::{Footprint, TilePos, chebyshev};
 use value::Milli;
+use voxel::query::VoxelWorld;
 
 use crate::Player;
 use crate::gameplay::{AppSet, ArenaBounds, Dead, MoveRequest, direction_toward};

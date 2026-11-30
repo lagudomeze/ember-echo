@@ -16,10 +16,12 @@ bevy.workspace = true
 content = { path = "../content" }
 
 combat = { path = "../combat" }
+content-asset = { path = "../content-asset" }
 resource = { path = "../resource" }
 rng = { path = "../rng" }
 spatial = { path = "../spatial" }
 value = { path = "../value" }
+voxel = { path = "../voxel" }
 
 [lints]
 workspace = true

@@ -21,8 +21,8 @@
 use bevy::prelude::*;
 use spatial::TilePos;
 
-use crate::voxel::loader::VoxelAsset;
-use crate::voxel::query::VoxelWorld;
+use crate::loader::VoxelAsset;
+use crate::query::VoxelWorld;
 
 /// 待安装的体素资产句柄。持有强 handle，同时防止资产加载完被回收。
 #[derive(Resource, Debug, Clone, Default)]
