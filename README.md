@@ -111,7 +111,7 @@ cargo doc --offline --open -p contest       # 单个机制 crate 的文档
 > 最新核对：2026-11-30（`cargo test --workspace --offline -j 2 --no-fail-fast` 全绿；
 > `clippy -- -D warnings` 零警告）。里程碑与验收见 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
 
-- ✅ **机制层已收口**：9 个机制 crate 承载全部数值/时间/空间/随机/对抗原语，旧 `prototype` 已删除
+- ✅ **机制层已收口**：8 个机制 crate 承载全部数值/时间/空间/随机/对抗原语，旧 `prototype` 已删除
 - ✅ **数值/池收口（P1）**：属性块与资源池直接用 `combat::{stats,derived,pools}` +
   `adjust`/`recompute`/`resource`；`content::resource` 重复实现已删除
 - ✅ 配置化内容层：9 个数据领域 + NPC 场景生成 + 施法/反应/打断 + 体素查询 + 制造系统

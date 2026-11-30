@@ -17,13 +17,18 @@
   按 **机制层 → 领域层 → 表现层** 拆成小 crate；组合用 Bevy `Plugin`，差异用 trait 关联类型。
   完整的 crate 地图、迁移阶段与验收见
   [`docs/discussions/2026-11-30-新crate地图与迁移计划.md`](docs/discussions/2026-11-30-新crate地图与迁移计划.md)。
-- **当前状态（2026-11-30）**：`prototype` 已删除，机制层收口完成；`content` / `app` 是仅剩的
-  两个组合根，正在按 D33 继续拆小：
-  - 机制层（9 个，已完成）：`value` / `adjust` / `recompute` / `resource` / `rng` / `spatial` /
+- **当前状态（2026-11-30，D33 P0–P5 拆包完成）**：`prototype` 已删除，旧 `content` / `app` 已按
+  D33 全部拆成小 crate；两个组合根只剩装配职责：
+  - 机制层（8 个）：`value` / `adjust` / `recompute` / `resource` / `rng` / `spatial` /
     `timeline` / `contest`；
-  - 领域层：`combat`（属性/池/动作/Effect），以及待从 `content` 拆出的 `combat-rules` /
-    `voxel` / `crafting` / `content-data`；
-  - 组合根：`content`（内容装配）、`app`（表现层装配 + `main`）。
+  - 领域层：`combat`（属性/池/动作/Effect trait 家族）、`combat-rules`（战斗规则运行时）、
+    `talent`（天赋 schema + 组件 + loader）、`content-data`（纯 schema + loader）、
+    `content-asset`（JSON/组合工具）、`voxel`、`crafting`；
+  - 表现层：`app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`；
+  - 组合根：`content`（NPC loader + `ContentPlugin`，约 480 行）、
+    `app`（插件装配 + `main` + headless，约 450 行）。
+  - 兼容期路径（`content::combat` / `content::attributes` 等）经 re-export 仍可用；
+    **新代码直接依赖新 crate**，不要再往 `content` 里加模块。
 - **机制层小 crate 里有的直接用**；不够就改小 crate，不许在业务层另写一份。
   新逻辑不再有 `prototype` 这个落点（已删除），旧文档里提到它的地方按历史口径读。
 - 数据驱动：数值与内容写在 `data/**.scn.json`，Rust 里只写规则与结构；配置是**内容输入**，
