@@ -6,7 +6,7 @@
 //! 每个测试二进制只用到其中一个子集，未用到的函数在别的二进制里是预期的；
 //! 逐函数加 `#[expect(dead_code)]` 会把“谁用了谁”写死在共享文件里，所以这里
 //! 只对**测试夹具**统一放行（`src/` 里的生产代码仍然禁止 `#[allow]`）。
-#![allow(dead_code)]
+#![allow(dead_code, reason = "集成测试共享夹具，按测试二进制取子集使用")]
 
 use std::marker::PhantomData;
 use std::time::Duration;

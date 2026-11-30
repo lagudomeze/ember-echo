@@ -6,6 +6,9 @@ Cargo.lock.bak
 # 外部仓库克隆（仅本地研究，不入库）
 /research-env-sim/
 
+# CodeGraph 本地索引（按机器重建，不入库）
+/.codegraph/
+
 # test_tiled 的角色素材包（约 189MB，由 tools/import_character_pack.py 从 tield/ 导入，不入库）
 /crates/test_tiled/assets/characters/pack/
 

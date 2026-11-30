@@ -118,7 +118,7 @@
 | 3 | **回合制 vs 半即时** | `06-spec.md` / `design/README.md` 早期：回合制（能量制）<br>`完整设计` / 仓库 README / 代码：半即时 + 决策槽暂停 | **半即时（已确认，2026-11-18）**。动作有绝对 deadline，槽位空/遇威胁时暂停 (`Time<Virtual>::pause()`) |
 | 4 | **里程碑口径** | `06-spec.md` §7：MVP 原型 4-6 周 → 垂直切片 → Alpha → EA → 1.0（时间口径）<br>`完整设计` §15：M1-M5（内容口径） | **主线用 M1-M5（内容口径）**，`06-spec` 的 Alpha/EA 只作为"对外发布阶段"的映射，见 [ROADMAP §5](ROADMAP.md) |
 | 5 | **确定性** | `06-spec`：同 seed 逐格一致是验收项<br>`待决策清单` D8：v0 不要求可复现 | **v0/v1 不强制，1.0 前必须补**。D8 只在切片阶段成立，不构成永久豁免 |
-| 6 | **运行时归属** | `工程约束` §1 / 仓库 README：唯一运行时是 `content`<br>口述订正（2026-11-18）：`content` / `prototype` / `app` 都是**旧实现**，准备重写并拆成更小的 crate | **旧口径作废**。新架构按 [重建方向](discussions/2026-11-18-重建方向-旧crate与scene组合.md) 走：三 crate 退出、拆小、`scene` 组合为核心（配置化非必选）；重建策略与待定项见 [ROADMAP §3](ROADMAP.md) |
+| 6 | **运行时归属** | `工程约束` §1 / 仓库 README：唯一运行时是 `content`<br>口述订正（2026-11-18）：`content` / `prototype` / `app` 都是**旧实现**，准备重写并拆成更小的 crate<br>2026-11-30 落图：三层小 crate + trait 组合 | **旧口径作废**。新架构按 [D33 crate 地图](discussions/2026-11-30-新crate地图与迁移计划.md) 走：三 crate 退出、按机制/领域/表现拆小、`scene` 组合为核心（配置化非必选）；阶段与验收见 [ROADMAP §3-§4](ROADMAP.md) |
 
 ---
 

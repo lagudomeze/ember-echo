@@ -25,7 +25,8 @@
 > 目录在动，测试总数会随之变化。**动手前先重跑一次** `cargo test --offline --workspace`，
 > 以当次结果为准；本节不再逐次追数字。
 
-**一句话状态**：**旧实现（`content` / `prototype` / `app`）已跑通 M1 可玩切片；但三者准备重写并拆成更小的 crate，当前处于"重建前的选型阶段"（§3）。**
+**一句话状态**：**旧实现（`content` / `prototype` / `app`）已跑通 M1 可玩切片；2026-11-30 起按
+D33 的 crate 地图搬进小模块（机制层 P0 进行中，见 §3-§4）。迁移期间旧 crate 冻结、测试保持全绿。**
 
 > ⚠️ **下面这张能力表描述的是旧实现**，是"已经证明能做到什么"的参考，不代表新架构的落点。
 > 重写后模块会重新划分，具体归到哪个新 crate 要等 §3 的选型结论。
@@ -138,44 +139,52 @@
 3. **机制四件套可平移**：`value`（定点/倍率/累加器）、`adjust`（修正与关系）、`recompute`（派生链）、`resource`（池/表盘）是纯机制、无内容，重写时可以照搬或改良；
 4. **不平行维护两份**——新架构一旦跑通一条链路，旧实现就退成只读参考，不再同步修改。
 
-**待定（四项，定了才能开工）**：
+**四项待定已在 2026-11-30 拍板**（D33，见 [新 crate 地图与迁移计划](discussions/2026-11-30-新crate地图与迁移计划.md)）：
 
-1. **scene 组合方案**：`bsn!` 直接组合 / 保留"配置 + `SceneComponent` 注入 handle" / 社区方案；
-2. **小 crate 的切法**：按"机制 / 内容 / 表现"切，还是按"领域"（战斗 / 空间 / 内容 / 表现）切；
-3. **`data/` 的去向**：若不再强制配置化，87 份配置是迁移、还是只保留"组合"的语义；
-4. **迁移顺序**：先搭骨架跑通一条链路，还是先抽机制 crate 再谈内容。
+1. **scene 组合方案**：Bevy 原生 `Scene` / `bsn!` 组合；`data/` + loader 只作为内容输入之一；
+2. **小 crate 的切法**：三层 + 领域内按概念切——机制层（`value` / `adjust` / `recompute` /
+   `resource` / `rng` / `spatial` / `timeline` / `contest`）→ 领域层（`combat` / `combat-rules` /
+   `voxel` / `crafting` / `content-data` / `content` 组合根）→ 表现层（`app-render` / `app-hud` /
+   `app-input` / `app-ai` / `app-scene` / `app` 组合根）；
+3. **`data/` 去向**：保留，内容仍数据驱动；
+4. **迁移顺序**：P0 机制层 → P1 数值/池 → P2 战斗规则 → P3 content 拆包 → P4 app 拆包 → P5 删旧。
 
-> 这四项在 [重建方向](discussions/2026-11-18-重建方向-旧crate与scene组合.md) §四 里列了选项，
-> 需要一次选型对比；**选完再动手，否则拆完还要再拆一次**。
+> 拆分的详细表格、trait/组合约定与每阶段验收见
+> [新 crate 地图与迁移计划](discussions/2026-11-30-新crate地图与迁移计划.md) §二-§五。
 
 ---
 
-## 4. 接下来三个迭代
+## 4. 重建迭代（按 D33 的 P0-P5）
 
-前提：§3 的四项待定先有结论。每个迭代的出口都是可执行命令或可观察行为。
+每个迭代的出口都是可执行命令或可观察行为。
 
-### 迭代 1：选型 + 骨架（1 周）
+### P0 · 机制层拆完（进行中）
 
-- [ ] 写一页 scene 组合方案对比（`bsn!` vs 配置 vs 社区方案），用**同一个最小用例**（"哥布林 = 生命 + 属性 + 一个技能"）各写一遍
-- [ ] 定 crate 边界，建空骨架（能 `cargo test` 跑起来的最小 workspace）
-- [ ] 记 D33
-- **出口**：三个方案的最小用例都能跑；选定一个并说明放弃理由
+- [ ] `spatial`：`prototype::spatial` 平移
+- [ ] `timeline`：合并 `prototype::{time,action}` 与 `combat::time` 的绝对时刻
+- [ ] `contest`：`prototype::combat` 平移到 `value::Milli`
+- [ ] `content` / `app` / `combat` 改 import，`prototype` 清空
+- **出口**：`cargo test --workspace` 全绿，且 `prototype` 无独立实现
 
-### 迭代 2：机制平移 + 一条链路（1-2 周）
+### P1 · 数值/池收口
 
-- [ ] 把 `value` / `adjust` / `recompute` / `resource` 平移进新 crate（能不改就不改）
-- [ ] 新架构跑通"属性 → 派生 → 一次伤害"这一条链
-- [ ] 属性**机制**照旧（基础 → 次级、配置联动）；**属性个数暂不增加**，等玩法定
-- **出口**：新 crate 里有一个测试，证明"改一个主属性 → 次级属性与伤害跟着变"
+- [ ] `content::{attributes,resource,vitals,equipment}` 切到 `combat::{stats,derived,pools}`
+- **出口**：改一个主属性 → 次级属性与伤害跟着变的测试仍绿
 
-### 迭代 3：战斗 v0 在新架构落地（2 周）
+### P2 · 战斗规则收口
 
-- [ ] 参考 `backup/combat-v0-slice-b32e0fc`，把火球 + 战吼按 D1-D32 在新 crate 重写
+- [ ] 施法/反应/打断/天赋/投射物切到 `combat::{action,effect,timeline}`，拆出 `combat-rules`
 - [ ] 接上决策槽（`DecisionSlot` + `SimFlow` + 暂停）：槽空 → 暂停 → 下意图 → 继续
-- [ ] 反制窗口并入同一套 deadline
-- **出口**：一条无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0`
+- **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0`
 
-> 表现层（`app` 的重写）排在迭代 3 之后——先把规则跑通，再决定渲染怎么拆。
+### P3-P4 · content / app 拆包
+
+- [ ] content 拆 `content-data` / `voxel` / `crafting`，`content` 只留组合根（<1k 行）
+- [ ] app 拆 `app-render` / `app-hud` / `app-input` / `app-ai` / `app-scene`（<500 行组合根）
+- **出口**：各小 crate 能单独 `cargo test -p`；headless 600 帧仍通过
+
+> 表现层排在战斗规则之后——先把规则跑通，再决定渲染怎么拆。
+
 
 ---
 
