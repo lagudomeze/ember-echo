@@ -468,6 +468,20 @@ impl TalentPartsItem<'_, '_> {
         self.cost.map_or_else(ResourceCost::default, |cost| cost.0)
     }
 
+    /// 当前资源是否够施放（HUD 的"能不能放"提示；真正的扣费仍在 `cast_start_system`）。
+    ///
+    /// 没有资源池的单位（`mana`/`stamina` 传 `Milli::ZERO`）视为不够——与 `try_spend`
+    /// 在池缺失时的行为一致（`cast_start_system` 对无池单位本就放行，那是测试木桩口径；
+    /// HUD 只对真实玩家显示）。
+    pub fn affordable(&self, mana: Milli, stamina: Milli, level: u8) -> bool {
+        let amount = Milli::from_int(self.cost().amount(level));
+        match self.cost().kind {
+            ResourceKind::Mana => mana >= amount,
+            ResourceKind::Stamina => stamina >= amount,
+            ResourceKind::ReactionPoints => true,
+        }
+    }
+
     pub fn targeting_spec(&self) -> TargetingSpec {
         self.targeting
             .map_or_else(TargetingSpec::default, |targeting| targeting.0)

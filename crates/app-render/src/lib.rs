@@ -80,6 +80,7 @@ pub const TERRAIN_ID: &str = "forest_clearing";
 
 pub mod feedback;
 pub mod targeting;
+pub mod windup;
 
 /// 渲染插件（只挂窗口版 App；headless 不加载）。
 pub struct RenderPlugin;
@@ -109,6 +110,7 @@ impl Plugin for RenderPlugin {
                     update_impact_rings,
                     draw_cast_telegraphs,
                     targeting::draw_target_ring,
+                    windup::sync_cast_countdowns,
                 ),
             );
     }

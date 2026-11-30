@@ -17,6 +17,7 @@ combat = { path = "../combat" }
 resource = { path = "../resource" }
 spatial = { path = "../spatial" }
 timeline = { path = "../timeline" }
+value = { path = "../value" }
 
 [lints]
 workspace = true
