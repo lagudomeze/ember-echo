@@ -160,10 +160,11 @@ D33 的 crate 地图搬进小模块（机制层 P0 进行中，见 §3-§4）。
 
 ### P0 · 机制层拆完（进行中）
 
-- [ ] `spatial`：`prototype::spatial` 平移
-- [ ] `timeline`：合并 `prototype::{time,action}` 与 `combat::time` 的绝对时刻
-- [ ] `contest`：`prototype::combat` 平移到 `value::Milli`
-- [ ] `content` / `app` / `combat` 改 import，`prototype` 清空
+- [x] `spatial`：`prototype::spatial` 平移，`combat` 的 v0 占位 `TilePos` 改用 re-export
+- [x] `timeline`：合并 `prototype::{time,action}` 与 `combat::time` 的绝对时刻/决策槽
+- [ ] `contest`：`prototype::combat` 平移到 `value::Milli` + `rng::Chance`
+      （与 P1 的数值迁移耦合：content 先用旧 `Value`，等属性/池切到 `combat` 后一起搬）
+- [ ] `content` / `app` 里剩余的 `prototype::{value,base,util,relationship,combat,random}` 引用清零
 - **出口**：`cargo test --workspace` 全绿，且 `prototype` 无独立实现
 
 ### P1 · 数值/池收口
