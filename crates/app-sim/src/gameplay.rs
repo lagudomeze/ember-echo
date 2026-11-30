@@ -437,9 +437,12 @@ fn combat_log_system(
         if !event.hit {
             log.push(format!("{name} dodged the attack"));
         } else if event.crit {
-            log.push(format!("CRIT! {name} takes {} damage", event.amount));
-        } else if event.amount > 0 {
-            log.push(format!("{name} takes {} damage", event.amount));
+            log.push(format!(
+                "CRIT! {name} takes {} damage",
+                event.amount.to_int()
+            ));
+        } else if event.amount.to_int() > 0 {
+            log.push(format!("{name} takes {} damage", event.amount.to_int()));
         }
     }
     for event in started.read() {

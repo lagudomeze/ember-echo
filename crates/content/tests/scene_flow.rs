@@ -266,7 +266,7 @@ fn interrupt_during_windup_prevents_the_projectile() {
     world.write_message(content::combat::systems::DamageEvent {
         source: None,
         target: caster,
-        amount: 15,
+        amount: value::Milli::from_int(15),
         damage_type: None,
         is_attack: false,
         ignores_cover: true,

@@ -22,7 +22,7 @@ use content::loaders::talent_loader::{
 use content::vitals::{Health, fixed_health};
 use resource::Current;
 use spatial::{Footprint, TilePos};
-use value::Factor;
+use value::{Factor, Milli};
 
 // ---------------------------------------------------------------------------
 // 纯伤害阶段测试
@@ -62,7 +62,7 @@ fn damage_stages_armor_uses_hardiness_cap() {
     defender.armor = 50;
     defender.hardiness = 0.30;
     let outcome = damage_stages(
-        100,
+        Milli::from_int(100),
         true,
         false,
         true,
@@ -75,7 +75,7 @@ fn damage_stages_armor_uses_hardiness_cap() {
         0.0,
         false,
     );
-    assert_eq!(outcome.amount, 70, "护甲最多吸收 30% 伤害");
+    assert_eq!(outcome.amount.to_int(), 70, "护甲最多吸收 30% 伤害");
 }
 
 #[test]
@@ -88,7 +88,7 @@ fn damage_stages_armor_penetration_reduces_armor() {
     defender.armor = 50;
     defender.hardiness = 1.0;
     let outcome = damage_stages(
-        100,
+        Milli::from_int(100),
         true,
         false,
         true,
@@ -101,7 +101,7 @@ fn damage_stages_armor_penetration_reduces_armor() {
         0.0,
         false,
     );
-    assert_eq!(outcome.amount, 90, "50 护甲 - 40 穿透 = 吸收 10");
+    assert_eq!(outcome.amount.to_int(), 90, "50 护甲 - 40 穿透 = 吸收 10");
 }
 
 #[test]
@@ -120,7 +120,7 @@ fn damage_stages_crit_then_armor_then_resist_then_reduction_then_cover() {
 
     // 100 → 暴击 150 → 护甲 -20 = 130 → 抗性(50%-10%=40%) = 78 → 平减 -5 = 73 → 掩体 50% = 36.5 → 37
     let outcome = damage_stages(
-        100,
+        Milli::from_int(100),
         true,
         true,
         true,
@@ -133,7 +133,7 @@ fn damage_stages_crit_then_armor_then_resist_then_reduction_then_cover() {
         0.5,
         false,
     );
-    assert_eq!(outcome.amount, 37);
+    assert_eq!(outcome.amount.to_int(), 37);
     assert!(outcome.hit && outcome.crit);
 }
 
@@ -144,7 +144,7 @@ fn spell_damage_skips_armor_but_keeps_resist() {
     defender.hardiness = 1.0;
     let resistances = Resistances::default().with("fire", 0.30);
     let outcome = damage_stages(
-        100,
+        Milli::from_int(100),
         true,
         false,
         true,
@@ -157,7 +157,7 @@ fn spell_damage_skips_armor_but_keeps_resist() {
         0.0,
         false,
     );
-    assert_eq!(outcome.amount, 70, "法术不吃护甲，吃 30% 火抗");
+    assert_eq!(outcome.amount.to_int(), 70, "法术不吃护甲，吃 30% 火抗");
 }
 
 #[test]
@@ -168,7 +168,7 @@ fn dot_skips_hit_crit_and_armor_but_keeps_resist_and_reduction() {
     let resistances = Resistances::default().with("fire", 0.50);
     let reductions = DamageReduction::default().with("fire", 2);
     let outcome = damage_stages(
-        100,
+        Milli::from_int(100),
         true,
         false,
         false, // DoT：不是攻击
@@ -181,7 +181,11 @@ fn dot_skips_hit_crit_and_armor_but_keeps_resist_and_reduction() {
         0.0,
         true,
     );
-    assert_eq!(outcome.amount, 48, "100 → 抗性 50% = 50 → 平减 2 = 48");
+    assert_eq!(
+        outcome.amount.to_int(),
+        48,
+        "100 → 抗性 50% = 50 → 平减 2 = 48"
+    );
 }
 
 #[test]
@@ -190,7 +194,7 @@ fn environmental_damage_skips_resist() {
     fire.environmental = true;
     let resistances = Resistances::default().with("fire", 0.90);
     let outcome = damage_stages(
-        100,
+        Milli::from_int(100),
         true,
         false,
         false,
@@ -203,15 +207,26 @@ fn environmental_damage_skips_resist() {
         0.0,
         true,
     );
-    assert_eq!(outcome.amount, 100, "环境伤害跳过抗性");
+    assert_eq!(outcome.amount.to_int(), 100, "环境伤害跳过抗性");
 }
 
 #[test]
 fn miss_deals_zero() {
     let outcome = damage_stages(
-        100, false, false, true, None, None, None, None, None, None, 0.0, false,
+        Milli::from_int(100),
+        false,
+        false,
+        true,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        0.0,
+        false,
     );
-    assert_eq!(outcome.amount, 0);
+    assert_eq!(outcome.amount.to_int(), 0);
     assert!(!outcome.hit);
 }
 
@@ -259,7 +274,7 @@ fn damage_system_rolls_hit_and_crit_deterministically() {
         world.write_message(DamageEvent {
             source: Some(attacker),
             target,
-            amount: 10,
+            amount: Milli::from_int(10),
             damage_type: None,
             is_attack: true,
             ignores_cover: true,
@@ -493,7 +508,7 @@ fn environmental_true_damage_skips_armor() {
     defender.armor = 1_000;
     defender.hardiness = 1.0;
     let outcome = damage_stages(
-        100,
+        Milli::from_int(100),
         true,
         false,
         true,
@@ -506,14 +521,14 @@ fn environmental_true_damage_skips_armor() {
         0.0,
         false,
     );
-    assert_eq!(outcome.amount, 100, "真伤/环境伤害不吃护甲");
+    assert_eq!(outcome.amount.to_int(), 100, "真伤/环境伤害不吃护甲");
 }
 
 #[test]
 fn negative_resistance_increases_damage_with_vulnerability_cap() {
     let vulnerable = Resistances::default().with("fire", -0.20);
     let outcome = damage_stages(
-        100,
+        Milli::from_int(100),
         true,
         false,
         true,
@@ -526,11 +541,11 @@ fn negative_resistance_increases_damage_with_vulnerability_cap() {
         0.0,
         false,
     );
-    assert_eq!(outcome.amount, 120, "负抗性 = 易伤，伤害提升 20%");
+    assert_eq!(outcome.amount.to_int(), 120, "负抗性 = 易伤，伤害提升 20%");
 
     let extreme = Resistances::default().with("fire", -0.90);
     let outcome = damage_stages(
-        100,
+        Milli::from_int(100),
         true,
         false,
         true,
@@ -543,7 +558,7 @@ fn negative_resistance_increases_damage_with_vulnerability_cap() {
         0.0,
         false,
     );
-    assert_eq!(outcome.amount, 150, "易伤最多 +50%");
+    assert_eq!(outcome.amount.to_int(), 150, "易伤最多 +50%");
 }
 
 #[test]
@@ -551,7 +566,7 @@ fn penetration_cannot_amplify_positive_resistance_past_full_damage() {
     let resistances = Resistances::default().with("fire", 0.10);
     let penetrations = Penetrations::default().with("fire", 0.90);
     let outcome = damage_stages(
-        100,
+        Milli::from_int(100),
         true,
         false,
         true,
@@ -565,7 +580,8 @@ fn penetration_cannot_amplify_positive_resistance_past_full_damage() {
         false,
     );
     assert_eq!(
-        outcome.amount, 100,
+        outcome.amount.to_int(),
+        100,
         "穿透最多抵消抗性，不会把伤害抬到 100% 以上"
     );
 }

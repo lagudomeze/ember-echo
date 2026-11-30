@@ -175,9 +175,13 @@
 ### P2 · 战斗规则收口（进行中）
 
 - [x] 命中/豁免/时长/衰减切到 `contest`；随机源切到 `rng`
-- [ ] 施法/反应/打断/天赋/投射物的 i32 战斗管线切到 `Milli`，拆出 `combat-rules` crate
+- [x] 伤害/效果/天赋/投射物的金额管线切到 `Milli`：
+      `DamageEvent` / `DamageApplied` / `DamageOutcome` / `damage_stages` 全程定点，
+      阶段之间不再取整（落地直接扣 `Milli` 池；`to_int()` 只用于显示/阈值）
+- [ ] 属性快照 `CombatStats` 的 i32 字段改成 `combat` 的 `Final<T>`/`Milli`（M2 属性链重写）
 - [ ] 接上决策槽（`DecisionSlot` + `SimFlow` + 暂停）：槽空 → 暂停 → 下意图 → 继续
-- **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0`
+      （槽的填充/清空依赖 M2 action 实体化，M1 暂无 action 实体）
+- **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0` ✅
 
 ### P3-P4 · content / app 拆包 ✅
 
@@ -230,4 +234,5 @@
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第二批**：拆出 `content-data`（纯 schema+loader）与 `crafting`；`Level` 收口到 `combat`；content 6810 → 4569 行 |
 | 2026-11-30 | **P3 完成**：拆出 `talent` 与 `combat-rules`；content 4569 → **482 行**（只剩 NPC loader + 组合插件） |
+| 2026-11-30 | **P2 伤害管线定点化**：`DamageEvent`/`DamageApplied`/`DamageOutcome`/`damage_stages` 切到 `Milli`，阶段间不再取整；天赋成长曲线返回 `Milli`；无头仍跑完施法/命中/打断 |
 | 2026-11-30 | **分支合并收尾**：补合并 `origin/docs/combat-cheatsheet-review`（战斗小抄对照 review 文档，修复 main 上的悬空链接） |

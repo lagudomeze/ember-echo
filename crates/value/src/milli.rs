@@ -48,9 +48,16 @@ impl Milli {
         Self((value * Self::SCALE as f32).round() as i32)
     }
 
+    /// 定点 → 浮点：与浮点倍率/常量相乘等**机制换算**入口（结果仍以 `Milli` 保存）。
+    ///
+    /// 表现层展示请用 [`Milli::to_f32_for_display`]；游戏数值不要改成 `f32` 存储。
+    pub fn to_f32(self) -> f32 {
+        self.0 as f32 / Self::SCALE as f32
+    }
+
     /// 只在 UI / 日志里用的浮点表示。
     pub fn to_f32_for_display(self) -> f32 {
-        self.0 as f32 / Self::SCALE as f32
+        self.to_f32()
     }
 
     /// 把 `0..=1` 的比例换成千分位整数：`0.640` → `640`。

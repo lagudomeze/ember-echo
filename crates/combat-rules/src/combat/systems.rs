@@ -65,11 +65,14 @@ pub const REACT_RANGE_TILES: u32 = 10;
 // ---------------------------------------------------------------------------
 
 /// 一次伤害结算请求。由天赋效果/环境写出，damage 系统消费。
+///
+/// `amount` 用定点数（[`Milli`]）：天赋成长曲线/百分比阶段可以直接传小数，
+/// 到落地时才由生命池按 `Milli` 扣除。
 #[derive(Message, Debug, Clone)]
 pub struct DamageEvent {
     pub source: Option<Entity>,
     pub target: Entity,
-    pub amount: i32,
+    pub amount: Milli,
     pub damage_type: Option<Handle<DamageTypeAsset>>,
     /// 攻击类伤害：走命中/暴击/护甲；DoT/环境 = false（跳过命中/暴击/护甲，仍吃抗性/平减）。
     pub is_attack: bool,
@@ -81,7 +84,8 @@ pub struct DamageEvent {
 #[derive(Message, Debug, Clone)]
 pub struct DamageApplied {
     pub target: Entity,
-    pub amount: i32,
+    /// 实际落地伤害（定点数：`to_int()` 用于显示/阈值比较）。
+    pub amount: Milli,
     pub hit: bool,
     pub crit: bool,
 }
@@ -486,8 +490,10 @@ pub fn talent_effect_system(
             .as_ref()
             .and_then(|handle| variants.get(handle));
         let damage_mult = variant_asset.map_or(1.0, |variant| variant.damage_mult);
-        let base = (parts.damage_with_levels(caster_level, talent_level) as f32 * damage_mult)
-            .round() as i32;
+        let base = scale_amount(
+            parts.damage_with_levels(caster_level, talent_level),
+            damage_mult,
+        );
         // 效果的强度对抗：强度来自施法者的对应系，豁免类别来自伤害类型。
         let save_kind = parts
             .damage_type()
@@ -566,8 +572,8 @@ pub fn talent_effect_system(
                 }),
         );
         for (target, factor) in hits {
-            let amount = ((base as f32) * factor).round().max(0.0) as i32;
-            if amount > 0 {
+            let amount = scale_amount(base, factor);
+            if amount > Milli::ZERO {
                 damage.write(DamageEvent {
                     source: Some(event.actor),
                     target,
@@ -603,22 +609,31 @@ pub fn talent_effect_system(
 /// 伤害阶段纯计算结果（命中/暴击的随机判定在 `damage_system` 完成，便于单测顺序）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DamageOutcome {
-    pub amount: i32,
+    pub amount: Milli,
     pub hit: bool,
     pub crit: bool,
 }
 
 /// 抗性倍率：正抗性最多 70%，负抗性视为易伤且最多 +50%；
 /// 穿透只抵消正抗性，不会把伤害抬到 100% 以上（易伤时也不叠加穿透）。
-fn resist_multiplier(resistance: f32, penetration: f32) -> f32 {
-    if resistance >= 0.0 {
+fn resist_factor(resistance: f32, penetration: f32) -> Factor {
+    let multiplier = if resistance >= 0.0 {
         let capped = resistance.min(0.70);
         let effective = (capped - penetration.max(0.0)).max(0.0);
         1.0 - effective
     } else {
         let vulnerability = (-resistance).min(0.50);
         1.0 + vulnerability
-    }
+    };
+    // 抗性本身是"倍率"语义：`0.7` → `-30%` 加成 → `Factor::percent_f32(-30.0)`。
+    Factor::percent_f32((multiplier - 1.0) * 100.0)
+}
+
+/// 把定点伤害按浮点倍率缩放（只用于暴击/掩体/形状这类数据侧倍率）。
+///
+/// 结果仍以 [`Milli`] 保存；倍率来自内容/机制层时优先用 `Factor` 直接相乘。
+pub(crate) fn scale_amount(amount: Milli, factor: f32) -> Milli {
+    Milli::from_f32(amount.to_f32() * factor)
 }
 
 /// 纯函数：按固定顺序算最终伤害：
@@ -626,10 +641,11 @@ fn resist_multiplier(resistance: f32, penetration: f32) -> f32 {
 ///
 /// - `is_attack == false`（DoT/环境）：跳过暴击/护甲；
 /// - `damage_type.environmental == true`：跳过护甲与抗性阶段（只吃平减）；
-/// - 掩体只在 `ignores_cover == false` 时乘。
+/// - 掩体只在 `ignores_cover == false` 时乘；
+/// - 全程定点（[`Milli`]）：不再在阶段之间取整，落地时才扣池。
 #[expect(clippy::too_many_arguments, reason = "伤害管线阶段显式展开，便于单测")]
 pub fn damage_stages(
-    base_amount: i32,
+    base_amount: Milli,
     hit: bool,
     crit: bool,
     is_attack: bool,
@@ -644,13 +660,13 @@ pub fn damage_stages(
 ) -> DamageOutcome {
     if !hit {
         return DamageOutcome {
-            amount: 0,
+            amount: Milli::ZERO,
             hit: false,
             crit: false,
         };
     }
 
-    let mut amount = base_amount.max(0) as f32;
+    let mut amount = base_amount.max(Milli::ZERO);
 
     // 环境/真实伤害跳过一切百分比减伤（护甲与抗性）。
     let environmental = damage_type.is_some_and(|damage_type| damage_type.environmental);
@@ -658,14 +674,14 @@ pub fn damage_stages(
     // 暴击 + 护甲（攻击类且非环境伤害才走）。
     if is_attack && let (Some(attacker), Some(defender)) = (attacker, defender) {
         if crit {
-            amount *= attacker.crit_mult.max(1.0);
+            amount = scale_amount(amount, attacker.crit_mult.max(1.0));
         }
         let physical = !environmental
             && damage_type.is_none_or(|damage_type| damage_type.power_kind == PowerKind::Physical);
         if physical {
-            let armor = (defender.armor - attacker.armor_pen).max(0) as f32;
-            let cap = defender.hardiness.clamp(0.0, 1.0) * amount;
-            amount = (amount - armor.min(cap)).max(0.0);
+            let armor = Milli::from_int((defender.armor - attacker.armor_pen).max(0));
+            let cap = scale_amount(amount, defender.hardiness.clamp(0.0, 1.0));
+            amount = (amount - armor.min(cap)).max(Milli::ZERO);
         }
     }
 
@@ -677,20 +693,20 @@ pub fn damage_stages(
     if !environmental {
         let resistance = resistances.map_or(0.0, |resistances| resistances.get(resist_key));
         let penetration = penetrations.map_or(0.0, |penetrations| penetrations.get(resist_key));
-        amount *= resist_multiplier(resistance, penetration);
+        amount *= resist_factor(resistance, penetration);
     }
 
     // 平减。
     let reduction = reductions.map_or(0, |reductions| reductions.get(resist_key));
-    amount = (amount - reduction.max(0) as f32).max(0.0);
+    amount = (amount - Milli::from_int(reduction.max(0))).max(Milli::ZERO);
 
     // 掩体（战斗与体素的唯一交点由调用方查表后传入，本函数不碰体素类型）。
     if !ignores_cover {
-        amount *= 1.0 - cover.clamp(0.0, 1.0);
+        amount = scale_amount(amount, 1.0 - cover.clamp(0.0, 1.0));
     }
 
     DamageOutcome {
-        amount: amount.round().max(0.0) as i32,
+        amount,
         hit: true,
         crit,
     }
@@ -747,7 +763,7 @@ pub fn damage_system(
         if !hit {
             applied.write(DamageApplied {
                 target: event.target,
-                amount: 0,
+                amount: Milli::ZERO,
                 hit: false,
                 crit: false,
             });
@@ -782,15 +798,15 @@ pub fn damage_system(
             event.ignores_cover,
         );
 
-        // 实际落地伤害用**整数**（`DamageApplied.amount` 的契约），
-        // 不能直接用定点 `Value::raw()`——那是 1000 倍。
+        // 实际落地伤害直接扣定点池：`DamageApplied.amount` 就是池上的实际变化量，
+        // 不再经过 `i32` 往返（`to_int()` 只用于显示/阈值比较）。
         let landed = match healths.get_mut(event.target) {
             Ok(mut health) => {
                 let before = health.current();
-                health.take(Milli::from_int(outcome.amount));
-                before.to_int() - health.current().to_int()
+                health.take(outcome.amount);
+                before - health.current()
             }
-            Err(_) => 0,
+            Err(_) => Milli::ZERO,
         };
         applied.write(DamageApplied {
             target: event.target,
@@ -815,7 +831,7 @@ pub fn damage_interrupt_system(
     mut interrupts: MessageWriter<InterruptEvent>,
 ) {
     for event in applied.read() {
-        if !event.hit || event.amount <= 0 {
+        if !event.hit || event.amount <= Milli::ZERO {
             continue;
         }
         let Ok(cast) = casts.get(event.target) else {
@@ -827,12 +843,13 @@ pub fn damage_interrupt_system(
         let Ok(health) = pools.get(event.target) else {
             continue;
         };
-        let threshold = (health.max().to_int() * DAMAGE_INTERRUPT_PERCENT / 100).max(1);
+        let threshold =
+            Milli::from_int((health.max().to_int() * DAMAGE_INTERRUPT_PERCENT / 100).max(1));
         if event.amount >= threshold {
             interrupts.write(InterruptEvent {
                 target: event.target,
                 class: cast.interrupt_class,
-                power: event.amount,
+                power: event.amount.to_int(),
                 ignore_class: true,
             });
         }
@@ -1132,7 +1149,7 @@ pub fn tick_effects_system(
                     damage.write(DamageEvent {
                         source: None,
                         target: effect_of.0,
-                        amount,
+                        amount: Milli::from_int(amount),
                         damage_type: Some(damage_type),
                         // 持续伤害不走命中/暴击/护甲，只吃抗性/平减。
                         is_attack: false,

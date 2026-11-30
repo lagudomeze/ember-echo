@@ -424,17 +424,20 @@ impl TalentPartsItem<'_, '_> {
         }
     }
 
-    /// 最终伤害：`base × 等级曲线 × 技能等级曲线`（整数，至少 0）。
-    pub fn damage_with_levels(&self, caster_level: u32, talent_level: u8) -> i32 {
+    /// 最终伤害：`base × 等级曲线 × 技能等级曲线`（`Milli`，至少 0）。
+    ///
+    /// 配置里的 `base` 是整数，进入战斗管线即定点化：成长曲线是浮点乘数，
+    /// 用 `Milli::from_f32` 保留千分位精度，后续百分比阶段不再取整。
+    pub fn damage_with_levels(&self, caster_level: u32, talent_level: u8) -> Milli {
         let base = self.damage.map_or(0, |damage| damage.base);
         if base <= 0 {
-            return 0;
+            return Milli::ZERO;
         }
         let damage_mult = self
             .levels
             .map_or(1.0, |levels| levels.0.damage_mult(talent_level));
         let raw = base as f32 * self.scaling_factor(caster_level) * damage_mult;
-        raw.round().max(0.0) as i32
+        Milli::from_f32(raw.max(0.0))
     }
 
     pub fn cooldown_from(&self) -> CooldownFrom {
