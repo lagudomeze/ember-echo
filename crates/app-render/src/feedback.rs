@@ -198,22 +198,115 @@ fn update_hit_sparks(
     }
 }
 
+// ---------------------------------------------------------------------------
+// 死亡爆散
+// ---------------------------------------------------------------------------
+
+/// 死亡碎片存活时间（秒）。
+pub const DEATH_FRAGMENT_TTL: f32 = 0.55;
+/// 敌方死亡碎片数（玩家死亡更多，强调"你死了"）。
+pub const DEATH_FRAGMENT_COUNT: usize = 10;
+
+/// 死亡碎片（表现实体，TTL 后回收）。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct DeathFragment {
+    pub velocity: Vec2,
+    pub age: f32,
+    pub ttl: f32,
+    pub color: Color,
+}
+
+/// 死亡爆散初速度（纯函数，黄金角散布 + 比命中火花更快）。
+pub fn death_fragment_velocity(index: usize, seed: u32, count: usize) -> Vec2 {
+    let golden = 2.399_963_2_f32;
+    let angle = (index as f32 / count.max(1) as f32) * std::f32::consts::TAU
+        + (seed % 23) as f32 * 0.17
+        + (index as f32) * golden * 0.12;
+    let speed = 90.0 + (seed % 37) as f32 * 2.2;
+    Vec2::new(angle.cos(), angle.sin() * 0.8) * speed
+}
+
+/// `UnitDefeated` → 爆散碎片 + 更强的屏幕震动。
+fn feed_death_burst(
+    mut commands: Commands,
+    mut defeated: MessageReader<app_core::UnitDefeated>,
+    mut shake: ResMut<ScreenShake>,
+    mut seed: Local<u32>,
+) {
+    for event in defeated.read() {
+        let origin = crate::tile_to_world(event.pos) + Vec2::new(0.0, 6.0);
+        let color = if event.hostile {
+            Color::srgb(0.95, 0.42, 0.28)
+        } else {
+            Color::srgb(0.55, 0.72, 1.0)
+        };
+        let count = if event.hostile {
+            DEATH_FRAGMENT_COUNT
+        } else {
+            DEATH_FRAGMENT_COUNT * 2
+        };
+        // 玩家死亡：明显更重的一记震动。
+        shake.add(if event.hostile { 1.2 } else { 2.4 });
+        for index in 0..count {
+            let size = 3.0 + (index % 3) as f32;
+            commands.spawn((
+                DeathFragment {
+                    velocity: death_fragment_velocity(index, *seed, count),
+                    age: 0.0,
+                    ttl: DEATH_FRAGMENT_TTL,
+                    color,
+                },
+                Sprite::from_color(color, Vec2::splat(size)),
+                Transform::from_xyz(origin.x, origin.y, crate::IMPACT_Z + 0.6),
+                Name::new("death_fragment"),
+            ));
+        }
+        *seed = seed.wrapping_add(1);
+    }
+}
+
+fn update_death_fragments(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    mut fragments: Query<(Entity, &mut DeathFragment, &mut Transform, &mut Sprite)>,
+) {
+    let dt = real.delta_secs();
+    for (entity, mut fragment, mut transform, mut sprite) in &mut fragments {
+        fragment.age += dt;
+        let t = (fragment.age / fragment.ttl).clamp(0.0, 1.0);
+        transform.translation.x += fragment.velocity.x * dt;
+        transform.translation.y += fragment.velocity.y * dt;
+        // 重力下坠 + 阻力，碎片"砸下去"而不是飘走。
+        fragment.velocity.y -= 260.0 * dt;
+        fragment.velocity *= (-dt * 3.5).exp();
+        sprite.color = spark_color(fragment.color, t);
+        sprite.custom_size = Some(Vec2::splat((4.0 * (1.0 - t)).max(1.0)));
+        if fragment.age >= fragment.ttl {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
 /// 表现层反馈插件（只挂窗口版；headless 不需要相机/闪白）。
 pub struct FeedbackPlugin;
 
 impl Plugin for FeedbackPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<ScreenShake>().add_systems(
-            Update,
-            (
-                feed_screen_shake,
-                update_camera_shake,
-                feed_hit_flash,
-                update_hit_flash,
-                spawn_hit_sparks,
-                update_hit_sparks,
-            ),
-        );
+        app.init_resource::<ScreenShake>()
+            .add_message::<app_core::UnitDefeated>()
+            .add_systems(
+                Update,
+                (
+                    feed_screen_shake,
+                    update_camera_shake,
+                    feed_hit_flash,
+                    update_hit_flash,
+                    spawn_hit_sparks,
+                    update_hit_sparks,
+                    feed_death_burst,
+                    update_death_fragments,
+                ),
+            );
     }
 }
 
@@ -303,7 +396,10 @@ fn update_hit_flash(
 mod tests {
     use bevy::prelude::*;
 
-    use super::{CRIT_FLASH_SECS, HitFlash, SHAKE_MAX, ScreenShake, decay_strength, shake_offset};
+    use super::{
+        CRIT_FLASH_SECS, HitFlash, SHAKE_MAX, ScreenShake, death_fragment_velocity, decay_strength,
+        shake_offset,
+    };
 
     #[test]
     fn zero_strength_means_zero_offset() {
@@ -359,5 +455,16 @@ mod tests {
         .current_color()
         .to_srgba();
         assert!((faded.green - 1.0).abs() < 0.02, "结束接近正常白");
+    }
+
+    #[test]
+    fn death_fragments_fly_outward_and_differ_by_count() {
+        let a = death_fragment_velocity(0, 3, 10);
+        let b = death_fragment_velocity(5, 3, 10);
+        assert!(a.length() > 50.0 && b.length() > 50.0, "碎片要有初速");
+        assert_ne!(a, b, "不同索引方向不同");
+        // 碎片数不同 → 同一索引的角度不同（玩家死亡更密）。
+        let player = death_fragment_velocity(5, 3, 20);
+        assert_ne!(b, player);
     }
 }

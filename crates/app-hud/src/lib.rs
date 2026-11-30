@@ -26,6 +26,7 @@
 //!   `CombatLog` 里的中文由玩法写入，这里原样显示（M1 接受方块风险）。
 
 use bevy::prelude::*;
+use bevy::text::FontSize;
 use bevy::time::Fixed;
 
 use combat::Health;
@@ -55,6 +56,7 @@ pub struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HudAnim>()
+            .add_message::<app_core::UnitDefeated>()
             .add_systems(Startup, setup_hud)
             .add_systems(
                 Update,
@@ -68,6 +70,7 @@ impl Plugin for HudPlugin {
                     update_reaction_prompt,
                     update_combat_log,
                     update_wave_text,
+                    update_defeat_toast,
                     update_result_banner,
                     spawn_damage_texts,
                     update_floating_texts,
@@ -125,6 +128,13 @@ struct HudStatusText;
 #[derive(Component)]
 struct HudTargetText;
 
+/// 击倒提示（屏幕中央偏上，短促弹出后淡出）。
+#[derive(Component)]
+struct HudDefeatRoot;
+
+#[derive(Component)]
+struct HudDefeatText;
+
 /// HUD 动画状态（掉血残影）。
 #[derive(Resource, Debug, Default)]
 pub struct HudAnim {
@@ -136,6 +146,12 @@ pub struct HudAnim {
     pub ready_pulse: f32,
     /// 上一帧行动槽是否已满（用于检测上升沿）。
     pub was_ready: bool,
+    /// 击倒提示剩余时间（秒）。
+    pub defeat_toast: f32,
+    /// 上一帧的波次（用于检测换波）。
+    pub last_wave: u32,
+    /// 换波脉冲强度（1 → 0）。
+    pub wave_pulse: f32,
 }
 
 #[derive(Component)]
@@ -227,6 +243,7 @@ fn setup_hud(mut commands: Commands) {
             spawn_controls(root);
             spawn_wave_banner(root);
             spawn_result_banner(root);
+            spawn_defeat_toast(root);
         });
 }
 
@@ -544,6 +561,26 @@ fn spawn_wave_banner(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
+/// 屏幕中央偏上：击倒提示（默认隐藏，敌人阵亡时弹出）。
+fn spawn_defeat_toast(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(22.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            display: Display::None,
+            ..default()
+        },
+        HudDefeatRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((
+            label(32.0, Color::srgba(1.0, 0.86, 0.40, 0.0), ""),
+            HudDefeatText,
+        ));
+    });
+}
 /// 屏幕中央：CLEAR / DEFEATED（默认隐藏）。
 fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn((
@@ -1188,16 +1225,100 @@ fn update_combat_log(log: Option<Res<CombatLog>>, mut lines: Query<(&HudLogLine,
 }
 
 /// 顶部波次。
+/// 击倒提示总时长（秒）。
+pub const DEFEAT_TOAST_SECS: f32 = 1.1;
+/// 换波脉冲的衰减速度（每秒）。
+pub const WAVE_PULSE_DECAY: f32 = 1.6;
+
+/// 击倒提示的透明度（纯函数）：前 70% 保持不透明，最后淡出。
+pub fn defeat_toast_alpha(timer: f32) -> f32 {
+    let t = (timer / DEFEAT_TOAST_SECS).clamp(0.0, 1.0);
+    if t > 0.3 { 1.0 } else { t / 0.3 }
+}
+
+/// 击倒提示的字号（纯函数）：弹出瞬间放大，再回落到常驻字号。
+pub fn defeat_toast_size(timer: f32) -> f32 {
+    let pop = (timer / DEFEAT_TOAST_SECS).clamp(0.0, 1.0);
+    30.0 + 12.0 * pop
+}
+
+/// 换波时波次文字的颜色（纯函数）：脉冲期间闪金白，之后回到金色。
+pub fn wave_text_color(pulse: f32) -> Color {
+    let flash = 1.0 + 0.2 * (pulse * 20.0).sin().max(0.0) * pulse;
+    Color::srgb(flash.min(1.0), (0.78 + 0.18 * pulse).min(1.0), 0.32)
+}
+
 fn update_wave_text(
     arena: Option<Res<ArenaState>>,
-    mut texts: Query<&mut Text, With<HudWaveText>>,
+    real: Res<Time<Real>>,
+    mut anim: ResMut<HudAnim>,
+    mut texts: Query<(&mut Text, Option<&mut TextColor>), With<HudWaveText>>,
 ) {
     let Some(arena) = arena else {
         return;
     };
-    let value = format!("WAVE {} / {}", arena.wave.max(1), arena.total_waves.max(1));
-    for mut text in &mut texts {
+    let wave = arena.wave.max(1);
+    // 换波检测：新波次 → 触发一次脉冲（清波/开场时同样有感）。
+    if wave != anim.last_wave {
+        if anim.last_wave != 0 {
+            anim.wave_pulse = 1.0;
+        }
+        anim.last_wave = wave;
+    }
+    anim.wave_pulse = (anim.wave_pulse - WAVE_PULSE_DECAY * real.delta_secs()).max(0.0);
+    let color = wave_text_color(anim.wave_pulse);
+    let value = format!("WAVE {wave} / {}", arena.total_waves.max(1));
+    for (mut text, text_color) in &mut texts {
         set_text(&mut text, &value);
+        if let Some(mut text_color) = text_color
+            && text_color.0 != color
+        {
+            text_color.0 = color;
+        }
+    }
+}
+
+/// 敌人阵亡 → 屏幕中央弹"WOLF DEFEATED"，短促放大后淡出。
+fn update_defeat_toast(
+    real: Res<Time<Real>>,
+    mut anim: ResMut<HudAnim>,
+    mut defeated: MessageReader<app_core::UnitDefeated>,
+    mut roots: Query<&mut Node, With<HudDefeatRoot>>,
+    mut texts: Query<(&mut Text, &mut TextColor, &mut TextFont), With<HudDefeatText>>,
+) {
+    for event in defeated.read() {
+        // 玩家阵亡已有 DEFEATED 横幅，不重复弹。
+        if !event.hostile {
+            continue;
+        }
+        anim.defeat_toast = DEFEAT_TOAST_SECS;
+        for (mut text, _, _) in &mut texts {
+            set_text(
+                &mut text,
+                &format!("{} DEFEATED", event.name.to_uppercase()),
+            );
+        }
+    }
+    anim.defeat_toast = (anim.defeat_toast - real.delta_secs()).max(0.0);
+    let visible = anim.defeat_toast > 0.0;
+    for mut root in &mut roots {
+        let display = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    if !visible {
+        return;
+    }
+    let alpha = defeat_toast_alpha(anim.defeat_toast);
+    let size = defeat_toast_size(anim.defeat_toast);
+    for (_, mut color, mut font) in &mut texts {
+        color.0 = Color::srgba(1.0, 0.86, 0.40, alpha);
+        font.font_size = FontSize::Px(size);
     }
 }
 
@@ -1481,5 +1602,28 @@ mod tests {
         ] {
             assert!(skill_state_dims(state), "{state:?} 应显示为不可用");
         }
+    }
+
+    #[test]
+    fn defeat_toast_pops_then_fades() {
+        let start_size = defeat_toast_size(DEFEAT_TOAST_SECS);
+        let end_size = defeat_toast_size(0.0);
+        assert!(start_size > end_size, "弹出时应更大");
+        assert!((defeat_toast_alpha(DEFEAT_TOAST_SECS) - 1.0).abs() < 1e-3);
+        assert!(
+            defeat_toast_alpha(0.0) < 0.05,
+            "结束时接近透明，实际 {}",
+            defeat_toast_alpha(0.0)
+        );
+        // 前段保持不透明（先看清字再淡出）。
+        assert!((defeat_toast_alpha(DEFEAT_TOAST_SECS * 0.6) - 1.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn wave_text_flashes_bright_on_new_wave() {
+        let calm = wave_text_color(0.0);
+        let flash = wave_text_color(0.9);
+        assert_ne!(calm, flash, "换波瞬间应有闪白");
+        assert!(flash.to_srgba().green >= calm.to_srgba().green);
     }
 }
