@@ -3,13 +3,11 @@
 //! 分工（M1 可玩切片 §6）：
 //! - **权威状态全在 content**：位置 `Footprint`、生命 `Health`、施法 `CastState`、天赋实例 `TalentList`。
 //!   本文件只把 app 本地意图翻译成 content 消息，并在 content 结算后做观测（日志/胜负/暂停）。
-//! - 移动是**唯一入口**：玩家输入与 AI 都写 [`MoveRequest`]，由 [`apply_moves`] 统一校验
+//! - 移动是**唯一入口**：玩家输入与 AI 都写 [`MoveRequest`]，由 [`crate::move_action`] 统一校验
 //!   （体素 solid / 已占用格 / 场景边界 / 朝向）。
 //! - 暂停不在这里直接改时间：本文件只把"用户暂停（Esc）/ 反制威胁"写进
 //!   [`PauseReasons`]，由 `flow::apply_pause` 统一 pause/unpause（见 `调度与暂停规范-v1` §4.3）。
 //!   空格提交 `ReactChoice` 后先清掉威胁理由，让 content 的 `react_choice_system` 有机会消费。
-
-use std::collections::HashSet;
 
 use bevy::prelude::*;
 use combat::Health;
@@ -17,13 +15,13 @@ use content::combat::cast::{CastInterrupted, CastRequest, CastStarted};
 use content::combat::react::{CounterEvent, ReactWindow};
 use content::combat::systems::{ContentSet, DamageApplied};
 use content::combat::talent_instance::{CooldownRemaining, TalentList};
-use content::components::{Facing, Faction};
+use content::components::Faction;
 use content::loaders::talent_loader::TalentParts;
 use resource::{PoolView, PoolViewItem};
 use spatial::{Footprint, TilePos, chebyshev};
-use voxel::query::VoxelWorld;
 
 use crate::flow::PauseReasons;
+use crate::move_action::{expire_move_actions, spawn_move_actions};
 use app_core::display::{display_name, display_talent};
 use app_core::{ArenaState, CombatLog, Player};
 
@@ -140,7 +138,12 @@ impl Plugin for GameplayPlugin {
                 FixedUpdate,
                 (
                     select_nearest_system,
-                    (apply_moves, player_cast_intent_system).chain(),
+                    (
+                        spawn_move_actions,
+                        expire_move_actions,
+                        player_cast_intent_system,
+                    )
+                        .chain(),
                 )
                     .chain()
                     .in_set(AppSet::Move),
@@ -167,66 +170,6 @@ pub fn direction_toward(from: TilePos, to: TilePos) -> TilePos {
         TilePos::new(dx, 0)
     } else {
         TilePos::new(0, dy)
-    }
-}
-
-/// 统一移动入口：校验边界 / 体素 solid / 单位占用，更新 `Footprint` 与 `Facing`。
-fn apply_moves(
-    mut requests: MessageReader<MoveRequest>,
-    mut movers: Query<(Entity, &mut Footprint, Option<&mut Facing>)>,
-    world: Option<Res<VoxelWorld>>,
-    bounds: Option<Res<ArenaBounds>>,
-) {
-    if requests.is_empty() {
-        return;
-    }
-
-    // 先收集全部占用格（同一帧多单位移动时按顺序重新占位）。
-    let mut occupied: HashSet<TilePos> = HashSet::new();
-    for (_, footprint, _) in &movers {
-        occupied.insert(footprint.origin);
-    }
-
-    for request in requests.read() {
-        let Ok((_, mut footprint, facing)) = movers.get_mut(request.actor) else {
-            continue;
-        };
-        let (mut dx, mut dy) = (request.dir.x.clamp(-1, 1), request.dir.y.clamp(-1, 1));
-        // 一格一步：对角线收敛到主轴，避免一次移动两格。
-        if dx != 0 && dy != 0 {
-            if dx.abs() >= dy.abs() {
-                dy = 0;
-            } else {
-                dx = 0;
-            }
-        }
-        let from = footprint.origin;
-        let target = from.offset(dx, dy);
-        if target == from {
-            continue;
-        }
-        if bounds
-            .as_deref()
-            .is_some_and(|bounds| !bounds.contains(target))
-        {
-            continue;
-        }
-        if let Some(world) = world.as_deref() {
-            // 体素领域统一回答"这一格能不能走"（solid 与 liquid 都不可走）。
-            if !world.is_walkable(target) {
-                continue;
-            }
-        }
-        if occupied.contains(&target) {
-            continue;
-        }
-
-        occupied.remove(&from);
-        occupied.insert(target);
-        footprint.origin = target;
-        if let Some(mut facing) = facing {
-            *facing = Facing::towards(from, target);
-        }
     }
 }
 
