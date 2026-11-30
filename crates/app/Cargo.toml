@@ -25,6 +25,7 @@ content-asset = { path = "../content-asset" }
 resource = { path = "../resource" }
 rng = { path = "../rng" }
 spatial = { path = "../spatial" }
+timeline = { path = "../timeline" }
 value = { path = "../value" }
 voxel = { path = "../voxel" }
 

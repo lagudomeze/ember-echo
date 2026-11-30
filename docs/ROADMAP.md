@@ -17,7 +17,7 @@
 | 工作区测试 | 最近一次全量测量 **278 passed / 0 failed / 2 ignored**（2026-11-30，M2 action 实体化 + 决策槽暂停后） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
 | 内容配置 | 87 个 `.scn.json`（9 个领域 + 片段） | `data/**/*.scn.json` |
 | 代码规模 | 机制层 8 个 + 领域层 8 个 + 表现层 6 个 = 22 个工作区 crate（另 2 个验证 crate） | `Get-ChildItem crates/*/src -Recurse` |
-| 可玩切片 | 窗口 + headless 600 帧（`interrupts=2 paused_frames=10`） | `cargo run -p app -- --headless --frames 600` |
+| 可玩切片 | 窗口 + headless 两种模式：连续推进（`interrupts=2 paused_frames=10`）与半即时 `--stg`（`paused_frames=24 decisions=15 casts_started=15`） | `cargo run -p app -- --headless --frames 600 [--stg]` |
 | CI | fmt + clippy `-D warnings` + test | `.github/workflows/ci.yml` |
 
 > ⚠️ **测试数字只代表测量的那一刻**。**动手前先重跑一次**
@@ -195,7 +195,10 @@
 - [x] **action 实体化 S3（窗口版）**：`DecisionPausePlugin` 维护玩家 `DecisionSlot` ——
       有 action / 本帧意图 / `MOVE_ACTION_SECS` 移动窗口 → 填槽继续；空闲 → 清槽 →
       `PauseReasons.pc_slot_empty` 冻结。4 个单测（含"空闲冻结→意图解除→窗口结束再冻结"往返）
-- [ ] 后续：移动/冲锋做成真实 action 实体、行动槽速度 gauge、headless STG 脚本、AI 行动槽
+- [x] headless 半即时验收：`--headless --frames 600 --stg` 装 `DecisionPausePlugin`，
+      脚本在每个"槽空"决策点下一次意图；额外断言 `paused_frames>0 && casts_started>0 && damage_events>0`
+      （实测 `paused_frames=24 decisions=15 casts_started=15 damage_events=14`）
+- [ ] 后续：移动/冲锋做成真实 action 实体、行动槽速度 gauge、AI 行动槽
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0` ✅
@@ -260,4 +263,5 @@
 | 2026-11-30 | **M2 时间线收口**：反制窗口改绝对 `Duration` 并接入 `timeline::ExpiresAt`；新增 `docs/design/M2-action实体化-v1.md`（S1-S4 迁移切片） |
 | 2026-11-30 | **M2 action 实体化 S1/S2/S4**：`action::ActionOf` + `CastState` 迁到 action 实体；中断/反应/伤害打断/投射物/HUD/渲染/AI 全改查关系；274 tests 全绿 |
 | 2026-11-30 | **M2 S3 窗口版**：`DecisionPausePlugin` 让玩家空闲 → 槽空 → 冻结，意图/行动 → 填槽继续；278 tests 全绿 |
+| 2026-11-30 | **headless 半即时验收**：新增 `--stg` 模式（决策槽暂停 + 每决策点一次意图），额外断言暂停/施法/命中；实测 `paused_frames=24 decisions=15` |
 | 2026-11-30 | **分支合并收尾**：补合并 `origin/docs/combat-cheatsheet-review`（战斗小抄对照 review 文档，修复 main 上的悬空链接） |
