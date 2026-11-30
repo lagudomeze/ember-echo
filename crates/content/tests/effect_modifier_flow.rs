@@ -101,7 +101,7 @@ fn effect_modifiers_change_finals_until_expiry() {
         "战吼应至少 +3 护甲（力量提升也会通过派生公式加护甲）"
     );
 
-    // 持续 5s ≈ 300 步；到期后效果实体 despawn，修正随之移除。
+    // 持续 5s（强度 10000 vs 豁免 0 会被拉长）；到期后效果实体 despawn，修正随之移除。
     step_n(&mut world, &mut schedule, 330);
     assert_eq!(
         final_int::<Strength>(&world, unit),
@@ -169,6 +169,28 @@ fn warcry_data_loads() {
     let rally = effects.get(&effect).expect("rally effect 应已加载");
     assert_eq!(rally.modifiers.len(), 2, "战吼效果应有两条属性修正");
     assert_eq!(rally.modifiers[0].stat, "strength");
+
+    // 破甲用 `tick.kind = stat_modifier` 表达（单一修正型效果）。
+    let sunder: Handle<EffectAsset> = server.load("effects/sunder.effect.scn.json");
+    let started = Instant::now();
+    while !server.is_loaded_with_dependencies(&sunder) {
+        app.update();
+        assert!(started.elapsed() < Duration::from_secs(10), "破甲加载超时");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let sunder = app
+        .world()
+        .resource::<Assets<EffectAsset>>()
+        .get(&sunder)
+        .expect("sunder effect 应已加载");
+    match &sunder.tick {
+        EffectTick::StatModifier { stat, op, value } => {
+            assert_eq!(stat, "armor");
+            assert_eq!(*op, ModifierOp::Mul);
+            assert!((*value - 0.75).abs() < 1e-6);
+        }
+        other => panic!("破甲应是 StatModifier tick，实际 {other:?}"),
+    }
 }
 
 /// 自施法链路：`CastRequest` → talent `self` 目标 → 施加 rally → 属性修正生效。
@@ -246,5 +268,63 @@ fn self_cast_warcry_buffs_caster_end_to_end() {
         final_int::<Strength>(&world, unit),
         base_strength + 2,
         "战吼应立刻 +2 力量"
+    );
+}
+
+/// `tick.kind = stat_modifier`：单一修正型效果，存续期内提供 `Adjust<T>`。
+#[test]
+fn stat_modifier_tick_changes_finals_until_expiry() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let unit = attributes::spawn_block(
+        &mut world,
+        AttributesProps::default(),
+        CombatStats::default(),
+    );
+    world.entity_mut(unit).insert(Effects::default());
+    step(&mut world, &mut schedule);
+    let base_armor = final_int::<Armor>(&world, unit);
+
+    // 破甲：×0.75 护甲，叠加两层 = ×0.5625（按层复合，不是线性 ×1.5）。
+    let sunder = world
+        .resource_mut::<Assets<EffectAsset>>()
+        .add(EffectAsset {
+            id: "sunder".into(),
+            name: "破甲".into(),
+            tick: EffectTick::StatModifier {
+                stat: "armor".into(),
+                op: ModifierOp::Mul,
+                value: 0.75,
+            },
+            stacking: Stacking::Stack,
+            max_stacks: 3,
+            duration: 4.0,
+            modifiers: vec![],
+            consumed_by: None,
+        });
+    world.write_message(ApplyEffect {
+        target: unit,
+        effect: sunder,
+        stacks: 2,
+        power: Milli::from_int(10_000),
+        kind: PowerKind::Physical,
+    });
+    step_n(&mut world, &mut schedule, 2);
+
+    let expected = (base_armor as f32 * 0.75 * 0.75) as i32;
+    let actual = final_int::<Armor>(&world, unit);
+    assert!(
+        (actual - expected).abs() <= 1,
+        "两层破甲应 ×0.5625（期望约 {expected}，实际 {actual}）"
+    );
+    assert!(actual < base_armor, "破甲应降低护甲");
+
+    // 到期还原（强度 10000 vs 豁免 0 会把时长拉长，多走一些步数）。
+    step_n(&mut world, &mut schedule, 900);
+    step(&mut world, &mut schedule);
+    assert_eq!(
+        final_int::<Armor>(&world, unit),
+        base_armor,
+        "到期后护甲应还原"
     );
 }
