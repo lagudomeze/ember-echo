@@ -39,9 +39,9 @@ use crate::loaders::object_loader::{ObjectAsset, ObjectLoader};
 use crate::loaders::talent_loader::TalentLoader;
 use crate::loaders::variant_loader::{VariantAsset, VariantLoader};
 use crate::voxel::loader::{VoxelAsset, VoxelLoader};
-use prototype::action::{Due, collect_due};
 use prototype::random::Random;
-use prototype::time::expire_deadlines;
+use timeline::expire_deadlines;
+use timeline::{Due, collect_due};
 
 /// 配置化内容层插件。
 #[derive(Default)]

@@ -23,7 +23,7 @@ use content::resource::PoolView;
 use content::vitals::Health;
 use content::voxel::query::VoxelWorld;
 use prototype::random::{Chance, Random};
-use prototype::spatial::{Footprint, TilePos, chebyshev};
+use spatial::{Footprint, TilePos, chebyshev};
 
 use crate::Player;
 use crate::gameplay::{AppSet, ArenaBounds, Dead, MoveRequest, direction_toward};

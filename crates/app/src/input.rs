@@ -15,7 +15,7 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use content::combat::react::{ReactChoice, ReactWindow};
-use prototype::spatial::TilePos;
+use spatial::TilePos;
 
 use crate::Player;
 use crate::gameplay::{

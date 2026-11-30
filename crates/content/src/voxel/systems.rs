@@ -19,7 +19,7 @@
 //! **本文件不引用 combat / crafting 的任何类型。**
 
 use bevy::prelude::*;
-use prototype::spatial::TilePos;
+use spatial::TilePos;
 
 use crate::voxel::loader::VoxelAsset;
 use crate::voxel::query::VoxelWorld;

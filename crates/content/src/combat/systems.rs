@@ -24,12 +24,12 @@ use bevy::asset::Handle;
 use bevy::ecs::message::message_update_system;
 use bevy::prelude::*;
 use bevy::time::Fixed;
-use prototype::action::{Deadline, Due, collect_due};
 use prototype::combat::Potency;
 use prototype::random::{Chance, Random};
-use prototype::spatial::{Footprint, chebyshev};
-use prototype::time::{Expired, ExpiresAt, expire_deadlines};
 use prototype::value::{Factor, Value};
+use spatial::{Footprint, chebyshev};
+use timeline::{Deadline, Due, collect_due};
+use timeline::{Expired, ExpiresAt, expire_deadlines};
 
 use crate::attributes::Level;
 use crate::combat::cast::{
@@ -244,7 +244,7 @@ pub fn cast_start_system(
         let windup_end = now.saturating_add(state.windup);
         commands
             .entity(request.actor)
-            .insert((state, Deadline(windup_end)));
+            .insert((state, Deadline::at(windup_end)));
         started.write(CastStarted {
             actor: request.actor,
             talent: request.talent,
@@ -421,7 +421,7 @@ pub fn cast_tick_system(
             };
 
             if let Some(next) = next {
-                commands.entity(*entity).insert(Deadline(next));
+                commands.entity(*entity).insert(Deadline::at(next));
                 break;
             }
         }
@@ -1179,7 +1179,7 @@ pub fn cleanup_expired_effects(
 /// 建一个只含内容层基础资源的世界（测试/回放用）。
 pub fn build_world() -> World {
     let mut world = World::new();
-    world.insert_resource(prototype::time::fixed_clock());
+    world.insert_resource(timeline::fixed_clock());
     world.insert_resource(Time::<Virtual>::default());
     world.insert_resource(Random::from_seed(0xE6E0_0001));
     world.insert_resource(Due::default());
@@ -1214,7 +1214,7 @@ pub fn build_schedule() -> Schedule {
             ContentSet::Vitals,
             ContentSet::TalentRuntime,
             ContentSet::CastStart,
-            // `collect_due` 放在 `CastStart` 之后：本步新建的 `Deadline(now)`
+            // `collect_due` 放在 `CastStart` 之后：本步新建的 `Deadline::at(now)`
             // （零时长技能）能在同一步被收集，行为与"起手即结算"一致。
             ContentSet::Due,
             ContentSet::React,

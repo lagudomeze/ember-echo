@@ -7,9 +7,9 @@
 //!
 //! 时间全部由 `prototype` 的机制表达，不再自己数秒：
 //!
-//! - **到期**用 [`prototype::time::ExpiresAt`]：绝对时刻，`expire_deadlines` 打 `Expired`，
+//! - **到期**用 [`timeline::ExpiresAt`]：绝对时刻，`expire_deadlines` 打 `Expired`，
 //!   再由清理系统 despawn；
-//! - **周期 tick** 用 [`prototype::action::Deadline`]：绝对时刻，`collect_due` 统一排队。
+//! - **周期 tick** 用 [`timeline::Deadline`]：绝对时刻，`collect_due` 统一排队。
 //!
 //! 这样可以有多个效果各自独立地到期与 tick，又不共享一个倒计时字段。
 //! 旧实现把效果存在目标实体的 `Vec<StatusEntry>` 里，用 `remaining -= dt` 与

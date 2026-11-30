@@ -266,6 +266,7 @@ dependencies = [
  "bevy",
  "content",
  "prototype",
+ "spatial",
 ]
 
 [[package]]
@@ -2280,6 +2281,8 @@ dependencies = [
  "rng",
  "serde",
  "serde_json",
+ "spatial",
+ "timeline",
  "value",
 ]
 
@@ -2357,6 +2360,8 @@ dependencies = [
  "prototype",
  "serde",
  "serde_json",
+ "spatial",
+ "timeline",
 ]
 
 [[package]]
@@ -4763,6 +4768,8 @@ dependencies = [
  "bevy_ecs",
  "bevy_time",
  "rand",
+ "spatial",
+ "timeline",
  "variadics_please",
 ]
 
@@ -5347,6 +5354,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "spatial"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+]
+
+[[package]]
 name = "spin"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5557,6 +5571,14 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_regex",
+]
+
+[[package]]
+name = "timeline"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_time",
 ]
 
 [[package]]

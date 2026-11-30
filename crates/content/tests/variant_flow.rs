@@ -21,7 +21,7 @@ use content::loaders::talent_loader::{
 use content::loaders::variant_loader::VariantAsset;
 use content::resource::Current;
 use content::vitals::{Health, fixed_health};
-use prototype::spatial::{Footprint, TilePos};
+use spatial::{Footprint, TilePos};
 
 // ---------------------------------------------------------------------------
 // 脚手架

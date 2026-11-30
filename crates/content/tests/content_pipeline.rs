@@ -41,7 +41,7 @@ use content::voxel::loader::{VoxelAsset, VoxelLoader, VoxelMaterialClass};
 use content::voxel::query::VoxelWorld;
 use content::voxel::systems::VoxelSource;
 use prototype::base::Final;
-use prototype::spatial::TilePos;
+use spatial::TilePos;
 
 // ---------------------------------------------------------------------------
 // 测试基础设施

@@ -21,7 +21,7 @@ use content::loaders::talent_loader::{
     TalentKindComp, TalentLevels, TalentLevelsComp, TalentTargeting, TalentTiming, TargetingSpec,
 };
 use content::vitals::{fixed_health, fixed_mana, fixed_stamina};
-use prototype::spatial::{Footprint, TilePos};
+use spatial::{Footprint, TilePos};
 
 // ---------------------------------------------------------------------------
 // 脚手架

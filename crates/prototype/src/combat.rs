@@ -49,8 +49,8 @@ use bevy_ecs::prelude::{Added, Commands, Query, Res};
 use bevy_time::{Fixed, Time};
 
 use crate::random::Chance;
-use crate::time::ExpiresAt;
 use crate::value::{Factor, Value};
+use timeline::ExpiresAt;
 
 // ---------------------------------------------------------------------------
 // 对抗检定
@@ -428,7 +428,7 @@ mod tests {
     #[test]
     fn duration_system_writes_expires_at() {
         let mut world = World::new();
-        world.insert_resource(crate::time::fixed_clock());
+        world.insert_resource(timeline::fixed_clock());
         // 模拟时间推进到 100ms
         for _ in 0..6 {
             let step = world.resource::<Time<Fixed>>().timestep();
@@ -453,7 +453,7 @@ mod tests {
     #[test]
     fn duration_system_does_not_touch_entities_without_factor() {
         let mut world = World::new();
-        world.insert_resource(crate::time::fixed_clock());
+        world.insert_resource(timeline::fixed_clock());
         let entity = world.spawn_empty().id();
 
         let mut schedule = Schedule::default();

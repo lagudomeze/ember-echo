@@ -25,7 +25,7 @@ use content::voxel::query::VoxelWorld;
 use content::voxel::systems::{
     VoxelDamageRequest, VoxelDamaged, VoxelDestroyed, VoxelSource, register_voxel_systems,
 };
-use prototype::spatial::TilePos;
+use spatial::TilePos;
 
 // =============================================================================
 // 0. 测试基础设施

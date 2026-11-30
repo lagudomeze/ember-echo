@@ -10,12 +10,11 @@
 //! | ② 值 | [`value`] | `Value` / `Factor` / `Bounds`、四种修正、`Accumulator`、属性规格 |
 //! | ②′ 数据组件 | [`base`] | `Raw<T>` / `Final<T>` / `Adjust<T>` |
 //! | ②″ 数值视图 | [`util`] | `Computeable` / `Adjusts` / `ComputedMut`（QueryData 组合） |
-//! | ③ 时 | [`time`] | `ExpiresAt` / `Expired` / `expire_deadlines`（Bevy `Time<Fixed>` 固定步长） |
-//! | ④ 位 | [`spatial`] | `TilePos` / `Shape` / `Footprint` / 视线 |
 //! | ⑤ 属 | [`relationship`] | `restore_empty` 钩子 + `EntityIter` / `RelationFilter`（关系组枚举与变更过滤） |
 //! | ⑥ 机 | [`random`] | `Random` / `Dice` / `Chance` |
-//! | ⑧ 动作 | [`action`] | `Deadline` / `DecisionSlot` / 到期扫描 / 槽位空即暂停 |
 //! | 战斗判定 | [`combat`] | `Contest` / `Potency` / `ScaledDuration` / `Falloff` |
+//!
+//! 已迁出的机制：空间 → [`spatial`]，时间/到期/决策槽 → [`timeline`]（本 crate 不再定义）。
 //!
 //! ## 约束
 //!
@@ -24,39 +23,39 @@
 //! - **不定义游戏内容**：语义类型（命中/闪避/强度/豁免）、具体规则类型、
 //!   每种效果多久——全部由上层实现。
 //! - 逻辑不用浮点：所有中间计算走 [`value::Value`]（1.0 = 1000）。
+//!
+//! > 迁移期说明：本 crate 正在被拆空，机制逐块迁到 `value` / `adjust` / `recompute` /
+//! > `resource` / `rng` / `spatial` / `timeline` / `contest`；新代码不要写进这里。
 
 pub use bevy_ecs as __bevy_ecs;
-pub mod action;
 pub mod combat;
 pub mod random;
 pub mod relationship;
-pub mod spatial;
-pub mod time;
 pub mod value;
 
 pub mod base;
 pub mod util;
 
+/// 空间机制已迁到独立 crate [`spatial`]，这里保留路径兼容旧调用点。
+pub use spatial;
+/// 时间机制已迁到独立 crate [`timeline`]，这里保留路径兼容旧调用点。
+pub use timeline;
+
 /// 常用导出。
 pub mod prelude {
-    pub use crate::action::{
-        Deadline, DecisionSlot, Due, SimFlow, collect_due, is_advancing, pause_when_slot_empty,
-        resume,
-    };
     pub use crate::base::{Adjust, Final, Raw};
     pub use crate::combat::{
         Contest, DurationFactor, Falloff, Potency, ScaledDuration, apply_scaled_durations,
     };
     pub use crate::random::{Chance, Dice, DiceStats, Random};
     pub use crate::relationship::{EntityIter, RelationFilter, restore_empty};
-    pub use crate::spatial::{Footprint, Shape, TilePos, chebyshev, line_of_sight, manhattan};
-    pub use crate::time::{DEFAULT_SIM_HZ, Expired, ExpiresAt, expire_deadlines, fixed_clock};
     pub use crate::util::{Adjusts, AdjustsMut, Computeable, ComputedFilter, ComputedMut};
     pub use crate::value::{
         Accumulator, AccumulatorDefaultSpec, AccumulatorSpec, AttributeSpec, Bounds, Factor, Flat,
         Increased, Modifier, More, Set, Value,
     };
     pub use bevy_time::{Fixed, Real, Time, Virtual};
+    pub use spatial::{Footprint, Shape, TilePos, chebyshev, line_of_sight, manhattan};
 }
 
 pub use prelude::*;
@@ -67,6 +66,7 @@ mod integration {
 
     use crate::prelude::*;
     use bevy_ecs::prelude::*;
+    use timeline::{Expired, ExpiresAt, expire_deadlines, fixed_clock};
 
     #[test]
     fn deadlines_are_usable_without_game_layer() {

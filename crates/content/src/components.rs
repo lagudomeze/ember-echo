@@ -333,16 +333,12 @@ impl Facing {
         Self { dx, dy }
     }
 
-    pub fn towards(from: prototype::spatial::TilePos, to: prototype::spatial::TilePos) -> Self {
+    pub fn towards(from: spatial::TilePos, to: spatial::TilePos) -> Self {
         Self::new((to.x - from.x).signum(), (to.y - from.y).signum())
     }
 
     /// 攻击者是否在正面 180° 内。
-    pub fn is_front(
-        self,
-        defender: prototype::spatial::TilePos,
-        attacker: prototype::spatial::TilePos,
-    ) -> bool {
+    pub fn is_front(self, defender: spatial::TilePos, attacker: spatial::TilePos) -> bool {
         let dx = (attacker.x - defender.x).signum();
         let dy = (attacker.y - defender.y).signum();
         self.dx * dx + self.dy * dy >= 0

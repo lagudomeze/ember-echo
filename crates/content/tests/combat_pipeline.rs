@@ -21,8 +21,8 @@ use content::loaders::talent_loader::{
 };
 use content::resource::Current;
 use content::vitals::{Health, fixed_health};
-use prototype::spatial::{Footprint, TilePos};
 use prototype::value::Factor;
+use spatial::{Footprint, TilePos};
 
 // ---------------------------------------------------------------------------
 // 纯伤害阶段测试
