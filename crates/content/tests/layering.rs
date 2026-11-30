@@ -109,59 +109,44 @@ fn production_source(path: &Path) -> Option<String> {
 const DOMAIN_ENUMS: &[(&str, &[&str])] = &[
     (
         "TalentKind",
-        &[
-            "content/src/loaders/talent_loader.rs",
-            "content/src/combat/systems.rs",
-        ],
+        &["talent/src/lib.rs", "combat-rules/src/combat/systems.rs"],
     ),
-    ("ScalingCurve", &["content/src/loaders/talent_loader.rs"]),
+    ("ScalingCurve", &["talent/src/lib.rs"]),
     (
         "InterruptClass",
-        &[
-            "content/src/loaders/talent_loader.rs",
-            "content/src/combat/interrupt.rs",
-        ],
+        &["talent/src/lib.rs", "combat-rules/src/combat/interrupt.rs"],
     ),
     (
         "ReactKind",
-        &[
-            "content/src/loaders/talent_loader.rs",
-            "content/src/combat/systems.rs",
-        ],
+        &["talent/src/lib.rs", "combat-rules/src/combat/systems.rs"],
     ),
     (
         "TargetShape",
-        &[
-            "content/src/loaders/talent_loader.rs",
-            "content/src/combat/projectile.rs",
-        ],
+        &["talent/src/lib.rs", "combat-rules/src/combat/projectile.rs"],
     ),
     (
         "ProjectileBehavior",
-        &[
-            "content/src/loaders/talent_loader.rs",
-            "content/src/combat/projectile.rs",
-        ],
+        &["talent/src/lib.rs", "combat-rules/src/combat/projectile.rs"],
     ),
     (
         "EffectTick",
         &[
             "content-data/src/loaders/effect_loader.rs",
-            "content/src/combat/effect_runtime.rs",
+            "combat-rules/src/combat/effect_runtime.rs",
         ],
     ),
     (
         "Stacking",
         &[
             "content-data/src/loaders/effect_loader.rs",
-            "content/src/combat/effect_runtime.rs",
+            "combat-rules/src/combat/effect_runtime.rs",
         ],
     ),
     (
         "AmountKind",
         &[
             "content-data/src/loaders/effect_loader.rs",
-            "content/src/combat/effect_runtime.rs",
+            "combat-rules/src/combat/effect_runtime.rs",
         ],
     ),
     ("ObjectKind", &["content-data/src/loaders/object_loader.rs"]),
@@ -354,6 +339,11 @@ fn domain_leaf_crates_only_depend_downwards() {
         ),
         ("content-asset", &[]),
         ("content-data", &["content-asset"]),
+        ("talent", &["combat", "content-asset", "content-data"]),
+        (
+            "combat-rules",
+            &["combat", "content-asset", "content-data", "talent", "voxel"],
+        ),
         ("crafting", &["combat", "content-asset", "content-data"]),
         ("voxel", &["content-asset"]),
     ];

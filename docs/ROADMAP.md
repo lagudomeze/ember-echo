@@ -179,17 +179,17 @@
 - [ ] 接上决策槽（`DecisionSlot` + `SimFlow` + 暂停）：槽空 → 暂停 → 下意图 → 继续
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0`
 
-### P3-P4 · content / app 拆包
+### P3-P4 · content / app 拆包 ✅
 
 - [x] app 拆 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`；
       `app` 只剩装配 + `main` + headless（449 行）
-- [x] content 拆 `content-asset` / `voxel` / `content-data` / `crafting`
-      （`content` 14.4k → 4.6k 行）
-- [ ] content 继续拆 `combat-rules` + `talent/npc` loader、`content` 收到 < 1k 行
-- **出口**：各小 crate 能单独 `cargo test -p`；headless 600 帧仍通过 ✅
+- [x] content 拆 `content-asset` / `content-data` / `talent` / `voxel` / `crafting` /
+      `combat-rules`（`content` 14.4k → **482 行**，只剩 NPC loader + `ContentPlugin` 装配）
+- [x] 各小 crate 能单独 `cargo test -p`；headless 600 帧通过
+- 出口：✅ `content` < 1k、`app` < 500；D33 领域/表现层拆分全部完成
 
-> 表现层已先拆完（P4）；content 的剩余拆分需要先断开 `loaders ↔ 运行时组件` 循环
-> （下一步：把 `talent_loader` 里的运行时组件拆出到领域 crate，loader 只留 scene 构造）。
+> 剩余 P2 的"i32 战斗管线 → Milli"与"决策槽暂停"属于行为级重构（M2），
+> 不影响 crate 边界；已在 ROADMAP §4 P2 单独跟踪。
 
 
 ---
@@ -229,3 +229,4 @@
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第二批**：拆出 `content-data`（纯 schema+loader）与 `crafting`；`Level` 收口到 `combat`；content 6810 → 4569 行 |
+| 2026-11-30 | **P3 完成**：拆出 `talent` 与 `combat-rules`；content 4569 → **482 行**（只剩 NPC loader + 组合插件） |

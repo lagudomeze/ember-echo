@@ -1,0 +1,22 @@
+[package]
+name = "talent"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "天赋领域：配置 schema、运行时组件（TalentParts）与 ScenePatch loader"
+
+[dependencies]
+bevy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+combat = { path = "../combat" }
+content-asset = { path = "../content-asset" }
+content-data = { path = "../content-data" }
+resource = { path = "../resource" }
+value = { path = "../value" }
+
+[lints]
+workspace = true

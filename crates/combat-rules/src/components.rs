@@ -10,9 +10,9 @@ use bevy::prelude::*;
 use bevy::scene::SceneComponent;
 use serde::Deserialize;
 
-use crate::loaders::ai_loader::AiProfileAsset;
-use crate::loaders::damage_loader::PowerKind;
-use crate::loaders::object_loader::ObjectAsset;
+use content_data::loaders::ai_loader::AiProfileAsset;
+use content_data::loaders::damage_loader::PowerKind;
+use content_data::loaders::object_loader::ObjectAsset;
 
 // ---------------------------------------------------------------------------
 // 生命 / 属性 / 阵营

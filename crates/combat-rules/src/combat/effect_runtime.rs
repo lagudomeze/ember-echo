@@ -13,8 +13,8 @@ use contest::Potency;
 use value::{Factor, Milli};
 
 use crate::effects::StackRule;
-use crate::loaders::damage_loader::DamageTypeAsset;
-use crate::loaders::effect_loader::{AmountKind, EffectAsset, EffectTick, Stacking};
+use content_data::loaders::damage_loader::DamageTypeAsset;
+use content_data::loaders::effect_loader::{AmountKind, EffectAsset, EffectTick, Stacking};
 
 /// 一次状态 tick 产生的结果。
 #[derive(Debug, Clone)]
