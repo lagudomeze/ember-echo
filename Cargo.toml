@@ -19,7 +19,11 @@ bevy_app = "0.20"
 bevy_scene = "0.20"
 bevy_asset = "0.20"
 bevy_reflect = "0.20"
-bevy = "0.20"
+# app / content 需要完整 Bevy；test_tiled 另需 debug 面板与 dev tools
+bevy = { version = "0.20", features = ["debug", "bevy_dev_tools", "render_dev_tools"] }
+# test_tiled：Tiled 等距地图加载（crates/test_tiled 专用）
+bevy_ecs_tiled = { version = "0.15", features = ["debug"] }
+
 # 随机：rand 的标准实现（Bevy 本体不带 RNG，生态 bevy_rand 也是包它）
 rand = { version = "0.10", default-features = false, features = ["std", "std_rng"] }
 variadics_please = "2"
