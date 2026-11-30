@@ -29,6 +29,10 @@
     `app`（插件装配 + `main` + headless，约 450 行）。
   - 兼容期路径（`content::combat` / `content::attributes` 等）经 re-export 仍可用；
     **新代码直接依赖新 crate**，不要再往 `content` 里加模块。
+- **分支卫生**：PR / 分支合并进 `main` 后**立即删除远端分支**
+  （`git push origin --delete <branch>`）、`git fetch --prune` 清 tracking ref，
+  并移除对应 worktree；本地只保留 `main`、M2 参考 `backup/combat-v0-slice-b32e0fc`
+  与明确要留的 WIP 分支。
 - **机制层小 crate 里有的直接用**；不够就改小 crate，不许在业务层另写一份。
   新逻辑不再有 `prototype` 这个落点（已删除），旧文档里提到它的地方按历史口径读。
 - 数据驱动：数值与内容写在 `data/**.scn.json`，Rust 里只写规则与结构；配置是**内容输入**，
