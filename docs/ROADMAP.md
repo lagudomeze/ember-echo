@@ -183,11 +183,13 @@
 
 - [x] app 拆 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`；
       `app` 只剩装配 + `main` + headless（449 行）
-- [x] content 拆 `content-asset` / `voxel`（`content` 14.4k → 6.8k 行）
-- [ ] content 继续拆 `content-data` / `crafting` / `combat-rules`（`content` < 1k 行）
+- [x] content 拆 `content-asset` / `voxel` / `content-data` / `crafting`
+      （`content` 14.4k → 4.6k 行）
+- [ ] content 继续拆 `combat-rules` + `talent/npc` loader、`content` 收到 < 1k 行
 - **出口**：各小 crate 能单独 `cargo test -p`；headless 600 帧仍通过 ✅
 
-> 表现层排在战斗规则之后——先把规则跑通，再决定渲染怎么拆。
+> 表现层已先拆完（P4）；content 的剩余拆分需要先断开 `loaders ↔ 运行时组件` 循环
+> （下一步：把 `talent_loader` 里的运行时组件拆出到领域 crate，loader 只留 scene 构造）。
 
 
 ---
@@ -226,3 +228,4 @@
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |
+| 2026-11-30 | **P3 第二批**：拆出 `content-data`（纯 schema+loader）与 `crafting`；`Level` 收口到 `combat`；content 6810 → 4569 行 |

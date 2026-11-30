@@ -25,7 +25,9 @@
 │   # ---- 领域层：一条规则/一个职责一个 crate ----
 │   ├── combat/          # 六主属性 → 九派生、三池、动作槽、Effect trait 家族
 │   ├── content-asset/   # 内容资产机械工具：JSON、include 合并、Scene/Bundle 组合
+│   ├── content-data/    # 纯配置 schema + 领域 loader（ai/damage/object/effect/variant）
 │   ├── voxel/           # 体素资产/查询/破坏（自带 VoxelPlugin）
+│   ├── crafting/        # 配方/工作台资产、背包组件、制造系统
 │   ├── content/         # 内容组合根：data/ 资产 + 领域 loader + 战斗/制造接线
 │   # ---- 表现层：一种职责一个 crate ----
 │   ├── app-core/        # 共享状态、调度 Set、格→世界坐标、显示名
