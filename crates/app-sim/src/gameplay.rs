@@ -5,13 +5,13 @@
 //!   本文件只把 app 本地意图翻译成 content 消息，并在 content 结算后做观测（日志/胜负/暂停）。
 //! - 移动是**唯一入口**：玩家输入与 AI 都写 [`MoveRequest`]，由 [`apply_moves`] 统一校验
 //!   （体素 solid / 已占用格 / 场景边界 / 朝向）。
-//! - 反应暂停用 `Time<Virtual>::pause()` 冻结整个固定步长世界；空格提交 `ReactChoice` 后
-//!   先解除暂停，让 content 的 `react_choice_system` 有机会消费它（否则会死锁在暂停里）。
+//! - 暂停不在这里直接改时间：本文件只把"用户暂停（Esc）/ 反制威胁"写进
+//!   [`PauseReasons`]，由 `flow::apply_pause` 统一 pause/unpause（见 `调度与暂停规范-v1` §4.3）。
+//!   空格提交 `ReactChoice` 后先清掉威胁理由，让 content 的 `react_choice_system` 有机会消费。
 
 use std::collections::HashSet;
 
 use bevy::prelude::*;
-use bevy::time::Virtual;
 use combat::Health;
 use content::combat::cast::{CastInterrupted, CastRequest, CastStarted};
 use content::combat::react::{CounterEvent, ReactWindow};
@@ -23,6 +23,7 @@ use resource::{PoolView, PoolViewItem};
 use spatial::{Footprint, TilePos, chebyshev};
 use voxel::query::VoxelWorld;
 
+use crate::flow::PauseReasons;
 use app_core::display::{display_name, display_talent};
 use app_core::{ArenaState, CombatLog, Player};
 
@@ -91,12 +92,6 @@ pub struct Selection {
     pub selected: Option<Entity>,
 }
 
-/// 暂停状态：手动暂停（Esc）与反应窗口暂停分离，互不覆盖。
-#[derive(Resource, Debug, Default)]
-pub struct PauseState {
-    pub manual: bool,
-}
-
 /// 场景可移动边界（由 scene 在体素装载后按格子包围盒写入）。
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArenaBounds {
@@ -127,7 +122,6 @@ pub struct GameplayPlugin;
 impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Selection>()
-            .init_resource::<PauseState>()
             .add_message::<MoveRequest>()
             .add_message::<PlayerCastIntent>()
             .add_message::<PlayerReactIntent>()
@@ -141,7 +135,7 @@ impl Plugin for GameplayPlugin {
                     .before(ContentSet::CastStart),
             )
             .configure_sets(FixedUpdate, AppSet::Observe.after(ContentSet::Cooldown))
-            .add_systems(Update, pause_control_system.in_set(AppSet::Pause))
+            .add_systems(Update, collect_pause_reasons.in_set(AppSet::Pause))
             .add_systems(
                 FixedUpdate,
                 (
@@ -343,17 +337,19 @@ fn player_cast_intent_system(
 }
 
 // ---------------------------------------------------------------------------
-// 反应窗口暂停
+// 暂停原因采集（用户 / 反制威胁）
 // ---------------------------------------------------------------------------
 
-/// 反应窗口出现 → 暂停整个固定步长世界；提交选择 → 先解除暂停再让 content 消费。
+/// 采集"用户暂停（Esc）"与"反制威胁窗口"两类理由，写进 [`PauseReasons`]。
+///
+/// **不直接碰 `Time<Virtual>`**：暂停的唯一执行点是 `flow::apply_pause`，
+/// 这样三类暂停理由不会互相覆盖（调度与暂停规范 §4.3）。
 #[expect(
     clippy::too_many_arguments,
-    reason = "暂停控制要同时观察玩家/反应窗口/竞技场状态"
+    reason = "暂停原因要同时观察玩家/反应窗口/竞技场状态"
 )]
-fn pause_control_system(
-    mut time: ResMut<Time<Virtual>>,
-    mut pause: ResMut<PauseState>,
+pub(crate) fn collect_pause_reasons(
+    mut reasons: ResMut<PauseReasons>,
     mut toggles: MessageReader<TogglePause>,
     mut react_intents: MessageReader<PlayerReactIntent>,
     players: Query<Entity, With<Player>>,
@@ -363,26 +359,16 @@ fn pause_control_system(
     mut commands: Commands,
 ) {
     for _ in toggles.read() {
-        pause.manual = !pause.manual;
+        reasons.user = !reasons.user;
     }
 
     let Ok(actor) = players.single() else {
-        if time.is_paused() {
-            time.unpause();
-        }
+        reasons.threat = false;
         return;
     };
 
-    // 本帧提交了反应选择：打标记并解除暂停，让 content 的 react_choice_system 能跑。
-    let chosen_now = {
-        let mut chosen = false;
-        for intent in react_intents.read() {
-            if intent.actor == actor {
-                chosen = true;
-            }
-        }
-        chosen
-    };
+    // 本帧提交了反应选择：打标记，让 content 的 react_choice_system 能在解除暂停后消费。
+    let chosen_now = react_intents.read().any(|intent| intent.actor == actor);
     if chosen_now {
         commands.entity(actor).insert(ReactResolved);
     }
@@ -395,14 +381,9 @@ fn pause_control_system(
 
     let finished = arena.cleared || arena.failed;
     if finished {
-        pause.manual = false;
+        reasons.user = false;
     }
-    let desired = !finished && (pause.manual || (has_window && !is_resolved));
-    if desired && !time.is_paused() {
-        time.pause();
-    } else if !desired && time.is_paused() {
-        time.unpause();
-    }
+    reasons.threat = !finished && has_window && !is_resolved;
 }
 
 // ---------------------------------------------------------------------------

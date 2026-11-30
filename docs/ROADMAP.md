@@ -183,7 +183,9 @@
 - [x] `Final<T>` 直读：删除 `CombatStats` 派生字段快照，伤害/效果系统从 `DerivedView`
       现场读 `Final<Accuracy/Evasion/Armor/三系强度/三系豁免>`；组件只剩旋钮
 - [x] 决策槽机制接线：`SimFlowPlugin` 把 `DecisionSlot` 空槽 → `Time<Virtual>` 暂停、
-      填槽 + `timeline::resume` → 继续推进接进 `LogicPlugin`（3 个单测覆盖）
+      填槽 → 继续推进接进 `LogicPlugin`
+- [x] 暂停原因统一：`PauseReasons { user, pc_slot_empty, threat }` + `apply_pause`
+      单点 pause/unpause；用户暂停、反制窗口、决策槽不再互相覆盖（5 个单测）
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0` ✅
@@ -244,4 +246,5 @@
 | 2026-11-30 | **P2 属性快照定点化**：`CombatStats` 的 i32 字段全部改 `Milli`（`Final` → `Milli` 快照），`power`/`save` 返回 `Milli`；伤害管线不再做 `from_int` 往返 |
 | 2026-11-30 | **M2 属性链直读**：删除 `CombatStats` 派生字段快照，伤害/效果系统从 `DerivedView` 直读 `Final<T>`；组件只剩旋钮；测试 272 passed |
 | 2026-11-30 | **P2 数值接口定点化**：效果 tick 伤害/治疗、打断强度、资源回复全部走 `Milli`/`Factor`；配置整数只在边界换算，战斗数值不再有 `i32` 接口 |
+| 2026-11-30 | **M2 暂停统一**：`PauseReasons`（user / pc_slot_empty / threat）+ `apply_pause` 单点应用；用户暂停、反制窗口、决策槽三类理由不再互相覆盖 |
 | 2026-11-30 | **分支合并收尾**：补合并 `origin/docs/combat-cheatsheet-review`（战斗小抄对照 review 文档，修复 main 上的悬空链接） |

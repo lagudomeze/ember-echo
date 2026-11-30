@@ -1,51 +1,103 @@
-//! 决策槽 → 模拟推进状态（`timeline::SimFlow`）接线路。
+//! 暂停原因汇总 → 单点应用（`Time<Virtual>` / `SimFlow`）。
 //!
-//! 暂停不是排出来的，而是由状态推导：玩家身上挂 [`timeline::DecisionSlot`]，
-//! **槽位为空 = 需要玩家决策 → `Time<Virtual>` 暂停**；action 开始后填槽 → 继续推进。
+//! 对应 `docs/design/调度与暂停规范-v1.md` §4.3：暂停不是"谁先调 `pause()` 谁赢"，
+//! 而是把所有理由写成标志位（[`PauseReasons`]），**由一个系统统一决定**虚拟时间状态。
+//! 这样"用户暂停 / 玩家待决策 / 反制威胁"三类暂停不会互相覆盖：
+//!
+//! ```text
+//! collect_pause_reasons（gameplay） → user / threat
+//! collect_slot_pause（本文件）      → pc_slot_empty
+//!                 ↓
+//! apply_pause（本文件）             → Time<Virtual>::pause/unpause + SimFlow
+//! ```
 //!
 //! ## M1 现状
 //!
-//! M1 还没有 action 实体化，玩家实体**不挂** `DecisionSlot`，所以本插件对现有关卡是
-//! 空操作（不会暂停）。它先把机制接到 `App` 上并由单测覆盖：
-//!
-//! - 槽空 → `SimFlow::Awaiting` + `Time<Virtual>` 暂停；
-//! - 填槽 + `timeline::resume` → 恢复推进。
-//!
-//! M2 接入 action 实体后，只需在玩家生成时插 [`timeline::DecisionSlot::empty()`]，
-//! 并在 action 开始/结束时填/清槽——不需要再改这里的调度。
-//!
-//! ## 与反应窗口暂停的关系
-//!
-//! 反应窗口（`gameplay::pause_for_react_window`）自己调用 `Time<Virtual>::pause/unpause`，
-//! 与 `SimFlow` 是两条独立通道；M1 没有 `DecisionSlot` 实体，两者不会互相覆盖。
-//! M2 接 action 时要把两条通道合并成"任一理由暂停"的单一状态，避免一方 unpause 覆盖另一方。
+//! M1 没有 action 实体，玩家实体**不挂** `DecisionSlot`，所以 `pc_slot_empty`
+//! 恒为 `false`；对现有关卡只有"用户暂停 + 反制威胁"两条理由生效（与改造前一致）。
+//! M2 给玩家挂槽后，槽空 → 暂停即可自动生效，不需要再改这里的调度。
 
 use bevy::prelude::*;
-use timeline::SimFlow;
+use timeline::{DecisionSlot, SimFlow};
 
 use crate::gameplay::AppSet;
 
-/// 决策槽 / 模拟推进状态插件（`LogicPlugin` 的一部分）。
+/// 暂停理由：任一为真 → 逻辑时间冻结。
+///
+/// 每个字段由各自的采集系统**每帧重算/维护**；只有 [`apply_pause`] 允许调
+/// `Time<Virtual>::pause/unpause`。
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct PauseReasons {
+    /// 玩家手动暂停（Esc）。
+    pub user: bool,
+    /// 玩家行动槽空 → 等决策（`DecisionSlot` 为空）。
+    pub pc_slot_empty: bool,
+    /// 反制威胁窗口打开，等玩家选择。
+    pub threat: bool,
+}
+
+impl PauseReasons {
+    /// 是否有任一暂停理由。
+    pub fn any(&self) -> bool {
+        self.user || self.pc_slot_empty || self.threat
+    }
+}
+
+/// 决策槽 / 暂停原因插件（`LogicPlugin` 的一部分）。
 pub struct SimFlowPlugin;
 
 impl Plugin for SimFlowPlugin {
     fn build(&self, app: &mut App) {
-        // `SimFlow` 是资源；`Time<Virtual>` 由 `DefaultPlugins`/`MinimalPlugins` 的 TimePlugin 提供。
-        app.init_resource::<SimFlow>();
-        // 排在 `AppSet::Pause`（Input 之后）：同一帧玩家意图可以先填槽，再决定是否暂停。
+        // `SimFlow` 是资源；`Time<Virtual>` 由 TimePlugin 提供。
+        app.init_resource::<PauseReasons>()
+            .init_resource::<SimFlow>();
+        // 排在 gameplay 的原因采集之后：同帧先写理由，再统一应用。
         app.add_systems(
             Update,
-            timeline::pause_when_slot_empty.in_set(AppSet::Pause),
+            (collect_slot_pause, apply_pause)
+                .chain()
+                .in_set(AppSet::Pause)
+                .after(crate::gameplay::collect_pause_reasons),
         );
+    }
+}
+
+/// 采集"玩家行动槽空"理由：世界里有空的 `DecisionSlot` 就暂停等决策。
+///
+/// 没有 `DecisionSlot` 实体时（M1）恒为 `false`。
+fn collect_slot_pause(mut reasons: ResMut<PauseReasons>, slots: Query<&DecisionSlot>) {
+    reasons.pc_slot_empty = slots.iter().any(|slot| slot.is_empty());
+}
+
+/// 唯一允许改虚拟时间/`SimFlow` 的系统：按汇总结果暂停或继续。
+fn apply_pause(
+    mut time: ResMut<Time<Virtual>>,
+    mut flow: ResMut<SimFlow>,
+    reasons: Res<PauseReasons>,
+) {
+    if reasons.any() {
+        if !time.is_paused() {
+            time.pause();
+        }
+        if flow.is_advancing() {
+            *flow = SimFlow::Awaiting;
+        }
+    } else {
+        if time.is_paused() {
+            time.unpause();
+        }
+        if !flow.is_advancing() {
+            *flow = SimFlow::Advancing;
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use bevy::prelude::*;
-    use timeline::{DecisionSlot, SimFlow, pause_when_slot_empty, resume};
+    use timeline::{DecisionSlot, SimFlow};
 
-    use super::SimFlowPlugin;
+    use super::{PauseReasons, SimFlowPlugin};
 
     fn app_with_flow() -> App {
         let mut app = App::new();
@@ -54,11 +106,14 @@ mod tests {
         app
     }
 
+    fn paused(app: &App) -> bool {
+        app.world().resource::<Time<Virtual>>().is_paused()
+    }
+
     #[test]
     fn empty_slot_pauses_virtual_time() {
         let mut app = app_with_flow();
-        let action = app.world_mut().spawn_empty().id();
-        let player = app.world_mut().spawn(DecisionSlot::empty()).id();
+        app.world_mut().spawn(DecisionSlot::empty());
 
         app.update();
 
@@ -67,13 +122,11 @@ mod tests {
             SimFlow::Awaiting,
             "槽位为空应进入等待玩家决策"
         );
+        assert!(paused(&app), "槽位为空应暂停虚拟时间");
         assert!(
-            app.world().resource::<Time<Virtual>>().is_paused(),
-            "槽位为空应暂停虚拟时间"
+            app.world().resource::<PauseReasons>().pc_slot_empty,
+            "应记录 pc_slot_empty 理由"
         );
-        // 引用实体避免未使用变量；也确认槽语义是"等某个 action"。
-        assert_eq!(DecisionSlot::busy(action).action(), Some(action));
-        let _ = player;
     }
 
     #[test]
@@ -81,39 +134,55 @@ mod tests {
         let mut app = app_with_flow();
         let action = app.world_mut().spawn_empty().id();
         app.world_mut().spawn(DecisionSlot::busy(action));
-        assert!(!app.world().resource::<Time<Virtual>>().is_paused());
 
         app.update();
 
         assert_eq!(*app.world().resource::<SimFlow>(), SimFlow::Advancing);
-        assert!(
-            !app.world().resource::<Time<Virtual>>().is_paused(),
-            "槽位被 action 占用时应继续推进"
-        );
+        assert!(!paused(&app), "槽位被 action 占用时应继续推进");
     }
 
     #[test]
-    fn resume_after_filling_slot_continues() {
+    fn filling_slot_resumes_without_manual_resume_call() {
         let mut app = app_with_flow();
-        app.add_systems(Update, pause_when_slot_empty);
         let action = app.world_mut().spawn_empty().id();
         let player = app.world_mut().spawn(DecisionSlot::empty()).id();
 
         app.update();
-        assert!(app.world().resource::<Time<Virtual>>().is_paused());
+        assert!(paused(&app));
 
-        // 玩家决定执行 action：填槽 + 恢复推进。
+        // 玩家决定执行 action：填槽即可；`apply_pause` 自己会解除暂停。
         app.world_mut()
             .entity_mut(player)
             .insert(DecisionSlot::busy(action));
-        app.world_mut()
-            .resource_scope::<SimFlow, _>(|world, mut flow| {
-                let mut time = world.resource_mut::<Time<Virtual>>();
-                resume(&mut flow, &mut time);
-            });
 
         app.update();
         assert_eq!(*app.world().resource::<SimFlow>(), SimFlow::Advancing);
-        assert!(!app.world().resource::<Time<Virtual>>().is_paused());
+        assert!(!paused(&app));
+    }
+
+    #[test]
+    fn user_pause_survives_slot_filling() {
+        let mut app = app_with_flow();
+        let action = app.world_mut().spawn_empty().id();
+        app.world_mut().spawn(DecisionSlot::busy(action));
+        app.world_mut().resource_mut::<PauseReasons>().user = true;
+
+        app.update();
+        assert!(paused(&app), "用户暂停（Esc）不能因为槽非空被解除");
+    }
+
+    #[test]
+    fn threat_reason_pauses_until_cleared() {
+        let mut app = app_with_flow();
+        let action = app.world_mut().spawn_empty().id();
+        app.world_mut().spawn(DecisionSlot::busy(action));
+        app.world_mut().resource_mut::<PauseReasons>().threat = true;
+
+        app.update();
+        assert!(paused(&app), "反制威胁应暂停");
+
+        app.world_mut().resource_mut::<PauseReasons>().threat = false;
+        app.update();
+        assert!(!paused(&app), "威胁解除后应继续");
     }
 }
