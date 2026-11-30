@@ -71,6 +71,7 @@ impl Plugin for HudPlugin {
                     update_combat_log,
                     update_wave_text,
                     update_defeat_toast,
+                    update_danger_overlay,
                     update_result_banner,
                     spawn_damage_texts,
                     update_floating_texts,
@@ -131,6 +132,10 @@ struct HudTargetText;
 /// 击倒提示（屏幕中央偏上，短促弹出后淡出）。
 #[derive(Component)]
 struct HudDefeatRoot;
+
+/// 低血量危险边框（全屏覆盖，红边脉动）。
+#[derive(Component)]
+struct HudDangerOverlay;
 
 #[derive(Component)]
 struct HudDefeatText;
@@ -244,6 +249,7 @@ fn setup_hud(mut commands: Commands) {
             spawn_wave_banner(root);
             spawn_result_banner(root);
             spawn_defeat_toast(root);
+            spawn_danger_overlay(root);
         });
 }
 
@@ -580,6 +586,21 @@ fn spawn_defeat_toast(root: &mut ChildSpawnerCommands<'_>) {
             HudDefeatText,
         ));
     });
+}
+/// 全屏危险边框：低血量时红色边缘脉动（vignette 的廉价近似，纯 UI 覆盖）。
+fn spawn_danger_overlay(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            border: UiRect::all(Val::Px(28.0)),
+            ..default()
+        },
+        BorderColor::all(Color::NONE),
+        HudDangerOverlay,
+        Name::new("hud_danger_overlay"),
+    ));
 }
 /// 屏幕中央：CLEAR / DEFEATED（默认隐藏）。
 fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
@@ -1278,6 +1299,49 @@ fn update_wave_text(
     }
 }
 
+/// 低血量阈值：HP 比例低于它开始危险反馈。
+pub const DANGER_THRESHOLD: f32 = 0.30;
+/// 危险边框的"心跳"频率（每秒）。
+pub const DANGER_HEARTBEAT_HZ: f32 = 2.6;
+
+/// 危险边框透明度（纯函数）：高于阈值完全不显示；越低越浓，并带心跳脉动。
+///
+/// 返回 0..≈0.6：`hp_ratio = 0` 时最浓，脉动峰值再乘 1.0，谷值约 0.45。
+pub fn danger_alpha(hp_ratio: f32, clock: f32) -> f32 {
+    if !hp_ratio.is_finite() || hp_ratio >= DANGER_THRESHOLD {
+        return 0.0;
+    }
+    let severity = 1.0 - (hp_ratio / DANGER_THRESHOLD).clamp(0.0, 1.0);
+    let beat = ((clock * DANGER_HEARTBEAT_HZ * std::f32::consts::TAU).sin() * 0.5 + 0.5).powf(1.6);
+    (0.20 + 0.42 * severity) * (0.45 + 0.55 * beat)
+}
+
+/// 低血量危险边框：按玩家 HP 比例渲染红色边缘（只读生命池）。
+fn update_danger_overlay(
+    real: Res<Time<Real>>,
+    players: Query<PoolView<Health>, With<Player>>,
+    mut overlays: Query<&mut BorderColor, With<HudDangerOverlay>>,
+) {
+    let ratio = players
+        .single()
+        .ok()
+        .map(|health| {
+            if health.max().to_int() <= 0 {
+                0.0
+            } else {
+                (health.current().to_int() as f32 / health.max().to_int() as f32).clamp(0.0, 1.0)
+            }
+        })
+        .unwrap_or(1.0);
+    let alpha = danger_alpha(ratio, real.elapsed_secs());
+    let color = Color::srgba(0.82, 0.08, 0.06, alpha);
+    for mut border in &mut overlays {
+        if border.top != color {
+            *border = BorderColor::all(color);
+        }
+    }
+}
+
 /// 敌人阵亡 → 屏幕中央弹"WOLF DEFEATED"，短促放大后淡出。
 fn update_defeat_toast(
     real: Res<Time<Real>>,
@@ -1625,5 +1689,28 @@ mod tests {
         let flash = wave_text_color(0.9);
         assert_ne!(calm, flash, "换波瞬间应有闪白");
         assert!(flash.to_srgba().green >= calm.to_srgba().green);
+    }
+
+    #[test]
+    fn danger_overlay_is_off_above_threshold() {
+        assert_eq!(danger_alpha(0.3, 0.0), 0.0, "阈值以上不显示");
+        assert_eq!(danger_alpha(0.9, 1.7), 0.0);
+        assert_eq!(danger_alpha(f32::NAN, 0.0), 0.0, "坏数据不应显示");
+    }
+
+    #[test]
+    fn danger_overlay_gets_stronger_as_hp_drops() {
+        // 同一相位下，血量越低越浓。
+        let high = danger_alpha(0.25, 0.0);
+        let low = danger_alpha(0.05, 0.0);
+        assert!(low > high, "越低越浓：{low} vs {high}");
+        assert!(danger_alpha(0.0, 0.0) <= 0.65, "上限不应糊住画面");
+    }
+
+    #[test]
+    fn danger_overlay_heartbeat_pulses() {
+        let quiet = danger_alpha(0.1, 0.0);
+        let peak = danger_alpha(0.1, 0.096);
+        assert!(peak > quiet, "心跳峰值应更浓：{peak} vs {quiet}");
     }
 }
