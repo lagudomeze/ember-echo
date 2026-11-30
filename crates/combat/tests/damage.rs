@@ -77,7 +77,10 @@ fn world_with_systems() -> (World, Schedule) {
 }
 
 fn health_of(world: &World, entity: Entity) -> Milli {
-    world.get::<Current<Health>>(entity).unwrap().current()
+    world
+        .get::<Current<Health>>(entity)
+        .expect("测试夹具 spawn 的角色一定带 Health 池")
+        .current()
 }
 
 #[test]

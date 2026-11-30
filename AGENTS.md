@@ -13,11 +13,18 @@
 ## 1. 项目速览
 
 - **Rust 2024 / MSRV 1.95**，Bevy **0.20** ECS 的单机 Roguelike，CI 在 `windows-latest` 上跑。
-- 分层：`prototype`（机制库）← `content`（**唯一运行时**：资产 + 规则 + 内容）← `app`（表现层）；
-  `test_config` 只是 BSN 用法示例。**不许在业务层重写 `prototype` 已有的机制。**
-- 数据驱动：数值与内容写在 `data/**.scn.json`，Rust 里只写规则与结构；
-  新增领域 = 新资产目录 + 新 loader + 私有 enum（见 [`配置化内容层-v1.md`](docs/design/配置化内容层-v1.md)）。
-- 权威状态只在 `content`；`app` 的判断是意图过滤，必须读同一份数据源。
+- **架构目标（D33，2026-11-30 拍板）**：旧三 crate（`prototype` / `content` / `app`）全部退出，
+  按 **机制层 → 领域层 → 表现层** 拆成小 crate；组合用 Bevy `Plugin`，差异用 trait 关联类型。
+  完整的 crate 地图、迁移阶段与验收见
+  [`docs/discussions/2026-11-30-新crate地图与迁移计划.md`](docs/discussions/2026-11-30-新crate地图与迁移计划.md)。
+- **当前状态**：迁移期。旧 crate 冻结（只搬不改），新代码写进小 crate：
+  - 机制层：`value` / `adjust` / `recompute` / `resource` / `rng` / `spatial` / `timeline` / `contest`；
+  - 领域层：`combat` / `combat-rules` / `voxel` / `crafting` / `content-data`；
+  - 组合根：`content`（内容装配）、`app`（表现层装配 + `main`）。
+- **不要写新代码进旧 `prototype`**；它是被搬走的对象。机制层小 crate 里有的，直接用；
+  不够就改小 crate，不许在业务层另写一份。
+- 数据驱动：数值与内容写在 `data/**.scn.json`，Rust 里只写规则与结构；配置是**内容输入**，
+  不是架构核心（组合用 `Scene` / `bsn!`）。
 - 中文写文档与注释，英文写标识符；模块顶部 `//!` 说明"负责什么、不负责什么"。
 
 ## 2. 硬规则
@@ -113,7 +120,8 @@ cargo test --workspace
 
 1. **会 panic 吗**：`unwrap` / 索引 / `single()` / 资产缺失。
 2. **会静默错吗**：系统顺序、`Commands` 延迟、查询冲突、配置字段没有消费者（工程约束 §4）。
-3. **概念重复了吗**：`prototype` 里有没有现成机制。
+3. **概念重复了吗**：机制层小 crate（`value` / `adjust` / `recompute` / `resource` / `rng` /
+   `spatial` / `timeline` / `contest`）里有没有现成机制；`prototype` 只作参考，不是新代码的落点。
 4. **数据写进代码了吗**：数值应在 `data/`，派生值不应手写。
 5. **借用是否过度**：多余的 `clone`、`&String`、`Rc<RefCell<_>>`。
 6. **文档与测试**：新行为有断言，公共项有 `///`，失败模式写进 `# Errors`。
