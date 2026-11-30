@@ -9,14 +9,15 @@ description = "配置化内容层：资产目录 + 领域 loader + 私有 enum�
 
 [dependencies]
 bevy.workspace = true
-prototype = { path = "../prototype" }
 serde.workspace = true
 serde_json.workspace = true
 
 adjust = { path = "../adjust" }
+contest = { path = "../contest" }
 combat = { path = "../combat" }
 recompute = { path = "../recompute" }
 resource = { path = "../resource" }
+rng = { path = "../rng" }
 spatial = { path = "../spatial" }
 timeline = { path = "../timeline" }
 value = { path = "../value" }

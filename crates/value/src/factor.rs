@@ -61,6 +61,22 @@ impl Factor {
     pub(crate) const fn raw(self) -> i32 {
         self.0
     }
+
+    /// 万分之一整数投影：×1.5 → `15000`。
+    ///
+    /// 给"按整数换算"的接口用（时长 `×倍率`、进度条刻度）；和 [`Milli::to_permille`]
+    /// 同一类投影，调用方不要把它当成一般数值运算的入口。
+    pub const fn to_permyriad(self) -> i32 {
+        self.0
+    }
+
+    /// f32 投影：×1.5 → `1.5`。
+    ///
+    /// 只给**仍在用 f32 的旧管线**（表现插值、旧伤害公式）用；新逻辑继续用
+    /// `Milli × Factor`，别把定点换成浮点。
+    pub fn to_ratio_f32(self) -> f32 {
+        self.0 as f32 / Self::SCALE as f32
+    }
 }
 
 impl Default for Factor {

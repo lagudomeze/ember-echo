@@ -147,6 +147,13 @@ impl MulAssign<Factor> for Milli {
     }
 }
 
+impl AsRef<Milli> for Milli {
+    /// 让 `contest::Contest` / `contest::Potency` 的关联类型可以直接用 [`Milli`]。
+    fn as_ref(&self) -> &Milli {
+        self
+    }
+}
+
 impl Serialize for Milli {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&format_fixed(self.0, Self::SCALE as u32, DECIMALS))

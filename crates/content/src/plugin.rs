@@ -39,7 +39,7 @@ use crate::loaders::object_loader::{ObjectAsset, ObjectLoader};
 use crate::loaders::talent_loader::TalentLoader;
 use crate::loaders::variant_loader::{VariantAsset, VariantLoader};
 use crate::voxel::loader::{VoxelAsset, VoxelLoader};
-use prototype::random::Random;
+use rng::Random;
 use timeline::expire_deadlines;
 use timeline::{Due, collect_due};
 

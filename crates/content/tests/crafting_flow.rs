@@ -27,7 +27,7 @@ use content::crafting::{
     add_crafting_systems, init_crafting_messages,
 };
 use content::loaders::object_loader::ObjectAsset;
-use prototype::prelude::Random;
+use rng::Random;
 
 // =============================================================================
 // 0. 测试脚手架

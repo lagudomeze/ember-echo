@@ -1,6 +1,6 @@
 //! 装备生效：`Loadout` → 装备实体 → `Adjust<T>` → `Final<主属性>` → 派生值。
 //!
-//! 这条链把三个机制串起来：关系修正（`prototype::base::Adjust`）、
+//! 这条链把三个机制串起来：关系修正（`adjust::Adjust`）、
 //! 属性派生（`attributes::recompute_systems`）、`CombatStats` 快照。
 
 use bevy::prelude::*;

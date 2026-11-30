@@ -20,9 +20,9 @@ use content::loaders::talent_loader::{
     Targeting, TargetingSpec,
 };
 use content::vitals::{Health, fixed_health};
-use prototype::value::Factor;
 use resource::Current;
 use spatial::{Footprint, TilePos};
+use value::Factor;
 
 // ---------------------------------------------------------------------------
 // 纯伤害阶段测试
@@ -681,22 +681,22 @@ fn projectile_aoe_skips_self_and_allies_but_hits_hostile_and_neutral() {
 }
 
 // ---------------------------------------------------------------------------
-// 距离衰减：走 `prototype::combat::Falloff`
+// 距离衰减：走 `contest::Falloff`
 // ---------------------------------------------------------------------------
 
 #[test]
 fn default_rings_fall_off_by_distance() {
     use content::combat::projectile::{DEFAULT_RINGS, Rings};
-    use prototype::combat::Falloff;
+    use contest::Falloff;
 
     // 中心全额，其余 50%，超出表长沿用最后一环。
-    assert_eq!(DEFAULT_RINGS.factor(0), Factor::BASE);
-    assert_eq!(DEFAULT_RINGS.factor(1), Factor::new(50));
-    assert_eq!(DEFAULT_RINGS.factor(9), Factor::new(50));
+    assert_eq!(DEFAULT_RINGS.factor(0), Factor::ONE);
+    assert_eq!(DEFAULT_RINGS.factor(1), Factor::from_percent(50));
+    assert_eq!(DEFAULT_RINGS.factor(9), Factor::from_percent(50));
 
     // 空表 = 不衰减（`Option<&F>` 的 None 行為一致）。
     let empty = Rings(&[]);
-    assert_eq!(empty.factor(3), Factor::BASE);
+    assert_eq!(empty.factor(3), Factor::ONE);
     let none: Option<&Rings> = None;
-    assert_eq!(none.factor(3), Factor::BASE);
+    assert_eq!(none.factor(3), Factor::ONE);
 }

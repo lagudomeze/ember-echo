@@ -3,14 +3,14 @@
 //! 这个文件**属于效果域**：`EffectTick` / `Stacking` / `AmountKind` 的解释只允许出现在
 //! `loaders/effect_loader.rs` + 这里（契约 §5）。系统接线在 `combat/systems.rs`。
 //!
-//! 时间推进已交给 `prototype`：到期用 `ExpiresAt`、周期用 `Deadline`，
+//! 时间推进已交给 `timeline`：到期用 `ExpiresAt`、周期用 `Deadline`，
 //! 本文件不再有任何 `dt` 累加。
 //!
 //! 未实现（数据可写、运行时暂不解释）：`EffectTick::StatModifier` / `EffectTick::Control`。
 
 use bevy::asset::Handle;
-use prototype::combat::Potency;
-use prototype::value::{Factor, Value};
+use contest::Potency;
+use value::{Factor, Milli};
 
 use crate::effects::StackRule;
 use crate::loaders::damage_loader::DamageTypeAsset;
@@ -100,22 +100,22 @@ pub fn tick_event(
 // 强度对抗
 // ---------------------------------------------------------------------------
 
-/// 效果豁免：`Power` vs `Save`（`prototype::combat::Potency` 的具体规则）。
+/// 效果豁免：`Power` vs `Save`（`contest::Potency` 的具体规则）。
 ///
 /// 倍率 = 1.0 + (强度 − 豁免) × 1%，夹在 `0..=2.5`；`0` 表示完全抵抗。
 pub struct SaveCheck;
 
 impl Potency for SaveCheck {
-    type Offense = Value;
-    type Defense = Value;
+    type Offense = Milli;
+    type Defense = Milli;
 }
 
-/// 把基准时长按倍率缩放（`Factor::BASE` = 原时长）。
+/// 把基准时长按倍率缩放（`Factor::ONE` = 原时长）。只给仍用 f32 秒数的旧管线用。
 pub fn scale_seconds(base: f32, factor: Factor) -> f32 {
     if base <= 0.0 {
         return 0.0;
     }
-    (base * factor.raw() as f32 / 100.0).max(0.0)
+    (base * factor.to_ratio_f32()).max(0.0)
 }
 
 #[cfg(test)]
@@ -124,27 +124,27 @@ mod tests {
 
     #[test]
     fn potency_is_neutral_at_equal_power_and_save() {
-        let factor = SaveCheck::factor(Value::from_int(50), Value::from_int(50));
-        assert_eq!(factor, Factor::BASE);
+        let factor = SaveCheck::factor(Milli::from_int(50), Milli::from_int(50));
+        assert_eq!(factor, Factor::ONE);
         assert!(!SaveCheck::resisted(
-            Value::from_int(50),
-            Value::from_int(50)
+            Milli::from_int(50),
+            Milli::from_int(50)
         ));
     }
 
     #[test]
     fn high_save_fully_resists() {
         assert!(SaveCheck::resisted(
-            Value::from_int(10),
-            Value::from_int(200)
+            Milli::from_int(10),
+            Milli::from_int(200)
         ));
     }
 
     #[test]
     fn duration_scales_with_potency() {
-        assert_eq!(scale_seconds(4.0, Factor::BASE), 4.0);
-        assert_eq!(scale_seconds(4.0, Factor::new(150)), 6.0);
-        assert_eq!(scale_seconds(4.0, Factor::new(50)), 2.0);
+        assert_eq!(scale_seconds(4.0, Factor::ONE), 4.0);
+        assert_eq!(scale_seconds(4.0, Factor::from_percent(150)), 6.0);
+        assert_eq!(scale_seconds(4.0, Factor::from_percent(50)), 2.0);
         assert_eq!(scale_seconds(4.0, Factor::ZERO), 0.0);
     }
 

@@ -219,11 +219,7 @@ fn domain_enums_are_only_matched_where_they_are_interpreted() {
 
 #[test]
 fn test_fixture_crates_are_not_production_dependencies() {
-    let manifests = [
-        "crates/prototype/Cargo.toml",
-        "crates/content/Cargo.toml",
-        "crates/app/Cargo.toml",
-    ];
+    let manifests = ["crates/content/Cargo.toml", "crates/app/Cargo.toml"];
     let fixtures = ["test_config"];
     let mut violations = Vec::new();
 
@@ -253,6 +249,7 @@ fn mechanism_crates_only_depend_on_mechanisms() {
     /// 机制层 crate 全表（新 crate 加进来时同步这里）。
     const MECHANISMS: &[&str] = &[
         "adjust",
+        "contest",
         "recompute",
         "resource",
         "rng",
@@ -273,11 +270,9 @@ fn mechanism_crates_only_depend_on_mechanisms() {
     ];
     /// 只允许出现在 `[dev-dependencies]` 的依赖（测试夹具专用）。
     const DEV_ONLY: &[&str] = &["serde_json"];
-    /// 迁移期仍需检查的旧 crate（P5 删除后从这里去掉）。
-    const DRAFT: &[&str] = &["prototype"];
 
     let mut violations = Vec::new();
-    for crate_name in MECHANISMS.iter().chain(DRAFT) {
+    for crate_name in MECHANISMS {
         let manifest = format!("crates/{crate_name}/Cargo.toml");
         let Some(text) = std::fs::read_to_string(repo_root().join(&manifest)).ok() else {
             continue;

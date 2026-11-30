@@ -1,39 +1,41 @@
-//! 命中对抗：内容层唯一的规则实现。
+//! 命中对抗：内容层唯一的命中规则实现。
 //!
-//! 分工：`prototype::combat::Contest` 提供「差值 → 概率」的机制模板（基准 50、夹 5..95）；
+//! 分工：`contest` crate 提供「差值 → 概率」的机制模板（基准 50、夹 5..95）；
 //! 这里只补两件事——**语义类型**（防止命中与闪避被传反）和具体规则类型 [`Hit`]。
 //!
-//! 公式与常量都留在 `prototype`：改平衡性应该去改 `Contest` 的关联常量，
+//! 公式与常量留在 `contest`：改平衡性应该去改 `Contest` 的关联常量，
 //! 或者给 [`Hit`] 覆盖常量，而不是在这里另写一份。
 
-use prototype::combat::Contest;
-use prototype::random::Chance;
-use prototype::value::Value;
+use contest::Contest;
+use rng::Chance;
+use value::Milli;
 
 macro_rules! semantic_value {
     ($(#[$meta:meta])* $name:ident) => {
         $(#[$meta])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-        pub struct $name(Value);
+        pub struct $name(Milli);
 
         impl $name {
-            pub const fn new(value: Value) -> Self {
+            /// 用原始定点值构造。
+            pub const fn new(value: Milli) -> Self {
                 Self(value)
             }
 
-            pub const fn value(self) -> Value {
+            /// 原始定点值。
+            pub const fn value(self) -> Milli {
                 self.0
             }
         }
 
-        impl From<Value> for $name {
-            fn from(value: Value) -> Self {
+        impl From<Milli> for $name {
+            fn from(value: Milli) -> Self {
                 Self(value)
             }
         }
 
-        impl AsRef<Value> for $name {
-            fn as_ref(&self) -> &Value {
+        impl AsRef<Milli> for $name {
+            fn as_ref(&self) -> &Milli {
                 &self.0
             }
         }
@@ -68,9 +70,10 @@ impl Accuracy {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use value::Factor;
 
-    fn points(n: i32) -> Value {
-        Value::from_int(n)
+    fn points(n: i32) -> Milli {
+        Milli::from_int(n)
     }
 
     #[test]
@@ -83,7 +86,7 @@ mod tests {
     fn hit_chance_is_linear_and_clamped() {
         // 50 + 32.4 - 18.1 = 64.3
         let chance =
-            Accuracy::new(Value::from_raw(32_400)).chance(Evasion::new(Value::from_raw(18_100)));
+            Accuracy::new(Milli::from_f32(32.4)).chance(Evasion::new(Milli::from_f32(18.1)));
         assert_eq!(chance.display_percent(), 64);
 
         // 极大优势 → 95%
@@ -101,5 +104,11 @@ mod tests {
                 .display_percent(),
             5
         );
+    }
+
+    #[test]
+    fn weight_is_one_percent_per_point() {
+        // 机制层默认 WEIGHT = 每点 1%：14 点差 = +14 个百分点。
+        assert_eq!(Hit::WEIGHT, Factor::from_percent(1));
     }
 }

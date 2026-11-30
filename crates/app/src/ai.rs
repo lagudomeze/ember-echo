@@ -21,8 +21,8 @@ use content::components::AiBrain;
 use content::loaders::ai_loader::AiProfileAsset;
 use content::loaders::talent_loader::TalentParts;
 use content::voxel::query::VoxelWorld;
-use prototype::random::{Chance, Random};
 use resource::PoolView;
+use rng::{Chance, Random};
 use spatial::{Footprint, TilePos, chebyshev};
 use value::Milli;
 
@@ -109,7 +109,7 @@ fn ai_react_system(
         let chance =
             Chance::from_percent((profile.reaction_chance.clamp(0.0, 1.0) * 100.0).round() as i32);
         let reacts = match random.as_mut() {
-            Some(rng) => chance.roll(&mut ***rng),
+            Some(rng) => chance.roll(rng.rng()),
             // 无随机源（极简测试）时只有必定触发才反应，保持确定性。
             None => profile.reaction_chance >= 1.0,
         };

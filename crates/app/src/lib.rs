@@ -1,6 +1,6 @@
 //! Ember Echo 表现层（M1 可玩垂直切片）。
 //!
-//! 分层：规则/数值全在 `content` + `prototype` + `game`；本 crate 只负责
+//! 分层：规则/数值在 `content`（组合根）+ 机制层小 crate；本 crate 只负责
 //! 窗口、像素渲染、输入、镜头、HUD、AI 行为编排与波次/胜负。
 //! 详细契约见 `docs/design/M1-可玩切片-v1.md`。
 

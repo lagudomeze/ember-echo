@@ -5,7 +5,7 @@
 //! 目标实体：Effects(效果实体列表)   ← 关系目标，空集合自动补回
 //! ```
 //!
-//! 时间全部由 `prototype` 的机制表达，不再自己数秒：
+//! 时间全部用 `timeline` 的绝对时刻表达，不再自己数秒：
 //!
 //! - **到期**用 [`timeline::ExpiresAt`]：绝对时刻，`expire_deadlines` 打 `Expired`，
 //!   再由清理系统 despawn；

@@ -158,23 +158,26 @@ D33 的 crate 地图搬进小模块（机制层 P0 进行中，见 §3-§4）。
 
 每个迭代的出口都是可执行命令或可观察行为。
 
-### P0 · 机制层拆完（进行中）
+### P0 · 机制层拆完 ✅
 
 - [x] `spatial`：`prototype::spatial` 平移，`combat` 的 v0 占位 `TilePos` 改用 re-export
 - [x] `timeline`：合并 `prototype::{time,action}` 与 `combat::time` 的绝对时刻/决策槽
-- [ ] `contest`：`prototype::combat` 平移到 `value::Milli` + `rng::Chance`
-      （与 P1 的数值迁移耦合：content 先用旧 `Value`，等属性/池切到 `combat` 后一起搬）
-- [ ] `content` / `app` 里剩余的 `prototype::{value,base,util,relationship,combat,random}` 引用清零
-- **出口**：`cargo test --workspace` 全绿，且 `prototype` 无独立实现
+- [x] `contest`：差值 → 概率/倍率/时长/衰减（`Contest` / `Potency` / `ScaledDuration` / `Falloff`）
+- [x] `rng`：随机源/骰子/概率
+- [x] `content` / `app` 改为直接依赖机制层小 crate；**`prototype` 已删除**
+- **出口**：✅ `cargo test --workspace` 全绿，旧机制层无独立实现
 
-### P1 · 数值/池收口
+### P1 · 数值/池收口 ✅
 
-- [ ] `content::{attributes,resource,vitals,equipment}` 切到 `combat::{stats,derived,pools}`
-- **出口**：改一个主属性 → 次级属性与伤害跟着变的测试仍绿
+- [x] `content::{attributes,vitals,equipment}` 切到 `combat::{stats,derived,pools}` +
+      `adjust` / `recompute` / `resource`
+- [x] 删除 content 里的重复派生链与池机制（`content::resource` 已删除）
+- **出口**：✅ 改一个主属性 → 次级属性与伤害跟着变的测试仍绿
 
-### P2 · 战斗规则收口
+### P2 · 战斗规则收口（进行中）
 
-- [ ] 施法/反应/打断/天赋/投射物切到 `combat::{action,effect,timeline}`，拆出 `combat-rules`
+- [x] 命中/豁免/时长/衰减切到 `contest`；随机源切到 `rng`
+- [ ] 施法/反应/打断/天赋/投射物的 i32 战斗管线切到 `Milli`，拆出 `combat-rules` crate
 - [ ] 接上决策槽（`DecisionSlot` + `SimFlow` + 暂停）：槽空 → 暂停 → 下意图 → 继续
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0`
 
