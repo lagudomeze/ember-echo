@@ -78,6 +78,7 @@ const PROP_ART_WAIT_SECS: f32 = 2.0;
 /// 森林空地资产的 id（`data/voxel/{id}.voxel.scn.json`）。
 pub const TERRAIN_ID: &str = "forest_clearing";
 
+pub mod cast_fx;
 pub mod feedback;
 pub mod targeting;
 pub mod windup;
@@ -109,6 +110,7 @@ impl Plugin for RenderPlugin {
                     spawn_impact_rings,
                     update_impact_rings,
                     draw_cast_telegraphs,
+                    cast_fx::draw_player_cast_charge,
                     targeting::draw_target_ring,
                     windup::sync_cast_countdowns,
                 ),
