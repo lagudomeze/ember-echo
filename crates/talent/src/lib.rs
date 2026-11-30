@@ -24,14 +24,14 @@ use resource::PoolMutItem;
 use serde::Deserialize;
 use value::Milli;
 
-use crate::loaders::damage_loader::DamageTypeAsset;
-use crate::loaders::effect_loader::EffectAsset;
-use crate::loaders::variant_loader::VariantAsset;
 use combat::{Mana, Stamina};
 use content_asset::{
     MergeIntoEntity, component_scene, damage_path, effect_path, insert_component, invalid_data,
     read_json, split_includes, variant_path,
 };
+use content_data::loaders::damage_loader::DamageTypeAsset;
+use content_data::loaders::effect_loader::EffectAsset;
+use content_data::loaders::variant_loader::VariantAsset;
 
 // 兼容旧契约：路径 helper 集中定义在 `content_asset`。
 pub use content_asset::talent_path;

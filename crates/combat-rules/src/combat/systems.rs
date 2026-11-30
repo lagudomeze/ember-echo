@@ -51,11 +51,11 @@ use crate::combat::talent_instance::{
 use crate::components::{CombatStats, DamageReduction, Faction, Penetrations, Resistances};
 use crate::components::{RegenKind, ResourceRegen};
 use crate::effects::{EffectInstance, EffectOf, Effects};
-use crate::loaders::damage_loader::{DamageTypeAsset, PowerKind};
-use crate::loaders::effect_loader::EffectAsset;
-use crate::loaders::talent_loader::{CooldownFrom, TalentKind, TalentParts};
-use crate::loaders::variant_loader::VariantAsset;
 use combat::{Health, Mana, Stamina};
+use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
+use content_data::loaders::effect_loader::EffectAsset;
+use content_data::loaders::variant_loader::VariantAsset;
+use talent::{CooldownFrom, TalentKind, TalentParts};
 
 /// 反应窗口的有效距离（格）。v1 固定值；以后可挪进 ai/talent 数据。
 pub const REACT_RANGE_TILES: u32 = 10;
@@ -1182,7 +1182,7 @@ pub fn build_world() -> World {
     world.init_resource::<Assets<EffectAsset>>();
     world.init_resource::<Assets<DamageTypeAsset>>();
     world.init_resource::<Assets<VariantAsset>>();
-    world.init_resource::<Assets<crate::loaders::object_loader::ObjectAsset>>();
+    world.init_resource::<Assets<content_data::loaders::object_loader::ObjectAsset>>();
     // 属性/池重算需要的公式参数资源（没有配置资产时走默认值）。
     crate::attributes::init_assets(&mut world);
     world.init_resource::<Assets<combat::VitalsParams>>();

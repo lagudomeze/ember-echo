@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-pub use crate::loaders::talent_loader::ReactKind;
+pub use talent::ReactKind;
 
 /// 一个已经打开的反应窗口。
 #[derive(Component, Debug, Clone)]

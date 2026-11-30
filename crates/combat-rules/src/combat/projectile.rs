@@ -15,12 +15,12 @@ use value::Factor;
 use crate::combat::systems::{ApplyEffect, DamageEvent};
 use crate::combat::talent_instance::TalentLevel;
 use crate::components::{CombatStats, Faction};
-use crate::loaders::damage_loader::{DamageTypeAsset, PowerKind};
-use crate::loaders::talent_loader::{
+use combat::Health;
+use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
+use content_data::loaders::variant_loader::VariantAsset;
+use talent::{
     ProjectileBehavior, ProjectileSpec, TalentParts, TargetShape, Targeting, TargetingSpec,
 };
-use crate::loaders::variant_loader::VariantAsset;
-use combat::Health;
 
 /// 正在飞行的投射物（运行时组件）。
 #[derive(Component, Debug, Clone)]

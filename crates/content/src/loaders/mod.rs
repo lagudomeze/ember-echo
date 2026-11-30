@@ -11,5 +11,8 @@ pub use content_data::loaders::{
     ai_loader, damage_loader, effect_loader, object_loader, variant_loader,
 };
 
+/// 天赋领域（配置 schema + 运行时组件 + loader）已拆到 [`talent`] crate；
+/// 这里 re-export 保持 `crate::loaders::talent_loader` 旧路径。
+pub use talent as talent_loader;
+
 pub mod npc_loader;
-pub mod talent_loader;

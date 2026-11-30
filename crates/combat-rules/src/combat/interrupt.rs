@@ -8,8 +8,8 @@ use timeline::Deadline;
 
 use crate::combat::cast::{CastInterrupted, CastPhase, CastState};
 use crate::combat::talent_instance::CooldownRemaining;
-pub use crate::loaders::talent_loader::InterruptClass;
-use crate::loaders::talent_loader::TalentParts;
+pub use talent::InterruptClass;
+use talent::TalentParts;
 
 /// 打断尝试。`class` 是发出打断的类别（由反应技/专用打断技决定）。
 #[derive(Message, Debug, Clone)]

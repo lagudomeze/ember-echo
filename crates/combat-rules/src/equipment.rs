@@ -18,7 +18,7 @@ use crate::attributes::{
     PhysicalPower, PhysicalSave, SpellPower, SpellSave, Strength, Willpower,
 };
 use crate::components::Loadout;
-use crate::loaders::object_loader::{EquipSlot, ObjectAsset, ObjectKind, ObjectModifierOp};
+use content_data::loaders::object_loader::{EquipSlot, ObjectAsset, ObjectKind, ObjectModifierOp};
 
 // ---------------------------------------------------------------------------
 // 关系
@@ -100,7 +100,7 @@ fn apply_object(entity: &mut EntityCommands, object: &ObjectAsset) {
 /// 词条名 → 具体属性类型。这是属性名唯一的**解释处**（配置只写字符串）。
 fn apply_modifier(
     entity: &mut EntityCommands,
-    modifier: &crate::loaders::object_loader::ModifierSpec,
+    modifier: &content_data::loaders::object_loader::ModifierSpec,
 ) {
     macro_rules! stat {
         ($name:literal, $ty:ty) => {

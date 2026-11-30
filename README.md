@@ -24,11 +24,13 @@
 │   ├── contest/         # 差值 → 概率 / 倍率 / 时长 / 衰减
 │   # ---- 领域层：一条规则/一个职责一个 crate ----
 │   ├── combat/          # 六主属性 → 九派生、三池、动作槽、Effect trait 家族
+│   ├── combat-rules/    # 战斗规则运行时：属性块/装备/施法/反应/打断/天赋/投射物/效果
 │   ├── content-asset/   # 内容资产机械工具：JSON、include 合并、Scene/Bundle 组合
 │   ├── content-data/    # 纯配置 schema + 领域 loader（ai/damage/object/effect/variant）
-│   ├── voxel/           # 体素资产/查询/破坏（自带 VoxelPlugin）
+│   ├── talent/          # 天赋 schema + 运行时组件 + ScenePatch loader
 │   ├── crafting/        # 配方/工作台资产、背包组件、制造系统
-│   ├── content/         # 内容组合根：data/ 资产 + 领域 loader + 战斗/制造接线
+│   ├── voxel/           # 体素资产/查询/破坏（自带 VoxelPlugin）
+│   ├── content/         # 内容组合根：NPC scene loader + ContentPlugin 装配（<500 行）
 │   # ---- 表现层：一种职责一个 crate ----
 │   ├── app-core/        # 共享状态、调度 Set、格→世界坐标、显示名
 │   ├── app-visuals/     # 程序化占位纹理、调色板、UnitLook 映射
@@ -62,7 +64,7 @@ app（组合根）──> content（组合根）──> combat + 领域模块
 | 层 | crate | 规则 |
 |---|---|---|
 | 机制层 | `value` `adjust` `recompute` `resource` `rng` `spatial` `timeline` `contest` | 不 import 领域层，不定义游戏语义（没有 HP / 命中 / 状态）；只依赖 `bevy_ecs` / `bevy_time` 等底层 |
-| 领域层 | `combat`、`content-asset`、`voxel`、`content` | 用机制层 trait + 类型组合规则；领域 crate 只能向下依赖，`content` 是内容组合根 |
+| 领域层 | `combat`、`combat-rules`、`talent`、`content-data`、`content-asset`、`voxel`、`crafting`、`content` | 用机制层 trait + 类型组合规则；领域 crate 只能向下依赖，`content` 是内容组合根（<500 行） |
 | 表现层 | `app-core` → `app-visuals` → `app-sim` / `app-render` / `app-hud` → `app` | 一种职责一个 crate；`app` 只做插件装配与入口，权威状态来自 `content` |
 
 机器检查：`crates/content/tests/layering.rs` 锁住"机制层只依赖机制"、
@@ -117,9 +119,11 @@ cargo doc --offline --open -p contest       # 单个机制 crate 的文档
 - ✅ 规则层：六项主属性 → 九项二级属性的派生链（数据只写输入）
 - ✅ 规则接线：效果豁免（`Potency`）、AoE 衰减（`Falloff`）、装备生效（`Loadout` → 装备实体 → `Adjust`）
 - 🔄 **P2 战斗规则收口**：命中/豁免/时长/衰减已切到 `contest`，随机源已切到 `rng`；
-  剩余 i32 战斗管线 → `Milli`、拆 `combat-rules`
+  `combat-rules` 已拆出；剩余 i32 战斗管线 → `Milli`、决策槽暂停（行为级重构，见 ROADMAP §4 P2）
+- ✅ **P3/P4 拆包完成**：`content` 14.4k → **482 行**（只剩 NPC loader + 组合插件）；
+  `app` 5.9k → **449 行**（只剩插件装配 + main + headless）；共 22 个小 crate
 - ⬜ 行动调度：`DecisionSlot` + `SimFlow` + 暂停联动，见 ROADMAP §4
-- ⬜ content / app 继续拆小（P3/P4）；表现层动画插值、UI 打磨、正式美术
+- ⬜ 表现层动画插值、UI 打磨、正式美术
 
 ## 许可
 

@@ -2357,6 +2357,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "combat-rules"
+version = "0.1.0"
+dependencies = [
+ "adjust",
+ "bevy",
+ "combat",
+ "content-asset",
+ "content-data",
+ "contest",
+ "recompute",
+ "resource",
+ "rng",
+ "serde",
+ "spatial",
+ "talent",
+ "timeline",
+ "value",
+ "voxel",
+]
+
+[[package]]
 name = "combine"
 version = "4.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2429,6 +2450,7 @@ dependencies = [
  "adjust",
  "bevy",
  "combat",
+ "combat-rules",
  "content-asset",
  "content-data",
  "contest",
@@ -2439,6 +2461,7 @@ dependencies = [
  "serde",
  "serde_json",
  "spatial",
+ "talent",
  "timeline",
  "value",
  "voxel",
@@ -5592,6 +5615,20 @@ dependencies = [
  "serde",
  "slotmap",
  "smallvec",
+]
+
+[[package]]
+name = "talent"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "combat",
+ "content-asset",
+ "content-data",
+ "resource",
+ "serde",
+ "serde_json",
+ "value",
 ]
 
 [[package]]

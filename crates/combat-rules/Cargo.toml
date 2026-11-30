@@ -1,0 +1,29 @@
+[package]
+name = "combat-rules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "战斗规则运行时：属性块、资源池、装备修正、施法/反应/打断/天赋/投射物/效果"
+
+[dependencies]
+bevy.workspace = true
+serde.workspace = true
+
+adjust = { path = "../adjust" }
+combat = { path = "../combat" }
+content-asset = { path = "../content-asset" }
+content-data = { path = "../content-data" }
+contest = { path = "../contest" }
+recompute = { path = "../recompute" }
+resource = { path = "../resource" }
+rng = { path = "../rng" }
+spatial = { path = "../spatial" }
+talent = { path = "../talent" }
+timeline = { path = "../timeline" }
+value = { path = "../value" }
+voxel = { path = "../voxel" }
+
+[lints]
+workspace = true

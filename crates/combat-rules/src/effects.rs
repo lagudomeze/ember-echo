@@ -19,7 +19,7 @@ use adjust::restore_empty;
 use bevy::asset::Handle;
 use bevy::prelude::*;
 
-use crate::loaders::effect_loader::EffectAsset;
+use content_data::loaders::effect_loader::EffectAsset;
 
 /// 一条挂在目标身上的状态实例。
 #[derive(Component, Debug, Clone)]

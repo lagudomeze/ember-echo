@@ -18,7 +18,7 @@ use bevy::asset::{AssetId, Handle};
 use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance};
 
-use crate::loaders::talent_loader::{TalentId, TalentLevelsComp, TalentReact};
+use talent::{TalentId, TalentLevelsComp, TalentReact};
 
 // ---------------------------------------------------------------------------
 // 关系：实例 ←→ 角色
