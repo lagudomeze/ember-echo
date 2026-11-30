@@ -20,6 +20,7 @@ app-visuals = { path = "../app-visuals" }
 
 [dev-dependencies]
 app-hud = { path = "../app-hud" }
+value = { path = "../value" }
 
 [lints]
 workspace = true

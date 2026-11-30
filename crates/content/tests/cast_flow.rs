@@ -642,7 +642,7 @@ fn interrupt_with_damage(world: &mut World, schedule: &mut Schedule, target: Ent
     world.write_message(content::combat::systems::DamageEvent {
         source: None,
         target,
-        amount,
+        amount: value::Milli::from_int(amount),
         damage_type: None,
         is_attack: false,
         ignores_cover: true,

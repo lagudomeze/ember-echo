@@ -10,9 +10,9 @@ use bevy::prelude::*;
 use contest::Falloff;
 use resource::PoolView;
 use spatial::{Footprint, TilePos, chebyshev};
-use value::Factor;
+use value::{Factor, Milli};
 
-use crate::combat::systems::{ApplyEffect, DamageEvent};
+use crate::combat::systems::{ApplyEffect, DamageEvent, scale_amount};
 use crate::combat::talent_instance::TalentLevel;
 use crate::components::{CombatStats, Faction};
 use combat::Health;
@@ -166,8 +166,8 @@ pub fn projectile_system(
         let talent_level = levels.get(projectile.talent).map_or(1, |level| level.0);
         for (target, factor) in hits {
             let base = parts.damage_with_levels(projectile.caster_level, talent_level);
-            let amount = ((base as f32) * damage_mult * factor).round().max(0.0) as i32;
-            if amount > 0 {
+            let amount = scale_amount(base, damage_mult * factor);
+            if amount > Milli::ZERO {
                 damage.write(DamageEvent {
                     source: Some(projectile.source),
                     target,

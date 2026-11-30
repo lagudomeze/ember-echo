@@ -257,9 +257,9 @@ fn headless_stats_system(
     mut interrupted: MessageReader<CastInterrupted>,
 ) {
     for event in applied.read() {
-        if event.hit && event.amount > 0 {
+        if event.hit && event.amount.to_int() > 0 {
             stats.damage_events += 1;
-            stats.damage_total += event.amount;
+            stats.damage_total += event.amount.to_int();
         }
         if event.crit {
             stats.crits += 1;

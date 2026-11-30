@@ -312,6 +312,7 @@ dependencies = [
  "content",
  "content-asset",
  "spatial",
+ "value",
  "voxel",
 ]
 
