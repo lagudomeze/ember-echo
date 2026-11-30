@@ -445,8 +445,8 @@ fn spawns_npcs_from_real_scene_configs() {
         .world()
         .get::<CombatStats>(wolf)
         .expect("wolf CombatStats");
-    assert_eq!(stats.accuracy, 22, "15 + 0.6×12 = 22.2 → 22");
-    assert_eq!(stats.armor, 4, "0.3×14 = 4.2 → 4");
+    assert_eq!(stats.accuracy.to_int(), 22, "15 + 0.6×12 = 22.2 → 22");
+    assert_eq!(stats.armor.to_int(), 4, "0.3×14 = 4.2 → 4");
     let penetrations = app
         .world()
         .get::<Penetrations>(wolf)
@@ -473,9 +473,9 @@ fn spawns_npcs_from_real_scene_configs() {
         .world()
         .get::<CombatStats>(wolf)
         .expect("wolf CombatStats");
-    assert_eq!(wolf_stats.accuracy, 22, "15 + 0.6×12 = 22.2 → 22");
-    assert_eq!(wolf_stats.evasion, 14, "8 + 0.5×12 = 14");
-    assert_eq!(wolf_stats.armor, 4, "0.3×14 = 4.2 → 4");
+    assert_eq!(wolf_stats.accuracy.to_int(), 22, "15 + 0.6×12 = 22.2 → 22");
+    assert_eq!(wolf_stats.evasion.to_int(), 14, "8 + 0.5×12 = 14");
+    assert_eq!(wolf_stats.armor.to_int(), 4, "0.3×14 = 4.2 → 4");
     let wolf_pen = app
         .world()
         .get::<Penetrations>(wolf)
@@ -501,7 +501,11 @@ fn spawns_npcs_from_real_scene_configs() {
         .world()
         .get::<CombatStats>(player)
         .expect("player CombatStats");
-    assert_eq!(player_stats.accuracy, 22, "15 + 0.6×12 = 22.2 → 22");
+    assert_eq!(
+        player_stats.accuracy.to_int(),
+        22,
+        "15 + 0.6×12 = 22.2 → 22"
+    );
     assert!((player_stats.crit_chance - 0.10).abs() < 1e-6);
     let player_res = app
         .world()

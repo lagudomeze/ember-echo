@@ -69,9 +69,9 @@ fn spawn_target(world: &mut World, hp: i32, save: i32) -> Entity {
         .spawn((
             fixed_health(hp),
             CombatStats {
-                physical_save: save,
-                spell_save: save,
-                mind_save: save,
+                physical_save: value::Milli::from_int(save),
+                spell_save: value::Milli::from_int(save),
+                mind_save: value::Milli::from_int(save),
                 ..CombatStats::default()
             },
             Faction::Hostile,
@@ -108,7 +108,7 @@ fn apply(world: &mut World, target: Entity, effect: Handle<EffectAsset>, power: 
         target,
         effect,
         stacks: 1,
-        power,
+        power: value::Milli::from_int(power),
         kind: PowerKind::Spell,
     });
 }
@@ -247,7 +247,7 @@ fn stacks_scale_the_tick() {
         target,
         effect,
         stacks: 2,
-        power: 100,
+        power: value::Milli::from_int(100),
         kind: PowerKind::Spell,
     });
     step(&mut world, &mut schedule);

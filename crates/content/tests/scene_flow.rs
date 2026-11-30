@@ -125,7 +125,7 @@ fn spawn_caster(world: &mut World) -> Entity {
             Level::default(),
             CombatStats {
                 // 强度高一点，保证燃烧豁免判定通过。
-                spell_power: 200,
+                spell_power: value::Milli::from_int(200),
                 ..CombatStats::default()
             },
             fixed_health(100),
