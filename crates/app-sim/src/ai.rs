@@ -21,6 +21,7 @@ use content::combat::react::{ReactChoice, ReactWindow};
 use content::combat::talent_instance::{CooldownRemaining, ReactReady, TalentList, TalentSource};
 use content::components::ActionGauge;
 use content::components::AiBrain;
+use content::effects::Frozen;
 use content::loaders::ai_loader::AiProfileAsset;
 use content::loaders::talent_loader::TalentParts;
 use resource::PoolView;
@@ -212,6 +213,7 @@ fn ai_decide_system(
     players: PlayerFootprints,
     actions: Query<&ActionOf>,
     gauges: Query<&ActionGauge>,
+    frozen: Query<(), With<Frozen>>,
     profiles: Res<Assets<AiProfileAsset>>,
     talents: Query<TalentParts>,
     sources: Query<&TalentSource>,
@@ -241,6 +243,10 @@ fn ai_decide_system(
     let busy: HashSet<Entity> = actions.iter().map(|action_of| action_of.0).collect();
     for (entity, brain, list, health, footprint) in &enemies {
         if health.is_empty() {
+            continue;
+        }
+        // 冻结/控制中：完全不出手。
+        if frozen.contains(entity) {
             continue;
         }
         // 行动槽没满：本拍不出手（移动/施法都算一次行动；反应系统不在此节流）。

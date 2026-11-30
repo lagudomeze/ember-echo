@@ -51,7 +51,7 @@ use crate::combat::talent_instance::{
 };
 use crate::components::{CombatStats, DamageReduction, Faction, Penetrations, Resistances};
 use crate::components::{RegenKind, ResourceRegen};
-use crate::effects::{EffectInstance, EffectOf, Effects};
+use crate::effects::{EffectInstance, EffectOf, Effects, Frozen};
 use combat::{DerivedView, Health, Mana, Stamina};
 use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content_data::loaders::effect_loader::EffectAsset;
@@ -152,6 +152,7 @@ pub fn cast_start_system(
     cooldowns: Query<&CooldownRemaining>,
     owners: Query<&TalentOf>,
     actions: Query<&ActionOf>,
+    frozen: Query<(), With<Frozen>>,
     footprints: Query<&Footprint>,
     variants: Res<Assets<VariantAsset>>,
     effects: Query<&Effects>,
@@ -162,6 +163,10 @@ pub fn cast_start_system(
     for request in requests.read() {
         // 实例必须属于施法者：消息只带实例实体，所有权在这里校验。
         if owners.get(request.talent).map(|owner| owner.0).ok() != Some(request.actor) {
+            continue;
+        }
+        // 冻结/控制中：不能开始新的 action（已在进行中的 action 不在此中断）。
+        if frozen.contains(request.actor) {
             continue;
         }
         if actions.iter().any(|action_of| action_of.0 == request.actor) {
@@ -1343,6 +1348,7 @@ pub fn build_schedule() -> Schedule {
             tick_effects_system,
             cleanup_expired_effects,
             crate::effects::sync_effect_modifiers,
+            crate::effects::sync_control_effects,
         )
             .chain()
             .in_set(ContentSet::Status),

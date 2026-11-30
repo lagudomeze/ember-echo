@@ -167,6 +167,7 @@ impl Plugin for ContentPlugin {
                     tick_effects_system,
                     cleanup_expired_effects,
                     crate::effects::sync_effect_modifiers,
+                    crate::effects::sync_control_effects,
                 )
                     .chain()
                     .in_set(ContentSet::Status),

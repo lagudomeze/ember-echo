@@ -19,7 +19,7 @@ use adjust::restore_empty;
 use bevy::asset::Handle;
 use bevy::prelude::*;
 use combat::ModifierOf;
-use content_data::loaders::effect_loader::{EffectAsset, ModifierOp};
+use content_data::loaders::effect_loader::{EffectAsset, EffectTick, ModifierOp};
 
 use crate::stat_modifiers::{StatOp, insert_stat_modifier, remove_stat_modifiers};
 
@@ -123,5 +123,44 @@ mod tests {
         assert_eq!(StackRule::Stack.merge(2, 2, 3), 3, "封顶 max_stacks");
         assert_eq!(StackRule::Replace.merge(3, 1, 3), 1);
         assert_eq!(StackRule::Stack.merge(1, 1, 0), 1, "max=0 时按 1 处理");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 控制类效果：Control tick → 宿主标记
+// ---------------------------------------------------------------------------
+
+/// 被控制（冻结）：不能开始新的 action、不累积行动槽。
+///
+/// v1 只解释 `tick.control = "frozen"`；`stun` 等其它控制标签先 warn 不生效
+/// （数据可以写，运行时口径等战斗重写 D 系列拍板）。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Frozen;
+
+/// 每步按活动效果重算宿主控制标记。
+///
+/// 单位数量少（≤ 一屏），每步全量重建比维护增量集合更不容易错；
+/// `Commands` 在同步点统一应用，同帧"先清后插"顺序稳定。
+pub fn sync_control_effects(
+    mut commands: Commands,
+    effects: Res<Assets<EffectAsset>>,
+    instances: Query<(&EffectInstance, &EffectOf)>,
+    hosts: Query<Entity, With<Effects>>,
+) {
+    for entity in &hosts {
+        commands.entity(entity).remove::<Frozen>();
+    }
+    for (instance, host) in &instances {
+        let Some(asset) = effects.get(&instance.effect) else {
+            continue;
+        };
+        let EffectTick::Control { control } = &asset.tick else {
+            continue;
+        };
+        if control == "frozen" {
+            commands.entity(host.0).insert(Frozen);
+        } else {
+            warn!("未知控制标签 `{control}`（已忽略）");
+        }
     }
 }

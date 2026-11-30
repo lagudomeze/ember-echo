@@ -17,6 +17,7 @@
 use bevy::prelude::*;
 use content::action::ActionOf;
 use content::components::{ActionGauge, CombatStats};
+use content::effects::Frozen;
 use spatial::Footprint;
 use value::Milli;
 
@@ -50,12 +51,16 @@ fn ensure_action_gauges(
 }
 
 /// 按速度累积行动力；暂停（`Time<Virtual>`）时 FixedUpdate 不跑，因此自然冻结。
-fn tick_action_gauges(time: Res<Time<Fixed>>, mut gauges: Query<&mut ActionGauge>) {
+fn tick_action_gauges(time: Res<Time<Fixed>>, mut gauges: Query<(&mut ActionGauge, Has<Frozen>)>) {
     let dt = time.delta_secs();
     if dt <= 0.0 {
         return;
     }
-    for mut gauge in &mut gauges {
+    for (mut gauge, frozen) in &mut gauges {
+        // 冻结/控制中不累积行动力。
+        if frozen {
+            continue;
+        }
         let gain = Milli::from_f32(gauge.rate.to_f32() * dt);
         gauge.current = (gauge.current + gain).min(Milli::ONE);
     }
@@ -138,5 +143,23 @@ mod tests {
         app.update();
         let mut query = app.world_mut().query::<&ActionGauge>();
         assert_eq!(query.iter(app.world()).count(), 1, "单位应自动挂行动槽");
+    }
+
+    #[test]
+    fn frozen_unit_gauge_does_not_fill() {
+        let mut app = test_app();
+        let unit = app
+            .world_mut()
+            .spawn((
+                spatial::Footprint::single(spatial::TilePos::new(0, 0)),
+                ActionGauge::default(),
+                content::effects::Frozen,
+            ))
+            .id();
+        for _ in 0..61 {
+            app.update();
+        }
+        let gauge = app.world().get::<ActionGauge>(unit).expect("gauge");
+        assert_eq!(gauge.current, Milli::ZERO, "冻结中不应累积行动槽");
     }
 }
