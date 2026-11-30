@@ -65,7 +65,7 @@ impl Plugin for SimFlowPlugin {
 /// 采集"玩家行动槽空"理由：世界里有空的 `DecisionSlot` 就暂停等决策。
 ///
 /// 没有 `DecisionSlot` 实体时（M1）恒为 `false`。
-fn collect_slot_pause(mut reasons: ResMut<PauseReasons>, slots: Query<&DecisionSlot>) {
+pub(crate) fn collect_slot_pause(mut reasons: ResMut<PauseReasons>, slots: Query<&DecisionSlot>) {
     reasons.pc_slot_empty = slots.iter().any(|slot| slot.is_empty());
 }
 

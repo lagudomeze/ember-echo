@@ -34,6 +34,8 @@ impl Plugin for EmberEchoPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             EmberLogicPlugin,
+            // 窗口版才启用决策槽暂停：无头/测试是连续推进驱动，不装这个插件。
+            app_sim::DecisionPausePlugin,
             app_render::RenderPlugin,
             app_hud::HudPlugin,
         ));

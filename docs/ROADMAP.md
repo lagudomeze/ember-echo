@@ -14,7 +14,7 @@
 | 指标 | 值 | 怎么得到的 |
 |---|---|---|
 | 快照 commit | 见 `git log --oneline -1` | `git rev-parse --short HEAD` |
-| 工作区测试 | 最近一次全量测量 **272 passed / 0 failed / 2 ignored**（2026-11-30，M2 伤害管线 Milli 化 + `Final<T>` 直读后） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
+| 工作区测试 | 最近一次全量测量 **278 passed / 0 failed / 2 ignored**（2026-11-30，M2 action 实体化 + 决策槽暂停后） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
 | 内容配置 | 87 个 `.scn.json`（9 个领域 + 片段） | `data/**/*.scn.json` |
 | 代码规模 | 机制层 8 个 + 领域层 8 个 + 表现层 6 个 = 22 个工作区 crate（另 2 个验证 crate） | `Get-ChildItem crates/*/src -Recurse` |
 | 可玩切片 | 窗口 + headless 600 帧（`interrupts=2 paused_frames=10`） | `cargo run -p app -- --headless --frames 600` |
@@ -192,8 +192,10 @@
       （`ActionOf` 关系 + `CastState` + `Deadline`）；中断/反应/投射物/伤害打断全部改查
       `ActionOf`，结束/打断即 despawn；HUD/渲染/AI 改读 action 关系
       （设计见 [`design/M2-action实体化-v1.md`](design/M2-action实体化-v1.md)）
-- [ ] **action 实体化 S3**：玩家施法/移动生成 action 并填/清 `DecisionSlot`，
-      让"槽空 → 暂停 → 下意图 → 继续"真正驱动节奏
+- [x] **action 实体化 S3（窗口版）**：`DecisionPausePlugin` 维护玩家 `DecisionSlot` ——
+      有 action / 本帧意图 / `MOVE_ACTION_SECS` 移动窗口 → 填槽继续；空闲 → 清槽 →
+      `PauseReasons.pc_slot_empty` 冻结。4 个单测（含"空闲冻结→意图解除→窗口结束再冻结"往返）
+- [ ] 后续：移动/冲锋做成真实 action 实体、行动槽速度 gauge、headless STG 脚本、AI 行动槽
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0` ✅
@@ -257,4 +259,5 @@
 | 2026-11-30 | **M2 暂停统一**：`PauseReasons`（user / pc_slot_empty / threat）+ `apply_pause` 单点应用；用户暂停、反制窗口、决策槽三类理由不再互相覆盖 |
 | 2026-11-30 | **M2 时间线收口**：反制窗口改绝对 `Duration` 并接入 `timeline::ExpiresAt`；新增 `docs/design/M2-action实体化-v1.md`（S1-S4 迁移切片） |
 | 2026-11-30 | **M2 action 实体化 S1/S2/S4**：`action::ActionOf` + `CastState` 迁到 action 实体；中断/反应/伤害打断/投射物/HUD/渲染/AI 全改查关系；274 tests 全绿 |
+| 2026-11-30 | **M2 S3 窗口版**：`DecisionPausePlugin` 让玩家空闲 → 槽空 → 冻结，意图/行动 → 填槽继续；278 tests 全绿 |
 | 2026-11-30 | **分支合并收尾**：补合并 `origin/docs/combat-cheatsheet-review`（战斗小抄对照 review 文档，修复 main 上的悬空链接） |

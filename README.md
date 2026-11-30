@@ -122,7 +122,8 @@ cargo doc --offline --open -p contest       # 单个机制 crate 的文档
   伤害金额管线（`DamageEvent`/`DamageApplied`/`damage_stages`）已切到 `Milli`；
   `CombatStats` 快照已移除（伤害管线直读 `Final<T>`，组件只剩护甲穿透/韧性/暴击等旋钮）；
   暂停原因已统一为 `PauseReasons`；**action 实体化 S1/S2/S4 完成**（执行 = `ActionOf` + `CastState`
-  实体，HUD/渲染/AI 改读关系）；剩余 S3：玩家施法/移动生成 action 并填/清 `DecisionSlot`
+  实体，HUD/渲染/AI 改读关系）；**S3 窗口版完成**：`DecisionPausePlugin` 让玩家空闲时冻结逻辑时间，
+  下意图/行动时推进（半即时节奏）；剩余：移动 action 实体、行动槽速度、headless STG 脚本
 - ✅ **P3/P4 拆包完成**：`content` 14.4k → **482 行**（只剩 NPC loader + 组合插件）；
   `app` 5.9k → **449 行**（只剩插件装配 + main + headless）；共 22 个小 crate
 - ⬜ 行动调度：`DecisionSlot` + `SimFlow` + 暂停联动，见 ROADMAP §4
