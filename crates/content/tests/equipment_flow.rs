@@ -82,9 +82,13 @@ fn equipping_an_item_changes_primary_and_derived_stats() {
     );
     let stats_after = *world.get::<CombatStats>(actor).expect("CombatStats");
     // 护甲 = 0.3 × 12 + 4 = 7.6 → 四舍五入 8
-    assert_eq!(stats_after.armor, 8, "护甲同时吃到 STR 成长与 +4 装备");
+    assert_eq!(
+        stats_after.armor.to_int(),
+        8,
+        "护甲同时吃到 STR 成长与 +4 装备"
+    );
     // 命中 = 15 + 0.6 × DEX + 2 = 23
-    assert_eq!(stats_after.accuracy, 23, "武器命中 +2");
+    assert_eq!(stats_after.accuracy.to_int(), 23, "武器命中 +2");
 }
 
 #[test]

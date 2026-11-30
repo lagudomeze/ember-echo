@@ -10,7 +10,7 @@
 //!
 //! | 模块 | 职责 |
 //! |---|---|
-//! | [`attributes`] | `attributes` 配置 → 属性块实体（Stats/DerivedStats 接线 + i32 快照） |
+//! | [`attributes`] | `attributes` 配置 → 属性块实体（Stats/DerivedStats 接线 + `Milli` 快照） |
 //! | [`components`] | 战斗/资源/状态相关的运行时组件（`CombatStats`/`Loadout`/抗性…） |
 //! | [`effects`] | 状态效果实体（`EffectInstance` + 关系目标） |
 //! | [`equipment`] | `Loadout` → 装备实体 + `Adjust<T>` 修正 |

@@ -96,8 +96,8 @@ pub struct ApplyEffect {
     pub target: Entity,
     pub effect: Handle<EffectAsset>,
     pub stacks: u8,
-    /// 施加者的强度（走 `Potency` 对抗目标该系豁免）。
-    pub power: i32,
+    /// 施加者的强度（走 `Potency` 对抗目标该系豁免；定点，直接来自 [`CombatStats`]）。
+    pub power: Milli,
     /// 该效果吃哪一系豁免。
     pub kind: PowerKind,
 }
@@ -501,7 +501,7 @@ pub fn talent_effect_system(
             .map_or(PowerKind::Physical, |damage_type| damage_type.power_kind);
         let attack_power = casters
             .get(event.actor)
-            .map_or(0, |stats| stats.power(save_kind));
+            .map_or(Milli::ZERO, |stats| stats.power(save_kind));
 
         // 投射物技能：飞行 → 命中时结算（伤害/效果在 projectile_system 里统一写）。
         if let Some(spec) = parts.projectile_spec() {
@@ -679,7 +679,7 @@ pub fn damage_stages(
         let physical = !environmental
             && damage_type.is_none_or(|damage_type| damage_type.power_kind == PowerKind::Physical);
         if physical {
-            let armor = Milli::from_int((defender.armor - attacker.armor_pen).max(0));
+            let armor = (defender.armor - attacker.armor_pen).max(Milli::ZERO);
             let cap = scale_amount(amount, defender.hardiness.clamp(0.0, 1.0));
             amount = (amount - armor.min(cap)).max(Milli::ZERO);
         }
@@ -744,8 +744,8 @@ pub fn damage_system(
             && let (Some(source), Ok(defender)) = (event.source, defender_stats.get(event.target))
             && let Ok(attacker) = attacker_stats.get(source)
         {
-            let hit_chance = Accuracy::new(Milli::from_int(attacker.accuracy))
-                .chance(Evasion::new(Milli::from_int(defender.evasion)));
+            let hit_chance =
+                Accuracy::new(attacker.accuracy).chance(Evasion::new(defender.evasion));
             hit = match random.as_mut() {
                 Some(rng) => hit_chance.roll(rng.rng()),
                 None => true,
@@ -1049,10 +1049,9 @@ pub fn apply_effects_system(
 
         // ① 强度对抗：强度 vs 该系豁免；完全抵抗则不施加。
         let factor = match targets.get(target) {
-            Ok((_, stats)) => effect_runtime::SaveCheck::factor(
-                Milli::from_int(request.power),
-                Milli::from_int(stats.save(request.kind)),
-            ),
+            Ok((_, stats)) => {
+                effect_runtime::SaveCheck::factor(request.power, stats.save(request.kind))
+            }
             // 目标没有战斗数值（测试木桩）时视为无豁免。
             Err(_) => Factor::ONE,
         };

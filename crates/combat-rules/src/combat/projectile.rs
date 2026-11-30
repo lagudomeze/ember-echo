@@ -132,7 +132,7 @@ pub fn projectile_system(
             .map_or(PowerKind::Physical, |damage_type| damage_type.power_kind);
         let power = casters
             .get(projectile.source)
-            .map_or(0, |stats| stats.power(save_kind));
+            .map_or(Milli::ZERO, |stats| stats.power(save_kind));
 
         // 结算目标：单位锁定 → 只打目标；否则按目标格形状取范围内的敌对单位。
         let hits = resolve_target_hits(

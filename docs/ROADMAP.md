@@ -178,7 +178,9 @@
 - [x] 伤害/效果/天赋/投射物的金额管线切到 `Milli`：
       `DamageEvent` / `DamageApplied` / `DamageOutcome` / `damage_stages` 全程定点，
       阶段之间不再取整（落地直接扣 `Milli` 池；`to_int()` 只用于显示/阈值）
-- [ ] 属性快照 `CombatStats` 的 i32 字段改成 `combat` 的 `Final<T>`/`Milli`（M2 属性链重写）
+- [x] 属性快照 `CombatStats` 的 i32 字段改成 `Milli`（`Final` → `Milli` 快照；
+      命中/闪避/护甲/三系强度/三系豁免全部定点，`power`/`save` 返回 `Milli`）
+- [ ] `Final<T>` 直读（去掉 `CombatStats` 快照）属 M2 属性链重写，和 action 实体化一起做
 - [x] 决策槽机制接线：`SimFlowPlugin` 把 `DecisionSlot` 空槽 → `Time<Virtual>` 暂停、
       填槽 + `timeline::resume` → 继续推进接进 `LogicPlugin`（3 个单测覆盖）
 - [ ] M2：action 实体化后给玩家挂槽，并在 action 开始/结束时填/清（M1 无 action 实体，
@@ -238,4 +240,5 @@
 | 2026-11-30 | **P3 完成**：拆出 `talent` 与 `combat-rules`；content 4569 → **482 行**（只剩 NPC loader + 组合插件） |
 | 2026-11-30 | **P2 伤害管线定点化**：`DamageEvent`/`DamageApplied`/`DamageOutcome`/`damage_stages` 切到 `Milli`，阶段间不再取整；天赋成长曲线返回 `Milli`；无头仍跑完施法/命中/打断 |
 | 2026-11-30 | **P2 决策槽接线**：`SimFlowPlugin` 接 `DecisionSlot` 空槽暂停/填槽恢复（3 个单测）；M1 无 action 实体，对现有关卡空操作 |
+| 2026-11-30 | **P2 属性快照定点化**：`CombatStats` 的 i32 字段全部改 `Milli`（`Final` → `Milli` 快照），`power`/`save` 返回 `Milli`；伤害管线不再做 `from_int` 往返 |
 | 2026-11-30 | **分支合并收尾**：补合并 `origin/docs/combat-cheatsheet-review`（战斗小抄对照 review 文档，修复 main 上的悬空链接） |

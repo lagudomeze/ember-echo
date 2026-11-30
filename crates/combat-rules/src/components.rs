@@ -13,6 +13,7 @@ use serde::Deserialize;
 use content_data::loaders::ai_loader::AiProfileAsset;
 use content_data::loaders::damage_loader::PowerKind;
 use content_data::loaders::object_loader::ObjectAsset;
+use value::Milli;
 
 // ---------------------------------------------------------------------------
 // 生命 / 属性 / 阵营
@@ -99,23 +100,23 @@ pub enum RegenKind {
 ///
 /// **分两类字段**：
 /// - **派生值**（命中/闪避/护甲/三系强度/三系豁免）：由 [`crate::attributes`] 的
-///   `BaseStat → Computeable → Final` 链算出，这里只是 `i32` 缓存（供伤害管线用整数算）。
+///   `BaseStat → Computeable → Final` 链算出，这里只是 `Milli` 缓存（供伤害管线直接定点运算）。
 ///   配置里**不允许**写这些字段。
 /// - **旋钮**（`armor_pen` / `hardiness` / `crit_chance` / `crit_mult` / `speed`）：
 ///   没有公式，由 `combat_stats` 配置指令直接给。
 #[derive(SceneComponent, Debug, Clone, Copy, PartialEq)]
 #[scene(CombatStatsProps)]
 pub struct CombatStats {
-    pub accuracy: i32,
-    pub evasion: i32,
-    pub physical_power: i32,
-    pub spell_power: i32,
-    pub mind_power: i32,
-    pub physical_save: i32,
-    pub spell_save: i32,
-    pub mind_save: i32,
-    pub armor: i32,
-    pub armor_pen: i32,
+    pub accuracy: Milli,
+    pub evasion: Milli,
+    pub physical_power: Milli,
+    pub spell_power: Milli,
+    pub mind_power: Milli,
+    pub physical_save: Milli,
+    pub spell_save: Milli,
+    pub mind_save: Milli,
+    pub armor: Milli,
+    pub armor_pen: Milli,
     /// 护甲韧性：最多吸收这一击的百分比（0.0..=1.0）。
     pub hardiness: f32,
     /// 暴击率（0.0..=1.0）。
@@ -128,7 +129,7 @@ pub struct CombatStats {
 
 impl CombatStats {
     /// 某一系强度（物理 / 法术 / 精神）。
-    pub const fn power(&self, kind: PowerKind) -> i32 {
+    pub const fn power(&self, kind: PowerKind) -> Milli {
         match kind {
             PowerKind::Physical => self.physical_power,
             PowerKind::Spell => self.spell_power,
@@ -137,7 +138,7 @@ impl CombatStats {
     }
 
     /// 某一系豁免。
-    pub const fn save(&self, kind: PowerKind) -> i32 {
+    pub const fn save(&self, kind: PowerKind) -> Milli {
         match kind {
             PowerKind::Physical => self.physical_save,
             PowerKind::Spell => self.spell_save,
@@ -149,16 +150,16 @@ impl CombatStats {
 impl Default for CombatStats {
     fn default() -> Self {
         Self {
-            accuracy: 15,
-            evasion: 8,
-            physical_power: 10,
-            spell_power: 10,
-            mind_power: 10,
-            physical_save: 10,
-            spell_save: 10,
-            mind_save: 10,
-            armor: 0,
-            armor_pen: 0,
+            accuracy: Milli::from_int(15),
+            evasion: Milli::from_int(8),
+            physical_power: Milli::from_int(10),
+            spell_power: Milli::from_int(10),
+            mind_power: Milli::from_int(10),
+            physical_save: Milli::from_int(10),
+            spell_save: Milli::from_int(10),
+            mind_save: Milli::from_int(10),
+            armor: Milli::ZERO,
+            armor_pen: Milli::ZERO,
             hardiness: 0.30,
             crit_chance: 0.05,
             crit_mult: 1.6,
@@ -193,7 +194,7 @@ impl CombatStatsProps {
     fn build(self) -> CombatStats {
         let default = CombatStats::default();
         CombatStats {
-            armor_pen: self.armor_pen.unwrap_or(default.armor_pen),
+            armor_pen: self.armor_pen.map_or(default.armor_pen, Milli::from_int),
             hardiness: self.hardiness.unwrap_or(default.hardiness),
             crit_chance: self.crit_chance.unwrap_or(default.crit_chance),
             crit_mult: self.crit_mult.unwrap_or(default.crit_mult),

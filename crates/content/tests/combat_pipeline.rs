@@ -55,11 +55,11 @@ fn fire_type() -> DamageTypeAsset {
 #[test]
 fn damage_stages_armor_uses_hardiness_cap() {
     let attacker = CombatStats {
-        armor_pen: 0,
+        armor_pen: Milli::from_int(0),
         ..stats()
     };
     let mut defender = stats();
-    defender.armor = 50;
+    defender.armor = Milli::from_int(50);
     defender.hardiness = 0.30;
     let outcome = damage_stages(
         Milli::from_int(100),
@@ -81,11 +81,11 @@ fn damage_stages_armor_uses_hardiness_cap() {
 #[test]
 fn damage_stages_armor_penetration_reduces_armor() {
     let attacker = CombatStats {
-        armor_pen: 40,
+        armor_pen: Milli::from_int(40),
         ..stats()
     };
     let mut defender = stats();
-    defender.armor = 50;
+    defender.armor = Milli::from_int(50);
     defender.hardiness = 1.0;
     let outcome = damage_stages(
         Milli::from_int(100),
@@ -107,12 +107,12 @@ fn damage_stages_armor_penetration_reduces_armor() {
 #[test]
 fn damage_stages_crit_then_armor_then_resist_then_reduction_then_cover() {
     let attacker = CombatStats {
-        armor_pen: 0,
+        armor_pen: Milli::from_int(0),
         crit_mult: 1.5,
         ..stats()
     };
     let mut defender = stats();
-    defender.armor = 20;
+    defender.armor = Milli::from_int(20);
     defender.hardiness = 1.0;
     let resistances = Resistances::default().with("physical", 0.50);
     let penetrations = Penetrations::default().with("physical", 0.10);
@@ -140,7 +140,7 @@ fn damage_stages_crit_then_armor_then_resist_then_reduction_then_cover() {
 #[test]
 fn spell_damage_skips_armor_but_keeps_resist() {
     let mut defender = stats();
-    defender.armor = 100;
+    defender.armor = Milli::from_int(100);
     defender.hardiness = 1.0;
     let resistances = Resistances::default().with("fire", 0.30);
     let outcome = damage_stages(
@@ -163,7 +163,7 @@ fn spell_damage_skips_armor_but_keeps_resist() {
 #[test]
 fn dot_skips_hit_crit_and_armor_but_keeps_resist_and_reduction() {
     let mut defender = stats();
-    defender.armor = 100;
+    defender.armor = Milli::from_int(100);
     defender.hardiness = 1.0;
     let resistances = Resistances::default().with("fire", 0.50);
     let reductions = DamageReduction::default().with("fire", 2);
@@ -253,7 +253,7 @@ fn damage_system_rolls_hit_and_crit_deterministically() {
     // 攻方命中 95%（Accuracy 极大），守方闪避 0；暴击 100%。
     let attacker = world
         .spawn(CombatStats {
-            accuracy: 10_000,
+            accuracy: Milli::from_int(10_000),
             crit_chance: 1.0,
             ..Default::default()
         })
@@ -262,8 +262,8 @@ fn damage_system_rolls_hit_and_crit_deterministically() {
         .spawn((
             fixed_health(10_000),
             CombatStats {
-                evasion: 0,
-                armor: 0,
+                evasion: Milli::from_int(0),
+                armor: Milli::from_int(0),
                 hardiness: 0.0,
                 ..Default::default()
             },
@@ -505,7 +505,7 @@ fn environmental_true_damage_skips_armor() {
     let mut true_type = physical_type();
     true_type.environmental = true;
     let mut defender = stats();
-    defender.armor = 1_000;
+    defender.armor = Milli::from_int(1_000);
     defender.hardiness = 1.0;
     let outcome = damage_stages(
         Milli::from_int(100),
