@@ -160,7 +160,7 @@ fn learning_a_new_skill_keeps_existing_instance_state() {
     );
 
     // 反过来：移除 alpha 时只 despawn 它的实例。
-    *world.get_mut::<TalentLoadout>(actor).unwrap() = TalentLoadout::new([beta.clone()]);
+    *world.get_mut::<TalentLoadout>(actor).unwrap() = TalentLoadout::new([beta]);
     step(&mut world, &mut schedule);
     assert!(
         world.get_entity(alpha_instance).is_err(),

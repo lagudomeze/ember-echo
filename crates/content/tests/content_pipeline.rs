@@ -570,5 +570,8 @@ fn installs_voxel_world_from_real_assets() {
 }
 
 // 未使用 import 的统一占位（编译期保留类型检查）。
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "保留类型检查占位；删掉会丢掉 VoxelLoader 的编译期检查"
+)]
 fn typecheck(_: &VoxelLoader) {}

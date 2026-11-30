@@ -98,6 +98,10 @@ asset_path_helper!(
 );
 
 /// 从资产 reader 读 JSON 并反序列化；错误统一成 `std::io::Error`（`AssetLoader::Error` 用）。
+///
+/// # Errors
+///
+/// reader 读取失败，或内容不是合法 JSON（`ErrorKind::InvalidData`）时返回 `io::Error`。
 pub async fn read_json<T: DeserializeOwned>(reader: &mut dyn Reader) -> io::Result<T> {
     let mut content = String::new();
     reader.read_to_string(&mut content).await?;
@@ -236,6 +240,11 @@ struct IncludeSpec {
 ///
 /// 返回 `(meta, merged)`；`dir`/`suffix` 是领域的路径约定（如 `talents` +
 /// `talent.scn.json`），include 只能指向同领域文件。
+///
+/// # Errors
+///
+/// 读取或解析失败、include 指向别的领域、include 成环、include 深度超过
+/// `MAX_INCLUDE_DEPTH` 时返回 `io::Error`。
 pub async fn compose_scene_file(
     load_context: &mut LoadContext<'_>,
     dir: &str,
@@ -277,6 +286,10 @@ pub fn compose_asset_value(
 }
 
 /// 读 `{ meta, scenes }` 并反序列化成数据型资产（`meta` 与合并后的 `scenes` 拼成一个对象）。
+///
+/// # Errors
+///
+/// 合并阶段失败（见 [`compose_scene_file`]），或拼出的对象不符合 `T` 的字段要求时返回 `io::Error`。
 pub async fn read_composed_json<T: DeserializeOwned>(
     load_context: &mut LoadContext<'_>,
     dir: &str,
@@ -489,6 +502,10 @@ impl<C: Scene> Scene for MergeIntoEntity<C> {
 ///
 /// **include 必须写在所有自有指令之前**：父场景先落地、自己的组件最后覆盖，
 /// 所以顺序反了语义就会错——这里在加载期直接拒绝。
+///
+/// # Errors
+///
+/// include 指向别的领域，或 include 出现在自有指令之后时返回 `io::Error`。
 pub fn split_includes(
     file: &SceneFile,
     dir: &str,
