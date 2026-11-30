@@ -9,13 +9,14 @@
 //! 组合入口是 [`LogicPlugin`]；窗口版由 `app` 在此基础上叠加渲染与 HUD。
 
 pub mod ai;
+pub mod flow;
 pub mod gameplay;
 pub mod input;
 pub mod scene;
 
 use bevy::prelude::*;
 
-/// 纯逻辑插件（场景 / 输入 / AI / 玩法）：headless 也用它，不依赖渲染后端。
+/// 纯逻辑插件（场景 / 输入 / AI / 玩法）+ 决策槽推进状态：headless 也用它，不依赖渲染后端。
 pub struct LogicPlugin;
 
 impl Plugin for LogicPlugin {
@@ -25,6 +26,7 @@ impl Plugin for LogicPlugin {
             input::InputPlugin,
             ai::AiPlugin,
             gameplay::GameplayPlugin,
+            flow::SimFlowPlugin,
         ));
     }
 }
