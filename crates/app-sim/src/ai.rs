@@ -15,7 +15,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use bevy::prelude::*;
 use combat::Health;
-use content::combat::cast::{CastRequest, CastState};
+use content::action::ActionOf;
+use content::combat::cast::CastRequest;
 use content::combat::react::{ReactChoice, ReactWindow};
 use content::combat::talent_instance::{CooldownRemaining, ReactReady, TalentList, TalentSource};
 use content::components::AiBrain;
@@ -190,7 +191,6 @@ type EnemyAiSource<'w, 's> = Query<
         &'static TalentList,
         PoolView<Health>,
         &'static Footprint,
-        Option<&'static CastState>,
     ),
     Without<Player>,
 >;
@@ -209,6 +209,7 @@ fn ai_decide_system(
     mut timers: ResMut<AiTimers>,
     enemies: EnemyAiSource,
     players: PlayerFootprints,
+    actions: Query<&ActionOf>,
     profiles: Res<Assets<AiProfileAsset>>,
     talents: Query<TalentParts>,
     sources: Query<&TalentSource>,
@@ -234,7 +235,9 @@ fn ai_decide_system(
         .map(|footprint| footprint.origin)
         .collect();
 
-    for (entity, brain, list, health, footprint, cast) in &enemies {
+    // 正在执行 action 的单位本拍不决策（权威守卫在 cast_start_system，这里只是减少无效请求）。
+    let busy: HashSet<Entity> = actions.iter().map(|action_of| action_of.0).collect();
+    for (entity, brain, list, health, footprint) in &enemies {
         if health.is_empty() {
             continue;
         }
@@ -265,7 +268,7 @@ fn ai_decide_system(
         }
 
         // 施法中：只推进计时器，不发移动/施法意图（相位推进由 content 的 cast_tick 负责）。
-        if cast.is_some_and(CastState::is_busy) {
+        if busy.contains(&entity) {
             continue;
         }
 
@@ -384,7 +387,7 @@ fn issue_move(
 mod tests {
     use super::*;
     use content::attributes::Level;
-    use content::combat::cast::{CastPhase, CastRequest, CastState};
+    use content::combat::cast::CastRequest;
     use content::combat::react::ReactKind;
     use content::components::Faction;
     use content::loaders::talent_loader::{
@@ -527,9 +530,12 @@ mod tests {
         // content 消费选择并执行打断。
         content::combat::step(&mut world, &mut content_schedule);
 
-        let state = world.get::<CastState>(caster).expect("CastState");
-        assert_eq!(state.phase, CastPhase::Idle, "怪物反应应真正打断玩家施法");
-        assert!(state.talent.is_none());
+        // 打断 = action 实体被 despawn；角色身上不再有施法状态。
+        let mut actions = world.query::<&ActionOf>();
+        assert!(
+            actions.iter(&world).next().is_none(),
+            "怪物反应应真正打断玩家施法（action 已 despawn）"
+        );
         assert!(
             world.get::<ReactWindow>(reactor).is_none(),
             "反应窗口应被消费"

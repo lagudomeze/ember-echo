@@ -5,6 +5,7 @@
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use content::action::ActionOf;
 use content::attributes::Level;
 use content::combat::cast::{CastPhase, CastRequest, CastState};
 use content::combat::interrupt::interrupt_event;
@@ -200,7 +201,7 @@ fn variant_needs_the_required_stacks() {
     });
     step(&mut world, &mut schedule);
     assert!(
-        cast_state_variant(&world, caster).is_none(),
+        cast_state_variant(&mut world, caster).is_none(),
         "条件不满足时不应选到变体"
     );
     step_n(&mut world, &mut schedule, 12);
@@ -227,7 +228,7 @@ fn variant_consumes_stacks_and_doubles_damage() {
     step(&mut world, &mut schedule);
 
     assert!(
-        cast_state_variant(&world, caster).is_some(),
+        cast_state_variant(&mut world, caster).is_some(),
         "满足条件时应选到变体"
     );
     assert_eq!(stacks_of(&world, target, &stagger), 1, "施放时预扣除 1 层");
@@ -264,10 +265,9 @@ fn interrupted_cast_does_not_refund_consumed_stacks() {
     ));
     step(&mut world, &mut schedule);
 
-    assert_eq!(
-        cast_state_phase(&world, caster),
-        Some(CastPhase::Idle),
-        "应被打断"
+    assert!(
+        cast_state_phase(&mut world, caster).is_none(),
+        "应被打断（action 已 despawn）"
     );
     assert_eq!(
         stacks_of(&world, target, &stagger),
@@ -320,14 +320,19 @@ fn variant_can_apply_extra_effects() {
 // 辅助
 // ---------------------------------------------------------------------------
 
-fn cast_state_phase(world: &World, actor: Entity) -> Option<CastPhase> {
-    world.get::<CastState>(actor).map(|cast| cast.phase)
+/// 取执行者的当前 action 状态（执行落在 action 实体上，M2 S1）。
+fn active_cast(world: &mut World, actor: Entity) -> Option<CastState> {
+    let mut query = world.query::<(&ActionOf, &CastState)>();
+    query
+        .iter(world)
+        .find(|(action_of, _)| action_of.0 == actor)
+        .map(|(_, cast)| cast.clone())
 }
 
-fn cast_state_variant(world: &World, actor: Entity) -> Option<Handle<VariantAsset>> {
-    let cast = world.get::<CastState>(actor)?;
-    if cast.phase == CastPhase::Idle {
-        return None;
-    }
-    cast.variant.clone()
+fn cast_state_phase(world: &mut World, actor: Entity) -> Option<CastPhase> {
+    active_cast(world, actor).map(|cast| cast.phase)
+}
+
+fn cast_state_variant(world: &mut World, actor: Entity) -> Option<Handle<VariantAsset>> {
+    active_cast(world, actor).and_then(|cast| cast.variant)
 }

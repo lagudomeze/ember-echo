@@ -43,6 +43,7 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use bevy::time::Fixed;
 
+use content::action::ActionOf;
 use content::combat::cast::{CastPhase, CastState};
 use content::combat::projectile::{Projectile, ProjectileImpact};
 use content::components::{Facing, Faction};
@@ -1094,13 +1095,20 @@ fn update_impact_rings(
 fn draw_cast_telegraphs(
     mut gizmos: Gizmos,
     time: Res<Time<Fixed>>,
-    casts: Query<(&CastState, &Faction, &Footprint)>,
+    casts: Query<(&ActionOf, &CastState)>,
+    factions: Query<&Faction>,
+    footprints: Query<&Footprint>,
 ) {
     let now = time.elapsed();
-    for (cast, faction, footprint) in &casts {
+    for (action_of, cast) in &casts {
         if cast.phase != CastPhase::Windup {
             continue;
         }
+        // 位置/阵营属于执行者（action 实体只装执行状态）。
+        let (Ok(faction), Ok(footprint)) = (factions.get(action_of.0), footprints.get(action_of.0))
+        else {
+            continue;
+        };
         let progress = if cast.windup.is_zero() {
             1.0
         } else {

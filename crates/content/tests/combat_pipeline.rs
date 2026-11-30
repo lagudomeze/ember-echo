@@ -4,11 +4,12 @@
 //! 命中/暴击的掷骰在 `damage_system` 里用种子随机测（同一 seed 可复现）。
 
 use bevy::prelude::*;
+use content::action::ActionOf;
 use content::attributes::{
     Accuracy, Armor, Evasion, Level, MindPower, MindSave, PhysicalPower, PhysicalSave, SpellPower,
     SpellSave,
 };
-use content::combat::cast::{CastRequest, CastState};
+use content::combat::cast::CastRequest;
 use content::combat::projectile::Projectile;
 use content::combat::systems::{
     AttackProfile, DamageApplied, DamageEvent, DefenseProfile, build_schedule, build_world,
@@ -488,11 +489,11 @@ fn cast_request_with_projectile_creates_projectile_then_cleans_up() {
         target_pos: Some(TilePos::new(5, 0)),
     });
     step(&mut world, &mut schedule);
-    let cast = world.get::<CastState>(caster).expect("CastState");
-    assert_eq!(
-        cast.phase,
-        content::combat::cast::CastPhase::Idle,
-        "0 时长动作立即结束"
+    // 0 时长动作在当前 tick 内走完并 despawn：角色立即空闲。
+    let mut actions = world.query::<&ActionOf>();
+    assert!(
+        actions.iter(&world).next().is_none(),
+        "0 时长动作立即结束（action 已 despawn）"
     );
     // 投射物可能已在同一帧命中；能量守恒地断言最终没有残留。
     step_n(&mut world, &mut schedule, 5);

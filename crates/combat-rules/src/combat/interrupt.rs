@@ -3,8 +3,8 @@
 //! **不修改天赋实例的等级**，打断只影响本次施法；按资产的打断惩罚冷却写进
 //! 实例的 `CooldownRemaining`。
 
+use crate::action::ActionOf;
 use bevy::prelude::*;
-use timeline::Deadline;
 use value::Milli;
 
 use crate::combat::cast::{CastInterrupted, CastPhase, CastState};
@@ -23,17 +23,21 @@ pub struct InterruptEvent {
     pub ignore_class: bool,
 }
 
-/// 打断系统：匹配目标 `CastState` 的类别，成功则取消施法 + 进入打断惩罚冷却。
+/// 打断系统：按目标当前 action 的 `CastState` 匹配类别，成功则 despawn action + 进入打断惩罚冷却。
 pub fn interrupt_system(
     mut attempts: MessageReader<InterruptEvent>,
-    mut casts: Query<&mut CastState>,
+    mut actions: Query<(Entity, &ActionOf, &mut CastState)>,
     talents: Query<TalentParts>,
     mut cooldowns: Query<&mut CooldownRemaining>,
     mut commands: Commands,
     mut interrupted: MessageWriter<CastInterrupted>,
 ) {
     for attempt in attempts.read() {
-        let Ok(mut cast) = casts.get_mut(attempt.target) else {
+        let Some((action, mut cast)) = actions
+            .iter_mut()
+            .find(|(_, action_of, _)| action_of.0 == attempt.target)
+            .map(|(entity, _, cast)| (entity, cast))
+        else {
             continue;
         };
         if cast.phase != CastPhase::Windup || !cast.interruptible {
@@ -49,9 +53,8 @@ pub fn interrupt_system(
         let Some(talent) = cast.talent.take() else {
             continue;
         };
-        cast.phase = CastPhase::Idle;
-        cast.interruptible = false;
-        commands.entity(attempt.target).remove::<Deadline>();
+        // 取消执行：直接 despawn action 实体（角色随之恢复空闲）。
+        commands.entity(action).despawn();
 
         // 打断惩罚冷却（实例参数）；不改技能等级。
         if let Some(parts) = talents.get(talent).ok()

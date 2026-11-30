@@ -17,6 +17,7 @@
 //! | [`vitals`] | 生命/耐力/法力池的接线 |
 //! | [`combat`] | 施法相位、命中/豁免、反应窗口、打断、投射物、天赋实例、效果运行时 |
 
+pub mod action;
 pub mod attributes;
 pub mod combat;
 pub mod components;

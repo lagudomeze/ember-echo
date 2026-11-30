@@ -29,6 +29,7 @@ use bevy::time::Fixed;
 
 use combat::Health;
 use combat::Mana;
+use content::action::ActionOf;
 use content::combat::cast::{CastPhase, CastState};
 use content::combat::react::ReactWindow;
 use content::combat::systems::DamageApplied;
@@ -679,7 +680,8 @@ fn update_skill_bar(
 
 /// 屏幕中上施法/前摇进度条。
 fn update_cast_bar(
-    player: Query<&CastState, With<Player>>,
+    players: Query<Entity, With<Player>>,
+    casts: Query<(&ActionOf, &CastState)>,
     time: Res<Time<Fixed>>,
     talents: Query<TalentParts>,
     mut roots: Query<&mut Node, With<HudCastRoot>>,
@@ -687,7 +689,13 @@ fn update_cast_bar(
     mut labels: Query<&mut Text, With<HudCastLabel>>,
 ) {
     let now = time.elapsed();
-    let cast = player.single().ok().filter(|cast| cast.is_busy());
+    // 执行状态在 action 实体上（M2 S1）：按 `ActionOf` 找玩家当前的 action。
+    let cast = players
+        .single()
+        .ok()
+        .and_then(|player| casts.iter().find(|(action_of, _)| action_of.0 == player))
+        .map(|(_, cast)| cast)
+        .filter(|cast| cast.is_busy());
     for mut root in &mut roots {
         let display = if cast.is_some() {
             Display::Flex

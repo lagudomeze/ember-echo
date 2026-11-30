@@ -31,6 +31,7 @@ use timeline::{Deadline, Due, collect_due};
 use timeline::{Expired, ExpiresAt, expire_deadlines};
 use value::{Factor, Milli};
 
+use crate::action::ActionOf;
 use crate::attributes::Level;
 use crate::combat::cast::{
     CastActivated, CastFinished, CastInterrupted, CastPhase, CastRequest, CastStarted, CastState,
@@ -150,7 +151,7 @@ pub fn cast_start_system(
     levels: Query<&TalentLevel>,
     cooldowns: Query<&CooldownRemaining>,
     owners: Query<&TalentOf>,
-    casts: Query<&CastState>,
+    actions: Query<&ActionOf>,
     footprints: Query<&Footprint>,
     variants: Res<Assets<VariantAsset>>,
     effects: Query<&Effects>,
@@ -163,7 +164,7 @@ pub fn cast_start_system(
         if owners.get(request.talent).map(|owner| owner.0).ok() != Some(request.actor) {
             continue;
         }
-        if casts.get(request.actor).is_ok_and(CastState::is_busy) {
+        if actions.iter().any(|action_of| action_of.0 == request.actor) {
             continue;
         }
         if cooldowns
@@ -245,10 +246,9 @@ pub fn cast_start_system(
         );
         state.variant = variant;
         // 第一个到点事件是前摇结束；之后每个相位结束都会改写这个 `Deadline`。
+        // 执行落到独立 action 实体（M2 S1）：角色身上不再挂 `CastState`。
         let windup_end = now.saturating_add(state.windup);
-        commands
-            .entity(request.actor)
-            .insert((state, Deadline::at(windup_end)));
+        commands.spawn((ActionOf(request.actor), state, Deadline::at(windup_end)));
         started.write(CastStarted {
             actor: request.actor,
             talent: request.talent,
@@ -384,16 +384,17 @@ pub fn cleanup_expired_react_windows(
 pub fn cast_tick_system(
     time: Res<Time<Fixed>>,
     due: Res<Due>,
-    mut casts: Query<&mut CastState>,
+    mut actions: Query<(&ActionOf, &mut CastState)>,
     mut commands: Commands,
     mut activated: MessageWriter<CastActivated>,
     mut finished: MessageWriter<CastFinished>,
 ) {
     let now = time.elapsed();
     for (_, entity) in &due.deadlines {
-        let Ok(mut cast) = casts.get_mut(*entity) else {
+        let Ok((action_of, mut cast)) = actions.get_mut(*entity) else {
             continue;
         };
+        let actor = action_of.0;
 
         for _ in 0..3 {
             let next = match cast.phase {
@@ -407,7 +408,7 @@ pub fn cast_tick_system(
                         cast.interruptible = false;
                         if let Some(talent) = cast.talent {
                             activated.write(CastActivated {
-                                actor: *entity,
+                                actor,
                                 talent,
                                 target: cast.target,
                                 target_pos: cast.target_pos,
@@ -429,7 +430,7 @@ pub fn cast_tick_system(
                     if now < cast.ends_at {
                         Some(cast.ends_at)
                     } else {
-                        finish_cast(&mut cast, &mut commands, *entity, &mut finished);
+                        finish_cast(&mut cast, &mut commands, *entity, actor, &mut finished);
                         break;
                     }
                 }
@@ -443,22 +444,20 @@ pub fn cast_tick_system(
     }
 }
 
-/// 施法结束：清状态、清 `Deadline`、发 `CastFinished`。
+/// 施法结束：发 `CastFinished`，despawn action 实体（角色恢复空闲）。
 fn finish_cast(
     cast: &mut CastState,
     commands: &mut Commands,
-    entity: Entity,
+    action: Entity,
+    actor: Entity,
     finished: &mut MessageWriter<CastFinished>,
 ) {
     cast.phase = CastPhase::Idle;
     cast.interruptible = false;
-    commands.entity(entity).remove::<Deadline>();
     if let Some(talent) = cast.talent.take() {
-        finished.write(CastFinished {
-            actor: entity,
-            talent,
-        });
+        finished.write(CastFinished { actor, talent });
     }
+    commands.entity(action).despawn();
 }
 
 /// 消费 `CastActivated`：投射物技能先发射，否则立即结算伤害/状态。
@@ -872,7 +871,7 @@ pub const DAMAGE_INTERRUPT_PERCENT: i32 = 10;
 /// 忽略类别匹配——伤害打断不看伤害系别，只看疼不疼。
 pub fn damage_interrupt_system(
     mut applied: MessageReader<DamageApplied>,
-    casts: Query<&CastState>,
+    actions: Query<(&ActionOf, &CastState)>,
     pools: Query<PoolView<Health>>,
     mut interrupts: MessageWriter<InterruptEvent>,
 ) {
@@ -880,7 +879,10 @@ pub fn damage_interrupt_system(
         if !event.hit || event.amount <= Milli::ZERO {
             continue;
         }
-        let Ok(cast) = casts.get(event.target) else {
+        let Some((_, cast)) = actions
+            .iter()
+            .find(|(action_of, _)| action_of.0 == event.target)
+        else {
             continue;
         };
         if cast.phase != CastPhase::Windup || !cast.interruptible {
