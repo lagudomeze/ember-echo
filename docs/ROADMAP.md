@@ -7,40 +7,38 @@
 
 ---
 
-## 0. 当前位置（2026-11-18 快照，commit `5e78c3e`）
+## 0. 当前位置（2026-11-30 快照，D33 迁移中）
 
-> 本节的数字都是**在这一版代码上跑出来的**。目录在动（同日有过一次 combat 重建提交又被回退），
-> 所以看进度先确认 commit。
+> 本节的数字都是**在这一版代码上跑出来的**。目录在动，看进度先确认 commit。
 
 | 指标 | 值 | 怎么得到的 |
 |---|---|---|
-| 快照 commit | `5e78c3e` | `git rev-parse --short HEAD` |
-| 工作区测试 | 最近一次全量测量 **376 passed / 0 failed / 3 ignored**（2026-11-18，测于 combat 重建在场时） | `cargo test --offline --workspace` |
+| 快照 commit | 见 `git log --oneline -1` | `git rev-parse --short HEAD` |
+| 工作区测试 | 最近一次全量测量 **268 passed / 0 failed / 3 ignored**（2026-11-30，P0/P1 完成后；`prototype` 的机制单测已迁到机制层 crate） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
 | 内容配置 | 87 个 `.scn.json`（9 个领域 + 片段） | `data/**/*.scn.json` |
-| 代码规模 | content 14.4k / app 5.9k / prototype 2.9k / combat 1.4k 行 | `Get-Content \| Measure-Object -Line` |
+| 代码规模 | 机制层 9 个小 crate + `combat` / `content` / `app` 两个组合根 | `Get-ChildItem crates/*/src -Recurse` |
 | 可玩切片 | 窗口 + headless 600 帧（`interrupts=2 paused_frames=10`） | `cargo run -p app -- --headless --frames 600` |
 | CI | fmt + clippy `-D warnings` + test | `.github/workflows/ci.yml` |
 
-> ⚠️ **测试数字只代表测量的那一刻**。同日 `combat` 有过一次重建提交（`b32e0fc`）被回退，
-> 目录在动，测试总数会随之变化。**动手前先重跑一次** `cargo test --offline --workspace`，
-> 以当次结果为准；本节不再逐次追数字。
+> ⚠️ **测试数字只代表测量的那一刻**。**动手前先重跑一次**
+> `cargo test --workspace --offline -j 2 --no-fail-fast`，以当次结果为准。
+> 本机并发跑 `cargo test` 会 OOM，务必带 `-j 2`；也不要混用 `-p <crate>`（feature 解析不同会重编整个 Bevy）。
 
-**一句话状态**：**旧实现（`content` / `prototype` / `app`）已跑通 M1 可玩切片；2026-11-30 起按
-D33 的 crate 地图搬进小模块（机制层 P0 进行中，见 §3-§4）。迁移期间旧 crate 冻结、测试保持全绿。**
+**一句话状态**：**机制层收口完成（P0/P1 ✅，`prototype` 已删除），`combat`/`content`/`app`
+三个组合根正在按 D33 继续收口与拆小（P2 进行中，见 §3-§4）。测试保持全绿。**
 
-> ⚠️ **下面这张能力表描述的是旧实现**，是"已经证明能做到什么"的参考，不代表新架构的落点。
-> 重写后模块会重新划分，具体归到哪个新 crate 要等 §3 的选型结论。
+> ⚠️ **下面这张能力表按可玩切片的能力口径写**，落点已随 D33 迁移更新到小 crate。
 
-能力现状（按 `5e78c3e` 的实际文件归属）：
+能力现状：
 
 | 能力 | 状态 | 落在哪 |
 |---|---|---|
-| 数值底座（定点 `Milli`/倍率 `Factor`/四类修正/`Accumulator`） | ✅ | `value`、`prototype::value` |
-| 六主属性 → 九派生（数据只写输入） | ✅ | `content/attributes.rs`；`combat/{stats,derived}` 另有一份未接入 |
-| 资源池（HP/MP/精力，派生上限 + 自动截断） | ✅ | `prototype::resource`、`resource`、`content/resource.rs`；`combat/pools` 另一份 |
-| 绝对时刻调度（`Deadline` / `ExpiresAt` / 冷却） | ✅ | `prototype::{action,time}`、`combat/time` |
-| 判定原语（概率 / 对抗 / 强度 / 衰减） | ✅ | `prototype::combat`、`content/combat/contest.rs` |
-| 天赋 / 状态 / 投射物 / 施法相位 | ✅ | `content/combat/{talent_instance,effect_runtime,projectile,cast,interrupt}` |
+| 数值底座（定点 `Milli`/倍率 `Factor`/修正/`Accumulator`） | ✅ | `value` / `adjust` / `recompute` |
+| 六主属性 → 九派生（数据只写输入） | ✅ | `combat::{stats,derived}`（content 只做实体接线 + i32 快照） |
+| 资源池（HP/MP/精力，派生上限 + 自动截断） | ✅ | `resource` + `combat::pools`（content 只做接线） |
+| 绝对时刻调度（`Deadline` / `ExpiresAt` / 冷却） | ✅ | `timeline` |
+| 判定原语（概率 / 对抗 / 强度 / 时长 / 衰减） | ✅ | `contest` + `rng` |
+| 天赋 / 状态 / 投射物 / 施法相位 | ✅ | `content/combat/*`（待 P2 拆成 `combat-rules`） |
 | 配置化内容层（9 领域 loader + 私有 enum） | ✅ | `content/loaders/*`、`data/**` |
 | 可玩切片（森林空地 + 4 单位 + 反应窗口 + HUD） | ✅ | `app` + `content` |
 | 战斗 v0 切片（火球 + 战吼，D14 口径） | ⚠️ **只在 backup 分支** | `backup/combat-v0-slice-b32e0fc` 的 `combat/v0_slice.rs`，main 上没有 |
@@ -221,3 +219,6 @@ D33 的 crate 地图搬进小模块（机制层 P0 进行中，见 §3-§4）。
 | 2026-11-18 | 该重建提交 `b32e0fc` 从 `main` 回退，完整内容保留在 `backup/combat-v0-slice-b32e0fc`，作为重建时的**参考实现** |
 | 2026-11-18 | 文档整理：确立 [00-goal](00-goal.md) 与本文为唯一目标/进度来源 |
 | 2026-11-18 | **方向订正**：确认 `content`/`prototype`/`app` 均为旧实现、准备重写拆小；配置化非必选（`bsn!` 可直接组合）；属性个数属内容决定。见 [重建方向](discussions/2026-11-18-重建方向-旧crate与scene组合.md) |
+| 2026-11-30 | 合并 origin 全部分支（docs-goal-roadmap / rust-style-guide / test-iso-map）；拍板 [D33 crate 地图](discussions/2026-11-30-新crate地图与迁移计划.md) |
+| 2026-11-30 | **P0 完成**：新增 `spatial` / `timeline` / `contest`，随机源收口到 `rng`；`prototype` crate 删除 |
+| 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
