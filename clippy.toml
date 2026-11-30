@@ -1,0 +1,8 @@
+# clippy 阈值配置（与根 Cargo.toml 的 [workspace.lints] 配套）。
+#
+# 测试里允许 unwrap / expect / 打印：测试中的 panic 就是断言。
+# 注意：本文件只对已启用的 lint 生效；`max-fn-params-bools`
+# 随 `fn_params_excessive_bools` 一起在后续 PR 打开（见工程约束 §5.2）。
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-print-in-tests = true

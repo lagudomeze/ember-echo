@@ -36,6 +36,7 @@ serde_json = "1.0.154"
 # ---------------------------------------------------------------------------
 [workspace.lints.rust]
 unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "warn"
 unused_must_use = "deny"
 unused_qualifications = "warn"
 
@@ -48,6 +49,38 @@ unimplemented = "deny"
 # 下面几条是"提醒"而不是"禁令"，用于提示常见误用。
 clone_on_ref_ptr = "warn"
 wildcard_dependencies = "warn"
+
+# ---- Rust 风格约束（清单与来源见 docs/design/工程约束-v1.md §5.2、AGENTS.md）----
+# 错误与 panic
+unwrap_used = "warn"
+expect_used = "allow"
+panic_in_result_fn = "warn"
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+missing_assert_message = "warn"
+# 抑制必须说明理由，并且用 #[expect] 而不是 #[allow]
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+# unsafe（当前 forbid，保留为将来放开时的护栏）
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"
+# 借用、字符串与输出
+struct_excessive_bools = "warn"
+redundant_clone = "warn"
+rc_buffer = "warn"
+string_add = "warn"
+wildcard_imports = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+# pedantic 组暂未接入；这几条是接入后也打算保持关闭的噪音项
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+module_inception = "allow"
+enum_glob_use = "allow"
+# Bevy：系统参数按值、查询类型复杂、参数多（见 AGENTS.md §3）
+needless_pass_by_value = "allow"
+type_complexity = "allow"
+too_many_arguments = "allow"
 
 [profile.dev]
 opt-level = 1

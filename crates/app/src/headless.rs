@@ -68,6 +68,11 @@ pub struct HeadlessReport {
 }
 
 /// 无头入口：构建纯逻辑 App，跑 `frames` 帧后打印统计。
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "无头模式把统计打到 stdout、失败信息打到 stderr，这就是它的产品行为"
+)]
 pub fn run(frames: u32) {
     let mut app = App::new();
     app.add_plugins((

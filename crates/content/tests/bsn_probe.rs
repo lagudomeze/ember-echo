@@ -727,7 +727,7 @@ fn q2_bsn_accepts_runtime_handle_expressions() {
     // 直接改写组件模板（等价于「先用默认模板插入，再 patch 字段」）。
     let patched_handle = talent_handle.clone();
     let patched_scene = TalentRef::patch(move |template, _context| {
-        template.talent = HandleTemplate::Handle(patched_handle.clone());
+        template.talent = HandleTemplate::Handle(patched_handle);
     });
     let patched_entity = app
         .world_mut()
@@ -833,10 +833,7 @@ fn q4_headless_app_compound_extension_and_deferred_spawn() {
 
     // 1) 先 spawn 实例、后等资产：走 ScenePlugin 的 WaitingScenes 延迟生成路径。
     let npc_handle: Handle<ScenePatch> = asset_server.load("npcs/wolf.npc.scn.json");
-    let npc_entity = app
-        .world_mut()
-        .spawn(ScenePatchInstance(npc_handle.clone()))
-        .id();
+    let npc_entity = app.world_mut().spawn(ScenePatchInstance(npc_handle)).id();
     drive(&mut app, "延迟生成的 NPC 实体", |app| {
         entity_has::<LoadedByNpcLoader>(app, npc_entity)
     });
