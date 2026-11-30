@@ -2277,6 +2277,7 @@ dependencies = [
  "bevy_time",
  "recompute",
  "resource",
+ "rng",
  "serde",
  "serde_json",
  "value",
@@ -4999,6 +5000,15 @@ dependencies = [
  "adjust",
  "bevy_ecs",
  "recompute",
+ "value",
+]
+
+[[package]]
+name = "rng"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "rand",
  "value",
 ]
 
