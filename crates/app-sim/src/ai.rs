@@ -19,6 +19,7 @@ use content::action::ActionOf;
 use content::combat::cast::CastRequest;
 use content::combat::react::{ReactChoice, ReactWindow};
 use content::combat::talent_instance::{CooldownRemaining, ReactReady, TalentList, TalentSource};
+use content::components::ActionGauge;
 use content::components::AiBrain;
 use content::loaders::ai_loader::AiProfileAsset;
 use content::loaders::talent_loader::TalentParts;
@@ -210,6 +211,7 @@ fn ai_decide_system(
     enemies: EnemyAiSource,
     players: PlayerFootprints,
     actions: Query<&ActionOf>,
+    gauges: Query<&ActionGauge>,
     profiles: Res<Assets<AiProfileAsset>>,
     talents: Query<TalentParts>,
     sources: Query<&TalentSource>,
@@ -239,6 +241,10 @@ fn ai_decide_system(
     let busy: HashSet<Entity> = actions.iter().map(|action_of| action_of.0).collect();
     for (entity, brain, list, health, footprint) in &enemies {
         if health.is_empty() {
+            continue;
+        }
+        // 行动槽没满：本拍不出手（移动/施法都算一次行动；反应系统不在此节流）。
+        if gauges.get(entity).is_ok_and(|gauge| !gauge.ready()) {
             continue;
         }
         let next_decision = timers.next_decision.get(&entity).copied().unwrap_or(0.0);

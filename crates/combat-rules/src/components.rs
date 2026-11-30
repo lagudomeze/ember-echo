@@ -4,6 +4,8 @@
 //! 资产怎么解析由对应 loader 负责。本 v1 新增组件已与用户确认（见
 //! `docs/design/配置化内容层-v1.md` §3）。
 
+pub use crate::action_gauge::ActionGauge;
+
 use bevy::asset::{Handle, HandleTemplate};
 use bevy::ecs::template::{FromTemplate, OptionTemplate};
 use bevy::prelude::*;

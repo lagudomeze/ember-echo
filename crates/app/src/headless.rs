@@ -225,7 +225,9 @@ fn headless_driver_system(
             return;
         }
         script.decisions += 1;
-        if distance > 1 {
+        // 行动槽节奏下每 1s 才有一个决策点，走位比旧模式慢很多：
+        // 进入施法射程（≤5）就先打，别等到贴身。
+        if distance > 6 {
             let desired = bounds
                 .as_deref()
                 .and_then(|bounds| {

@@ -6,6 +6,7 @@
 //! |---|---|---|
 //! | HP/MP 条 + 数值 | 左上 | `Player` + `Health` + `Mana`（两个池） |
 //! | 技能栏（4 格：数字键/真图标/冷却） | 底部中央 | `TalentList` + 实例参数 + `data/visuals/icons/*.png` |
+//! | 行动槽 | 左上状态面板 | 玩家 `ActionGauge` 的 `current`（蓄满才能决策/出手） |
 //! | 前摇条 | 屏幕中上 | 玩家 `CastState` 的 `elapsed / windup` |
 //! | 战斗日志（最近 6 条） | 右侧 | `CombatLog` 资源 |
 //! | 反应提示（SPACE: …） | 屏幕中央偏下 | 玩家 `ReactWindow` |
@@ -34,6 +35,7 @@ use content::combat::cast::{CastPhase, CastState};
 use content::combat::react::ReactWindow;
 use content::combat::systems::DamageApplied;
 use content::combat::talent_instance::{CooldownRemaining, TalentList};
+use content::components::ActionGauge;
 use content::loaders::talent_loader::TalentParts;
 use resource::PoolView;
 use spatial::Footprint;
@@ -53,6 +55,7 @@ impl Plugin for HudPlugin {
                 update_vitals,
                 update_skill_bar,
                 update_cast_bar,
+                update_action_gauge,
                 update_reaction_prompt,
                 update_combat_log,
                 update_wave_text,
@@ -94,6 +97,9 @@ struct HudHpFill;
 
 #[derive(Component)]
 struct HudMpFill;
+
+#[derive(Component)]
+struct HudGaugeFill;
 
 #[derive(Component)]
 struct HudVitalsText;
@@ -247,6 +253,27 @@ fn spawn_status_panel(root: &mut ChildSpawnerCommands<'_>) {
                     },
                     BackgroundColor(MP_COLOR),
                     HudMpFill,
+                ));
+            });
+        // 行动槽（蓄满才能决策/出手；节奏可见）
+        panel
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(8.0),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.10, 0.08, 0.02, 0.9)),
+            ))
+            .with_children(|bar| {
+                bar.spawn((
+                    Node {
+                        width: Val::Percent(0.0),
+                        height: Val::Percent(100.0),
+                        ..default()
+                    },
+                    BackgroundColor(GOLD),
+                    HudGaugeFill,
                 ));
             });
         panel.spawn((label(13.0, WHITE, "HP 60/60    MP 44/44"), HudVitalsText));
@@ -746,6 +773,21 @@ fn update_cast_bar(
     }
 }
 
+/// 状态面板里的行动槽：玩家蓄力进度（蓄满才能决策/出手）。
+fn update_action_gauge(
+    players: Query<Entity, With<Player>>,
+    gauges: Query<&ActionGauge>,
+    mut fills: Query<&mut Node, With<HudGaugeFill>>,
+) {
+    let percent = players
+        .single()
+        .ok()
+        .and_then(|player| gauges.get(player).ok())
+        .map_or(0.0, |gauge| gauge.current.to_f32().clamp(0.0, 1.0) * 100.0);
+    for mut fill in &mut fills {
+        fill.width = Val::Percent(percent);
+    }
+}
 fn phase_label(phase: CastPhase) -> &'static str {
     match phase {
         CastPhase::Idle => "READY",

@@ -24,8 +24,8 @@ use timeline::DecisionSlot;
 
 use crate::flow::collect_slot_pause;
 use crate::gameplay::{AppSet, Dead, MoveRequest, PlayerCastIntent};
-use crate::gauge::ActionGauge;
 use app_core::{ArenaState, Player};
+use content::components::ActionGauge;
 
 /// 窗口版专用的决策槽插件（见模块文档：不要加进 `LogicPlugin`）。
 pub struct DecisionPausePlugin;
@@ -107,9 +107,9 @@ mod tests {
 
     use super::DecisionPausePlugin;
     use crate::gameplay::{MoveRequest, PlayerCastIntent};
-    use crate::gauge::ActionGauge;
     use crate::scene::SceneReady;
     use app_core::{ArenaState, Player};
+    use content::components::ActionGauge;
 
     fn test_app() -> App {
         let mut app = App::new();
