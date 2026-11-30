@@ -17,17 +17,11 @@
     },
     {
       "tick": {
-        "kind": "none"
+        "kind": "stat_modifier",
+        "stat": "armor",
+        "op": "mul",
+        "value": 0.75
       }
-    },
-    {
-      "modifiers": [
-        {
-          "stat": "armor",
-          "op": "mul",
-          "value": 0.75
-        }
-      ]
     }
   ]
 }

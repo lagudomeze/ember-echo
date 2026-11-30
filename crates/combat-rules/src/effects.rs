@@ -19,7 +19,7 @@ use adjust::restore_empty;
 use bevy::asset::Handle;
 use bevy::prelude::*;
 use combat::ModifierOf;
-use content_data::loaders::effect_loader::{EffectAsset, EffectTick, ModifierOp};
+use content_data::loaders::effect_loader::{EffectAsset, ModifierOp};
 
 use crate::stat_modifiers::{StatOp, insert_stat_modifier, remove_stat_modifiers};
 
@@ -96,33 +96,52 @@ pub fn sync_effect_modifiers(
         let Some(asset) = effects.get(&instance.effect) else {
             continue;
         };
-        if asset.modifiers.is_empty() {
+        // `modifiers[]`（持续修正列表）与 `tick.kind = stat_modifier`（单一修正）等价：
+        // 两者都在效果存续期内提供 `Adjust<T>`。
+        let tick_modifier = crate::combat::effect_runtime::tick_stat_modifier(&asset.tick);
+        if asset.modifiers.is_empty() && tick_modifier.is_none() {
             continue;
         }
         entity.insert(ModifierOf(host.0));
-        let stacks = f32::from(instance.stacks.max(1));
+        let stacks = instance.stacks.max(1);
         for modifier in &asset.modifiers {
-            let op = match modifier.op {
-                ModifierOp::Set => StatOp::Set,
-                ModifierOp::Add => StatOp::Add,
-                ModifierOp::Mul => StatOp::Mul,
-                ModifierOp::More => StatOp::More,
-            };
-            insert_stat_modifier(&mut entity, &modifier.stat, op, modifier.value * stacks);
+            insert_stat_modifier(
+                &mut entity,
+                &modifier.stat,
+                stat_op(modifier.op),
+                effective_value(modifier.op, modifier.value, stacks),
+            );
+        }
+        if let Some((stat, op, value)) = tick_modifier {
+            insert_stat_modifier(
+                &mut entity,
+                stat,
+                stat_op(op),
+                effective_value(op, value, stacks),
+            );
         }
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::StackRule;
+/// 效果域运算 → 属性链运算。
+fn stat_op(op: ModifierOp) -> StatOp {
+    match op {
+        ModifierOp::Set => StatOp::Set,
+        ModifierOp::Add => StatOp::Add,
+        ModifierOp::Mul => StatOp::Mul,
+        ModifierOp::More => StatOp::More,
+    }
+}
 
-    #[test]
-    fn stack_merge_rules() {
-        assert_eq!(StackRule::Refresh.merge(1, 2, 3), 2);
-        assert_eq!(StackRule::Stack.merge(2, 2, 3), 3, "封顶 max_stacks");
-        assert_eq!(StackRule::Replace.merge(3, 1, 3), 1);
-        assert_eq!(StackRule::Stack.merge(1, 1, 0), 1, "max=0 时按 1 处理");
+/// 按层数换算修正值。
+///
+/// - `set/add` 线性叠加（每层加一次）；
+/// - `mul/more` 按层复合（两层 ×0.75 = ×0.5625）——线性放大会把减益变成增益。
+fn effective_value(op: ModifierOp, value: f32, stacks: u8) -> f32 {
+    let layers = i32::from(stacks.max(1));
+    match op {
+        ModifierOp::Set | ModifierOp::Add => value * f32::from(stacks.max(1)),
+        ModifierOp::Mul | ModifierOp::More => value.powi(layers),
     }
 }
 
@@ -154,7 +173,7 @@ pub fn sync_control_effects(
         let Some(asset) = effects.get(&instance.effect) else {
             continue;
         };
-        let EffectTick::Control { control } = &asset.tick else {
+        let Some(control) = crate::combat::effect_runtime::tick_control_label(&asset.tick) else {
             continue;
         };
         if control == "frozen" {
@@ -162,5 +181,18 @@ pub fn sync_control_effects(
         } else {
             warn!("未知控制标签 `{control}`（已忽略）");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::StackRule;
+
+    #[test]
+    fn stack_merge_rules() {
+        assert_eq!(StackRule::Refresh.merge(1, 2, 3), 2);
+        assert_eq!(StackRule::Stack.merge(2, 2, 3), 3, "封顶 max_stacks");
+        assert_eq!(StackRule::Replace.merge(3, 1, 3), 1);
+        assert_eq!(StackRule::Stack.merge(1, 1, 0), 1, "max=0 时按 1 处理");
     }
 }

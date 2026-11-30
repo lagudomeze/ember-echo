@@ -6,12 +6,13 @@
 //! 时间推进已交给 `timeline`：到期用 `ExpiresAt`、周期用 `Deadline`，
 //! 本文件不再有任何 `dt` 累加。
 //!
-//! 未实现：`EffectTick::StatModifier`（周期型 modifier，当前只有 `EffectAsset.modifiers` 的持续修正）。
+//! `EffectTick::StatModifier` **已实现**：与 `EffectAsset.modifiers` 等价——效果存续期内由
+//! `effects::sync_effect_modifiers` 挂 `Adjust<T>` 进属性重算链（`mul/more` 按层复合）。
 //! `EffectTick::Control` **已实现**（v1 解释 `frozen`）：`effects::sync_control_effects` 给宿主挂
 //! [`crate::effects::Frozen`]，`cast_start` / 移动 / AI / 行动槽都会跳过被冻结单位。
 //! 注意区分：`EffectAsset.modifiers`（持续期属性修正）**已实现**——效果实体挂
 //! `ModifierOf` + `Adjust<T>` 进属性重算链（见 `effects::sync_effect_modifiers`）；
-//! `tick.kind = stat_modifier` 仍未实现（把它当周期性行为的那条变体）。
+//! 效果变体家族（None / DoT / HoT / StatModifier / Control）现已全部有运行时解释。
 
 use bevy::asset::Handle;
 use contest::Potency;
@@ -125,6 +126,29 @@ pub fn scale_seconds(base: f32, factor: Factor) -> f32 {
         return 0.0;
     }
     (base * factor.to_ratio_f32()).max(0.0)
+}
+
+/// 把「单一修正型效果」（`tick.kind = stat_modifier`）翻译成一条修正。
+///
+/// 返回 `(属性名, 运算, 值)`；非 StatModifier 的 tick 返回 `None`。
+/// 这是 `EffectTick` 的解释点之一（另一个是 `tick_event` / `sync_control_effects` 的控制标签），
+/// 其它模块不得直接 match 该领域 enum（工程约束 §3）。
+pub fn tick_stat_modifier(
+    tick: &EffectTick,
+) -> Option<(&str, content_data::loaders::effect_loader::ModifierOp, f32)> {
+    match tick {
+        EffectTick::StatModifier { stat, op, value } => Some((stat.as_str(), *op, *value)),
+        _ => None,
+    }
+}
+/// 把「控制类效果」（`tick.kind = control`）翻译成行为标签。
+///
+/// 返回 `Some("frozen")` 等标签；非 Control 的 tick 返回 `None`。
+pub fn tick_control_label(tick: &EffectTick) -> Option<&str> {
+    match tick {
+        EffectTick::Control { control } => Some(control.as_str()),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

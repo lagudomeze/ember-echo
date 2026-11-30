@@ -259,10 +259,17 @@ fn loads_real_damage_types_and_effects() {
         assert_eq!(stagger.modifiers[0].op, ModifierOp::Mul);
         assert_eq!(stagger.consumed_by.as_deref(), Some("execution_ember"));
 
+        // 破甲用 `tick.kind = stat_modifier` 表达（单一修正型效果）。
         let sunder = by_id("sunder");
         assert_eq!(sunder.max_stacks, 3);
-        assert_eq!(sunder.modifiers[0].op, ModifierOp::Mul);
-        assert!((sunder.modifiers[0].value - 0.75).abs() < f32::EPSILON);
+        match &sunder.tick {
+            EffectTick::StatModifier { stat, op, value } => {
+                assert_eq!(stat, "armor");
+                assert_eq!(*op, ModifierOp::Mul);
+                assert!((*value - 0.75).abs() < f32::EPSILON);
+            }
+            other => panic!("sunder.tick 应是 StatModifier，实际 {other:?}"),
+        }
 
         // 所有 DamageOverTime 的伤害类型句柄都必须能解析（依赖图正确）。
         // 注意 Bevy 0.20 的 `Assets::iter()` 产出 `(AssetId<A>, &A)`。
