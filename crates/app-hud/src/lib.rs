@@ -42,7 +42,7 @@ use content::effects::{Effects, Frozen};
 use content::loaders::effect_loader::EffectAsset;
 use content::loaders::talent_loader::TalentParts;
 use resource::PoolView;
-use spatial::Footprint;
+use spatial::{Footprint, chebyshev};
 use timeline::ExpiresAt;
 use value::Milli;
 
@@ -1132,20 +1132,67 @@ fn update_action_gauge(
     }
 }
 
-/// 状态面板里的"当前锁定目标"：Tab 选中谁就显示谁（失效则显示 -）。
+/// 目标行的射程提示文案（纯函数）：`TARGET  WOLF  IN RANGE` / `OUT OF RANGE`。
+pub fn target_line_text(name: Option<&str>, in_range: bool) -> String {
+    match name {
+        Some(name) => {
+            let name = name.to_ascii_uppercase();
+            if in_range {
+                format!("TARGET  {name}  IN RANGE")
+            } else {
+                format!("TARGET  {name}  OUT OF RANGE")
+            }
+        }
+        None => "TARGET  -".to_string(),
+    }
+}
+
+/// 状态面板里的"当前锁定目标"：Tab 选中谁、够不够得到（失效则显示 -）。
 fn update_target_line(
     selection: Res<app_core::Selection>,
     names: Query<&Name>,
-    mut texts: Query<&mut Text, With<HudTargetText>>,
+    footprints: Query<&Footprint>,
+    players: Query<(Entity, &Footprint), With<Player>>,
+    lists: Query<&TalentList>,
+    talents: Query<TalentParts>,
+    mut texts: Query<(&mut Text, &mut TextColor), With<HudTargetText>>,
 ) {
-    let target = selection
-        .selected
-        .and_then(|entity| names.get(entity).ok())
-        .map(|name| safe_label(name.as_str(), "enemy").to_ascii_uppercase())
-        .unwrap_or_else(|| "-".to_string());
-    let value = format!("TARGET  {target}");
-    for mut text in &mut texts {
+    let mut name: Option<String> = None;
+    let mut in_range = false;
+    if let Some(selected) = selection.selected {
+        name = names
+            .get(selected)
+            .ok()
+            .map(|name| safe_label(name.as_str(), "enemy"));
+        if let (Ok((player, player_footprint)), Ok(target_footprint)) =
+            (players.single(), footprints.get(selected))
+            && let Ok(list) = lists.get(player)
+        {
+            // 玩家所有技能里的最大射程：够得到任何一个技能就算"在射程内"。
+            let max_range = list
+                .collection()
+                .iter()
+                .filter_map(|instance| talents.get(*instance).ok())
+                .map(|parts| parts.targeting_spec().range)
+                .max()
+                .unwrap_or(0);
+            let distance = chebyshev(player_footprint.origin, target_footprint.origin);
+            in_range = distance <= max_range;
+        }
+    }
+    let value = target_line_text(name.as_deref(), in_range);
+    let color = if name.is_none() {
+        Color::srgba(0.78, 0.86, 0.95, 0.55)
+    } else if in_range {
+        Color::srgba(0.62, 0.95, 0.55, 0.95)
+    } else {
+        Color::srgba(1.0, 0.55, 0.42, 0.95)
+    };
+    for (mut text, mut text_color) in &mut texts {
         set_text(&mut text, &value);
+        if text_color.0 != color {
+            text_color.0 = color;
+        }
     }
 }
 
@@ -1712,5 +1759,18 @@ mod tests {
         let quiet = danger_alpha(0.1, 0.0);
         let peak = danger_alpha(0.1, 0.096);
         assert!(peak > quiet, "心跳峰值应更浓：{peak} vs {quiet}");
+    }
+
+    #[test]
+    fn target_line_reports_range_status() {
+        assert_eq!(
+            target_line_text(Some("wolf"), true),
+            "TARGET  WOLF  IN RANGE"
+        );
+        assert_eq!(
+            target_line_text(Some("goblin"), false),
+            "TARGET  GOBLIN  OUT OF RANGE"
+        );
+        assert_eq!(target_line_text(None, false), "TARGET  -");
     }
 }
