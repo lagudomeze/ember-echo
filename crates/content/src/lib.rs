@@ -26,7 +26,7 @@ pub mod plugin;
 pub mod prelude;
 
 /// 战斗规则运行时已拆成独立 crate [`combat_rules`]；这里 re-export 保持旧模块路径。
-pub use combat_rules::{attributes, combat, components, effects, equipment, vitals};
+pub use combat_rules::{action, attributes, combat, components, effects, equipment, vitals};
 /// 制造领域已拆成独立 crate [`crafting`]；这里 re-export 保持 `content::crafting` 路径。
 pub use crafting;
 

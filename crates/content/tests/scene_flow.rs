@@ -6,6 +6,7 @@
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use content::action::ActionOf;
 use content::attributes::Level;
 use content::combat::cast::{CastPhase, CastRequest, CastState};
 use content::combat::talent_instance::{CooldownRemaining, spawn_talent_instance};
@@ -189,7 +190,12 @@ fn fireball_channel_projectile_burn_flow() {
 
     // ① 起手：进入前摇，扣蓝，冷却开始计时。
     step(&mut world, &mut schedule);
-    let cast = world.get::<CastState>(caster).expect("CastState");
+    let mut action_query = world.query::<(&ActionOf, &CastState)>();
+    let cast = action_query
+        .iter(&world)
+        .find(|(action_of, _)| action_of.0 == caster)
+        .map(|(_, cast)| cast)
+        .expect("前摇中应有 action");
     assert_eq!(cast.phase, CastPhase::Windup, "吟唱技能应先进入前摇");
     assert_eq!(
         world
@@ -269,10 +275,10 @@ fn interrupt_during_windup_prevents_the_projectile() {
     });
     step(&mut world, &mut schedule);
 
-    assert_eq!(
-        world.get::<CastState>(caster).unwrap().phase,
-        CastPhase::Idle,
-        "超过 10% 的伤害应打断吟唱"
+    let mut action_query = world.query::<&ActionOf>();
+    assert!(
+        action_query.iter(&world).next().is_none(),
+        "超过 10% 的伤害应打断吟唱（action 已 despawn）"
     );
 
     // 走到原本的命中时点之后：不该有投射物、不该有伤害。

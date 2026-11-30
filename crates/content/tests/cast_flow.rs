@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use bevy::prelude::*;
+use content::action::ActionOf;
 use content::attributes::Level;
 use content::combat::cast::{CastPhase, CastRequest, CastState};
 use content::combat::interrupt::{InterruptClass, InterruptEvent};
@@ -96,8 +97,13 @@ fn spawn_target(world: &mut World) -> Entity {
         .id()
 }
 
-fn cast_state(world: &World, actor: Entity) -> Option<&CastState> {
-    world.get::<CastState>(actor)
+/// 取执行者的当前 action 状态：执行落在 action 实体上（M2 S1），无 action = 空闲。
+fn cast_state(world: &mut World, actor: Entity) -> Option<CastState> {
+    let mut query = world.query::<(&ActionOf, &CastState)>();
+    query
+        .iter(world)
+        .find(|(action_of, _)| action_of.0 == actor)
+        .map(|(_, cast)| cast.clone())
 }
 
 fn health(world: &World, entity: Entity) -> i32 {
@@ -129,7 +135,7 @@ fn cast_windup_active_recovery_applies_damage_once() {
     });
 
     step(&mut world, &mut schedule);
-    let state = cast_state(&world, caster).expect("CastState 应已写入");
+    let state = cast_state(&mut world, caster).expect("CastState 应已写入");
     assert_eq!(state.phase, CastPhase::Windup);
     assert!(state.interruptible, "前摇期间可打断");
     assert_eq!(state.talent, Some(talent), "状态机应记录实例实体");
@@ -137,7 +143,7 @@ fn cast_windup_active_recovery_applies_damage_once() {
 
     // 0.2s 前摇 ≈ 12 步；再走一步保证过线。
     step_n(&mut world, &mut schedule, 12);
-    let state = cast_state(&world, caster).expect("CastState");
+    let state = cast_state(&mut world, caster).expect("CastState");
     assert!(
         state.phase == CastPhase::Recovery || state.phase == CastPhase::Idle,
         "active=0 应在同一 tick 穿到 Recovery/Idle，实际 {:?}",
@@ -147,7 +153,10 @@ fn cast_windup_active_recovery_applies_damage_once() {
 
     // 走完后摇。
     step_n(&mut world, &mut schedule, 10);
-    assert_eq!(cast_state(&world, caster).unwrap().phase, CastPhase::Idle);
+    assert!(
+        cast_state(&mut world, caster).is_none(),
+        "结束后 action 应已 despawn（角色空闲）"
+    );
     assert_eq!(health(&world, target), 80, "不重复结算");
 
     // 冷却已开始（写在实例上）。
@@ -172,14 +181,16 @@ fn cooldown_blocks_recast_until_expired() {
     };
     world.write_message(request.clone());
     step_n(&mut world, &mut schedule, 40);
-    assert_eq!(cast_state(&world, caster).unwrap().phase, CastPhase::Idle);
+    assert!(
+        cast_state(&mut world, caster).is_none(),
+        "结束后 action 应已 despawn（角色空闲）"
+    );
 
     // 冷却中再次请求：不开始新施法。
     world.write_message(request.clone());
     step(&mut world, &mut schedule);
-    assert_eq!(
-        cast_state(&world, caster).unwrap().phase,
-        CastPhase::Idle,
+    assert!(
+        cast_state(&mut world, caster).is_none(),
         "冷却中不能重新施法"
     );
 
@@ -188,7 +199,7 @@ fn cooldown_blocks_recast_until_expired() {
     world.write_message(request);
     step(&mut world, &mut schedule);
     assert_eq!(
-        cast_state(&world, caster).unwrap().phase,
+        cast_state(&mut world, caster).unwrap().phase,
         CastPhase::Windup,
         "冷却结束后可再次施法"
     );
@@ -210,7 +221,7 @@ fn cast_request_is_rejected_while_busy() {
         target_pos: None,
     });
     step(&mut world, &mut schedule);
-    let started_before = cast_state(&world, caster).unwrap().started_at;
+    let started_before = cast_state(&mut world, caster).unwrap().started_at;
 
     world.write_message(CastRequest {
         actor: caster,
@@ -219,7 +230,7 @@ fn cast_request_is_rejected_while_busy() {
         target_pos: None,
     });
     step(&mut world, &mut schedule);
-    let state = cast_state(&world, caster).unwrap();
+    let state = cast_state(&mut world, caster).unwrap();
     assert_eq!(state.phase, CastPhase::Windup);
     assert_eq!(
         state.started_at, started_before,
@@ -288,9 +299,11 @@ fn high_level_react_opens_window_and_interrupts() {
     });
     step(&mut world, &mut schedule);
 
-    let state = cast_state(&world, caster).expect("CastState");
-    assert_eq!(state.phase, CastPhase::Idle, "施法应被取消");
-    assert!(state.talent.is_none());
+    // 反应打断 → action 被 despawn（角色恢复空闲）。
+    assert!(
+        cast_state(&mut world, caster).is_none(),
+        "施法应被取消（action 已 despawn）"
+    );
     assert!(
         world.get::<CooldownRemaining>(fireball).unwrap().0 > 0.0,
         "打断应进入惩罚冷却"
@@ -365,7 +378,10 @@ fn interrupt_class_must_match() {
         target_pos: None,
     });
     step(&mut world, &mut schedule);
-    assert_eq!(cast_state(&world, caster).unwrap().phase, CastPhase::Windup);
+    assert_eq!(
+        cast_state(&mut world, caster).unwrap().phase,
+        CastPhase::Windup
+    );
 
     // 物理打断打不断法术。
     world.write_message(InterruptEvent {
@@ -376,7 +392,7 @@ fn interrupt_class_must_match() {
     });
     step(&mut world, &mut schedule);
     assert_eq!(
-        cast_state(&world, caster).unwrap().phase,
+        cast_state(&mut world, caster).unwrap().phase,
         CastPhase::Windup,
         "类别不匹配不应打断"
     );
@@ -389,7 +405,10 @@ fn interrupt_class_must_match() {
         ignore_class: false,
     });
     step(&mut world, &mut schedule);
-    assert_eq!(cast_state(&world, caster).unwrap().phase, CastPhase::Idle);
+    assert!(
+        cast_state(&mut world, caster).is_none(),
+        "结束后 action 应已 despawn（角色空闲）"
+    );
 }
 
 #[test]
@@ -526,7 +545,7 @@ fn cast_request_out_of_range_is_rejected() {
     step(&mut world, &mut schedule);
 
     assert!(
-        cast_state(&world, caster).is_none(),
+        cast_state(&mut world, caster).is_none(),
         "超距请求不应产生 CastState"
     );
     assert_eq!(health(&world, target), 100);
@@ -550,7 +569,7 @@ fn cast_request_at_exact_range_is_accepted() {
     step(&mut world, &mut schedule);
 
     assert_eq!(
-        cast_state(&world, caster).map(|state| state.phase),
+        cast_state(&mut world, caster).map(|state| state.phase),
         Some(CastPhase::Windup),
         "临界距离（range = 1）应允许施法"
     );
@@ -606,7 +625,7 @@ fn reaction_interrupt_class_comes_from_reaction_talent() {
     step(&mut world, &mut schedule);
 
     assert_eq!(
-        cast_state(&world, caster).map(|state| state.phase),
+        cast_state(&mut world, caster).map(|state| state.phase),
         Some(CastPhase::Windup),
         "物理打断不应打断法术前摇"
     );
@@ -663,14 +682,16 @@ fn damage_above_ten_percent_interrupts_a_channel() {
         target_pos: None,
     });
     step(&mut world, &mut schedule);
-    assert_eq!(cast_state(&world, caster).unwrap().phase, CastPhase::Windup);
+    assert_eq!(
+        cast_state(&mut world, caster).unwrap().phase,
+        CastPhase::Windup
+    );
 
     // 目标 100 血，阈值 10 点；打 15 点。
     interrupt_with_damage(&mut world, &mut schedule, caster, 15);
-    assert_eq!(
-        cast_state(&world, caster).unwrap().phase,
-        CastPhase::Idle,
-        "超过 10% 的伤害应打断施法"
+    assert!(
+        cast_state(&mut world, caster).is_none(),
+        "超过 10% 的伤害应打断施法（action 已 despawn）"
     );
 }
 
@@ -691,7 +712,7 @@ fn damage_below_ten_percent_does_not_interrupt() {
     // 9 点 < 阈值 10 点。
     interrupt_with_damage(&mut world, &mut schedule, caster, 9);
     assert_eq!(
-        cast_state(&world, caster).unwrap().phase,
+        cast_state(&mut world, caster).unwrap().phase,
         CastPhase::Windup,
         "不足 10% 的伤害不该打断"
     );
