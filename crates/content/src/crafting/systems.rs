@@ -15,7 +15,7 @@
 //! 消息只做**观测**（日志/UI/回放），因果仍由系统顺序 + 组件写入承载（api-brief §4.4 #5）。
 
 use bevy::prelude::*;
-use prototype::prelude::{Chance, Random};
+use rng::{Chance, Random};
 
 use crate::attributes::Level;
 use crate::crafting::components::{CraftingJob, Inventory, KnownRecipes, Workbench};
@@ -302,7 +302,7 @@ fn byproduct_succeeds(chance: f32, random: Option<&mut Random>) -> bool {
         return false;
     };
     let percent = (chance * 100.0).round().clamp(0.0, 100.0) as i32;
-    Chance::from_percent(percent).roll(&mut **random)
+    Chance::from_percent(percent).roll(random.rng())
 }
 
 /// `RecipeUnlock` 消息 → 去重加入 `KnownRecipes`。

@@ -266,8 +266,8 @@ dependencies = [
  "bevy",
  "combat",
  "content",
- "prototype",
  "resource",
+ "rng",
  "spatial",
  "value",
 ]
@@ -2362,12 +2362,24 @@ dependencies = [
  "adjust",
  "bevy",
  "combat",
- "prototype",
+ "contest",
  "recompute",
  "resource",
+ "rng",
  "serde",
  "serde_json",
  "spatial",
+ "timeline",
+ "value",
+]
+
+[[package]]
+name = "contest"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_time",
+ "rng",
  "timeline",
  "value",
 ]
@@ -4767,19 +4779,6 @@ name = "profiling"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
-
-[[package]]
-name = "prototype"
-version = "0.1.0"
-dependencies = [
- "bevy_app",
- "bevy_ecs",
- "bevy_time",
- "rand",
- "spatial",
- "timeline",
- "variadics_please",
-]
 
 [[package]]
 name = "pxfm"

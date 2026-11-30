@@ -23,14 +23,13 @@ use bevy::asset::Handle;
 use bevy::ecs::message::message_update_system;
 use bevy::prelude::*;
 use bevy::time::Fixed;
-use prototype::combat::Potency;
-use prototype::random::{Chance, Random};
-use prototype::value::{Factor, Value};
+use contest::Potency;
 use resource::{PoolMut, PoolView};
+use rng::{Chance, Random};
 use spatial::{Footprint, chebyshev};
 use timeline::{Deadline, Due, collect_due};
 use timeline::{Expired, ExpiresAt, expire_deadlines};
-use value::Milli;
+use value::{Factor, Milli};
 
 use crate::attributes::Level;
 use crate::combat::cast::{
@@ -729,17 +728,17 @@ pub fn damage_system(
             && let (Some(source), Ok(defender)) = (event.source, defender_stats.get(event.target))
             && let Ok(attacker) = attacker_stats.get(source)
         {
-            let hit_chance = Accuracy::new(Value::from_int(attacker.accuracy))
-                .chance(Evasion::new(Value::from_int(defender.evasion)));
+            let hit_chance = Accuracy::new(Milli::from_int(attacker.accuracy))
+                .chance(Evasion::new(Milli::from_int(defender.evasion)));
             hit = match random.as_mut() {
-                Some(rng) => hit_chance.roll(&mut ***rng),
+                Some(rng) => hit_chance.roll(rng.rng()),
                 None => true,
             };
             if hit {
                 let crit_percent = (attacker.crit_chance.clamp(0.0, 1.0) * 100.0).round() as i32;
                 let crit_chance = Chance::from_percent(crit_percent);
                 crit = match random.as_mut() {
-                    Some(rng) => crit_chance.roll(&mut ***rng),
+                    Some(rng) => crit_chance.roll(rng.rng()),
                     None => false,
                 };
             }
@@ -1034,11 +1033,11 @@ pub fn apply_effects_system(
         // ① 强度对抗：强度 vs 该系豁免；完全抵抗则不施加。
         let factor = match targets.get(target) {
             Ok((_, stats)) => effect_runtime::SaveCheck::factor(
-                Value::from_int(request.power),
-                Value::from_int(stats.save(request.kind)),
+                Milli::from_int(request.power),
+                Milli::from_int(stats.save(request.kind)),
             ),
             // 目标没有战斗数值（测试木桩）时视为无豁免。
-            Err(_) => Factor::BASE,
+            Err(_) => Factor::ONE,
         };
         if factor == <effect_runtime::SaveCheck as Potency>::MIN {
             continue;
