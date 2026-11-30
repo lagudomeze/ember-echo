@@ -16,7 +16,7 @@ use bevy::asset::{AssetPlugin, AssetServer, Assets, Handle};
 use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance, ScenePlugin};
 use content::ContentPlugin;
-use content::attributes::Level;
+use content::attributes::{Accuracy, Armor, Evasion, Level};
 use content::combat::talent_instance::{TalentList, TalentLoadout, TalentSource};
 use content::components::{
     AiBrain, CombatStats, Facing, Faction, Loadout, Penetrations, Resistances,
@@ -47,6 +47,14 @@ use voxel::systems::VoxelSource;
 // ---------------------------------------------------------------------------
 // 测试基础设施
 // ---------------------------------------------------------------------------
+
+fn final_int<T: Component>(world: &World, entity: Entity) -> i32 {
+    world
+        .get::<Final<T>>(entity)
+        .expect("Final<派生值>")
+        .value()
+        .to_int()
+}
 
 fn repo_data_dir() -> String {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -440,13 +448,13 @@ fn spawns_npcs_from_real_scene_configs() {
     );
     assert!(app.world().get::<Loadout>(wolf).is_some());
     assert!(app.world().get::<content::effects::Effects>(wolf).is_some());
-    // 走 `SceneComponent::scene` 的配置指令：组合数值与按 key 的条目表。
-    let stats = app
-        .world()
-        .get::<CombatStats>(wolf)
-        .expect("wolf CombatStats");
-    assert_eq!(stats.accuracy.to_int(), 22, "15 + 0.6×12 = 22.2 → 22");
-    assert_eq!(stats.armor.to_int(), 4, "0.3×14 = 4.2 → 4");
+    // 走 `SceneComponent::scene` 的配置指令：派生值在 `Final<...>`，按 key 的条目表在组件。
+    assert_eq!(
+        final_int::<Accuracy>(app.world(), wolf),
+        22,
+        "15 + 0.6×12 = 22.2 → 22"
+    );
+    assert_eq!(final_int::<Armor>(app.world(), wolf), 4, "0.3×14 = 4.2 → 4");
     let penetrations = app
         .world()
         .get::<Penetrations>(wolf)
@@ -469,13 +477,17 @@ fn spawns_npcs_from_real_scene_configs() {
 
     // 狼：派生战斗数值 + 穿透。数值全部由主属性算出（`attributes` 模块），
     // 数据里只写了 STR14/DEX12/CON10/MAG10/WIL6/CUN10。
-    let wolf_stats = app
-        .world()
-        .get::<CombatStats>(wolf)
-        .expect("wolf CombatStats");
-    assert_eq!(wolf_stats.accuracy.to_int(), 22, "15 + 0.6×12 = 22.2 → 22");
-    assert_eq!(wolf_stats.evasion.to_int(), 14, "8 + 0.5×12 = 14");
-    assert_eq!(wolf_stats.armor.to_int(), 4, "0.3×14 = 4.2 → 4");
+    assert_eq!(
+        final_int::<Accuracy>(app.world(), wolf),
+        22,
+        "15 + 0.6×12 = 22.2 → 22"
+    );
+    assert_eq!(
+        final_int::<Evasion>(app.world(), wolf),
+        14,
+        "8 + 0.5×12 = 14"
+    );
+    assert_eq!(final_int::<Armor>(app.world(), wolf), 4, "0.3×14 = 4.2 → 4");
     let wolf_pen = app
         .world()
         .get::<Penetrations>(wolf)
@@ -497,16 +509,16 @@ fn spawns_npcs_from_real_scene_configs() {
             .len(),
         4
     );
-    let player_stats = app
-        .world()
-        .get::<CombatStats>(player)
-        .expect("player CombatStats");
     assert_eq!(
-        player_stats.accuracy.to_int(),
+        final_int::<Accuracy>(app.world(), player),
         22,
         "15 + 0.6×12 = 22.2 → 22"
     );
-    assert!((player_stats.crit_chance - 0.10).abs() < 1e-6);
+    let player_knobs = app
+        .world()
+        .get::<CombatStats>(player)
+        .expect("player CombatStats（旋钮）");
+    assert!((player_knobs.crit_chance - 0.10).abs() < 1e-6);
     let player_res = app
         .world()
         .get::<Resistances>(player)

@@ -11,7 +11,6 @@ use bevy::scene::SceneComponent;
 use serde::Deserialize;
 
 use content_data::loaders::ai_loader::AiProfileAsset;
-use content_data::loaders::damage_loader::PowerKind;
 use content_data::loaders::object_loader::ObjectAsset;
 use value::Milli;
 
@@ -96,26 +95,17 @@ pub enum RegenKind {
 // 战斗数值（M1 新增，用户已确认）
 // ---------------------------------------------------------------------------
 
-/// 战斗数值快照：命中/闪避、三系强度/豁免、护甲、暴击、速度。
+/// 战斗数值**旋钮**：伤害管线里没有公式、只能由配置给的那几个字段。
 ///
-/// **分两类字段**：
-/// - **派生值**（命中/闪避/护甲/三系强度/三系豁免）：由 [`crate::attributes`] 的
-///   `BaseStat → Computeable → Final` 链算出，这里只是 `Milli` 缓存（供伤害管线直接定点运算）。
-///   配置里**不允许**写这些字段。
-/// - **旋钮**（`armor_pen` / `hardiness` / `crit_chance` / `crit_mult` / `speed`）：
-///   没有公式，由 `combat_stats` 配置指令直接给。
+/// 派生值（命中/闪避/护甲/三系强度/三系豁免）**不在这里缓存**：它们由
+/// [`crate::attributes`] 的 `BaseStat → Computeable → Final` 链算出，伤害管线直接
+/// 读 `Final<...>`（[`combat::DerivedView`]），所以本组件只剩旋钮。
+///
+/// 字段来源：`combat_stats` 配置指令（见 [`CombatStatsProps`]）。
 #[derive(SceneComponent, Debug, Clone, Copy, PartialEq)]
 #[scene(CombatStatsProps)]
 pub struct CombatStats {
-    pub accuracy: Milli,
-    pub evasion: Milli,
-    pub physical_power: Milli,
-    pub spell_power: Milli,
-    pub mind_power: Milli,
-    pub physical_save: Milli,
-    pub spell_save: Milli,
-    pub mind_save: Milli,
-    pub armor: Milli,
+    /// 护甲穿透（定点，配置里写整数）。
     pub armor_pen: Milli,
     /// 护甲韧性：最多吸收这一击的百分比（0.0..=1.0）。
     pub hardiness: f32,
@@ -127,38 +117,9 @@ pub struct CombatStats {
     pub speed: f32,
 }
 
-impl CombatStats {
-    /// 某一系强度（物理 / 法术 / 精神）。
-    pub const fn power(&self, kind: PowerKind) -> Milli {
-        match kind {
-            PowerKind::Physical => self.physical_power,
-            PowerKind::Spell => self.spell_power,
-            PowerKind::Mind => self.mind_power,
-        }
-    }
-
-    /// 某一系豁免。
-    pub const fn save(&self, kind: PowerKind) -> Milli {
-        match kind {
-            PowerKind::Physical => self.physical_save,
-            PowerKind::Spell => self.spell_save,
-            PowerKind::Mind => self.mind_save,
-        }
-    }
-}
-
 impl Default for CombatStats {
     fn default() -> Self {
         Self {
-            accuracy: Milli::from_int(15),
-            evasion: Milli::from_int(8),
-            physical_power: Milli::from_int(10),
-            spell_power: Milli::from_int(10),
-            mind_power: Milli::from_int(10),
-            physical_save: Milli::from_int(10),
-            spell_save: Milli::from_int(10),
-            mind_save: Milli::from_int(10),
-            armor: Milli::ZERO,
             armor_pen: Milli::ZERO,
             hardiness: 0.30,
             crit_chance: 0.05,
@@ -199,8 +160,6 @@ impl CombatStatsProps {
             crit_chance: self.crit_chance.unwrap_or(default.crit_chance),
             crit_mult: self.crit_mult.unwrap_or(default.crit_mult),
             speed: self.speed.unwrap_or(default.speed),
-            // 派生值先落默认，随后由 `attributes::sync_combat_stats` 覆盖。
-            ..default
         }
     }
 }

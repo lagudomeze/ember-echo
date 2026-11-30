@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! Due         收集本步到期的 Deadline（collect_due，紧跟 CastStart）
-//! Recompute   主属性 -> 二级属性派生链 -> CombatStats 快照（attributes 模块）
+//! Recompute   主属性 -> 二级属性派生链（Final<...>，attributes 模块）
 //! Vitals      生命/耐力/法力上限重算 + 新池填满（vitals 模块）
 //! TalentRuntime 天赋实例升级/反应解锁缓存
 //! CastStart   CastRequest -> CastState{Windup} + CastStarted
@@ -51,7 +51,7 @@ use crate::combat::talent_instance::{
 use crate::components::{CombatStats, DamageReduction, Faction, Penetrations, Resistances};
 use crate::components::{RegenKind, ResourceRegen};
 use crate::effects::{EffectInstance, EffectOf, Effects};
-use combat::{Health, Mana, Stamina};
+use combat::{DerivedView, Health, Mana, Stamina};
 use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content_data::loaders::effect_loader::EffectAsset;
 use content_data::loaders::variant_loader::VariantAsset;
@@ -468,7 +468,7 @@ pub fn talent_effect_system(
     levels: Query<&Level>,
     footprints: Query<&Footprint>,
     factions: Query<&Faction>,
-    casters: Query<&CombatStats>,
+    casters: Query<DerivedView>,
     targets: Query<(Entity, PoolView<Health>, Option<&Faction>)>,
     mut damage: MessageWriter<DamageEvent>,
     mut apply_effect: MessageWriter<ApplyEffect>,
@@ -501,7 +501,11 @@ pub fn talent_effect_system(
             .map_or(PowerKind::Physical, |damage_type| damage_type.power_kind);
         let attack_power = casters
             .get(event.actor)
-            .map_or(Milli::ZERO, |stats| stats.power(save_kind));
+            .map_or(Milli::ZERO, |view| match save_kind {
+                PowerKind::Physical => view.physical_power.value(),
+                PowerKind::Spell => view.spell_power.value(),
+                PowerKind::Mind => view.mind_power.value(),
+            });
 
         // 投射物技能：飞行 → 命中时结算（伤害/效果在 projectile_system 里统一写）。
         if let Some(spec) = parts.projectile_spec() {
@@ -636,21 +640,41 @@ pub(crate) fn scale_amount(amount: Milli, factor: f32) -> Milli {
     Milli::from_f32(amount.to_f32() * factor)
 }
 
+/// 伤害阶段的攻方数值：暴击倍率与护甲穿透都是**旋钮**（来自 [`CombatStats`]）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AttackProfile {
+    /// 暴击倍率（1.6 = 160% 伤害）；`crit == false` 时不参与。
+    pub crit_mult: f32,
+    /// 护甲穿透（定点）。
+    pub armor_pen: Milli,
+}
+
+/// 伤害阶段的守方数值：护甲来自 `Final<Armor>`，韧性是旋钮（来自 [`CombatStats`]）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DefenseProfile {
+    /// 护甲（定点，来自 `Final<combat::Armor>`）。
+    pub armor: Milli,
+    /// 护甲韧性：最多吸收这一击的百分比（0.0..=1.0）。
+    pub hardiness: f32,
+}
+
 /// 纯函数：按固定顺序算最终伤害：
 /// 暴击倍率 → 护甲（仅物理且非环境，hardiness 封顶） → 抗性-穿透 → 平减 → 掩体。
 ///
 /// - `is_attack == false`（DoT/环境）：跳过暴击/护甲；
 /// - `damage_type.environmental == true`：跳过护甲与抗性阶段（只吃平减）；
 /// - 掩体只在 `ignores_cover == false` 时乘；
-/// - 全程定点（[`Milli`]）：不再在阶段之间取整，落地时才扣池。
+/// - 全程定点（[`Milli`]）：不再在阶段之间取整，落地时才扣池；
+/// - 攻守数值由调用方从 `Final<...>` / 旋钮现场取（[`AttackProfile`] / [`DefenseProfile`]），
+///   不在组件里缓存派生值。
 #[expect(clippy::too_many_arguments, reason = "伤害管线阶段显式展开，便于单测")]
 pub fn damage_stages(
     base_amount: Milli,
     hit: bool,
     crit: bool,
     is_attack: bool,
-    attacker: Option<&CombatStats>,
-    defender: Option<&CombatStats>,
+    attack: Option<AttackProfile>,
+    defense: Option<DefenseProfile>,
     damage_type: Option<&DamageTypeAsset>,
     resistances: Option<&Resistances>,
     penetrations: Option<&Penetrations>,
@@ -672,15 +696,15 @@ pub fn damage_stages(
     let environmental = damage_type.is_some_and(|damage_type| damage_type.environmental);
 
     // 暴击 + 护甲（攻击类且非环境伤害才走）。
-    if is_attack && let (Some(attacker), Some(defender)) = (attacker, defender) {
+    if is_attack && let (Some(attack), Some(defense)) = (attack, defense) {
         if crit {
-            amount = scale_amount(amount, attacker.crit_mult.max(1.0));
+            amount = scale_amount(amount, attack.crit_mult.max(1.0));
         }
         let physical = !environmental
             && damage_type.is_none_or(|damage_type| damage_type.power_kind == PowerKind::Physical);
         if physical {
-            let armor = (defender.armor - attacker.armor_pen).max(Milli::ZERO);
-            let cap = scale_amount(amount, defender.hardiness.clamp(0.0, 1.0));
+            let armor = (defense.armor - attack.armor_pen).max(Milli::ZERO);
+            let cap = scale_amount(amount, defense.hardiness.clamp(0.0, 1.0));
             amount = (amount - armor.min(cap)).max(Milli::ZERO);
         }
     }
@@ -720,8 +744,7 @@ pub fn damage_stages(
 pub fn damage_system(
     mut events: MessageReader<DamageEvent>,
     damage_types: Res<Assets<DamageTypeAsset>>,
-    attacker_stats: Query<&CombatStats>,
-    defender_stats: Query<&CombatStats>,
+    fighters: Query<(DerivedView, &CombatStats)>,
     mut healths: Query<PoolMut<Health>>,
     resistances: Query<&Resistances>,
     penetrations: Query<&Penetrations>,
@@ -737,21 +760,27 @@ pub fn damage_system(
             .as_ref()
             .and_then(|handle| damage_types.get(handle));
 
+        // 命中/暴击/护甲需要的派生值从 `Final<...>` 现场读，旋钮从 [`CombatStats`] 读：
+        // 攻守双方都只有"有派生值 + 有旋钮"时才掷骰（缺组件 = 测试木桩，跳过随机）。
+        let attacker = event.source.and_then(|source| fighters.get(source).ok());
+        let defender = fighters.get(event.target).ok();
+
         // ① 命中 / ② 暴击（只有攻击类伤害掷骰）。
         let mut hit = true;
         let mut crit = false;
         if event.is_attack
-            && let (Some(source), Ok(defender)) = (event.source, defender_stats.get(event.target))
-            && let Ok(attacker) = attacker_stats.get(source)
+            && let (Some((attack_view, attack_knobs)), Some((defend_view, _))) =
+                (attacker.as_ref(), defender.as_ref())
         {
-            let hit_chance =
-                Accuracy::new(attacker.accuracy).chance(Evasion::new(defender.evasion));
+            let hit_chance = Accuracy::new(attack_view.accuracy.value())
+                .chance(Evasion::new(defend_view.evasion.value()));
             hit = match random.as_mut() {
                 Some(rng) => hit_chance.roll(rng.rng()),
                 None => true,
             };
             if hit {
-                let crit_percent = (attacker.crit_chance.clamp(0.0, 1.0) * 100.0).round() as i32;
+                let crit_percent =
+                    (attack_knobs.crit_chance.clamp(0.0, 1.0) * 100.0).round() as i32;
                 let crit_chance = Chance::from_percent(crit_percent);
                 crit = match random.as_mut() {
                     Some(rng) => crit_chance.roll(rng.rng()),
@@ -780,16 +809,22 @@ pub fn damage_system(
             }
         };
 
-        let attacker = event
-            .source
-            .and_then(|source| attacker_stats.get(source).ok());
+        // 攻守数值现场组装成阶段输入（不落任何快照组件）。
+        let attack = attacker.as_ref().map(|(_, knobs)| AttackProfile {
+            crit_mult: knobs.crit_mult,
+            armor_pen: knobs.armor_pen,
+        });
+        let defense = defender.as_ref().map(|(view, knobs)| DefenseProfile {
+            armor: view.armor.value(),
+            hardiness: knobs.hardiness,
+        });
         let outcome = damage_stages(
             event.amount,
             hit,
             crit,
             event.is_attack,
-            attacker,
-            defender_stats.get(event.target).ok(),
+            attack,
+            defense,
             damage_type,
             resistances.get(event.target).ok(),
             event.source.and_then(|s| penetrations.get(s).ok()),
@@ -1037,7 +1072,8 @@ pub fn apply_effects_system(
     mut commands: Commands,
     mut requests: MessageReader<ApplyEffect>,
     assets: Res<Assets<EffectAsset>>,
-    targets: Query<(&Effects, &CombatStats)>,
+    targets: Query<&Effects>,
+    saves: Query<DerivedView>,
     instances: Query<(&EffectInstance, Option<&Expired>)>,
 ) {
     let now = time.elapsed();
@@ -1048,11 +1084,16 @@ pub fn apply_effects_system(
         let target = request.target;
 
         // ① 强度对抗：强度 vs 该系豁免；完全抵抗则不施加。
-        let factor = match targets.get(target) {
-            Ok((_, stats)) => {
-                effect_runtime::SaveCheck::factor(request.power, stats.save(request.kind))
+        let factor = match saves.get(target) {
+            Ok(view) => {
+                let save = match request.kind {
+                    PowerKind::Physical => view.physical_save.value(),
+                    PowerKind::Spell => view.spell_save.value(),
+                    PowerKind::Mind => view.mind_save.value(),
+                };
+                effect_runtime::SaveCheck::factor(request.power, save)
             }
-            // 目标没有战斗数值（测试木桩）时视为无豁免。
+            // 目标没有派生值（测试木桩）时视为无豁免。
             Err(_) => Factor::ONE,
         };
         if factor == <effect_runtime::SaveCheck as Potency>::MIN {
@@ -1064,7 +1105,7 @@ pub fn apply_effects_system(
         let interval = effect_runtime::interval_of(asset);
 
         // ② 已有效果：合并层数并刷新时长。
-        let existing = targets.get(target).ok().and_then(|(effects, _)| {
+        let existing = targets.get(target).ok().and_then(|effects| {
             effects
                 .collection()
                 .iter()

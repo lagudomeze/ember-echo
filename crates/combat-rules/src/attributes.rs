@@ -6,15 +6,16 @@
 //! combat::Stats（六项主属性）──recompute──> Final<主属性>
 //!        └─ combat::DerivedStats（九项二级属性）──recompute──> Final<派生值>
 //!                                                    │
-//!                                                    └─ sync_combat_stats
-//!                                                       → CombatStats（伤害管线的 Milli 快照）
+
 //! ```
 //!
-//! 本模块只做三件事：
+//! 本模块只做两件事：
 //!
 //! 1. 把 `attributes` 配置展开成实体（[`scene`] / [`spawn_block`]）；
-//! 2. 按依赖顺序注册重算系统链（[`recompute_systems`]）；
-//! 3. 把 `Final<派生值>` 收口成 [`CombatStats`] 定点快照，供伤害管线直接使用。
+//! 2. 按依赖顺序注册重算系统链（[`recompute_systems`]）。
+//!
+//! 派生值没有"快照组件"：伤害管线直接读 `Final<...>`（[`combat::DerivedView`]），
+//! [`CombatStats`] 只剩旋钮（护甲穿透/韧性/暴击/速度）。
 //!
 //! **数据只写输入**：`data/npcs/*.npc.scn.json` 的 `attributes` 只给六项主属性，
 //! 命中/闪避/护甲/强度/豁免一律由 `combat::DerivedParams` 的公式算出（配置见
@@ -27,7 +28,7 @@ use bevy::prelude::*;
 use bevy::scene::Scene;
 use serde::Deserialize;
 
-use combat::{DerivedParams, DerivedView, Modifiers};
+use combat::{DerivedParams, Modifiers};
 use recompute::{Final, NoParams};
 use value::Milli;
 
@@ -172,7 +173,7 @@ pub fn scene(props: AttributesProps) -> impl Scene {
 
 /// 在 `World` 里生成一个带完整属性块的实体（无头测试/工具用）。
 ///
-/// `stats` 是伤害管线的定点快照；派生字段会被 [`sync_combat_stats`] 覆盖。
+/// `stats` 是伤害管线的旋钮（派生值由 `Final<...>` 链给出）。
 pub fn spawn_block(world: &mut World, props: AttributesProps, stats: CombatStats) -> Entity {
     let entity = world.spawn(bundle(props)).id();
     world.entity_mut(entity).insert(stats);
@@ -193,34 +194,8 @@ pub fn recompute_systems() -> ScheduleConfigs<ScheduleSystem> {
     (
         combat::stats_systems::<EquipmentSources>(),
         combat::derived_systems::<EquipmentSources>(),
-        sync_combat_stats,
     )
         .chain()
-}
-
-/// 把派生值的 `Final` 同步进 [`CombatStats`]（伤害管线的定点快照）。
-///
-/// `CombatStats` 是**缓存**，唯一事实来源是 `Final` 链；这里只做
-/// `Final<派生值> → Milli` 的类型收口，不含任何公式，旋钮字段原样保留。
-pub fn sync_combat_stats(mut query: Query<(DerivedView, &'static mut CombatStats)>) {
-    for (view, mut stats) in &mut query {
-        let next = CombatStats {
-            accuracy: view.accuracy.value(),
-            evasion: view.evasion.value(),
-            armor: view.armor.value(),
-            physical_power: view.physical_power.value(),
-            spell_power: view.spell_power.value(),
-            mind_power: view.mind_power.value(),
-            physical_save: view.physical_save.value(),
-            spell_save: view.spell_save.value(),
-            mind_save: view.mind_save.value(),
-            // 以下是"旋钮"，不是派生值：由配置或装备直接给。
-            ..*stats
-        };
-        if next != *stats {
-            *stats = next;
-        }
-    }
 }
 
 /// 测试/工具用：给 `World` 装上重算系统需要的资产资源。
@@ -260,8 +235,17 @@ mod tests {
         assert_eq!(props.level, 1);
     }
 
+    /// 读某个 `Final<T>` 的定点值（派生值没有快照组件，直接读 Final）。
+    fn final_int<T: Component>(world: &World, entity: Entity) -> i32 {
+        world
+            .get::<Final<T>>(entity)
+            .expect("Final<派生值>")
+            .value()
+            .to_int()
+    }
+
     #[test]
-    fn recompute_chain_derives_combat_stats() {
+    fn recompute_chain_fills_final_derived_values() {
         let mut world = World::new();
         init_assets(&mut world);
         let entity = spawn_block(
@@ -271,36 +255,43 @@ mod tests {
         );
         run(&mut world);
 
-        let stats = *world.get::<CombatStats>(entity).expect("CombatStats");
-        assert_eq!(stats.accuracy.to_int(), 22, "15 + 0.6×12 = 22.2 → 22");
-        assert_eq!(stats.evasion.to_int(), 14, "8 + 0.5×12 = 14");
-        assert_eq!(stats.armor.to_int(), 4, "0.3×14 = 4.2 → 4");
-        assert_eq!(stats.physical_power.to_int(), 21, "10 + 0.8×14 = 21.2 → 21");
-        assert_eq!(stats.spell_power.to_int(), 18, "10 + 0.8×10");
         assert_eq!(
-            stats.mind_power.to_int(),
+            final_int::<Accuracy>(&world, entity),
+            22,
+            "15 + 0.6×12 = 22.2 → 22"
+        );
+        assert_eq!(final_int::<Evasion>(&world, entity), 14, "8 + 0.5×12 = 14");
+        assert_eq!(final_int::<Armor>(&world, entity), 4, "0.3×14 = 4.2 → 4");
+        assert_eq!(
+            final_int::<PhysicalPower>(&world, entity),
+            21,
+            "10 + 0.8×14 = 21.2 → 21"
+        );
+        assert_eq!(final_int::<SpellPower>(&world, entity), 18, "10 + 0.8×10");
+        assert_eq!(
+            final_int::<MindPower>(&world, entity),
             17,
             "10 + 0.6×10 + 0.2×6 = 17.2 → 17"
         );
         assert_eq!(
-            stats.physical_save.to_int(),
+            final_int::<PhysicalSave>(&world, entity),
             17,
             "10 + 0.4×10 + 0.2×14 = 16.8 → 17"
         );
         assert_eq!(
-            stats.spell_save.to_int(),
+            final_int::<SpellSave>(&world, entity),
             15,
             "10 + 0.4×10 + 0.2×6 = 15.2 → 15"
         );
         assert_eq!(
-            stats.mind_save.to_int(),
+            final_int::<MindSave>(&world, entity),
             15,
             "10 + 0.4×10 + 0.2×6 = 15.2 → 15"
         );
     }
 
     #[test]
-    fn knobs_survive_the_sync() {
+    fn knobs_are_not_touched_by_recompute() {
         let mut world = World::new();
         init_assets(&mut world);
         let knobs = CombatStats {
@@ -309,7 +300,6 @@ mod tests {
             crit_mult: 1.8,
             speed: 1.5,
             armor_pen: Milli::from_int(3),
-            ..CombatStats::default()
         };
         let entity = spawn_block(&mut world, props(0, 0, 0, 0, 0, 0), knobs);
         run(&mut world);
@@ -319,6 +309,10 @@ mod tests {
         assert_eq!(stats.crit_mult, 1.8);
         assert_eq!(stats.speed, 1.5);
         assert_eq!(stats.armor_pen.to_int(), 3);
-        assert_eq!(stats.accuracy.to_int(), 15, "主属性 0 → 15 + 0");
+        assert_eq!(
+            final_int::<Accuracy>(&world, entity),
+            15,
+            "主属性 0 → 15 + 0"
+        );
     }
 }

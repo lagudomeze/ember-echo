@@ -7,13 +7,18 @@ use std::time::Duration;
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use content::attributes::{
+    Accuracy, Armor, Evasion, MindPower, MindSave, PhysicalPower, PhysicalSave, SpellPower,
+    SpellSave,
+};
 use content::combat::systems::ApplyEffect;
 use content::combat::{build_schedule, build_world, step, step_n};
-use content::components::{CombatStats, Faction};
+use content::components::Faction;
 use content::effects::{EffectInstance, EffectOf, Effects};
 use content::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content::loaders::effect_loader::{AmountKind, EffectAsset, EffectTick, Stacking};
 use content::vitals::{Health, fixed_health};
+use recompute::Final;
 use resource::Current;
 use spatial::Footprint;
 use timeline::Deadline;
@@ -64,16 +69,27 @@ fn bind_fire(world: &mut World, asset: EffectAsset) -> Handle<EffectAsset> {
     world.resource_mut::<Assets<EffectAsset>>().add(asset)
 }
 
+/// 最小九项派生值：`DerivedView` 要求九个 `Final` 同时存在；这里只关心三系豁免。
+fn derived_saves(save: i32) -> impl Bundle + Clone {
+    let save = value::Milli::from_int(save);
+    (
+        Final::<PhysicalSave>::new(save),
+        Final::<SpellSave>::new(save),
+        Final::<MindSave>::new(save),
+        Final::<Accuracy>::new(value::Milli::ZERO),
+        Final::<Evasion>::new(value::Milli::ZERO),
+        Final::<Armor>::new(value::Milli::ZERO),
+        Final::<PhysicalPower>::new(value::Milli::ZERO),
+        Final::<SpellPower>::new(value::Milli::ZERO),
+        Final::<MindPower>::new(value::Milli::ZERO),
+    )
+}
+
 fn spawn_target(world: &mut World, hp: i32, save: i32) -> Entity {
     world
         .spawn((
             fixed_health(hp),
-            CombatStats {
-                physical_save: value::Milli::from_int(save),
-                spell_save: value::Milli::from_int(save),
-                mind_save: value::Milli::from_int(save),
-                ..CombatStats::default()
-            },
+            derived_saves(save),
             Faction::Hostile,
             Footprint::single(spatial::TilePos::new(1, 0)),
             Effects::default(),

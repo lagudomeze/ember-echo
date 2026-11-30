@@ -1,10 +1,10 @@
 //! 装备生效：`Loadout` → 装备实体 → `Adjust<T>` → `Final<主属性>` → 派生值。
 //!
 //! 这条链把三个机制串起来：关系修正（`adjust::Adjust`）、
-//! 属性派生（`attributes::recompute_systems`）、`CombatStats` 快照。
+//! 属性派生（`attributes::recompute_systems`）与 `Final<...>` 派生值。
 
 use bevy::prelude::*;
-use content::attributes::{self, AttributesProps, Strength};
+use content::attributes::{self, Accuracy, Armor, AttributesProps, Strength};
 use content::combat::{build_schedule, build_world, step_n};
 use content::components::{CombatStats, Loadout};
 use content::loaders::object_loader::{
@@ -39,6 +39,22 @@ fn sword() -> ObjectAsset {
         magic_tag: None,
         description: String::new(),
     }
+}
+
+fn armor(world: &World, actor: Entity) -> i32 {
+    world
+        .get::<FinalValue<Armor>>(actor)
+        .expect("Final<Armor>")
+        .value()
+        .to_int()
+}
+
+fn accuracy(world: &World, actor: Entity) -> i32 {
+    world
+        .get::<FinalValue<Accuracy>>(actor)
+        .expect("Final<Accuracy>")
+        .value()
+        .to_int()
 }
 
 fn strength(world: &World, actor: Entity) -> i32 {
@@ -80,15 +96,10 @@ fn equipping_an_item_changes_primary_and_derived_stats() {
         12,
         "词条 +2 力量进入 Final<Strength>"
     );
-    let stats_after = *world.get::<CombatStats>(actor).expect("CombatStats");
     // 护甲 = 0.3 × 12 + 4 = 7.6 → 四舍五入 8
-    assert_eq!(
-        stats_after.armor.to_int(),
-        8,
-        "护甲同时吃到 STR 成长与 +4 装备"
-    );
+    assert_eq!(armor(&world, actor), 8, "护甲同时吃到 STR 成长与 +4 装备");
     // 命中 = 15 + 0.6 × DEX + 2 = 23
-    assert_eq!(stats_after.accuracy.to_int(), 23, "武器命中 +2");
+    assert_eq!(accuracy(&world, actor), 23, "武器命中 +2");
 }
 
 #[test]

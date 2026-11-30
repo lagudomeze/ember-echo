@@ -14,8 +14,8 @@ use value::{Factor, Milli};
 
 use crate::combat::systems::{ApplyEffect, DamageEvent, scale_amount};
 use crate::combat::talent_instance::TalentLevel;
-use crate::components::{CombatStats, Faction};
-use combat::Health;
+use crate::components::Faction;
+use combat::{DerivedView, Health};
 use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content_data::loaders::variant_loader::VariantAsset;
 use talent::{
@@ -103,7 +103,7 @@ pub fn projectile_system(
     damage_types: Res<Assets<DamageTypeAsset>>,
     variants: Res<Assets<VariantAsset>>,
     targets: Query<(Entity, &Footprint, PoolView<Health>, Option<&Faction>)>,
-    casters: Query<&CombatStats>,
+    casters: Query<DerivedView>,
     factions: Query<&Faction>,
     mut damage: MessageWriter<DamageEvent>,
     mut apply_effect: MessageWriter<ApplyEffect>,
@@ -132,7 +132,11 @@ pub fn projectile_system(
             .map_or(PowerKind::Physical, |damage_type| damage_type.power_kind);
         let power = casters
             .get(projectile.source)
-            .map_or(Milli::ZERO, |stats| stats.power(save_kind));
+            .map_or(Milli::ZERO, |view| match save_kind {
+                PowerKind::Physical => view.physical_power.value(),
+                PowerKind::Spell => view.spell_power.value(),
+                PowerKind::Mind => view.mind_power.value(),
+            });
 
         // 结算目标：单位锁定 → 只打目标；否则按目标格形状取范围内的敌对单位。
         let hits = resolve_target_hits(
