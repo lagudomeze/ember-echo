@@ -340,7 +340,7 @@ fn cast_messages_carry_the_instance_entity() {
     world.write_message(InterruptEvent {
         target: interrupted_caster,
         class: InterruptClass::Magical,
-        power: 3,
+        power: value::Milli::from_int(3),
         ignore_class: false,
     });
     step(&mut world, &mut schedule);

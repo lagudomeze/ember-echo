@@ -371,7 +371,7 @@ fn interrupt_class_must_match() {
     world.write_message(InterruptEvent {
         target: caster,
         class: InterruptClass::Physical,
-        power: 3,
+        power: value::Milli::from_int(3),
         ignore_class: false,
     });
     step(&mut world, &mut schedule);
@@ -385,7 +385,7 @@ fn interrupt_class_must_match() {
     world.write_message(InterruptEvent {
         target: caster,
         class: InterruptClass::Magical,
-        power: 3,
+        power: value::Milli::from_int(3),
         ignore_class: false,
     });
     step(&mut world, &mut schedule);
