@@ -130,11 +130,11 @@ fn loads_real_damage_types_and_effects() {
 
     let damage_handles: Vec<Handle<DamageTypeAsset>> = DAMAGE_IDS
         .iter()
-        .map(|id| asset_server.load(content::asset::damage_path(id)))
+        .map(|id| asset_server.load(content_asset::damage_path(id)))
         .collect();
     let effect_handles: Vec<Handle<EffectAsset>> = EFFECT_IDS
         .iter()
-        .map(|id| asset_server.load(content::asset::effect_path(id)))
+        .map(|id| asset_server.load(content_asset::effect_path(id)))
         .collect();
 
     drive(&mut app, "damage_types + effects 加载", |_app| {

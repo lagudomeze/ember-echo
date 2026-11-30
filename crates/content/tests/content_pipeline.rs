@@ -16,10 +16,6 @@ use bevy::asset::{AssetPlugin, AssetServer, Assets, Handle};
 use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance, ScenePlugin};
 use content::ContentPlugin;
-use content::asset::{
-    ai_path, damage_path, effect_path, object_path, recipe_path, talent_path, variant_path,
-    voxel_path, workbench_path,
-};
 use content::attributes::Level;
 use content::combat::talent_instance::{TalentList, TalentLoadout, TalentSource};
 use content::components::{
@@ -36,13 +32,17 @@ use content::loaders::talent_loader::{
 };
 use content::loaders::variant_loader::VariantAsset;
 use content::vitals::Health;
-use content::voxel::loader::{VoxelAsset, VoxelLoader, VoxelMaterialClass};
-use content::voxel::query::VoxelWorld;
-use content::voxel::systems::VoxelSource;
+use content_asset::{
+    ai_path, damage_path, effect_path, object_path, recipe_path, talent_path, variant_path,
+    voxel_path, workbench_path,
+};
 use recompute::Final;
 use resource::{Current, Max};
 use spatial::TilePos;
 use value::Milli;
+use voxel::loader::{VoxelAsset, VoxelLoader, VoxelMaterialClass};
+use voxel::query::VoxelWorld;
+use voxel::systems::VoxelSource;
 
 // ---------------------------------------------------------------------------
 // 测试基础设施
@@ -371,10 +371,10 @@ fn spawns_npcs_from_real_scene_configs() {
     let mut app = build_app();
     let server = app.world().resource::<AssetServer>().clone();
 
-    let wolf_handle: Handle<ScenePatch> = server.load(content::asset::npc_path("wolf"));
-    let archer_handle: Handle<ScenePatch> = server.load(content::asset::npc_path("goblin_archer"));
+    let wolf_handle: Handle<ScenePatch> = server.load(content_asset::npc_path("wolf"));
+    let archer_handle: Handle<ScenePatch> = server.load(content_asset::npc_path("goblin_archer"));
     let player_handle: Handle<ScenePatch> =
-        server.load(content::asset::npc_path("player_pyromancer"));
+        server.load(content_asset::npc_path("player_pyromancer"));
 
     drive(&mut app, "NPC ScenePatch 解析", |app| {
         let server = app.world().resource::<AssetServer>();

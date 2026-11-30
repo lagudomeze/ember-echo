@@ -21,7 +21,6 @@ use bevy::scene::{
 };
 use serde::Deserialize;
 
-use crate::asset::{ai_path, insert_component, object_path, read_json, talent_path};
 use crate::attributes::{self, AttributesProps};
 use crate::combat::talent_instance::TalentLoadout;
 use crate::components::{
@@ -30,10 +29,11 @@ use crate::components::{
 };
 use crate::loaders::ai_loader::AiProfileAsset;
 use crate::loaders::object_loader::ObjectAsset;
+use content_asset::{ai_path, insert_component, object_path, read_json, talent_path};
 
 /// NPC 资产路径：`npcs/{id}.npc.scn.json`。
 pub fn npc_asset_path(id: &str) -> AssetPath<'static> {
-    crate::asset::npc_path(id)
+    content_asset::npc_path(id)
 }
 
 // ---------------------------------------------------------------------------
@@ -207,13 +207,13 @@ impl AssetLoader for NpcSceneLoader {
         _settings: &Self::Settings,
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
-        let file: crate::asset::SceneFile = read_json(reader).await?;
-        let (includes, entries) = crate::asset::split_includes(&file, "npcs", "npc.scn.json")?;
+        let file: content_asset::SceneFile = read_json(reader).await?;
+        let (includes, entries) = content_asset::split_includes(&file, "npcs", "npc.scn.json")?;
         let components: Vec<NpcComp> = entries
             .iter()
             .map(|value| serde_json::from_value(value.clone()))
             .collect::<Result<_, _>>()
-            .map_err(crate::asset::invalid_data)?;
+            .map_err(content_asset::invalid_data)?;
         // 框架组件：所有 NPC 都自动带
         // - `Effects`（效果列表，关系目标）与 `Facing`（朝向）；
         // - 生命/耐力/法力三个池（上限由主属性派生，配置不写）。
@@ -225,14 +225,14 @@ impl AssetLoader for NpcSceneLoader {
             load_context,
             (
                 // include 的场景先落地，自己的组件最后覆盖。
-                crate::asset::MergeIntoEntity {
+                content_asset::MergeIntoEntity {
                     includes,
                     units: components,
                 },
-                crate::asset::component_scene(effects),
-                crate::asset::component_scene(facing),
-                crate::asset::component_scene(regen),
-                crate::asset::bundle_scene(crate::vitals::bundle()),
+                content_asset::component_scene(effects),
+                content_asset::component_scene(facing),
+                content_asset::component_scene(regen),
+                content_asset::bundle_scene(crate::vitals::bundle()),
             ),
         ))
     }

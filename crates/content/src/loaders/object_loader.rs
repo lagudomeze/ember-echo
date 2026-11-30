@@ -216,11 +216,11 @@ impl AssetLoader for ObjectLoader {
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
         let (meta, merged) =
-            crate::asset::compose_scene_file(load_context, "objects", "object.scn.json", reader)
+            content_asset::compose_scene_file(load_context, "objects", "object.scn.json", reader)
                 .await?;
-        let meta: ObjectMeta = serde_json::from_value(meta).map_err(crate::asset::invalid_data)?;
+        let meta: ObjectMeta = serde_json::from_value(meta).map_err(content_asset::invalid_data)?;
         let file: ObjectFile =
-            serde_json::from_value(merged).map_err(crate::asset::invalid_data)?;
+            serde_json::from_value(merged).map_err(content_asset::invalid_data)?;
         file.build(meta)
     }
 
@@ -229,10 +229,10 @@ impl AssetLoader for ObjectLoader {
     }
 }
 
-/// 转发 `crate::asset::object_path`：`objects/{id}.object.scn.json`。
+/// 转发 `content_asset::object_path`：`objects/{id}.object.scn.json`。
 ///
 /// 制造领域（crafting）也会用这个 helper 把配方里的 object id 解析成
 /// `Handle<ObjectAsset>`，所以必须保持 `pub`。
 pub fn object_path(id: &str) -> AssetPath<'static> {
-    crate::asset::object_path(id)
+    content_asset::object_path(id)
 }

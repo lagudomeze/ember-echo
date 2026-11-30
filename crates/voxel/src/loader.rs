@@ -5,7 +5,7 @@
 //! ## match 边界（硬约束）
 //!
 //! [`VoxelShape`] / [`VoxelMaterialClass`] 的 `match` **只允许**出现在本文件 +
-//! `voxel/systems.rs`（体素领域内部）。战斗/制造层只调用 [`crate::voxel::VoxelWorld`]
+//! `voxel/systems.rs`（体素领域内部）。战斗/制造层只调用 [`crate::VoxelWorld`]
 //! 的 `line_of_sight` / `cover_at` / `voxel_at`，不认识这里的任何 enum。
 //!
 //! ## 语义（与 `docs/design/配置化内容层-v1.md` §2.7 对齐）
@@ -32,7 +32,7 @@ use bevy::asset::{Asset, AssetLoader, LoadContext};
 use bevy::reflect::TypePath;
 use serde::Deserialize;
 
-use crate::asset::read_composed_json;
+use content_asset::read_composed_json;
 
 /// 体素资产的形状 / 装载语义（领域私有 enum）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

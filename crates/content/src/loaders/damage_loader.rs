@@ -57,7 +57,7 @@ impl AssetLoader for DamageLoader {
         _settings: &Self::Settings,
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
-        crate::asset::read_composed_json(load_context, "damage_types", "damage.scn.json", reader)
+        content_asset::read_composed_json(load_context, "damage_types", "damage.scn.json", reader)
             .await
     }
 
@@ -66,10 +66,10 @@ impl AssetLoader for DamageLoader {
     }
 }
 
-/// 转发 `crate::asset::damage_path`：`damage_types/{id}.damage.scn.json`。
+/// 转发 `content_asset::damage_path`：`damage_types/{id}.damage.scn.json`。
 ///
 /// 领域内保留同名 helper 方便 effect/talent 等 loader 按领域引用；实际拼路径只有
-/// `crate::asset` 一个实现（Lead 统一维护）。
+/// `content_asset` 一个实现（Lead 统一维护）。
 pub fn damage_path(id: &str) -> AssetPath<'static> {
-    crate::asset::damage_path(id)
+    content_asset::damage_path(id)
 }

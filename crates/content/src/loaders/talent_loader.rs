@@ -24,17 +24,17 @@ use resource::PoolMutItem;
 use serde::Deserialize;
 use value::Milli;
 
-use crate::asset::{
-    MergeIntoEntity, component_scene, damage_path, effect_path, insert_component, invalid_data,
-    read_json, split_includes, variant_path,
-};
 use crate::loaders::damage_loader::DamageTypeAsset;
 use crate::loaders::effect_loader::EffectAsset;
 use crate::loaders::variant_loader::VariantAsset;
 use combat::{Mana, Stamina};
+use content_asset::{
+    MergeIntoEntity, component_scene, damage_path, effect_path, insert_component, invalid_data,
+    read_json, split_includes, variant_path,
+};
 
-// 兼容旧契约：路径 helper 集中定义在 `crate::asset`。
-pub use crate::asset::talent_path;
+// 兼容旧契约：路径 helper 集中定义在 `content_asset`。
+pub use content_asset::talent_path;
 
 // ---------------------------------------------------------------------------
 // 私有 enum：只属于天赋领域
@@ -715,7 +715,7 @@ impl AssetLoader for TalentLoader {
         _settings: &Self::Settings,
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
-        let file: crate::asset::SceneFile = read_json(reader).await?;
+        let file: content_asset::SceneFile = read_json(reader).await?;
         let meta: TalentMeta = serde_json::from_value(file.meta.clone()).map_err(invalid_data)?;
         let (includes, entries) = split_includes(&file, "talents", "talent.scn.json")?;
         let units: Vec<TalentComp> = entries

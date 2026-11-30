@@ -299,7 +299,7 @@ pub fn react_system(
     instances: Query<(TalentParts, &TalentLevel, &ReactReady, &CooldownRemaining)>,
     casters: Query<(&Faction, Option<&Footprint>)>,
     mut reactors: Query<(Entity, &TalentList, &Faction, Option<&Footprint>), Without<ReactWindow>>,
-    voxel: Option<Res<crate::voxel::query::VoxelWorld>>,
+    voxel: Option<Res<voxel::query::VoxelWorld>>,
     mut commands: Commands,
 ) {
     let now = now_secs(&time);
@@ -711,7 +711,7 @@ pub fn damage_system(
     penetrations: Query<&Penetrations>,
     reductions: Query<&DamageReduction>,
     footprints: Query<&Footprint>,
-    voxel: Option<Res<crate::voxel::query::VoxelWorld>>,
+    voxel: Option<Res<voxel::query::VoxelWorld>>,
     mut random: Option<ResMut<Random>>,
     mut applied: MessageWriter<DamageApplied>,
 ) {

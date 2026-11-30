@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 use spatial::{TilePos, line_of_sight};
 
-use crate::voxel::loader::{VoxelAsset, VoxelMaterial, VoxelMaterialClass};
+use crate::loader::{VoxelAsset, VoxelMaterial, VoxelMaterialClass};
 
 /// 体素格的碰撞 / 遮挡查询结果（普通数据 struct，**不是组件**）。
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
