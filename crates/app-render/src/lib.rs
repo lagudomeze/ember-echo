@@ -78,12 +78,15 @@ const PROP_ART_WAIT_SECS: f32 = 2.0;
 /// 森林空地资产的 id（`data/voxel/{id}.voxel.scn.json`）。
 pub const TERRAIN_ID: &str = "forest_clearing";
 
+pub mod feedback;
+
 /// 渲染插件（只挂窗口版 App；headless 不加载）。
 pub struct RenderPlugin;
 
 impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(ClearColor(Color::srgb(0.035, 0.075, 0.045)))
+            .add_plugins(feedback::FeedbackPlugin)
             .init_resource::<VisualAssets>()
             .init_resource::<TerrainState>()
             .add_systems(Startup, (setup_camera, app_visuals::setup_visuals).chain())
@@ -118,7 +121,7 @@ pub fn layer_z(world_y: f32) -> f32 {
 }
 
 /// 相机中心：整块空地正中央。
-fn camera_center() -> Vec2 {
+pub(crate) fn camera_center() -> Vec2 {
     Vec2::new(
         ARENA_TILES.0 as f32 * TILE * 0.5,
         -(ARENA_TILES.1 as f32) * TILE * 0.5,
@@ -747,7 +750,7 @@ fn shadow_size_for(target: &UnitArtTarget) -> Vec2 {
 
 /// 表现实体（不是玩法实体）：跟随哪个单位、是身体还是阴影、当前素材等级。
 #[derive(Component, Debug, Clone, Copy)]
-struct UnitVisual {
+pub(crate) struct UnitVisual {
     unit: Entity,
     kind: UnitVisualKind,
     /// 当前已用上的素材等级（升级只升不降）。
@@ -755,7 +758,7 @@ struct UnitVisual {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum UnitVisualKind {
+pub(crate) enum UnitVisualKind {
     Body,
     Shadow,
 }

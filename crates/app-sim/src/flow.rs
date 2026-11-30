@@ -26,6 +26,10 @@ use crate::gameplay::AppSet;
 ///
 /// 每个字段由各自的采集系统**每帧重算/维护**；只有 [`apply_pause`] 允许调
 /// `Time<Virtual>::pause/unpause`。
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "暂停理由是彼此独立的正交标志位，任为真即冻结；合并成 enum 反而丢失「同时为真」的信息"
+)]
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct PauseReasons {
     /// 玩家手动暂停（Esc）。
@@ -34,12 +38,14 @@ pub struct PauseReasons {
     pub pc_slot_empty: bool,
     /// 反制威胁窗口打开，等玩家选择。
     pub threat: bool,
+    /// 命中顿帧（打击感：击中瞬间冻结几十毫秒，见 [`crate::feedback`]）。
+    pub hit_stop: bool,
 }
 
 impl PauseReasons {
     /// 是否有任一暂停理由。
     pub fn any(&self) -> bool {
-        self.user || self.pc_slot_empty || self.threat
+        self.user || self.pc_slot_empty || self.threat || self.hit_stop
     }
 }
 
@@ -70,7 +76,7 @@ pub(crate) fn collect_slot_pause(mut reasons: ResMut<PauseReasons>, slots: Query
 }
 
 /// 唯一允许改虚拟时间/`SimFlow` 的系统：按汇总结果暂停或继续。
-fn apply_pause(
+pub(crate) fn apply_pause(
     mut time: ResMut<Time<Virtual>>,
     mut flow: ResMut<SimFlow>,
     reasons: Res<PauseReasons>,
