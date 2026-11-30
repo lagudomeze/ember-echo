@@ -19,8 +19,8 @@ use bevy::asset::{Asset, AssetLoader, Handle, LoadContext, VisitAssetDependencie
 use bevy::reflect::TypePath;
 use serde::Deserialize;
 
-use crate::loaders::object_loader::ObjectAsset;
 use content_asset::read_composed_json;
+use content_data::loaders::object_loader::ObjectAsset;
 
 /// id → 资产根相对路径（`objects/{id}.object.scn.json`）。
 ///

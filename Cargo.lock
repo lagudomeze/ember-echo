@@ -2430,7 +2430,9 @@ dependencies = [
  "bevy",
  "combat",
  "content-asset",
+ "content-data",
  "contest",
+ "crafting",
  "recompute",
  "resource",
  "rng",
@@ -2447,6 +2449,16 @@ name = "content-asset"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "content-data"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "content-asset",
  "serde",
  "serde_json",
 ]
@@ -2562,6 +2574,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5ca28b0ae3115b884660db4118d803791fd6756b6e88f39c0f3f7859060d7566"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "crafting"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "combat",
+ "content-asset",
+ "content-data",
+ "rng",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

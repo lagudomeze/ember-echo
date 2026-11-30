@@ -37,7 +37,7 @@ pub use pools::{
 pub use rng::{Chance, Random};
 pub use spatial::TilePos;
 pub use stats::{
-    Constitution, Cunning, Dexterity, Magic, Stat, StatTag, Stats, StatsProps, StatsView,
+    Constitution, Cunning, Dexterity, Level, Magic, Stat, StatTag, Stats, StatsProps, StatsView,
     StatsViewItem, Strength, Willpower, add_stats_systems, stats_systems,
 };
 pub use timeline::{Deadline, DeadlineView, ReadyAt, ReadyAtView};

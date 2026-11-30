@@ -19,12 +19,14 @@
 pub mod attributes;
 pub mod combat;
 pub mod components;
-pub mod crafting;
 pub mod effects;
 pub mod equipment;
 pub mod loaders;
 pub mod plugin;
 pub mod prelude;
 pub mod vitals;
+
+/// 制造领域已拆成独立 crate [`crafting`]；这里 re-export 保持 `content::crafting` 路径。
+pub use crafting;
 
 pub use plugin::ContentPlugin;

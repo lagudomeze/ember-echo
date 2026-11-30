@@ -17,10 +17,10 @@
 use bevy::prelude::*;
 use rng::{Chance, Random};
 
-use crate::attributes::Level;
-use crate::crafting::components::{CraftingJob, Inventory, KnownRecipes, Workbench};
-use crate::crafting::loader::{RecipeAsset, RecipeKind};
-use crate::loaders::object_loader::ObjectAsset;
+use crate::components::{CraftingJob, Inventory, KnownRecipes, Workbench};
+use crate::loader::{RecipeAsset, RecipeKind};
+use combat::Level;
+use content_data::loaders::object_loader::ObjectAsset;
 
 // ---------------------------------------------------------------------------
 // 系统集（App 与裸 Schedule 都能用来排序；制造内部顺序 Start -> Progress -> Unlock）
