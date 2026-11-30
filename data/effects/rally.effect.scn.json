@@ -1,0 +1,38 @@
+{
+  "meta": {
+    "id": "rally",
+    "name": "战吼"
+  },
+  "scenes": [
+    {
+      "timing": {
+        "duration": 5.0
+      }
+    },
+    {
+      "stacking": {
+        "rule": "refresh",
+        "max": 1
+      }
+    },
+    {
+      "tick": {
+        "kind": "none"
+      }
+    },
+    {
+      "modifiers": [
+        {
+          "stat": "strength",
+          "op": "add",
+          "value": 2
+        },
+        {
+          "stat": "armor",
+          "op": "add",
+          "value": 3
+        }
+      ]
+    }
+  ]
+}

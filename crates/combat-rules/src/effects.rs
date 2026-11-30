@@ -18,8 +18,10 @@
 use adjust::restore_empty;
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use combat::ModifierOf;
+use content_data::loaders::effect_loader::{EffectAsset, ModifierOp};
 
-use content_data::loaders::effect_loader::EffectAsset;
+use crate::stat_modifiers::{StatOp, insert_stat_modifier, remove_stat_modifiers};
 
 /// 一条挂在目标身上的状态实例。
 #[derive(Component, Debug, Clone)]
@@ -68,5 +70,58 @@ impl StackRule {
             StackRule::Stack => current.saturating_add(incoming).min(max_stacks.max(1)),
             StackRule::Replace => incoming.min(max_stacks.max(1)),
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 属性修正：效果实体 → 关系目标 `Modifiers` 上的 `Adjust<T>`
+// ---------------------------------------------------------------------------
+
+/// 把效果资产里的 `modifiers` 同步成角色身上的属性修正。
+///
+/// 效果实体同时挂 [`ModifierOf`]（目标 = 宿主），因此它的 `Adjust<T>` 会通过宿主
+/// 的 `Modifiers` 关系目标进入属性重算链（与装备同一条链）。
+///
+/// 触发：`EffectInstance` 变化（新增/叠层变化）；层数变化时先清旧修正再按新层数重建。
+/// v1 叠层口径：所有运算都按层数线性放大（`Add` 每层加一次；`Mul/More` 按层数重复叠加）。
+pub fn sync_effect_modifiers(
+    mut commands: Commands,
+    effects: Res<Assets<EffectAsset>>,
+    changed: Query<(Entity, &EffectInstance, &EffectOf), Changed<EffectInstance>>,
+) {
+    for (entity, instance, host) in &changed {
+        let mut entity = commands.entity(entity);
+        // 叠层变化：旧修正先全部清掉，再按新层数重建（避免层数下降后残留）。
+        remove_stat_modifiers(&mut entity);
+        let Some(asset) = effects.get(&instance.effect) else {
+            continue;
+        };
+        if asset.modifiers.is_empty() {
+            continue;
+        }
+        entity.insert(ModifierOf(host.0));
+        let stacks = f32::from(instance.stacks.max(1));
+        for modifier in &asset.modifiers {
+            let op = match modifier.op {
+                ModifierOp::Set => StatOp::Set,
+                ModifierOp::Add => StatOp::Add,
+                ModifierOp::Mul => StatOp::Mul,
+                ModifierOp::More => StatOp::More,
+            };
+            insert_stat_modifier(&mut entity, &modifier.stat, op, modifier.value * stacks);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::StackRule;
+
+    #[test]
+    fn stack_merge_rules() {
+        assert_eq!(StackRule::Refresh.merge(1, 2, 3), 2);
+        assert_eq!(StackRule::Stack.merge(2, 2, 3), 3, "封顶 max_stacks");
+        assert_eq!(StackRule::Replace.merge(3, 1, 3), 1);
+        assert_eq!(StackRule::Stack.merge(1, 1, 0), 1, "max=0 时按 1 处理");
     }
 }

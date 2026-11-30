@@ -7,6 +7,9 @@
 //! 本文件不再有任何 `dt` 累加。
 //!
 //! 未实现（数据可写、运行时暂不解释）：`EffectTick::StatModifier` / `EffectTick::Control`。
+//! 注意区分：`EffectAsset.modifiers`（持续期属性修正）**已实现**——效果实体挂
+//! `ModifierOf` + `Adjust<T>` 进属性重算链（见 `effects::sync_effect_modifiers`）；
+//! 未实现的是 `tick.kind = stat_modifier`（把它当周期性行为的那条变体）。
 
 use bevy::asset::Handle;
 use contest::Potency;

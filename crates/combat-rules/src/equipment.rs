@@ -11,13 +11,11 @@
 use adjust::{Adjust, restore_empty};
 use bevy::asset::Handle;
 use bevy::prelude::*;
-use value::{Factor, Milli};
+use value::Milli;
 
-use crate::attributes::{
-    Accuracy, Armor, Constitution, Cunning, Dexterity, Evasion, Magic, MindPower, MindSave,
-    PhysicalPower, PhysicalSave, SpellPower, SpellSave, Strength, Willpower,
-};
+use crate::attributes::{Accuracy, Armor, Evasion};
 use crate::components::Loadout;
+use crate::stat_modifiers::{StatOp, insert_stat_modifier};
 use content_data::loaders::object_loader::{EquipSlot, ObjectAsset, ObjectKind, ObjectModifierOp};
 
 // ---------------------------------------------------------------------------
@@ -97,53 +95,18 @@ fn apply_object(entity: &mut EntityCommands, object: &ObjectAsset) {
     }
 }
 
-/// 词条名 → 具体属性类型。这是属性名唯一的**解释处**（配置只写字符串）。
+/// 词条名 → 具体属性类型（解释逻辑在 [`crate::stat_modifiers`]，装备与状态效果共用）。
 fn apply_modifier(
     entity: &mut EntityCommands,
     modifier: &content_data::loaders::object_loader::ModifierSpec,
 ) {
-    macro_rules! stat {
-        ($name:literal, $ty:ty) => {
-            if modifier.stat == $name {
-                entity.insert(adjust::<$ty>(modifier.op, modifier.value));
-                return;
-            }
-        };
-    }
-
-    stat!("strength", Strength);
-    stat!("dexterity", Dexterity);
-    stat!("constitution", Constitution);
-    stat!("magic", Magic);
-    stat!("willpower", Willpower);
-    stat!("cunning", Cunning);
-    stat!("accuracy", Accuracy);
-    stat!("evasion", Evasion);
-    stat!("armor", Armor);
-    stat!("physical_power", PhysicalPower);
-    stat!("spell_power", SpellPower);
-    stat!("mind_power", MindPower);
-    stat!("physical_save", PhysicalSave);
-    stat!("spell_save", SpellSave);
-    stat!("mind_save", MindSave);
-
-    // 例如 `fire_damage`：语义上属于伤害类型，尚未建模成可修正属性。
-    warn!("未知的装备修正属性 `{}`（已忽略）", modifier.stat);
-}
-
-/// 词条运算 → `Adjust`。`Set` 在 `Adjust` 里没有对应（机制层不支持覆盖），按 `Flat` 处理。
-fn adjust<T: Component>(op: ObjectModifierOp, value: f32) -> Adjust<T> {
-    match op {
-        ObjectModifierOp::Set | ObjectModifierOp::Add => {
-            Adjust::flat(Milli::from_int(value.round() as i32))
-        }
-        // `mul` 的 `value` 是**倍率本身**（`0.5` = ×0.5）。
-        ObjectModifierOp::Mul => Adjust::more(Factor::from_percent((value * 100.0).round() as i32)),
-        // `more` 的 `value` 是**增量**（`0.1` = ×1.1）。
-        ObjectModifierOp::More => {
-            Adjust::more(Factor::from_percent(((1.0 + value) * 100.0).round() as i32))
-        }
-    }
+    let op = match modifier.op {
+        ObjectModifierOp::Set => StatOp::Set,
+        ObjectModifierOp::Add => StatOp::Add,
+        ObjectModifierOp::Mul => StatOp::Mul,
+        ObjectModifierOp::More => StatOp::More,
+    };
+    insert_stat_modifier(entity, &modifier.stat, op, modifier.value);
 }
 
 /// 固定值修正（`+N`）。
@@ -154,7 +117,20 @@ fn flat<T: Component>(value: i32) -> Adjust<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::attributes::Strength;
     use adjust::Modifier;
+    use value::Factor;
+
+    /// 测试用：把装备词条运算映射成共享的 `StatOp`。
+    fn adjust<T: Component>(op: ObjectModifierOp, value: f32) -> Adjust<T> {
+        let op = match op {
+            ObjectModifierOp::Set => StatOp::Set,
+            ObjectModifierOp::Add => StatOp::Add,
+            ObjectModifierOp::Mul => StatOp::Mul,
+            ObjectModifierOp::More => StatOp::More,
+        };
+        crate::stat_modifiers::adjust::<T>(op, value)
+    }
 
     #[test]
     fn modifier_ops_map_to_adjust() {
