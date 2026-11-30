@@ -21,7 +21,7 @@ use content::loaders::talent_loader::TalentParts;
 use content::resource::{PoolView, PoolViewItem};
 use content::vitals::Health;
 use content::voxel::query::VoxelWorld;
-use prototype::spatial::{Footprint, TilePos, chebyshev};
+use spatial::{Footprint, TilePos, chebyshev};
 
 use crate::display::{display_name, display_talent};
 use crate::{ArenaState, CombatLog, Player};

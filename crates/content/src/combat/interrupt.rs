@@ -4,7 +4,7 @@
 //! 实例的 `CooldownRemaining`。
 
 use bevy::prelude::*;
-use prototype::action::Deadline;
+use timeline::Deadline;
 
 use crate::combat::cast::{CastInterrupted, CastPhase, CastState};
 use crate::combat::talent_instance::CooldownRemaining;

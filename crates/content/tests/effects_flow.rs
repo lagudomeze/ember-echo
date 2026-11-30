@@ -15,9 +15,9 @@ use content::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content::loaders::effect_loader::{AmountKind, EffectAsset, EffectTick, Stacking};
 use content::resource::Current;
 use content::vitals::{Health, fixed_health};
-use prototype::action::Deadline;
-use prototype::spatial::Footprint;
-use prototype::time::{Expired, ExpiresAt};
+use spatial::Footprint;
+use timeline::Deadline;
+use timeline::{Expired, ExpiresAt};
 
 // ---------------------------------------------------------------------------
 // 脚手架
@@ -75,7 +75,7 @@ fn spawn_target(world: &mut World, hp: i32, save: i32) -> Entity {
                 ..CombatStats::default()
             },
             Faction::Hostile,
-            Footprint::single(prototype::spatial::TilePos::new(1, 0)),
+            Footprint::single(spatial::TilePos::new(1, 0)),
             Effects::default(),
         ))
         .id()

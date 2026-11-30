@@ -40,18 +40,12 @@ use core::time::Duration;
 
 use bevy_ecs::prelude::*;
 use bevy_time::{Fixed, Time};
+use spatial::TilePos;
 
 /// 前摇下限：没有瞬发路径，最短前摇也至少 1ms。
 ///
 /// 固定步内 `elapsed` 不推进，因此 `now + MIN_WINDUP > now`，最短前摇也至少跨一个 tick。
 pub const MIN_WINDUP: Duration = Duration::from_millis(1);
-
-/// 网格坐标（v0 占位：空间层落地后迁到 spatial crate）。
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub struct TilePos {
-    pub x: i32,
-    pub y: i32,
-}
 
 /// 一次激活的目标意图。
 ///

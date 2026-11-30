@@ -20,7 +20,7 @@ use content::vitals::Health;
 use content::voxel::loader::VoxelAsset;
 use content::voxel::query::VoxelWorld;
 use content::voxel::systems::{VoxelSource, install_loaded_voxels};
-use prototype::spatial::{Footprint, TilePos};
+use spatial::{Footprint, TilePos};
 
 use crate::display::display_name;
 use crate::gameplay::{AppSet, ArenaBounds};

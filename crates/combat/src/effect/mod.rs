@@ -36,8 +36,9 @@ pub use damage::{
 
 use bevy_ecs::prelude::*;
 use rng::Random;
+use spatial::TilePos;
 
-use crate::action::{ActionTriggered, Targeting, TilePos};
+use crate::action::{ActionTriggered, Targeting};
 use crate::derived::DerivedView;
 
 /// 触发计算的输入：effect 的 [`Effect::trigger`] 需要的一切都在这里。

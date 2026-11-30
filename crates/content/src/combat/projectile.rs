@@ -9,8 +9,8 @@ use crate::resource::PoolView;
 use bevy::asset::Handle;
 use bevy::prelude::*;
 use prototype::combat::Falloff;
-use prototype::spatial::{Footprint, TilePos, chebyshev};
 use prototype::value::Factor;
+use spatial::{Footprint, TilePos, chebyshev};
 
 use crate::combat::systems::{ApplyEffect, DamageEvent};
 use crate::combat::talent_instance::TalentLevel;

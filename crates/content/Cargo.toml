@@ -13,5 +13,8 @@ prototype = { path = "../prototype" }
 serde.workspace = true
 serde_json.workspace = true
 
+spatial = { path = "../spatial" }
+timeline = { path = "../timeline" }
+
 [lints]
 workspace = true

@@ -48,7 +48,7 @@ use content::combat::cast::{CastPhase, CastState};
 use content::combat::projectile::{Projectile, ProjectileImpact};
 use content::components::{Facing, Faction};
 use content::voxel::loader::VoxelAsset;
-use prototype::spatial::{Footprint, TilePos};
+use spatial::{Footprint, TilePos};
 
 use crate::visuals::{
     self, FALLBACK_GRAY, IdleAnim, MaterialLook, RenderUnit, UnitLook, VisualAssets, hash2,

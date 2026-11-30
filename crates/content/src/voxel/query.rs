@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
-use prototype::spatial::{TilePos, line_of_sight};
+use spatial::{TilePos, line_of_sight};
 
 use crate::voxel::loader::{VoxelAsset, VoxelMaterial, VoxelMaterialClass};
 
@@ -138,7 +138,7 @@ impl VoxelWorld {
         self.cells.clear();
     }
 
-    /// 视线判定（复用 `prototype::spatial::line_of_sight`：Bresenham，起点终点不参与遮挡）。
+    /// 视线判定（复用 `spatial::line_of_sight`：Bresenham，起点终点不参与遮挡）。
     ///
     /// 只有"存在且未破坏且材质 `occluder`"的格子才挡视线。
     pub fn line_of_sight(&self, from: TilePos, to: TilePos) -> bool {

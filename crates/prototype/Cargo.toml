@@ -12,6 +12,8 @@ bevy_ecs.workspace = true
 bevy_time.workspace = true
 rand.workspace = true
 variadics_please.workspace = true
+spatial = { path = "../spatial" }
+timeline = { path = "../timeline" }
 
 [dev-dependencies]
 # 仅测试允许：用 App 驱动 Schedule

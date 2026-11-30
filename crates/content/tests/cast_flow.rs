@@ -22,7 +22,7 @@ use content::loaders::talent_loader::{
 };
 use content::resource::Current;
 use content::vitals::{Health, fixed_health};
-use prototype::spatial::Footprint;
+use spatial::Footprint;
 
 // ---------------------------------------------------------------------------
 // 测试脚手架
@@ -81,7 +81,7 @@ fn spawn_caster(world: &mut World, faction: Faction) -> Entity {
             content::vitals::fixed_mana(100),
             content::vitals::fixed_stamina(100),
             faction,
-            Footprint::single(prototype::spatial::TilePos::new(0, 0)),
+            Footprint::single(spatial::TilePos::new(0, 0)),
         ))
         .id()
 }
@@ -91,7 +91,7 @@ fn spawn_target(world: &mut World) -> Entity {
         .spawn((
             fixed_health(100),
             Faction::Hostile,
-            Footprint::single(prototype::spatial::TilePos::new(1, 0)),
+            Footprint::single(spatial::TilePos::new(1, 0)),
         ))
         .id()
 }
@@ -438,7 +438,7 @@ fn spawn_at(world: &mut World, x: i32, faction: Faction) -> Entity {
         .spawn((
             fixed_health(100),
             faction,
-            Footprint::single(prototype::spatial::TilePos::new(x, 0)),
+            Footprint::single(spatial::TilePos::new(x, 0)),
         ))
         .id()
 }

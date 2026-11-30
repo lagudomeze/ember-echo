@@ -26,5 +26,8 @@ rng = { path = "../rng" }
 serde.workspace = true
 value = { path = "../value" }
 
+spatial = { path = "../spatial" }
+timeline = { path = "../timeline" }
+
 [lints]
 workspace = true

@@ -7,7 +7,7 @@
 use core::time::Duration;
 
 use bevy::prelude::*;
-use prototype::spatial::TilePos;
+use spatial::TilePos;
 
 use crate::loaders::talent_loader::{InterruptClass, TalentPartsItem};
 use crate::loaders::variant_loader::VariantAsset;

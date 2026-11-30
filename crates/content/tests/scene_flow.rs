@@ -22,7 +22,7 @@ use content::loaders::talent_loader::{
 };
 use content::resource::Current;
 use content::vitals::{Health, fixed_health, fixed_mana, fixed_stamina};
-use prototype::spatial::{Footprint, TilePos};
+use spatial::{Footprint, TilePos};
 
 // ---------------------------------------------------------------------------
 // 场景

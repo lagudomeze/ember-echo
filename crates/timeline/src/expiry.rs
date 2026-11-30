@@ -1,44 +1,11 @@
-//! 时间：**连续推进 + 固定步长 + Bevy 原生时钟**。
+//! 到期：`ExpiresAt` → `Expired` 的标记系统。
 //!
-//! ## 为什么是连续推进
-//!
-//! 玩家/怪物/反制/反射可以在动作前摇的**任意时刻**打断（不能提前预测），
-//! 所以时间不能"跳"到下一个已排期的事件——必须连续走，每步都检查有没有新的输入/触发。
-//!
-//! ## 三套时钟（Bevy 原生，语义按官方文档）
-//!
-//! | 时钟 | 用途 |
-//! |---|---|
-//! | `Time<Real>` | 现实时间：UI、动画（暂停时也继续走） |
-//! | `Time<Virtual>` | 游戏时钟：**暂停 / 倍速**（`pause()` / `set_relative_speed()`） |
-//! | `Time<Fixed>` | 模拟时钟：每个 `FixedUpdate` 推进一步，**确定性**来自这里 |
-//!
-//! 我们不自己造时钟：
-//!
-//! - 模拟只在 `FixedUpdate` 里跑，`Time<Fixed>` 保证同样的输入序列得到同样的结果；
-//! - 暂停/加速交给 `Time<Virtual>`：暂停时固定步不推进，倍速时每帧多跑几步；
-//! - 表现层用 `Time<Real>` 做插值。
-//!
-//! ## 本模块提供
-//!
-//! - [`ExpiresAt`]：效果在哪个**绝对模拟时刻**到期（`Duration`，纳秒精度）；
-//! - [`Expired`]：到期标记（只标记，不销毁——销毁是游戏语义）；
-//! - [`expire_deadlines`]：每步检查到期的系统。
+//! 只做"标记"，不做销毁——状态过期和投射物到达的后果不同，由上层决定。
 
 use core::time::Duration;
 
-use bevy_ecs::component::Component;
-use bevy_ecs::entity::Entity;
-use bevy_ecs::prelude::{Commands, Query, Res};
+use bevy_ecs::prelude::*;
 use bevy_time::{Fixed, Time};
-
-/// 默认模拟频率：60 Hz（约 16.67ms 一步）。
-pub const DEFAULT_SIM_HZ: f64 = 60.0;
-
-/// 按默认频率创建一个 [`Time<Fixed>`] 时钟。
-pub fn fixed_clock() -> Time<Fixed> {
-    Time::<Fixed>::from_hz(DEFAULT_SIM_HZ)
-}
 
 /// 到期时刻：绝对模拟时间。
 ///
@@ -90,7 +57,6 @@ pub fn expire_deadlines(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy_ecs::prelude::*;
     use bevy_ecs::schedule::Schedule;
 
     fn step(world: &mut World, schedule: &mut Schedule) {
@@ -115,7 +81,7 @@ mod tests {
     #[test]
     fn expiry_happens_on_its_fixed_step() {
         let mut world = World::new();
-        world.insert_resource(fixed_clock());
+        world.insert_resource(crate::fixed_clock());
 
         // 100ms 后到期
         let entity = world
@@ -135,17 +101,5 @@ mod tests {
         step(&mut world, &mut schedule);
         assert!(world.get::<ExpiresAt>(entity).is_none());
         assert!(world.get::<Expired>(entity).is_some());
-    }
-
-    #[test]
-    fn fixed_clock_is_deterministic() {
-        // 同样的步数 → 同样的 elapsed
-        let mut a = fixed_clock();
-        let mut b = fixed_clock();
-        for _ in 0..10 {
-            a.advance_by(a.timestep());
-            b.advance_by(b.timestep());
-        }
-        assert_eq!(a.elapsed(), b.elapsed());
     }
 }

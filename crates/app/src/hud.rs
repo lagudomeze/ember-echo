@@ -35,7 +35,7 @@ use content::loaders::talent_loader::TalentParts;
 use content::resource::PoolView;
 use content::vitals::Health;
 use content::vitals::Mana;
-use prototype::spatial::Footprint;
+use spatial::Footprint;
 
 use crate::render::tile_to_world;
 use crate::visuals::VisualAssets;

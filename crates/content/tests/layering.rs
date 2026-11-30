@@ -243,40 +243,72 @@ fn test_fixture_crates_are_not_production_dependencies() {
     );
 }
 
+/// 机制层 crate 的依赖白名单：只能依赖机制层其他 crate + 少数底层库。
+///
+/// 机制层不定义游戏内容，因此**不能**依赖领域层（`combat` 及以上）或表现层；
+/// 允许的 bevy 部分也只到 `bevy_ecs` / `bevy_time` / `bevy_app` / `bevy_asset` /
+/// `bevy_reflect`（见 [D33 crate 地图](../../docs/discussions/2026-11-30-新crate地图与迁移计划.md)）。
 #[test]
-fn prototype_stays_on_the_mechanism_dependency_allowlist() {
-    let text = std::fs::read_to_string(repo_root().join("crates/prototype/Cargo.toml"))
-        .unwrap_or_default();
-    let allowed = [
+fn mechanism_crates_only_depend_on_mechanisms() {
+    /// 机制层 crate 全表（新 crate 加进来时同步这里）。
+    const MECHANISMS: &[&str] = &[
+        "adjust",
+        "recompute",
+        "resource",
+        "rng",
+        "spatial",
+        "timeline",
+        "value",
+    ];
+    /// 机制层允许的外部依赖。
+    const EXTERNAL: &[&str] = &[
+        "bevy_app",
+        "bevy_asset",
         "bevy_ecs",
+        "bevy_reflect",
         "bevy_time",
         "rand",
+        "serde",
         "variadics_please",
-        "bevy_app",
     ];
-    let mut violations = Vec::new();
-    let mut in_deps = false;
+    /// 只允许出现在 `[dev-dependencies]` 的依赖（测试夹具专用）。
+    const DEV_ONLY: &[&str] = &["serde_json"];
+    /// 迁移期仍需检查的旧 crate（P5 删除后从这里去掉）。
+    const DRAFT: &[&str] = &["prototype"];
 
-    for line in text.lines() {
-        let line = line.trim();
-        if line.starts_with('[') {
-            in_deps = line == "[dependencies]" || line == "[dev-dependencies]";
-            continue;
-        }
-        if !in_deps || line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let Some(name) = line.split(['.', ' ', '=']).next() else {
+    let mut violations = Vec::new();
+    for crate_name in MECHANISMS.iter().chain(DRAFT) {
+        let manifest = format!("crates/{crate_name}/Cargo.toml");
+        let Some(text) = std::fs::read_to_string(repo_root().join(&manifest)).ok() else {
             continue;
         };
-        if !allowed.contains(&name) {
-            violations.push(name.to_string());
+        let mut section = String::new();
+        for line in text.lines() {
+            let line = line.trim();
+            if line.starts_with('[') {
+                section = line.to_string();
+                continue;
+            }
+            let in_deps = section == "[dependencies]" || section == "[dev-dependencies]";
+            if !in_deps || line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let Some(dep) = line.split(['.', ' ', '=']).next() else {
+                continue;
+            };
+            if MECHANISMS.contains(&dep) || EXTERNAL.contains(&dep) {
+                continue;
+            }
+            if section == "[dev-dependencies]" && DEV_ONLY.contains(&dep) {
+                continue;
+            }
+            violations.push(format!("{crate_name} -> {dep}"));
         }
     }
 
     assert!(
         violations.is_empty(),
-        "prototype 只允许依赖 {allowed:?}，发现：{violations:?}（工程约束 §1）"
+        "机制层 crate 只允许依赖机制层与 {EXTERNAL:?}，发现：{violations:?}（D33）"
     );
 }
 

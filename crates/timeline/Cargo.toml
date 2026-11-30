@@ -1,0 +1,15 @@
+[package]
+name = "timeline"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "时间机制：绝对时刻 / 到期 / 决策槽 / 固定步时钟（不含游戏内容）"
+
+[dependencies]
+bevy_ecs.workspace = true
+bevy_time.workspace = true
+
+[lints]
+workspace = true
