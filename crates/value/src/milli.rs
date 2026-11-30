@@ -52,6 +52,14 @@ impl Milli {
     pub fn to_f32_for_display(self) -> f32 {
         self.0 as f32 / Self::SCALE as f32
     }
+
+    /// 把 `0..=1` 的比例换成千分位整数：`0.640` → `640`。
+    ///
+    /// 给需要整数比较的场合用（随机判定的阈值、进度条刻度）。原始值仍然不对外
+    /// 暴露——这里只投影成一个语义明确的整数，调用方不要把它当一般数值运算的入口。
+    pub const fn to_permille(self) -> i32 {
+        self.0
+    }
 }
 
 impl fmt::Display for Milli {
@@ -227,6 +235,13 @@ mod tests {
         assert_eq!(Milli::from_f32(-0.0005), Milli(-1));
         assert_eq!(Milli::from_f32(f32::NAN), Milli::ZERO);
         assert_eq!(Milli::from_f32(1e30), Milli(i32::MAX));
+    }
+
+    #[test]
+    fn permille_projects_thousandths() {
+        assert_eq!(Milli::ZERO.to_permille(), 0);
+        assert_eq!(Milli::from_percent(64).to_permille(), 640);
+        assert_eq!(Milli::ONE.to_permille(), 1_000);
     }
 
     #[test]

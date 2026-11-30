@@ -1,0 +1,16 @@
+[package]
+name = "rng"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "概率与随机源：Chance（判定）+ Random（可复现的 Bevy 资源）"
+
+[dependencies]
+bevy_ecs.workspace = true
+rand.workspace = true
+value = { path = "../value" }
+
+[lints]
+workspace = true

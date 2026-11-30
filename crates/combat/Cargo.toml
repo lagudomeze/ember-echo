@@ -22,6 +22,7 @@ bevy_reflect.workspace = true
 adjust = { path = "../adjust" }
 recompute = { path = "../recompute" }
 resource = { path = "../resource" }
+rng = { path = "../rng" }
 serde.workspace = true
 value = { path = "../value" }
 
