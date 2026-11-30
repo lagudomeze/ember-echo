@@ -120,7 +120,8 @@ cargo doc --offline --open -p contest       # 单个机制 crate 的文档
 - ✅ 规则接线：效果豁免（`Potency`）、AoE 衰减（`Falloff`）、装备生效（`Loadout` → 装备实体 → `Adjust`）
 - 🔄 **P2 战斗规则收口**：命中/豁免/时长/衰减已切到 `contest`，随机源已切到 `rng`；
   伤害金额管线（`DamageEvent`/`DamageApplied`/`damage_stages`）已切到 `Milli`；
-  剩余 `CombatStats` i32 快照 → `Final<T>`、决策槽暂停（M2 行为级重构，见 ROADMAP §4 P2）
+  决策槽机制（空槽暂停/填槽恢复）已接入 `LogicPlugin`，等 M2 action 实体化后生效；
+  剩余 `CombatStats` i32 快照 → `Final<T>`（属性链重写，见 ROADMAP §4 P2）
 - ✅ **P3/P4 拆包完成**：`content` 14.4k → **482 行**（只剩 NPC loader + 组合插件）；
   `app` 5.9k → **449 行**（只剩插件装配 + main + headless）；共 22 个小 crate
 - ⬜ 行动调度：`DecisionSlot` + `SimFlow` + 暂停联动，见 ROADMAP §4

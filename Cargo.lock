@@ -329,6 +329,7 @@ dependencies = [
  "resource",
  "rng",
  "spatial",
+ "timeline",
  "value",
  "voxel",
 ]
