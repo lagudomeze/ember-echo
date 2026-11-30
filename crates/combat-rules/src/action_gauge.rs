@@ -41,6 +41,24 @@ impl ActionGauge {
         }
     }
 
+    /// 蓄满所需秒数（`rate = 0` 视为无穷慢）。由速度推导：`FILL_SECONDS / speed`。
+    pub fn fill_seconds(self) -> f32 {
+        if self.rate <= Milli::ZERO {
+            f32::INFINITY
+        } else {
+            Milli::ONE.to_f32() / self.rate.to_f32()
+        }
+    }
+
+    /// 距离蓄满还剩多少秒（已满 = 0）。
+    pub fn remaining_seconds(self) -> f32 {
+        let remaining = Milli::ONE - self.current;
+        if remaining <= Milli::ZERO {
+            return 0.0;
+        }
+        remaining.to_f32() / self.rate.to_f32().max(f32::EPSILON)
+    }
+
     /// 是否蓄满（可以行动）。
     pub fn ready(self) -> bool {
         self.current >= Milli::ONE
@@ -63,6 +81,16 @@ mod tests {
         let fast = ActionGauge::for_speed(2.0);
         assert_eq!(slow.rate, Milli::from_f32(0.5));
         assert_eq!(fast.rate, Milli::from_f32(2.0));
+    }
+
+    #[test]
+    fn fill_seconds_is_inverse_of_speed() {
+        assert_eq!(ActionGauge::for_speed(1.0).fill_seconds(), 1.0);
+        assert!((ActionGauge::for_speed(2.0).fill_seconds() - 0.5).abs() < 1e-6);
+        // 速度为 0 的桩子几乎不蓄力（有限速率），但不会除零。
+        let dummy = ActionGauge::for_speed(0.0);
+        assert!(dummy.fill_seconds() > 1_000.0);
+        assert!(dummy.remaining_seconds().is_finite());
     }
 
     #[test]

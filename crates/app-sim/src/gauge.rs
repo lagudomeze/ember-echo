@@ -162,4 +162,35 @@ mod tests {
         let gauge = app.world().get::<ActionGauge>(unit).expect("gauge");
         assert_eq!(gauge.current, Milli::ZERO, "冻结中不应累积行动槽");
     }
+
+    #[test]
+    fn faster_unit_fills_sooner() {
+        let mut app = test_app();
+        let fast = app
+            .world_mut()
+            .spawn((
+                spatial::Footprint::single(spatial::TilePos::new(0, 0)),
+                ActionGauge::for_speed(2.0),
+            ))
+            .id();
+        let slow = app
+            .world_mut()
+            .spawn((
+                spatial::Footprint::single(spatial::TilePos::new(1, 0)),
+                ActionGauge::for_speed(0.5),
+            ))
+            .id();
+        // 0.6s ≈ 37 步：速度 2 已蓄满，速度 0.5 只到 30%。
+        for _ in 0..37 {
+            app.update();
+        }
+        let fast_gauge = app.world().get::<ActionGauge>(fast).expect("fast gauge");
+        let slow_gauge = app.world().get::<ActionGauge>(slow).expect("slow gauge");
+        assert!(fast_gauge.ready(), "速度 2 应在 0.5s 蓄满");
+        assert!(!slow_gauge.ready(), "速度 0.5 需要 2s 才满");
+        assert!(
+            fast_gauge.current > slow_gauge.current,
+            "速度快的单位行动槽应更满"
+        );
+    }
 }

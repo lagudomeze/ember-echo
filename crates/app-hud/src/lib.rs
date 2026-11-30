@@ -6,7 +6,7 @@
 //! |---|---|---|
 //! | HP/MP 条 + 数值 | 左上 | `Player` + `Health` + `Mana`（两个池） |
 //! | 技能栏（5 格：数字键/真图标/冷却） | 底部中央 | `TalentList` + 实例参数 + `data/visuals/icons/*.png` |
-//! | 行动槽 | 左上状态面板 | 玩家 `ActionGauge` 的 `current`（蓄满才能决策/出手） |
+//! | 行动槽 | 左上状态面板 | 玩家 `ActionGauge` 的 `current` / `remaining_seconds`（蓄满才能决策/出手） |
 //! | 前摇条 | 屏幕中上 | 玩家 `CastState` 的 `elapsed / windup` |
 //! | 战斗日志（最近 6 条） | 右侧 | `CombatLog` 资源 |
 //! | 反应提示（SPACE: …） | 屏幕中央偏下 | 玩家 `ReactWindow` |
@@ -100,6 +100,9 @@ struct HudMpFill;
 
 #[derive(Component)]
 struct HudGaugeFill;
+
+#[derive(Component)]
+struct HudGaugeLabel;
 
 #[derive(Component)]
 struct HudVitalsText;
@@ -276,6 +279,7 @@ fn spawn_status_panel(root: &mut ChildSpawnerCommands<'_>) {
                     HudGaugeFill,
                 ));
             });
+        panel.spawn((label(12.0, DIM, "ACT 0%"), HudGaugeLabel));
         panel.spawn((label(13.0, WHITE, "HP 60/60    MP 44/44"), HudVitalsText));
     });
 }
@@ -777,15 +781,34 @@ fn update_cast_bar(
 fn update_action_gauge(
     players: Query<Entity, With<Player>>,
     gauges: Query<&ActionGauge>,
-    mut fills: Query<&mut Node, With<HudGaugeFill>>,
+    mut fills: Query<(&mut Node, &mut BackgroundColor), With<HudGaugeFill>>,
+    mut labels: Query<&mut Text, With<HudGaugeLabel>>,
 ) {
-    let percent = players
+    let gauge = players
         .single()
         .ok()
-        .and_then(|player| gauges.get(player).ok())
-        .map_or(0.0, |gauge| gauge.current.to_f32().clamp(0.0, 1.0) * 100.0);
-    for mut fill in &mut fills {
-        fill.width = Val::Percent(percent);
+        .and_then(|player| gauges.get(player).ok());
+    let ratio = gauge.map_or(0.0, |gauge| gauge.current.to_f32().clamp(0.0, 1.0));
+    let ready = gauge.is_some_and(|gauge| gauge.ready());
+    for (mut fill, mut color) in &mut fills {
+        fill.width = Val::Percent(ratio * 100.0);
+        let want = if ready { GREEN } else { GOLD };
+        if color.0 != want {
+            color.0 = want;
+        }
+    }
+    // 蓄满时间随速度变化（`fill_seconds = FILL_SECONDS / speed`）：显示还剩多少秒。
+    let text = match gauge {
+        Some(_) if ready => "ACT READY".to_string(),
+        Some(gauge) => format!(
+            "ACT {:.0}%  {:.1}s",
+            ratio * 100.0,
+            gauge.remaining_seconds()
+        ),
+        None => "ACT 0%".to_string(),
+    };
+    for mut label in &mut labels {
+        set_text(&mut label, &text);
     }
 }
 fn phase_label(phase: CastPhase) -> &'static str {

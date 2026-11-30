@@ -47,7 +47,7 @@
         "hardiness": 0.45,
         "crit_chance": 0.05,
         "crit_mult": 1.6,
-        "speed": 1.0,
+        "speed": 0.85,
         "armor_pen": 0
       }
     },
