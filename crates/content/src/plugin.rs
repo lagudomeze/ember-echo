@@ -23,9 +23,10 @@ use crate::combat::projectile::{ProjectileImpact, projectile_system};
 use crate::combat::react::{CounterEvent, ReactChoice};
 use crate::combat::systems::{
     ApplyEffect, ContentSet, DamageApplied, DamageEvent, apply_effects_system, cast_start_system,
-    cast_tick_system, cleanup_expired_effects, cooldown_start_system, cooldown_tick_system,
-    damage_interrupt_system, damage_system, expire_react_windows, react_choice_system,
-    react_system, resource_regen_system, talent_effect_system, tick_effects_system,
+    cast_tick_system, cleanup_expired_effects, cleanup_expired_react_windows,
+    cooldown_start_system, cooldown_tick_system, damage_interrupt_system, damage_system,
+    react_choice_system, react_system, resource_regen_system, talent_effect_system,
+    tick_effects_system,
 };
 use crate::combat::talent_instance::{
     TalentLevelUp, sync_react_ready_system, sync_talents, talent_level_up_system,
@@ -171,7 +172,7 @@ impl Plugin for ContentPlugin {
                 (damage_system, damage_interrupt_system)
                     .chain()
                     .in_set(ContentSet::Damage),
-                (expire_react_windows, react_choice_system)
+                (cleanup_expired_react_windows, react_choice_system)
                     .chain()
                     .in_set(ContentSet::ReactChoice),
                 interrupt_system.in_set(ContentSet::Interrupt),

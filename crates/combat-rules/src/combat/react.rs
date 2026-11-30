@@ -1,5 +1,7 @@
 //! 反应窗口：敌人前摇时，高等级反应技给附近单位开一个可插入的窗口。
 
+use core::time::Duration;
+
 use bevy::prelude::*;
 
 pub use talent::ReactKind;
@@ -9,8 +11,8 @@ pub use talent::ReactKind;
 pub struct ReactWindow {
     /// 正在前摇的敌人（被打断/反制的目标）。
     pub source_cast: Entity,
-    /// 窗口到期时刻（秒，仿真时间）。
-    pub expires_at: f32,
+    /// 窗口到期时刻（绝对模拟时间，`Time<Fixed>` 累计）。
+    pub expires_at: Duration,
     /// 这个窗口允许哪种反应。
     pub allowed: ReactKind,
     /// 窗口来自哪条反应技（天赋实例实体；扣冷却/资源用）。
