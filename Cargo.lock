@@ -263,6 +263,11 @@ dependencies = [
 name = "app"
 version = "0.1.0"
 dependencies = [
+ "app-core",
+ "app-hud",
+ "app-render",
+ "app-sim",
+ "app-visuals",
  "bevy",
  "combat",
  "content",
@@ -272,6 +277,66 @@ dependencies = [
  "spatial",
  "value",
  "voxel",
+]
+
+[[package]]
+name = "app-core"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "spatial",
+]
+
+[[package]]
+name = "app-hud"
+version = "0.1.0"
+dependencies = [
+ "app-core",
+ "app-visuals",
+ "bevy",
+ "combat",
+ "content",
+ "resource",
+ "spatial",
+]
+
+[[package]]
+name = "app-render"
+version = "0.1.0"
+dependencies = [
+ "app-core",
+ "app-hud",
+ "app-visuals",
+ "bevy",
+ "combat",
+ "content",
+ "content-asset",
+ "spatial",
+ "voxel",
+]
+
+[[package]]
+name = "app-sim"
+version = "0.1.0"
+dependencies = [
+ "app-core",
+ "app-visuals",
+ "bevy",
+ "combat",
+ "content",
+ "content-asset",
+ "resource",
+ "rng",
+ "spatial",
+ "value",
+ "voxel",
+]
+
+[[package]]
+name = "app-visuals"
+version = "0.1.0"
+dependencies = [
+ "bevy",
 ]
 
 [[package]]

@@ -1,101 +1,42 @@
-//! Ember Echo 表现层（M1 可玩垂直切片）。
+//! Ember Echo 表现层**组合根**。
 //!
-//! 分层：规则/数值在 `content`（组合根）+ 机制层小 crate；本 crate 只负责
-//! 窗口、像素渲染、输入、镜头、HUD、AI 行为编排与波次/胜负。
+//! 表现层已拆成小 crate（见 D33 crate 地图）：
+//!
+//! | crate | 职责 |
+//! |---|---|
+//! | [`app_core`] | 共享状态（Player / ArenaState / CombatLog）、调度 Set、格坐标、显示名 |
+//! | [`app_visuals`] | 程序化占位纹理、调色板、真素材句柄、UnitLook 映射 |
+//! | [`app_sim`] | 场景搭建、输入、AI 决策、玩法编排（无渲染后端，headless 可用） |
+//! | `app_render` | 窗口渲染（相机/体素/单位/特效） |
+//! | `app_hud` | HUD（资源条/技能栏/日志/波次/暂停） |
+//!
+//! 本 crate 只做三件事：**插件装配**、窗口版 App 构建、headless 入口。
 //! 详细契约见 `docs/design/M1-可玩切片-v1.md`。
 
-pub mod ai;
-pub mod display;
-pub mod gameplay;
 pub mod headless;
-pub mod hud;
-pub mod input;
-pub mod render;
-pub mod scene;
-pub mod visuals;
 
-use std::collections::VecDeque;
-
-/// 玩家标记（app 本地；玩法权威状态仍来自 content 组件）。
-#[derive(Component, Debug, Clone, Copy, Default)]
-pub struct Player;
-
-/// 竞技场波次/胜负状态（HUD 与玩法共享）。
-#[derive(Resource, Debug, Clone)]
-pub struct ArenaState {
-    pub wave: u32,
-    pub total_waves: u32,
-    pub cleared: bool,
-    pub failed: bool,
-}
-
-impl Default for ArenaState {
-    fn default() -> Self {
-        Self {
-            wave: 0,
-            total_waves: 2,
-            cleared: false,
-            failed: false,
-        }
-    }
-}
-
-/// 战斗日志（HUD 显示最近 N 条）。
-#[derive(Resource, Debug, Default)]
-pub struct CombatLog {
-    pub lines: VecDeque<String>,
-}
-
-impl CombatLog {
-    pub const CAPACITY: usize = 8;
-
-    pub fn push(&mut self, line: impl Into<String>) {
-        self.lines.push_back(line.into());
-        while self.lines.len() > Self::CAPACITY {
-            self.lines.pop_front();
-        }
-    }
-}
-
-use std::path::{Path, PathBuf};
+/// 共享状态与显示名映射在 [`app_core`]；这里 re-export 保持模块路径不变。
+pub use app_core::display;
+pub use app_core::{ArenaState, CombatLog, Player, data_dir, data_dir_string};
+/// 逻辑插件与模块在 [`app_sim`]；这里 re-export 让 headless 与测试沿用 `app::ai` 等路径。
+pub use app_sim::LogicPlugin as EmberLogicPlugin;
+pub use app_sim::{ai, gameplay, input, scene};
 
 use bevy::asset::AssetPlugin;
 use bevy::image::ImagePlugin;
 use bevy::prelude::*;
 use content::ContentPlugin;
 
-/// 开发期数据根目录：仓库根 `data/`。
-pub fn data_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("data")
-}
-
-pub fn data_dir_string() -> String {
-    data_dir().to_string_lossy().into_owned()
-}
-
-/// 纯逻辑插件（场景 / 输入 / AI / 玩法）：headless 也用它，不依赖渲染后端。
-pub struct EmberLogicPlugin;
-
-impl Plugin for EmberLogicPlugin {
-    fn build(&self, app: &mut App) {
-        app.add_plugins((
-            scene::ArenaPlugin,
-            input::InputPlugin,
-            ai::AiPlugin,
-            gameplay::GameplayPlugin,
-        ));
-    }
-}
-
 /// 表现层总插件（逻辑 + 渲染 + HUD）。
 pub struct EmberEchoPlugin;
 
 impl Plugin for EmberEchoPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((EmberLogicPlugin, render::RenderPlugin, hud::HudPlugin));
+        app.add_plugins((
+            EmberLogicPlugin,
+            app_render::RenderPlugin,
+            app_hud::HudPlugin,
+        ));
     }
 }
 

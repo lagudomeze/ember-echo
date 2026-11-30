@@ -181,9 +181,11 @@
 
 ### P3-P4 · content / app 拆包
 
-- [ ] content 拆 `content-data` / `voxel` / `crafting`，`content` 只留组合根（<1k 行）
-- [ ] app 拆 `app-render` / `app-hud` / `app-input` / `app-ai` / `app-scene`（<500 行组合根）
-- **出口**：各小 crate 能单独 `cargo test -p`；headless 600 帧仍通过
+- [x] app 拆 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`；
+      `app` 只剩装配 + `main` + headless（449 行）
+- [x] content 拆 `content-asset` / `voxel`（`content` 14.4k → 6.8k 行）
+- [ ] content 继续拆 `content-data` / `crafting` / `combat-rules`（`content` < 1k 行）
+- **出口**：各小 crate 能单独 `cargo test -p`；headless 600 帧仍通过 ✅
 
 > 表现层排在战斗规则之后——先把规则跑通，再决定渲染怎么拆。
 
@@ -222,3 +224,5 @@
 | 2026-11-30 | 合并 origin 全部分支（docs-goal-roadmap / rust-style-guide / test-iso-map）；拍板 [D33 crate 地图](discussions/2026-11-30-新crate地图与迁移计划.md) |
 | 2026-11-30 | **P0 完成**：新增 `spatial` / `timeline` / `contest`，随机源收口到 `rng`；`prototype` crate 删除 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
+| 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
+| 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

@@ -1,0 +1,30 @@
+//! 表现层逻辑（无渲染后端）：场景搭建 → 输入 → AI 决策 → 玩法编排。
+//!
+//! 分工：
+//! - **权威状态全在 `content`**：位置 `Footprint`、生命 `Health`、施法 `CastState`；
+//!   本 crate 只把玩家/AI 意图翻译成 content 消息，并在 content 结算后观测（日志/胜负）。
+//! - 不依赖渲染后端（`app-render` / `app-hud`）：headless smoke 也能单独驱动。
+//! - 输入与 AI 走同一套格规则（`MoveRequest` 统一入口），见 [`gameplay`]。
+//!
+//! 组合入口是 [`LogicPlugin`]；窗口版由 `app` 在此基础上叠加渲染与 HUD。
+
+pub mod ai;
+pub mod gameplay;
+pub mod input;
+pub mod scene;
+
+use bevy::prelude::*;
+
+/// 纯逻辑插件（场景 / 输入 / AI / 玩法）：headless 也用它，不依赖渲染后端。
+pub struct LogicPlugin;
+
+impl Plugin for LogicPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins((
+            scene::ArenaPlugin,
+            input::InputPlugin,
+            ai::AiPlugin,
+            gameplay::GameplayPlugin,
+        ));
+    }
+}

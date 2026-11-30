@@ -37,9 +37,9 @@ use content::loaders::talent_loader::TalentParts;
 use resource::PoolView;
 use spatial::Footprint;
 
-use crate::render::tile_to_world;
-use crate::visuals::VisualAssets;
-use crate::{ArenaState, CombatLog, Player};
+use app_core::tile_to_world;
+use app_core::{ArenaState, CombatLog, Player};
+use app_visuals::VisualAssets;
 
 /// HUD 插件（窗口版 App 才挂；headless 不加载 UI）。
 pub struct HudPlugin;

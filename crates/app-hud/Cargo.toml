@@ -1,0 +1,21 @@
+[package]
+name = "app-hud"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "表现层 HUD：生命/资源条、技能栏、战斗日志、波次与暂停提示"
+
+[dependencies]
+bevy.workspace = true
+content = { path = "../content" }
+
+app-core = { path = "../app-core" }
+app-visuals = { path = "../app-visuals" }
+combat = { path = "../combat" }
+resource = { path = "../resource" }
+spatial = { path = "../spatial" }
+
+[lints]
+workspace = true

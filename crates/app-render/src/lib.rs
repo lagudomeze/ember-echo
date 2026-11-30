@@ -50,12 +50,11 @@ use content_asset::voxel_path;
 use spatial::{Footprint, TilePos};
 use voxel::loader::VoxelAsset;
 
-use crate::visuals::{
+use app_visuals::{
     self, FALLBACK_GRAY, IdleAnim, MaterialLook, RenderUnit, UnitLook, VisualAssets, hash2,
 };
 
-/// 一格的世界尺寸（像素完美 1:1：1 world unit = 1 逻辑像素）。
-pub const TILE: f32 = 32.0;
+pub use app_core::{TILE, tile_to_world};
 
 /// 整块空地的格尺寸（与 `data/voxel/forest_clearing` 一致；相机取景用）。
 pub const ARENA_TILES: (u32, u32) = (24, 16);
@@ -86,7 +85,7 @@ impl Plugin for RenderPlugin {
         app.insert_resource(ClearColor(Color::srgb(0.035, 0.075, 0.045)))
             .init_resource::<VisualAssets>()
             .init_resource::<TerrainState>()
-            .add_systems(Startup, (setup_camera, visuals::setup_visuals).chain())
+            .add_systems(Startup, (setup_camera, app_visuals::setup_visuals).chain())
             .add_systems(
                 Update,
                 (
@@ -111,11 +110,6 @@ impl Plugin for RenderPlugin {
 // ---------------------------------------------------------------------------
 // 坐标/层
 // ---------------------------------------------------------------------------
-
-/// 格坐标 → 世界坐标（格中心）。
-pub fn tile_to_world(tile: TilePos) -> Vec2 {
-    Vec2::new(tile.x as f32 * TILE, -(tile.y as f32) * TILE)
-}
 
 /// 2.5D 画家排序：越靠下（世界 y 越小）z 越大，盖住后面的单位/树。
 pub fn layer_z(world_y: f32) -> f32 {
@@ -200,8 +194,8 @@ fn render_terrain(
     };
 
     // 等真素材：树/岩石都在同一批 Async IO 里，通常和体素资产同帧到达。
-    let props_ready = visuals::loaded_size(&images, &visuals.art_tree).is_some()
-        && visuals::loaded_size(&images, &visuals.art_rock).is_some();
+    let props_ready = app_visuals::loaded_size(&images, &visuals.art_tree).is_some()
+        && app_visuals::loaded_size(&images, &visuals.art_rock).is_some();
     if !props_ready && !state.art_fallback {
         state.art_wait += time.delta_secs();
         if state.art_wait < PROP_ART_WAIT_SECS {
@@ -232,7 +226,7 @@ fn render_terrain(
             asset
                 .materials
                 .keys()
-                .find(|name| visuals::material_look(name) == MaterialLook::Ground)
+                .find(|name| app_visuals::material_look(name) == MaterialLook::Ground)
                 .cloned()
         });
     let ground_color = ground_name
@@ -246,7 +240,7 @@ fn render_terrain(
             TerrainPiece::Ground { tile, material } => {
                 let world = tile_to_world(tile);
                 let color = material_color(asset, &material);
-                let look = visuals::material_look(&material);
+                let look = app_visuals::material_look(&material);
                 let variant = (hash2(tile.x, tile.y) % 4) as usize;
                 let texture =
                     visuals.material_texture(&mut images, &material, color, look, variant);
@@ -285,7 +279,7 @@ fn render_terrain(
                 }
                 let color = material_color(asset, &material);
                 let jitter = hash2(tile.x, tile.y);
-                match visuals::material_look(&material) {
+                match app_visuals::material_look(&material) {
                     MaterialLook::Tree => spawn_prop(
                         &mut commands,
                         &visuals,
@@ -331,7 +325,7 @@ fn render_terrain(
 /// 取材质的调色板颜色（未知材质给灰）。
 fn material_color(asset: &VoxelAsset, name: &str) -> Color {
     asset.materials.get(name).map_or(FALLBACK_GRAY, |material| {
-        visuals::hex_color(&material.color)
+        app_visuals::hex_color(&material.color)
     })
 }
 
@@ -394,7 +388,7 @@ pub fn plan_terrain(asset: &VoxelAsset) -> Vec<TerrainPiece> {
     let mut pieces = Vec::new();
     for cell in &asset.cells {
         let tile = TilePos::new(asset.origin[0] + cell.pos[0], asset.origin[1] + cell.pos[1]);
-        let piece = match visuals::material_look(&cell.material) {
+        let piece = match app_visuals::material_look(&cell.material) {
             MaterialLook::Water => TerrainPiece::Water {
                 tile,
                 material: cell.material.clone(),
@@ -407,7 +401,7 @@ pub fn plan_terrain(asset: &VoxelAsset) -> Vec<TerrainPiece> {
         pieces.push(piece);
     }
     for volume in &asset.volumes {
-        let look = visuals::material_look(&volume.material);
+        let look = app_visuals::material_look(&volume.material);
         for dy in 0..volume.size[1] as i32 {
             for dx in 0..volume.size[0] as i32 {
                 let tile = TilePos::new(
@@ -465,7 +459,7 @@ fn spawn_prop(
         PropKind::Rock => &visuals.art_rock,
     };
     // 真素材：native 像素 1:1（不缩放），bottom-center 锚在格中心 = 脚底。
-    if let Some(size) = visuals::loaded_size(images, art) {
+    if let Some(size) = app_visuals::loaded_size(images, art) {
         let shadow_size = Vec2::new(
             (size.x * 0.62).clamp(24.0, 64.0),
             (size.y * 0.13).clamp(10.0, 16.0),
@@ -687,7 +681,7 @@ fn resolve_unit_art(
     }
     // 二级：静态立绘。
     let art = visuals.art_unit(look);
-    if let Some(size) = visuals::loaded_size(images, art) {
+    if let Some(size) = app_visuals::loaded_size(images, art) {
         return UnitArtTarget::Static {
             image: art.clone(),
             size,
@@ -888,7 +882,7 @@ fn animate_idle_units(time: Res<Time>, mut query: Query<(&mut IdleAnimState, &mu
     let dt = time.delta_secs().max(0.0);
     for (mut state, mut sprite) in &mut query {
         state.elapsed += dt;
-        let index = visuals::idle_frame(state.elapsed, state.frames, state.frame_ms);
+        let index = app_visuals::idle_frame(state.elapsed, state.frames, state.frame_ms);
         if let Some(atlas) = sprite.texture_atlas.as_mut()
             && atlas.index != index
         {
@@ -964,7 +958,7 @@ fn attach_projectile_visuals(
 ) {
     for (entity, projectile) in &added {
         let world = tile_to_world(projectile.from);
-        let (image, base_size) = match visuals::loaded_size(&images, &visuals.art_fireball) {
+        let (image, base_size) = match app_visuals::loaded_size(&images, &visuals.art_fireball) {
             Some(art_size) => {
                 // 等比缩小到最高 21px / 最宽 30px（小投射物；nearest 采样保持像素质感）。
                 let scale = (30.0 / art_size.x).min(21.0 / art_size.y);
@@ -1029,7 +1023,7 @@ fn spawn_impact_rings(
 ) {
     for impact in impacts.read() {
         let world = tile_to_world(impact.pos);
-        let external = visuals::loaded_size(&images, &visuals.art_impact_ring);
+        let external = app_visuals::loaded_size(&images, &visuals.art_impact_ring);
         let (image, base_size, color) = match external {
             Some(art_size) => {
                 // 真素材 79×66 → 基准约 72×60；AoE 半径越大环越大。
@@ -1353,7 +1347,7 @@ mod tests {
             TaskPoolPlugin::default(),
             bevy::time::TimePlugin,
             AssetPlugin {
-                file_path: crate::data_dir_string(),
+                file_path: app_core::data_dir_string(),
                 ..default()
             },
             // PixelForge 真素材是 PNG，需要 ImageLoader（窗口版由 DefaultPlugins 的
@@ -1378,7 +1372,7 @@ mod tests {
         app.world_mut()
             .resource_mut::<GizmoConfigStore>()
             .insert::<DefaultGizmoConfigGroup>(GizmoConfig::default(), DefaultGizmoConfigGroup);
-        app.add_plugins((RenderPlugin, crate::hud::HudPlugin));
+        app.add_plugins((RenderPlugin, app_hud::HudPlugin));
         app.finish();
         app.cleanup();
 
@@ -1426,7 +1420,7 @@ mod tests {
                     UnitLook::ShieldGuard,
                 ]
                 .into_iter()
-                .all(|look| visuals::loaded_size(images, visuals.idle_sheet(look)).is_some())
+                .all(|look| app_visuals::loaded_size(images, visuals.idle_sheet(look)).is_some())
             };
             if sprite_count >= 384 && idle_sheets_ready {
                 rendered = true;
@@ -1445,7 +1439,7 @@ mod tests {
             let images = app.world().resource::<Assets<Image>>();
             let expect = |handle: &Handle<Image>, size: Vec2, name: &str| {
                 assert_eq!(
-                    visuals::loaded_size(images, handle),
+                    app_visuals::loaded_size(images, handle),
                     Some(size),
                     "{name} 真素材尺寸不对"
                 );
@@ -1463,10 +1457,10 @@ mod tests {
                 Vec2::new(62.0, 66.0),
                 "wolf",
             );
-            for id in visuals::ICON_TALENT_IDS {
+            for id in app_visuals::ICON_TALENT_IDS {
                 let icon = visuals.icon_for_talent(id).expect("图标槽位");
                 assert!(
-                    visuals::loaded_size(images, icon).is_some(),
+                    app_visuals::loaded_size(images, icon).is_some(),
                     "技能图标 {id} 应加载"
                 );
             }
@@ -1486,7 +1480,7 @@ mod tests {
             for (look, (width, height)) in expected {
                 let anim = look.idle_anim().expect("应有待机动画");
                 assert_eq!(
-                    visuals::loaded_size(images, visuals.idle_sheet(look)),
+                    app_visuals::loaded_size(images, visuals.idle_sheet(look)),
                     Some(Vec2::new(width as f32, height as f32)),
                     "{look:?} 动画 sheet 尺寸"
                 );
@@ -1739,7 +1733,7 @@ mod tests {
         let player = app
             .world_mut()
             .spawn((
-                crate::Player,
+                app_core::Player,
                 content::vitals::pool_with(30, 60),
                 content::vitals::fixed_mana(44),
             ))

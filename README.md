@@ -22,10 +22,18 @@
 │   ├── spatial/         # 格子坐标 / 形状 / 占位 / 视线
 │   ├── timeline/        # 绝对时刻 / 到期 / 决策槽 / 固定步时钟
 │   ├── contest/         # 差值 → 概率 / 倍率 / 时长 / 衰减
-│   # ---- 领域层：一条规则一个 crate ----
+│   # ---- 领域层：一条规则/一个职责一个 crate ----
 │   ├── combat/          # 六主属性 → 九派生、三池、动作槽、Effect trait 家族
-│   ├── content/         # 组合根：data/ 资产 + 领域 loader + 战斗/体素/制造接线
-│   ├── app/             # 表现层：窗口/像素渲染/输入/HUD/AI 编排（M1 可玩切片）
+│   ├── content-asset/   # 内容资产机械工具：JSON、include 合并、Scene/Bundle 组合
+│   ├── voxel/           # 体素资产/查询/破坏（自带 VoxelPlugin）
+│   ├── content/         # 内容组合根：data/ 资产 + 领域 loader + 战斗/制造接线
+│   # ---- 表现层：一种职责一个 crate ----
+│   ├── app-core/        # 共享状态、调度 Set、格→世界坐标、显示名
+│   ├── app-visuals/     # 程序化占位纹理、调色板、UnitLook 映射
+│   ├── app-sim/         # 场景/输入/AI/玩法编排（无渲染后端，headless 可用）
+│   ├── app-render/      # 相机、体素地面、单位 sprite、特效
+│   ├── app-hud/         # 资源条、技能栏、战斗日志、波次/暂停
+│   ├── app/             # 表现层组合根：插件装配 + main + headless
 │   └── test_config/     # 配置化 BSN 示例（配置 → 私有 enum → ScenePatch）
 ├── data/                # 游戏内容配置（87 个 .scn.json）+ visuals/ 像素素材（PixelForge 生成）
 ├── docs/                # 设计文档（入口：docs/README.md）
@@ -52,8 +60,8 @@ app（组合根）──> content（组合根）──> combat + 领域模块
 | 层 | crate | 规则 |
 |---|---|---|
 | 机制层 | `value` `adjust` `recompute` `resource` `rng` `spatial` `timeline` `contest` | 不 import 领域层，不定义游戏语义（没有 HP / 命中 / 状态）；只依赖 `bevy_ecs` / `bevy_time` 等底层 |
-| 领域层 | `combat`、`content` 内的领域模块 | 用机制层 trait + 类型组合规则；具体规则类型 + 一次显式注册，运行时零 `match` |
-| 表现层 | `app` | 窗口、渲染、输入、HUD、AI 意图编排；权威状态来自 `content` |
+| 领域层 | `combat`、`content-asset`、`voxel`、`content` | 用机制层 trait + 类型组合规则；领域 crate 只能向下依赖，`content` 是内容组合根 |
+| 表现层 | `app-core` → `app-visuals` → `app-sim` / `app-render` / `app-hud` → `app` | 一种职责一个 crate；`app` 只做插件装配与入口，权威状态来自 `content` |
 
 机器检查：`crates/content/tests/layering.rs` 锁住"机制层只依赖机制"、
 "测试夹具不进生产依赖"、"`#[allow]` 必须带 reason"。

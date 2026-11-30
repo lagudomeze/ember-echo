@@ -22,10 +22,10 @@ use voxel::loader::VoxelAsset;
 use voxel::query::VoxelWorld;
 use voxel::systems::{VoxelSource, install_loaded_voxels};
 
-use crate::display::display_name;
 use crate::gameplay::{AppSet, ArenaBounds};
-use crate::visuals::{RenderUnit, UnitLook};
-use crate::{ArenaState, CombatLog, Player};
+use app_core::display::display_name;
+use app_core::{ArenaState, CombatLog, Player};
+use app_visuals::{RenderUnit, UnitLook};
 
 // ---------------------------------------------------------------------------
 // 场景常量（M1 可玩切片 §1）
@@ -344,7 +344,7 @@ mod tests {
         app.add_plugins((
             MinimalPlugins,
             AssetPlugin {
-                file_path: crate::data_dir_string(),
+                file_path: app_core::data_dir_string(),
                 ..default()
             },
             ScenePlugin,
@@ -352,7 +352,7 @@ mod tests {
         ));
         app.insert_resource(Time::<Fixed>::from_hz(60.0))
             .insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
-        app.add_plugins(crate::EmberLogicPlugin);
+        app.add_plugins(crate::LogicPlugin);
         app.finish();
         app.cleanup();
         app
