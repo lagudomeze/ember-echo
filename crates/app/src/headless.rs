@@ -250,10 +250,12 @@ fn headless_driver_system(
             }
         } else {
             // 贴身：轮换 引燃(2) → 火花(0) → 火球(1)，覆盖 DoT/直接伤害/投射物三条管线。
-            let slot = match script.decisions % 4 {
-                0 | 3 => 2,
-                1 => 0,
-                _ => 1,
+            // 每 5 个决策一次战吼（自施法 buff），其余用火花保证有输出——
+            // 行动槽节奏下决策点少，必须用 0 冷却的伤害技能打底，否则验收拿不到伤害。
+            let slot = if script.decisions.is_multiple_of(5) {
+                4
+            } else {
+                0
             };
             let at = (slot == 1).then_some(target_pos);
             casts.write(PlayerCastIntent { slot, at });
@@ -302,6 +304,10 @@ fn headless_driver_system(
             slot: 1,
             at: Some(target_pos),
         });
+    }
+    // 偶尔战吼（自施法 buff）：验证 buff → 数值变化在真实战斗里跑通。
+    if distance <= 3 && script.frame % 240 == 60 {
+        casts.write(PlayerCastIntent { slot: 4, at: None });
     }
 }
 

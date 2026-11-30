@@ -12,12 +12,19 @@ use bevy::asset::AssetPlugin;
 use bevy::prelude::*;
 use bevy::scene::ScenePlugin;
 use content::attributes::{self, Armor, AttributesProps, Strength};
+use content::combat::cast::CastRequest;
 use content::combat::systems::{ApplyEffect, build_schedule, build_world, step, step_n};
+use content::combat::talent_instance::spawn_talent_instance;
 use content::components::CombatStats;
 use content::effects::Effects;
 use content::loaders::damage_loader::PowerKind;
 use content::loaders::effect_loader::{
     EffectAsset, EffectModifier, EffectTick, ModifierOp, Stacking,
+};
+use content::loaders::talent_loader::{
+    CooldownFrom, DistanceMetric, EffectApply, InterruptClass, ResourceCost, TalentApplies,
+    TalentCooldown, TalentCost, TalentKind, TalentKindComp, TalentTargeting, TalentTiming,
+    TargetShape, Targeting, TargetingSpec,
 };
 use recompute::Final;
 use value::Milli;
@@ -162,4 +169,82 @@ fn warcry_data_loads() {
     let rally = effects.get(&effect).expect("rally effect 应已加载");
     assert_eq!(rally.modifiers.len(), 2, "战吼效果应有两条属性修正");
     assert_eq!(rally.modifiers[0].stat, "strength");
+}
+
+/// 自施法链路：`CastRequest` → talent `self` 目标 → 施加 rally → 属性修正生效。
+#[test]
+fn self_cast_warcry_buffs_caster_end_to_end() {
+    use spatial::{Footprint, TilePos};
+
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let unit = attributes::spawn_block(
+        &mut world,
+        AttributesProps::default(),
+        CombatStats::default(),
+    );
+    world.entity_mut(unit).insert((
+        Effects::default(),
+        Footprint::single(TilePos::new(0, 0)),
+        content::vitals::fixed_mana(100),
+        content::vitals::fixed_stamina(100),
+    ));
+    step(&mut world, &mut schedule);
+    let base_strength = final_int::<Strength>(&world, unit);
+
+    let rally = world
+        .resource_mut::<Assets<EffectAsset>>()
+        .add(rally_effect(5.0));
+    let talent = spawn_talent_instance(
+        &mut world,
+        unit,
+        "warcry",
+        (
+            TalentKindComp(TalentKind::Instant),
+            TalentTiming {
+                windup: 0.0,
+                active: 0.0,
+                recovery: 0.0,
+            },
+            TalentCooldown {
+                seconds: 0.0,
+                from: CooldownFrom::WindupStart,
+                interrupt: 0.0,
+                interrupt_class: InterruptClass::None,
+            },
+            TalentCost(ResourceCost::default()),
+            TalentTargeting(TargetingSpec {
+                mode: Targeting::SelfCast,
+                shape: TargetShape::Point,
+                range: 0,
+                metric: DistanceMetric::Chebyshev,
+            }),
+            TalentApplies(vec![EffectApply {
+                effect: rally,
+                stacks: 1,
+            }]),
+        ),
+    );
+    world.write_message(CastRequest {
+        actor: unit,
+        talent,
+        target: Some(unit),
+        target_pos: None,
+    });
+
+    // 起手（0 前摇）→ 激活 → 施加效果；下一帧修正进入重算链。
+    step_n(&mut world, &mut schedule, 2);
+    assert!(
+        !world
+            .get::<Effects>(unit)
+            .expect("Effects")
+            .collection()
+            .is_empty(),
+        "自施法应给施法者挂上 rally 效果实体"
+    );
+    assert_eq!(
+        final_int::<Strength>(&world, unit),
+        base_strength + 2,
+        "战吼应立刻 +2 力量"
+    );
 }

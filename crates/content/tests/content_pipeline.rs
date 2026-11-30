@@ -507,7 +507,7 @@ fn spawns_npcs_from_real_scene_configs() {
             .get::<TalentList>(player)
             .expect("player TalentList")
             .len(),
-        4
+        5
     );
     assert_eq!(
         final_int::<Accuracy>(app.world(), player),

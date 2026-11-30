@@ -16,7 +16,7 @@ use content::combat::react::{CounterEvent, ReactWindow};
 use content::combat::systems::{ContentSet, DamageApplied};
 use content::combat::talent_instance::{CooldownRemaining, TalentList};
 use content::components::Faction;
-use content::loaders::talent_loader::TalentParts;
+use content::loaders::talent_loader::{TalentParts, Targeting};
 use resource::{PoolView, PoolViewItem};
 use spatial::{Footprint, TilePos, chebyshev};
 
@@ -235,6 +235,16 @@ fn player_cast_intent_system(
         }
         let range = parts.targeting_spec().range;
         let player_pos = footprint.origin;
+        // 自施法（战吼/护盾）：目标是施法者自己，不做敌人选择。
+        if parts.targeting_spec().mode == Targeting::SelfCast {
+            requests.write(CastRequest {
+                actor,
+                talent: instance,
+                target: Some(actor),
+                target_pos: None,
+            });
+            continue;
+        }
         let at = intent.at.filter(|pos| chebyshev(player_pos, *pos) <= range);
 
         // 优先锁定目标；失效/超距则回退到射程内最近的敌人。

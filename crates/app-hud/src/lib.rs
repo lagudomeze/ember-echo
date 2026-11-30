@@ -5,7 +5,7 @@
 //! | 元素 | 位置 | 数据源 |
 //! |---|---|---|
 //! | HP/MP 条 + 数值 | 左上 | `Player` + `Health` + `Mana`（两个池） |
-//! | 技能栏（4 格：数字键/真图标/冷却） | 底部中央 | `TalentList` + 实例参数 + `data/visuals/icons/*.png` |
+//! | 技能栏（5 格：数字键/真图标/冷却） | 底部中央 | `TalentList` + 实例参数 + `data/visuals/icons/*.png` |
 //! | 行动槽 | 左上状态面板 | 玩家 `ActionGauge` 的 `current`（蓄满才能决策/出手） |
 //! | 前摇条 | 屏幕中上 | 玩家 `CastState` 的 `elapsed / windup` |
 //! | 战斗日志（最近 6 条） | 右侧 | `CombatLog` 资源 |
@@ -86,7 +86,7 @@ const SLOT_BORDER: Color = Color::srgba(0.62, 0.50, 0.22, 0.85);
 /// 战斗日志 HUD 显示的行数。
 const LOG_LINES: usize = 6;
 /// 技能栏格子数（数字键 1..=4）。
-const SKILL_SLOTS: usize = 4;
+const SKILL_SLOTS: usize = 5;
 
 // ---------------------------------------------------------------------------
 // 标记组件（HUD 内部）
@@ -280,7 +280,7 @@ fn spawn_status_panel(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
-/// 底部中央：4 个技能格（数字键 / 真图标 / 冷却；图标缺失时回退技能名文字）。
+/// 底部中央：5 个技能格（数字键 / 真图标 / 冷却；图标缺失时回退技能名文字）。
 fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn(Node {
         position_type: PositionType::Absolute,
