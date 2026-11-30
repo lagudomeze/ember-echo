@@ -1,0 +1,537 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 概念层(Concept)由人绘制，本规则把每种概念地形随机替换成美术图块。 -->
+<!-- DeleteTiles=true：规则覆盖的格子在输出前先清空 Ground，重跑结果稳定。 -->
+<!-- 浅水先统一铺平面(110)，岸边泡沫交给 03。 -->
+
+<map version="1.10" tiledversion="1.12.2" orientation="isometric" renderorder="right-down" width="3" height="16" tilewidth="32" tileheight="16" infinite="0" nextlayerid="26" nextobjectid="1">
+ <properties>
+  <property name="DeleteTiles" type="bool" value="true"/>
+ </properties>
+ <tileset firstgid="1" source="../concept.tsx"/>
+ <tileset firstgid="5" source="../terrain.tsx"/>
+ <layer id="1" name="input_Concept" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,1,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,2,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,3,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,4,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="2" name="output0_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,5,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,27,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,115,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,104,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="3" name="output1_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,6,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,28,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,105,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="4" name="output2_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,7,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,29,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,106,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="5" name="output3_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,8,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,42,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,107,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="6" name="output4_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,9,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,43,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,108,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="7" name="output5_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,10,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,44,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,109,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="8" name="output6_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,11,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,45,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,110,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="9" name="output7_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,12,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,111,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="10" name="output8_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,13,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,112,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="11" name="output9_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,14,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="12" name="output10_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,15,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="13" name="output11_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,16,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="14" name="output12_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,17,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="15" name="output13_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,18,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="16" name="output14_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,19,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="17" name="output15_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,20,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="18" name="output16_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,21,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="19" name="output17_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,22,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="20" name="output18_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,23,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="21" name="output19_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,24,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="22" name="output20_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,25,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="23" name="output21_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,26,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="24" name="output22_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,30,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="25" name="output23_Ground" width="3" height="16">
+  <data encoding="csv">
+0,0,0,
+0,31,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+</map>

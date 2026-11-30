@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Probability=0.12：约 12% 的草地在 01 之后换成灌木/花丛整块。 -->
+
+<map version="1.10" tiledversion="1.12.2" orientation="isometric" renderorder="right-down" width="3" height="4" tilewidth="32" tileheight="16" infinite="0" nextlayerid="14" nextobjectid="1">
+ <properties>
+  <property name="Probability" type="float" value="0.12"/>
+ </properties>
+ <tileset firstgid="1" source="../concept.tsx"/>
+ <tileset firstgid="5" source="../terrain.tsx"/>
+ <layer id="1" name="input_Concept" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,2,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="2" name="output0_Ground" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,32,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="3" name="output1_Ground" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,33,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="4" name="output2_Ground" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,34,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="5" name="output3_Ground" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,35,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="6" name="output4_Ground" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,36,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="7" name="output5_Ground" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,37,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="8" name="output6_Ground" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,38,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="9" name="output7_Ground" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,39,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="10" name="output8_Ground" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,40,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="11" name="output9_Ground" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,41,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="12" name="output10_Ground" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,46,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="13" name="output11_Ground" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,48,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+</map>

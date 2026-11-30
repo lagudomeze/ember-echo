@@ -1,0 +1,469 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Probability=0.08：深水上随机撒礁石/粒子点，贴岸那一圈由 08 负责。 -->
+
+<map version="1.10" tiledversion="1.12.2" orientation="isometric" renderorder="right-down" width="3" height="4" tilewidth="32" tileheight="16" infinite="0" nextlayerid="52" nextobjectid="1">
+ <properties>
+  <property name="Probability" type="float" value="0.08"/>
+ </properties>
+ <tileset firstgid="1" source="../concept.tsx"/>
+ <tileset firstgid="5" source="../terrain.tsx"/>
+ <layer id="1" name="input_Concept" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,4,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="2" name="output0_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,73,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="3" name="output1_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,74,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="4" name="output2_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,75,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="5" name="output3_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,76,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="6" name="output4_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,77,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="7" name="output5_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,78,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="8" name="output6_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,79,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="9" name="output7_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,80,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="10" name="output8_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,81,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="11" name="output9_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,82,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="12" name="output10_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,83,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="13" name="output11_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,84,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="14" name="output12_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,85,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="15" name="output13_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,86,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="16" name="output14_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,73,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="17" name="output15_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,74,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="18" name="output16_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,75,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="19" name="output17_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,76,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="20" name="output18_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,77,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="21" name="output19_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,78,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="22" name="output20_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,79,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="23" name="output21_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,80,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="24" name="output22_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,81,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="25" name="output23_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,82,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="26" name="output24_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,83,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="27" name="output25_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,84,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="28" name="output26_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,85,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="29" name="output27_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,86,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="30" name="output28_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,73,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="31" name="output29_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,74,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="32" name="output30_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,75,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="33" name="output31_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,76,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="34" name="output32_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,77,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="35" name="output33_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,78,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="36" name="output34_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,79,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="37" name="output35_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,80,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="38" name="output36_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,81,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="39" name="output37_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,82,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="40" name="output38_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,83,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="41" name="output39_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,84,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="42" name="output40_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,85,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="43" name="output41_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,86,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="44" name="output42_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,87,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="45" name="output43_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,88,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="46" name="output44_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,89,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="47" name="output45_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,90,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="48" name="output46_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,87,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="49" name="output47_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,88,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="50" name="output48_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,89,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+ <layer id="51" name="output49_Props" width="3" height="4">
+  <data encoding="csv">
+0,0,0,
+0,90,0,
+0,0,0,
+0,0,0
+</data>
+ </layer>
+
+</map>

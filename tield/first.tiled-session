@@ -1,0 +1,35 @@
+{
+    "activeFile": "first.tmx",
+    "expandedProjectPaths": [
+        "."
+    ],
+    "fileStates": {
+        "base.tsx": {
+            "scaleInDock": 4,
+            "scaleInEditor": 1
+        },
+        "first.tmx": {
+            "scale": 2,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 778.5,
+                "y": 622.5
+            }
+        }
+    },
+    "last.imagePath": "D:/work/rust/ember-echo/crates/test_tiled/assets",
+    "map.fixedSize": false,
+    "map.height": 16,
+    "map.lastUsedFormat": "tmx",
+    "map.orientation": "2",
+    "map.tileHeight": 16,
+    "openFiles": [
+        "first.tmx"
+    ],
+    "project": "first.tiled-project",
+    "recentFiles": [
+        "first.tmx",
+        "base.tsx"
+    ],
+    "tileset.lastUsedFormat": "tsx"
+}
