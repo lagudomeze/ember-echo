@@ -230,3 +230,4 @@
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第二批**：拆出 `content-data`（纯 schema+loader）与 `crafting`；`Level` 收口到 `combat`；content 6810 → 4569 行 |
 | 2026-11-30 | **P3 完成**：拆出 `talent` 与 `combat-rules`；content 4569 → **482 行**（只剩 NPC loader + 组合插件） |
+| 2026-11-30 | **分支合并收尾**：补合并 `origin/docs/combat-cheatsheet-review`（战斗小抄对照 review 文档，修复 main 上的悬空链接） |
