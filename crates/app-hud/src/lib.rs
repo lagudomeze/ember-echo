@@ -37,7 +37,7 @@ use content::combat::react::ReactWindow;
 use content::combat::systems::DamageApplied;
 use content::combat::talent_instance::TalentLevel;
 use content::combat::talent_instance::{CooldownRemaining, TalentList};
-use content::components::ActionGauge;
+use content::components::{ActionGauge, Faction};
 use content::effects::{Effects, Frozen};
 use content::loaders::effect_loader::EffectAsset;
 use content::loaders::talent_loader::TalentParts;
@@ -72,6 +72,7 @@ impl Plugin for HudPlugin {
                     update_wave_text,
                     update_defeat_toast,
                     update_danger_overlay,
+                    update_enemy_casting,
                     update_result_banner,
                     spawn_damage_texts,
                     update_floating_texts,
@@ -136,6 +137,10 @@ struct HudDefeatRoot;
 /// 低血量危险边框（全屏覆盖，红边脉动）。
 #[derive(Component)]
 struct HudDangerOverlay;
+
+/// 敌方蓄力汇总提示（屏幕顶部中央）。
+#[derive(Component)]
+struct HudEnemyCastingText;
 
 #[derive(Component)]
 struct HudDefeatText;
@@ -250,6 +255,7 @@ fn setup_hud(mut commands: Commands) {
             spawn_result_banner(root);
             spawn_defeat_toast(root);
             spawn_danger_overlay(root);
+            spawn_enemy_casting(root);
         });
 }
 
@@ -587,6 +593,67 @@ fn spawn_defeat_toast(root: &mut ChildSpawnerCommands<'_>) {
         ));
     });
 }
+/// 敌方蓄力提示文案（纯函数）：0 → 空；1 → `1 ENEMY CASTING`；多 → `N ENEMIES CASTING`。
+pub fn enemy_casting_text(count: usize) -> String {
+    match count {
+        0 => String::new(),
+        1 => "1 ENEMY CASTING".to_string(),
+        n => format!("{n} ENEMIES CASTING"),
+    }
+}
+
+/// 敌方蓄力提示颜色（纯函数）：普通橙；有敌人快出手时红并闪烁。
+pub fn enemy_casting_color(urgent: bool, clock: f32) -> Color {
+    if !urgent {
+        return ORANGE;
+    }
+    if (clock * 16.0).sin() > 0.0 {
+        Color::srgb(1.0, 0.28, 0.22)
+    } else {
+        Color::srgb(1.0, 0.62, 0.30)
+    }
+}
+
+/// 汇总"有几个敌人在蓄力、有没有快出手的"（顶部提示，减少四处找前摇圈）。
+fn update_enemy_casting(
+    time: Res<Time<Fixed>>,
+    real: Res<Time<Real>>,
+    casts: Query<(&ActionOf, &CastState)>,
+    factions: Query<&Faction>,
+    mut texts: Query<(&mut Text, &mut TextColor), With<HudEnemyCastingText>>,
+) {
+    let now = time.elapsed();
+    let mut count = 0usize;
+    let mut urgent = false;
+    for (action_of, cast) in &casts {
+        if cast.phase != CastPhase::Windup {
+            continue;
+        }
+        if !factions
+            .get(action_of.0)
+            .is_ok_and(|faction| *faction == Faction::Hostile)
+        {
+            continue;
+        }
+        count += 1;
+        let remaining = cast
+            .started_at
+            .saturating_add(cast.windup)
+            .saturating_sub(now)
+            .as_secs_f32();
+        if remaining <= 0.35 {
+            urgent = true;
+        }
+    }
+    let value = enemy_casting_text(count);
+    let color = enemy_casting_color(urgent, real.elapsed_secs());
+    for (mut text, mut text_color) in &mut texts {
+        set_text(&mut text, &value);
+        if text_color.0 != color {
+            text_color.0 = color;
+        }
+    }
+}
 /// 全屏危险边框：低血量时红色边缘脉动（vignette 的廉价近似，纯 UI 覆盖）。
 fn spawn_danger_overlay(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn((
@@ -601,6 +668,19 @@ fn spawn_danger_overlay(root: &mut ChildSpawnerCommands<'_>) {
         HudDangerOverlay,
         Name::new("hud_danger_overlay"),
     ));
+}
+/// 顶部中央（波次下方）：敌方蓄力汇总提示（无敌人蓄力时隐藏）。
+fn spawn_enemy_casting(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        top: Val::Px(40.0),
+        width: Val::Percent(100.0),
+        justify_content: JustifyContent::Center,
+        ..default()
+    })
+    .with_children(|wrap| {
+        wrap.spawn((label(14.0, ORANGE, ""), HudEnemyCastingText));
+    });
 }
 /// 屏幕中央：CLEAR / DEFEATED（默认隐藏）。
 fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
@@ -810,6 +890,8 @@ type SkillSlotNodes<'w, 's> = Query<
 pub enum SkillState {
     /// 可以施放。
     Ready,
+    /// 行动槽还没蓄满（百分比），此时按了也没用。
+    Waiting(u8),
     /// 冷却中（剩余秒数）。
     Cooldown(f32),
     /// 资源不足。
@@ -818,15 +900,35 @@ pub enum SkillState {
     Locked,
 }
 
-/// 由三个条件推出技能格状态（纯函数）：未学会 > 冷却 > 资源 > 就绪。
-pub fn skill_slot_state(has_parts: bool, cooldown: f32, affordable: bool) -> SkillState {
-    if !has_parts {
+/// 技能格判定的输入（多条件用结构体表达，避免一串 `bool` 参数）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SkillSlotInput {
+    /// 实例参数是否就绪（未学会/未 apply 完成时技能格不可用）。
+    pub has_parts: bool,
+    /// 行动槽是否蓄满。
+    pub gauge_ready: bool,
+    /// 行动槽当前百分比（0..=100，蓄满时忽略）。
+    pub gauge_percent: u8,
+    /// 冷却剩余秒数。
+    pub cooldown: f32,
+    /// 资源是否够。
+    pub affordable: bool,
+}
+
+/// 推出技能格状态（纯函数）：未学会 > 行动槽未满 > 冷却 > 资源 > 就绪。
+///
+/// 行动槽优先于冷却：槽没满时按什么键都不会出手，先把"等行动力"这个信息给玩家。
+pub fn skill_slot_state(input: SkillSlotInput) -> SkillState {
+    if !input.has_parts {
         return SkillState::Locked;
     }
-    if cooldown > 0.05 {
-        return SkillState::Cooldown(cooldown);
+    if !input.gauge_ready {
+        return SkillState::Waiting(input.gauge_percent.min(100));
     }
-    if !affordable {
+    if input.cooldown > 0.05 {
+        return SkillState::Cooldown(input.cooldown);
+    }
+    if !input.affordable {
         return SkillState::Unaffordable;
     }
     SkillState::Ready
@@ -836,16 +938,18 @@ pub fn skill_slot_state(has_parts: bool, cooldown: f32, affordable: bool) -> Ski
 pub fn skill_state_label(state: SkillState) -> String {
     match state {
         SkillState::Ready => "READY".to_string(),
+        SkillState::Waiting(percent) => format!("WAIT {percent}%"),
         SkillState::Cooldown(remaining) => format!("CD {remaining:.1}s"),
         SkillState::Unaffordable => "NO RES".to_string(),
         SkillState::Locked => String::new(),
     }
 }
 
-/// 技能格状态颜色（纯函数）：就绪绿、冷却橙、缺资源蓝灰、未学会暗。
+/// 技能格状态颜色（纯函数）：就绪绿、等行动力灰、冷却橙、缺资源蓝灰、未学会暗。
 pub fn skill_state_color(state: SkillState) -> Color {
     match state {
         SkillState::Ready => GREEN,
+        SkillState::Waiting(_) => Color::srgb(0.62, 0.62, 0.58),
         SkillState::Cooldown(_) => ORANGE,
         SkillState::Unaffordable => Color::srgb(0.55, 0.68, 0.92),
         SkillState::Locked => DIM,
@@ -856,9 +960,29 @@ pub fn skill_state_color(state: SkillState) -> Color {
 pub fn skill_state_dims(state: SkillState) -> bool {
     !matches!(state, SkillState::Ready)
 }
+/// 一个技能格解析后的展示数据（`update_skill_bar` 内部解析，判定函数复用）。
+struct SkillSlotData {
+    name: String,
+    cooldown_remaining: f32,
+    affordable: bool,
+    icon: Option<Handle<Image>>,
+}
+
+/// 由槽位数据 + 行动槽状态推出技能格状态（把 `SkillSlotInput` 的构造收在一处）。
+fn slot_state_of(data: &SkillSlotData, gauge_ready: bool, gauge_percent: u8) -> SkillState {
+    skill_slot_state(SkillSlotInput {
+        has_parts: true,
+        gauge_ready,
+        gauge_percent,
+        cooldown: data.cooldown_remaining,
+        affordable: data.affordable,
+    })
+}
+
 /// 底部技能栏：真图标（PixelForge `icons/*.png`）+ 冷却；图标不可用时回退技能名文字。
 fn update_skill_bar(
-    player: Query<(&TalentList, PoolView<Mana>), With<Player>>,
+    player: Query<(Entity, &TalentList, PoolView<Mana>), With<Player>>,
+    gauges: Query<&ActionGauge>,
     talents: Query<TalentParts>,
     levels: Query<&TalentLevel>,
     cooldowns: Query<&CooldownRemaining>,
@@ -866,17 +990,20 @@ fn update_skill_bar(
     images: Res<Assets<Image>>,
     mut nodes: SkillSlotNodes,
 ) {
-    /// 一个技能格解析后的展示数据。
-    struct SlotData {
-        name: String,
-        cooldown_remaining: f32,
-        affordable: bool,
-        icon: Option<Handle<Image>>,
-    }
-
+    // 行动槽状态（技能格要显示"等行动力"）：没槽的单位视为已蓄满。
+    let (gauge_ready, gauge_percent) = player
+        .single()
+        .ok()
+        .and_then(|(entity, _, _)| gauges.get(entity).ok())
+        .map_or((true, 100), |gauge| {
+            (
+                gauge.ready(),
+                (gauge.current.to_f32().clamp(0.0, 1.0) * 100.0).round() as u8,
+            )
+        });
     // 先把玩家的天赋实例解析成槽位数据，避免在查询循环里反复借列表/assets。
-    let mut slots: [Option<SlotData>; SKILL_SLOTS] = std::array::from_fn(|_| None);
-    if let Ok((list, mana)) = player.single() {
+    let mut slots: [Option<SkillSlotData>; SKILL_SLOTS] = std::array::from_fn(|_| None);
+    if let Ok((_, list, mana)) = player.single() {
         for (slot, data) in slots.iter_mut().enumerate() {
             let Some(&instance) = list.collection().get(slot) else {
                 continue;
@@ -896,7 +1023,7 @@ fn update_skill_bar(
             let affordable = parts
                 .as_ref()
                 .is_none_or(|parts| parts.affordable(mana.current(), Milli::ZERO, level));
-            *data = Some(SlotData {
+            *data = Some(SkillSlotData {
                 name,
                 cooldown_remaining: cooldowns.get(instance).map_or(0.0, |cooldown| cooldown.0),
                 affordable,
@@ -918,7 +1045,7 @@ fn update_skill_bar(
                         .get(icon_marker.0)
                         .and_then(|slot| slot.as_ref())
                         .map_or(SkillState::Locked, |data| {
-                            skill_slot_state(true, data.cooldown_remaining, data.affordable)
+                            slot_state_of(data, gauge_ready, gauge_percent)
                         });
                     if let Some(mut image_node) = image_node {
                         image_node.image = handle.clone();
@@ -955,7 +1082,7 @@ fn update_skill_bar(
         };
         let data = slots.get(part.slot).and_then(|slot| slot.as_ref());
         let state = data.map_or(SkillState::Locked, |data| {
-            skill_slot_state(true, data.cooldown_remaining, data.affordable)
+            slot_state_of(data, gauge_ready, gauge_percent)
         });
         match part.part {
             SkillPart::Key => {
@@ -1681,15 +1808,48 @@ mod tests {
         assert_eq!(pulse, 0.0, "掉出蓄满状态不触发");
     }
 
+    fn skill_input(
+        has_parts: bool,
+        gauge_ready: bool,
+        cooldown: f32,
+        affordable: bool,
+    ) -> SkillSlotInput {
+        SkillSlotInput {
+            has_parts,
+            gauge_ready,
+            gauge_percent: if gauge_ready { 100 } else { 62 },
+            cooldown,
+            affordable,
+        }
+    }
+
     #[test]
     fn skill_state_precedence_and_labels() {
-        // 未学会 > 冷却 > 缺资源 > 就绪
-        assert_eq!(skill_slot_state(false, 0.0, true), SkillState::Locked);
-        assert_eq!(skill_slot_state(true, 1.2, true), SkillState::Cooldown(1.2));
-        assert_eq!(skill_slot_state(true, 0.0, false), SkillState::Unaffordable);
-        assert_eq!(skill_slot_state(true, 0.0, true), SkillState::Ready);
+        // 未学会 > 行动槽未满 > 冷却 > 缺资源 > 就绪
+        assert_eq!(
+            skill_slot_state(skill_input(false, true, 0.0, true)),
+            SkillState::Locked
+        );
+        assert_eq!(
+            skill_slot_state(skill_input(true, false, 0.0, true)),
+            SkillState::Waiting(62),
+            "槽没满时先提示等行动力"
+        );
+        assert_eq!(
+            skill_slot_state(skill_input(true, true, 1.2, true)),
+            SkillState::Cooldown(1.2)
+        );
+        assert_eq!(
+            skill_slot_state(skill_input(true, true, 0.0, false)),
+            SkillState::Unaffordable
+        );
+        assert_eq!(
+            skill_slot_state(skill_input(true, true, 0.0, true)),
+            SkillState::Ready
+        );
 
         assert_eq!(skill_state_label(SkillState::Ready), "READY");
+        assert_eq!(skill_state_label(SkillState::Waiting(62)), "WAIT 62%");
         assert_eq!(skill_state_label(SkillState::Cooldown(1.24)), "CD 1.2s");
         assert_eq!(skill_state_label(SkillState::Unaffordable), "NO RES");
         assert!(skill_state_label(SkillState::Locked).is_empty());
@@ -1705,8 +1865,13 @@ mod tests {
             skill_state_color(SkillState::Cooldown(1.0)),
             skill_state_color(SkillState::Unaffordable)
         );
+        assert_ne!(
+            skill_state_color(SkillState::Ready),
+            skill_state_color(SkillState::Waiting(40))
+        );
         assert!(!skill_state_dims(SkillState::Ready), "就绪不暗");
         for state in [
+            SkillState::Waiting(40),
             SkillState::Cooldown(0.5),
             SkillState::Unaffordable,
             SkillState::Locked,
@@ -1772,5 +1937,22 @@ mod tests {
             "TARGET  GOBLIN  OUT OF RANGE"
         );
         assert_eq!(target_line_text(None, false), "TARGET  -");
+    }
+
+    #[test]
+    fn enemy_casting_text_counts_and_pluralizes() {
+        assert!(enemy_casting_text(0).is_empty());
+        assert_eq!(enemy_casting_text(1), "1 ENEMY CASTING");
+        assert_eq!(enemy_casting_text(3), "3 ENEMIES CASTING");
+    }
+
+    #[test]
+    fn enemy_casting_color_warns_when_urgent() {
+        let calm = enemy_casting_color(false, 0.0);
+        assert_eq!(calm, ORANGE);
+        let urgent_a = enemy_casting_color(true, 0.0);
+        let urgent_b = enemy_casting_color(true, 0.1);
+        assert_ne!(urgent_a, urgent_b, "紧急时应闪烁");
+        assert!(urgent_a.to_srgba().red >= 0.99, "紧急色应偏红");
     }
 }
