@@ -79,6 +79,7 @@ const PROP_ART_WAIT_SECS: f32 = 2.0;
 pub const TERRAIN_ID: &str = "forest_clearing";
 
 pub mod cast_fx;
+pub mod danger;
 pub mod feedback;
 pub mod targeting;
 pub mod windup;
@@ -111,6 +112,7 @@ impl Plugin for RenderPlugin {
                     update_impact_rings,
                     draw_cast_telegraphs,
                     cast_fx::draw_player_cast_charge,
+                    danger::sync_danger_tiles,
                     targeting::draw_target_ring,
                     windup::sync_cast_countdowns,
                 ),

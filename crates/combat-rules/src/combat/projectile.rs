@@ -238,7 +238,7 @@ pub fn resolve_target_hits(
     candidates: impl IntoIterator<Item = HitCandidate>,
 ) -> Vec<(Entity, f32)> {
     // 变体/装备可以扩大范围：形状本身由本文件解释（天赋领域 enum 只在这里 match）。
-    let targeting = with_radius_bonus(targeting, radius_bonus);
+    let targeting = targeting_with_radius_bonus(targeting, radius_bonus);
     let candidates: Vec<HitCandidate> = candidates.into_iter().collect();
 
     if targeting.mode == Targeting::Unit && targeting.shape == TargetShape::Point {
@@ -291,7 +291,8 @@ fn faction_allows(source: Option<Faction>, target: Option<Faction>) -> bool {
 }
 
 /// 给形状加半径（只影响 `Circle`；其它形状原样返回）。
-fn with_radius_bonus(targeting: TargetingSpec, bonus: u32) -> TargetingSpec {
+/// 变体/装备扩大范围：只对 `Circle` 生效（其它形状原样返回）。
+pub fn targeting_with_radius_bonus(targeting: TargetingSpec, bonus: u32) -> TargetingSpec {
     if bonus == 0 {
         return targeting;
     }
@@ -355,11 +356,88 @@ pub static DEFAULT_FALLOFF: [Factor; 2] = [Factor::ONE, Factor::from_percent(50)
 /// 默认环表。
 pub const DEFAULT_RINGS: Rings = Rings(&DEFAULT_FALLOFF);
 
+/// 形状覆盖的格子列表（以 `center` 为原点，行优先）。
+///
+/// 这是"敌人要打哪里"预警的唯一几何来源：与 `resolve_target_hits` 共用
+/// [`shape_contains`]，避免表现层另写一份形状解释（一个概念只有一份定义）。
+pub fn shape_tiles(targeting: TargetingSpec, center: TilePos) -> Vec<TilePos> {
+    let radius = shape_radius(targeting) as i32;
+    let mut tiles = Vec::new();
+    for dy in -radius..=radius {
+        for dx in -radius..=radius {
+            let point = TilePos::new(center.x + dx, center.y + dy);
+            if shape_contains(targeting.shape, center, point) {
+                tiles.push(point);
+            }
+        }
+    }
+    tiles
+}
 fn shape_radius(targeting: TargetingSpec) -> u32 {
     match targeting.shape {
         TargetShape::Point => 0,
         TargetShape::Circle { radius } => radius,
         TargetShape::Line { len, width } => len.max(width),
         TargetShape::Cone { len, .. } => len,
+    }
+}
+
+#[cfg(test)]
+mod shape_tiles_tests {
+    use super::{shape_tiles, targeting_with_radius_bonus};
+    use spatial::TilePos;
+    use talent::{TargetShape, TargetingSpec};
+
+    fn spec(shape: TargetShape, range: u32) -> TargetingSpec {
+        TargetingSpec {
+            shape,
+            range,
+            ..TargetingSpec::default()
+        }
+    }
+
+    #[test]
+    fn point_shape_covers_exactly_one_tile() {
+        let center = TilePos::new(3, 4);
+        let tiles = shape_tiles(spec(TargetShape::Point, 1), center);
+        assert_eq!(tiles, vec![center]);
+    }
+
+    #[test]
+    fn circle_covers_radius_cross() {
+        let center = TilePos::new(0, 0);
+        let tiles = shape_tiles(spec(TargetShape::Circle { radius: 1 }, 3), center);
+        assert_eq!(
+            tiles.len(),
+            5,
+            "半径 1 的圆 = 中心 + 四正方向，实际 {tiles:?}"
+        );
+        assert!(tiles.contains(&TilePos::new(1, 0)));
+        assert!(!tiles.contains(&TilePos::new(1, 1)), "对角在圆外");
+    }
+
+    #[test]
+    fn line_is_forward_only() {
+        let center = TilePos::new(0, 0);
+        let tiles = shape_tiles(spec(TargetShape::Line { len: 3, width: 0 }, 3), center);
+        assert_eq!(tiles.len(), 3);
+        assert!(tiles.iter().all(|tile| tile.x >= 0), "线只朝 +x");
+        assert!(tiles.contains(&TilePos::new(2, 0)));
+    }
+
+    #[test]
+    fn radius_bonus_only_widens_circles() {
+        let circle = spec(TargetShape::Circle { radius: 1 }, 3);
+        let widened = targeting_with_radius_bonus(circle, 1);
+        match widened.shape {
+            TargetShape::Circle { radius } => assert_eq!(radius, 2),
+            other => panic!("应仍是圆，实际 {other:?}"),
+        }
+        let line = spec(TargetShape::Line { len: 3, width: 0 }, 3);
+        assert_eq!(
+            targeting_with_radius_bonus(line, 2).shape,
+            line.shape,
+            "其它形状不受范围加成影响"
+        );
     }
 }
