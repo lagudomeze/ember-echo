@@ -1,194 +1,175 @@
-# crate 依赖图与依赖治理（v1）
+# crate 依赖图（按层切分）v1
 
 > 状态：**审计快照**（2026-12-01）。数据来源：各 crate `Cargo.toml` + 全仓库 `content::` 路径统计。
-> 目标：按 D33「机制层 → 领域层 → 表现层」检查依赖方向，标注"该直连/该收口"的边。
+> 目的：用**每层一张小图**检查依赖方向（D33：机制层 → 领域层 → 表现层），大图见 §7 的边表。
 
-## 1. 现状依赖图（生产依赖，省略 bevy/serde 等外部 crate）
+## 0. 跨层总览（每层一个节点）
 
 ```mermaid
 flowchart LR
-  subgraph M[机制层 · 8]
-    value
-    adjust --> value
-    recompute --> adjust
-    resource --> recompute
-    rng --> value
-    spatial
-    timeline
-    contest --> rng
-    contest --> timeline
-    contest --> value
-  end
-
-  subgraph D[领域层 · 7]
-    combat --> adjust
-    combat --> recompute
-    combat --> resource
-    combat --> rng
-    combat --> spatial
-    combat --> timeline
-    content-asset
-    content-data --> content-asset
-    talent --> combat
-    talent --> content-asset
-    talent --> content-data
-    talent --> resource
-    voxel --> content-asset
-    voxel --> spatial
-    crafting --> combat
-    crafting --> content-asset
-    crafting --> content-data
-    crafting --> rng
-    combat-rules --> adjust
-    combat-rules --> combat
-    combat-rules --> content-asset
-    combat-rules --> content-data
-    combat-rules --> contest
-    combat-rules --> recompute
-    combat-rules --> resource
-    combat-rules --> rng
-    combat-rules --> spatial
-    combat-rules --> talent
-    combat-rules --> timeline
-    combat-rules --> voxel
-  end
-
-  subgraph C[组合根 · content]
-    content --> combat
-    content --> combat-rules
-    content --> content-asset
-    content --> content-data
-    content --> crafting
-    content --> recompute
-    content --> rng
-    content --> talent
-    content --> timeline
-    content --> voxel
-  end
-
-  subgraph P[表现层 · 5]
-    app-core --> spatial
-    app-visuals
-    app-sim --> app-core
-    app-sim --> app-visuals
-    app-sim --> combat
-    app-sim --> content
-    app-sim --> content-asset
-    app-sim --> resource
-    app-sim --> rng
-    app-sim --> spatial
-    app-sim --> timeline
-    app-sim --> value
-    app-sim --> voxel
-    app-render --> app-core
-    app-render --> app-visuals
-    app-render --> combat
-    app-render --> content
-    app-render --> content-asset
-    app-render --> spatial
-    app-render --> voxel
-    app-hud --> app-core
-    app-hud --> app-visuals
-    app-hud --> combat
-    app-hud --> content
-    app-hud --> resource
-    app-hud --> spatial
-    app-hud --> timeline
-    app-hud --> value
-  end
-
-  subgraph R[表现层组合根]
-    app --> app-core
-    app --> app-hud
-    app --> app-render
-    app --> app-sim
-    app --> combat
-    app --> content
-    app --> resource
-    app --> spatial
-    app --> timeline
-    app --> voxel
-  end
+  A[表现层组合根<br/>app] --> P[表现层 5]
+  A --> C[内容组合根<br/>content]
+  P --> D[领域层 7]
+  P --> C
+  P --> M[机制层 8]
+  C --> D
+  C --> M
+  D --> M
 ```
 
-**无环**，机制层只依赖 bevy 子 crate + 同层机制，领域层只向下依赖，方向整体健康。
-问题集中在**表现层 → `content`（内容组合根）**这条边，以及两处 facade（见 §3）。
+依赖只向下，没有反向边（领域层不依赖表现层，机制层不依赖领域/表现层）。
 
-## 2. `content` 还剩什么
+---
 
-| 文件 | 行数 | 职责 |
+## 1. 机制层（8 个，叶子）
+
+```mermaid
+flowchart LR
+  adjust --> value
+  recompute --> adjust
+  resource --> adjust
+  resource --> recompute
+  rng --> value
+  contest --> rng
+  contest --> timeline
+  contest --> value
+  spatial
+  timeline
+```
+
+- 只依赖 `bevy_ecs` / `bevy_time` / `rand` 等框架子 crate；**不定义游戏语义**（无 HP/命中/状态）。
+- `spatial` / `timeline` 是无依赖叶子，可被任何层直接使用。
+
+## 2. 领域层（7 个）
+
+机制依赖折叠成 `MECH` 节点，只画领域内部的边。
+
+```mermaid
+flowchart LR
+  combat --> MECH[机制层]
+  content-asset
+  content-data --> content-asset
+  talent --> combat
+  talent --> content-asset
+  talent --> content-data
+  voxel --> content-asset
+  crafting --> combat
+  crafting --> content-asset
+  crafting --> content-data
+  combat-rules --> combat
+  combat-rules --> content-asset
+  combat-rules --> content-data
+  combat-rules --> talent
+  combat-rules --> voxel
+  combat-rules --> MECH
+```
+
+| crate | 依赖机制层 |
+|---|---|
+| `combat` | adjust / recompute / resource / rng / spatial / timeline / value |
+| `talent` | resource / value |
+| `voxel` | spatial |
+| `crafting` | rng |
+| `combat-rules` | adjust / contest / recompute / resource / rng / spatial / timeline / value |
+| `content-data` / `content-asset` | 无（只有 serde/bevy） |
+
+## 3. 内容组合根（1 个）
+
+```mermaid
+flowchart LR
+  content --> combat
+  content --> combat-rules
+  content --> content-asset
+  content --> content-data
+  content --> crafting
+  content --> talent
+  content --> voxel
+  content --> MECH[机制层<br/>recompute / rng / timeline]
+```
+
+- 职责：资产 loader 注册 + `ContentSet` 系统链装配 + NPC loader。
+- **当前问题**：它同时是迁移期 facade（`content::combat` 等路径），被表现层回头依赖。
+
+## 4. 表现层（5 个）
+
+领域依赖折叠成 `DOMAIN`、机制依赖折叠成 `MECH`。
+
+```mermaid
+flowchart LR
+  app-core --> MECH[机制层<br/>spatial]
+  app-visuals
+  app-sim --> app-core
+  app-sim --> app-visuals
+  app-sim --> DOMAIN[领域层<br/>combat / content / content-asset / voxel]
+  app-sim --> MECH
+  app-render --> app-core
+  app-render --> app-visuals
+  app-render --> DOMAIN
+  app-render --> MECH
+  app-hud --> app-core
+  app-hud --> app-visuals
+  app-hud --> DOMAIN
+  app-hud --> MECH
+```
+
+| crate | 对领域/机制层的依赖明细 |
+|---|---|
+| `app-core` | spatial |
+| `app-visuals` | 无（只有 bevy） |
+| `app-sim` | combat / content / content-asset / voxel；resource / rng / spatial / timeline / value |
+| `app-render` | combat / content / content-asset / voxel；spatial |
+| `app-hud` | combat / content；resource / spatial / timeline / value |
+
+**问题边**：`app-sim` / `app-render` / `app-hud` 都依赖 `content`（组合根）——只为拿领域类型，应改为直连领域 crate（见 §6）。
+
+## 5. 表现层组合根（1 个）
+
+```mermaid
+flowchart LR
+  app --> app-core
+  app --> app-hud
+  app --> app-render
+  app --> app-sim
+  app --> content
+  app --> DOMAIN[领域层<br/>combat / voxel]
+  app --> MECH[机制层<br/>resource / spatial / timeline]
+```
+
+- `app` 是唯一该依赖 `content` 的 crate（窗口/headless 都要装 `ContentPlugin`）。
+
+---
+
+## 6. 需要调整的地方
+
+| 优先级 | 问题 | 建议 |
 |---|---|---|
-| [`src/plugin.rs`](../crates/content/src/plugin.rs) | 182 | `ContentPlugin`：注册全部资产 loader、注册施法管线消息、配置 `ContentSet` 顺序、挂全部固定步长系统、调用 crafting/voxel 接线 |
-| [`src/loaders/npc_loader.rs`](../crates/content/src/loaders/npc_loader.rs) | 225 | NPC 场景 loader：配置 → 运行时组件（属性块/池/天赋/装备/战斗数值） |
-| [`src/lib.rs`](../crates/content/src/lib.rs) | 35 | facade re-export（`content::combat` / `content::attributes` …）+ `ContentPlugin` 导出 |
-| [`src/loaders/mod.rs`](../crates/content/src/loaders/mod.rs) | 15 | 领域 loader re-export + `talent as talent_loader` |
-| **合计** | **457** | — |
+| **P1** | 表现层 → `content`（组合根）反向使用 | import 迁到 `combat_rules::*` / `talent::*` / `content_data::*`；迁移后 `app-hud` 去掉 content，`app-sim`/`app-render` 降为 dev-dependency |
+| **P1** | `content` 的 facade re-export | P1 完成后删除，只留组合根职责 |
+| **P2** | `content/plugin.rs` 承担领域装配（182 行） | `combat-rules` 出 `CombatRulesPlugin`、`crafting` 出 `CraftingPlugin`；content 缩到 ≈100 行 |
+| **P2** | `combat` 的零消费 re-export | 删 `Deadline/ReadyAt/Chance/Random/TilePos/Action/Targeting/Dead/HealthMut/ActionTriggered/MIN_WINDUP` 等（crate 外 0 引用） |
+| **P3** | `content-data` 用整包 bevy | 换 `bevy_asset` + `bevy_reflect` + `bevy_scene` |
+| **P3** | `app-sim → app-visuals` | `RenderUnit`/`UnitLook` 由表现层推导或上移 `app-core` |
+| **P3** | `test_config` / `test_tiled` 占编 | 移出 workspace（`tools/` 或 `exclude`） |
 
-另有 12 个集成测试文件（约 5.6k 行）在 `crates/content/tests/`。
+## 7. 完整边表（核对用，替代大图）
 
-**它现在混了两个角色**：
-1. **内容组合根**（合法且必要）：装配知识（loader 注册、系统顺序）必须有落点；
-2. **迁移期 facade**（应退役）：`content::combat::*` 等旧路径仍被表现层大量使用。
-
-## 3. 需要调整的地方
-
-| 优先级 | 问题 | 证据 | 建议 |
-|---|---|---|---|
-| **P1** | 表现层 crate 依赖 `content` 只为拿领域类型 | `content::` 路径：app-sim 51 处、app-render 24 处、app-hud 21 处、app 3 处 | 迁移到 `combat_rules::*` / `talent::*` / `content_data::*` 直连；迁移后 app-hud 可完全去掉 content，app-sim/app-render 把 content 降为 dev-dependency |
-| **P1** | `content` 的 facade re-export 层无人需要后即可删除 | `lib.rs` 35 行中 4 行是 re-export | P1 完成后删 facade，`content` 只剩组合根职责 |
-| **P2** | `content/plugin.rs` 承担领域系统装配知识（182 行） | `ContentSet` 全链 + 全部系统挂载都在 content | `combat-rules` 暴露 `CombatRulesPlugin`、`crafting` 暴露 `CraftingPlugin`；`ContentPlugin` 变成 `add_plugins + loader 注册 + NPC loader`（≈100 行） |
-| **P2** | `combat` crate 的 `pub use` 是历史 facade | `combat::{Deadline, DeadlineView, ReadyAt, ReadyAtView, Chance, Random, TilePos, Action, Targeting, Dead, HealthMut, ...}` 在 crate 外**零消费** | 删掉零消费的 re-export（保留 `Health` / `VitalsParams` 等真实用户） |
-| **P3** | `content-data` 用整包 bevy，实际只用 asset / reflect / scene | 3 处 `use bevy::{asset,reflect,scene}` | 换 `bevy_asset` + `bevy_reflect` + `bevy_scene`（与 `combat` 的写法一致，减少重编译面） |
-| **P3** | `app-sim → app-visuals`（`RenderUnit` / `UnitLook` 由 sim 打标、render 消费） | scene.rs 1 处 import | 表现数据由表现层自己决定：`app-render` 根据 `Name`/`TalentList` 推导 look，或把两个纯数据类型上移到 `app-core` |
-| **P3** | `test_config`（1004 行）+ `test_tiled`（1918 行）作为 workspace 成员占编 | 拉入 `bevy_ecs_tiled` / `bevy_tweening` / `ron` | 移到 workspace 外的 `tools/`（或 `exclude`），CI 不再编译它们 |
-| — | `app` 直接依赖 `voxel/combat/resource/spatial/timeline` | headless 统计/场景判定直接读玩法组件 | 可接受（`app` 是组合根）；若想收窄，把 headless 观测逻辑下沉到 `app-sim` |
-
-## 4. 调整后的目标依赖图（P1+P2 完成后）
-
-```mermaid
-flowchart LR
-  subgraph P[表现层]
-    app-core --> spatial
-    app-visuals
-    app-sim --> app-core
-    app-sim --> app-visuals
-    app-sim --> combat
-    app-sim --> combat-rules
-    app-sim --> talent
-    app-sim --> content-data
-    app-sim --> voxel
-    app-render --> app-core
-    app-render --> app-visuals
-    app-render --> combat
-    app-render --> combat-rules
-    app-render --> content-data
-    app-render --> talent
-    app-render --> voxel
-    app-hud --> app-core
-    app-hud --> app-visuals
-    app-hud --> combat
-    app-hud --> combat-rules
-    app-hud --> talent
-    app-hud --> content-data
-  end
-  subgraph C[内容组合根]
-    content --> combat-rules
-    content --> voxel
-    content --> crafting
-    content --> content-data
-    content --> content-asset
-  end
-  subgraph R[表现层组合根]
-    app --> app-hud
-    app --> app-render
-    app --> app-sim
-    app --> content
-  end
-```
-
-关键变化：**表现层只连领域 crate；`content` 只被 `app`（组合根）依赖**，角色边界清晰。
-
-## 5. 结论
-
-- `content` **不必删除**：loader 注册 + NPC loader + 装配需要落点；但当前 457 行里约一半是"帮别人写装配"和"迁移期 facade"。
-- 最小改动、最大收益的是 **P1**（import 迁移 + Cargo.toml 重指向），纯机械、由测试兜底；完成后 `content` 只剩组合根职责，再按 P2 瘦身。
+| from | to（生产依赖） |
+|---|---|
+| adjust | value |
+| recompute | adjust, value |
+| resource | adjust, recompute, value |
+| rng | value |
+| contest | rng, timeline, value |
+| combat | adjust, recompute, resource, rng, spatial, timeline, value |
+| content-data | content-asset |
+| talent | combat, content-asset, content-data, resource, value |
+| voxel | content-asset, spatial |
+| crafting | combat, content-asset, content-data, rng |
+| combat-rules | adjust, combat, content-asset, content-data, contest, recompute, resource, rng, spatial, talent, timeline, value, voxel |
+| content | combat, combat-rules, content-asset, content-data, crafting, recompute, rng, talent, timeline, voxel |
+| app-core | spatial |
+| app-visuals | — |
+| app-sim | app-core, app-visuals, combat, content, content-asset, resource, rng, spatial, timeline, value, voxel |
+| app-render | app-core, app-visuals, combat, content, content-asset, spatial, voxel |
+| app-hud | app-core, app-visuals, combat, content, resource, spatial, timeline, value |
+| app | app-core, app-hud, app-render, app-sim, combat, content, resource, spatial, timeline, voxel |
