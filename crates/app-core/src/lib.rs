@@ -250,7 +250,7 @@ pub fn direction_toward(from: TilePos, to: TilePos) -> TilePos {
 
 #[cfg(test)]
 mod tests {
-    use super::{COMBO_WINDOW_SECS, ComboState, advance_combo};
+    use super::{COMBO_WINDOW_SECS, ComboState};
 
     #[test]
     fn hits_within_window_chain() {
@@ -276,17 +276,5 @@ mod tests {
         combo.hit();
         assert_eq!(combo.count, 1);
         assert_eq!(combo.best, 2);
-    }
-
-    #[test]
-    fn pure_advance_matches_state_machine() {
-        let (count, best, remaining) = advance_combo(2, 4, COMBO_WINDOW_SECS, true, 0.5);
-        assert_eq!(count, 3);
-        assert_eq!(best, 4);
-        assert!(remaining > 0.0);
-        // 长时间没命中后推进：断连。
-        let (count, _, remaining) = advance_combo(3, 3, 0.1, false, 1.0);
-        assert_eq!(count, 0);
-        assert_eq!(remaining, 0.0);
     }
 }

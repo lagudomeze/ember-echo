@@ -14,7 +14,6 @@
 //! 本 crate 里只剩：
 //! - `loaders/npc_loader.rs`：把 NPC 配置展开成实体 scene（要构造运行时组件）；
 //! - `plugin.rs`：**内容组合根**，把各领域 crate 的 loader/系统装进 `App`；
-//! - `prelude.rs`：对外导出。
 //!
 //! 拆到 `combat_rules` 等 crate 的模块在这里 re-export，保持 `content::combat` /
 //! `content::attributes` 等旧路径可用（迁移期兼容，最终路径以新 crate 为准）。
@@ -23,7 +22,6 @@
 
 pub mod loaders;
 pub mod plugin;
-pub mod prelude;
 
 /// 战斗规则运行时已拆成独立 crate [`combat_rules`]；这里 re-export 保持旧模块路径。
 pub use combat_rules::{action, attributes, combat, components, effects, equipment, vitals};

@@ -79,8 +79,3 @@ pub fn interrupt_event(target: Entity, class: InterruptClass, power: Milli) -> I
         ignore_class: false,
     }
 }
-
-/// 让外部（测试/其它领域）能拿到目标当前可打断类别。
-pub fn interrupt_class_of(cast: &CastState) -> InterruptClass {
-    cast.interrupt_class
-}

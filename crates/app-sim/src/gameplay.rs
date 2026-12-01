@@ -84,8 +84,7 @@ pub struct TogglePause;
 // 资源 / 组件
 // ---------------------------------------------------------------------------
 
-/// 当前锁定的目标（定义在 [`app_core`]：施法/渲染/HUD 共用）。
-pub use app_core::Selection;
+use app_core::Selection;
 
 /// 场景可移动边界（由 scene 在体素装载后按格子包围盒写入）。
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]

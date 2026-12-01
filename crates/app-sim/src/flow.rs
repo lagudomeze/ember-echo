@@ -11,11 +11,11 @@
 //! apply_pause（本文件）             → Time<Virtual>::pause/unpause + SimFlow
 //! ```
 //!
-//! ## M1 现状
+//! ## 现阶段（M2）
 //!
-//! M1 没有 action 实体，玩家实体**不挂** `DecisionSlot`，所以 `pc_slot_empty`
-//! 恒为 `false`；对现有关卡只有"用户暂停 + 反制威胁"两条理由生效（与改造前一致）。
-//! M2 给玩家挂槽后，槽空 → 暂停即可自动生效，不需要再改这里的调度。
+//! 窗口版由 `DecisionPausePlugin` 维护玩家 `DecisionSlot`：槽空 → `pc_slot_empty`
+//! → 暂停等决策；填槽 → 继续。headless/测试不装该插件，槽位不存在时 `pc_slot_empty`
+//! 恒为 `false`（连续推进语义）。
 
 use bevy::prelude::*;
 use timeline::{DecisionSlot, SimFlow};
@@ -70,7 +70,7 @@ impl Plugin for SimFlowPlugin {
 
 /// 采集"玩家行动槽空"理由：世界里有空的 `DecisionSlot` 就暂停等决策。
 ///
-/// 没有 `DecisionSlot` 实体时（M1）恒为 `false`。
+/// 没有 `DecisionSlot` 实体时（headless/纯逻辑测试）恒为 `false`。
 pub(crate) fn collect_slot_pause(mut reasons: ResMut<PauseReasons>, slots: Query<&DecisionSlot>) {
     reasons.pc_slot_empty = slots.iter().any(|slot| slot.is_empty());
 }

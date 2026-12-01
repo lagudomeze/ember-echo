@@ -399,12 +399,6 @@ impl TalentPartsItem<'_, '_> {
         timing.windup + timing.active
     }
 
-    /// 整个动作时长（秒）：T = windup + active + recovery。
-    pub fn total_duration(&self) -> f32 {
-        let timing = self.timing();
-        timing.windup + timing.active + timing.recovery
-    }
-
     pub fn damage_type(&self) -> Option<&Handle<DamageTypeAsset>> {
         self.damage.and_then(|damage| damage.damage_type.as_ref())
     }

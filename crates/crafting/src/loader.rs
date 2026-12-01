@@ -214,18 +214,6 @@ pub struct RecipeAsset {
     pub description: String,
 }
 
-impl RecipeAsset {
-    /// 所有材料的总数（UI / 校验辅助）。
-    pub fn total_input_count(&self) -> u32 {
-        self.inputs.iter().map(|input| input.count).sum()
-    }
-
-    /// 该配方能否在这个工作台上开工（种类 + tier 两条规则合在一起）。
-    pub fn workbench_allows(&self, kind: WorkbenchKind, tier: u8) -> bool {
-        self.workbench == kind && self.tier <= tier
-    }
-}
-
 // ---------------------------------------------------------------------------
 // 工作台资产
 // ---------------------------------------------------------------------------

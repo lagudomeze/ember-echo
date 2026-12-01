@@ -25,8 +25,8 @@
     `talent`（天赋 schema + 组件 + loader）、`content-data`（纯 schema + loader）、
     `content-asset`（JSON/组合工具）、`voxel`、`crafting`；
   - 表现层：`app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`；
-  - 组合根：`content`（NPC loader + `ContentPlugin`，约 480 行）、
-    `app`（插件装配 + `main` + headless，约 450 行）。
+  - 组合根：`content`（NPC loader + `ContentPlugin`，约 485 行）、
+    `app`（插件装配 + `main` + headless，约 525 行）。
   - 兼容期路径（`content::combat` / `content::attributes` 等）经 re-export 仍可用；
     **新代码直接依赖新 crate**，不要再往 `content` 里加模块。
 - **分支卫生**：PR / 分支合并进 `main` 后**立即删除远端分支**
