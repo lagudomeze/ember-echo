@@ -19,6 +19,13 @@
 //! `content::attributes` 等旧路径可用（迁移期兼容，最终路径以新 crate 为准）。
 //!
 //! 本 crate 不含渲染/窗口；`ContentPlugin` 只做资产与固定步长系统接线。
+//!
+//! ## 依赖方向（D33）
+//!
+//! `content` 是组合根，只依赖领域 crate：`combat-rules` / `voxel` / `crafting` /
+//! `content-data`。机制层（`adjust` / `contest` / `resource` / `spatial` / `value`）
+//! 由 `combat-rules` 与 `combat` 使用，本 crate **不直接依赖**；下面的 re-export
+//! 只提供模块路径兼容（`content::attributes` 等）。
 
 pub mod loaders;
 pub mod plugin;
