@@ -19,11 +19,11 @@
 use core::time::Duration;
 
 use bevy::prelude::*;
+use combat::time::Deadline;
 use content::action::ActionOf;
 use content::components::Facing;
 use content::effects::Frozen;
 use spatial::{Footprint, TilePos};
-use timeline::Deadline;
 use voxel::query::VoxelWorld;
 
 use crate::gameplay::{ArenaBounds, MoveRequest};
@@ -152,10 +152,10 @@ pub fn expire_move_actions(
 #[cfg(test)]
 mod tests {
     use bevy::prelude::*;
+    use combat::time::Deadline;
     use content::action::ActionOf;
     use content::effects::Frozen;
     use spatial::{Footprint, TilePos};
-    use timeline::Deadline;
 
     use bevy::time::TimeUpdateStrategy;
     use std::time::Duration;

@@ -7,6 +7,8 @@ use std::time::Duration;
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use combat::time::Deadline;
+use combat::time::{Expired, ExpiresAt};
 use content::attributes::{
     Accuracy, Armor, Evasion, MindPower, MindSave, PhysicalPower, PhysicalSave, SpellPower,
     SpellSave,
@@ -21,8 +23,6 @@ use content::vitals::{Health, fixed_health};
 use recompute::Final;
 use resource::Current;
 use spatial::Footprint;
-use timeline::Deadline;
-use timeline::{Expired, ExpiresAt};
 
 // ---------------------------------------------------------------------------
 // 脚手架

@@ -23,12 +23,12 @@ use bevy::asset::Handle;
 use bevy::ecs::message::message_update_system;
 use bevy::prelude::*;
 use bevy::time::Fixed;
-use contest::Potency;
+use combat::contest::Potency;
+use combat::time::{Deadline, Due, collect_due};
+use combat::time::{Expired, ExpiresAt, expire_deadlines};
 use resource::{PoolMut, PoolView};
 use rng::{Chance, Random};
 use spatial::{Footprint, chebyshev};
-use timeline::{Deadline, Due, collect_due};
-use timeline::{Expired, ExpiresAt, expire_deadlines};
 use value::{Factor, Milli};
 
 use crate::action::ActionOf;
@@ -370,7 +370,7 @@ fn close_react_window(commands: &mut Commands, entity: Entity) {
 /// 清理已到期（`Expired` 标记）的反应窗口。
 ///
 /// 窗口只在 `ReactChoice` 被消费时才会移除，若玩家/AI 不反应就会永久挂着，
-/// 使该单位再也开不出新窗口。到期判定交给 `timeline::expire_deadlines`
+/// 使该单位再也开不出新窗口。到期判定交给 `combat::time::expire_deadlines`
 /// （与效果、投射物共用同一套 `ExpiresAt` 机制），这里只做组件回收。
 pub fn cleanup_expired_react_windows(
     mut commands: Commands,
@@ -1270,7 +1270,7 @@ pub fn cleanup_expired_effects(
 /// 建一个只含内容层基础资源的世界（测试/回放用）。
 pub fn build_world() -> World {
     let mut world = World::new();
-    world.insert_resource(timeline::fixed_clock());
+    world.insert_resource(combat::time::fixed_clock());
     world.insert_resource(Time::<Virtual>::default());
     world.insert_resource(Random::from_seed(0xE6E0_0001));
     world.insert_resource(Due::default());

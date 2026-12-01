@@ -226,16 +226,7 @@ fn test_fixture_crates_are_not_production_dependencies() {
 #[test]
 fn mechanism_crates_only_depend_on_mechanisms() {
     /// 机制层 crate 全表（新 crate 加进来时同步这里）。
-    const MECHANISMS: &[&str] = &[
-        "adjust",
-        "contest",
-        "recompute",
-        "resource",
-        "rng",
-        "spatial",
-        "timeline",
-        "value",
-    ];
+    const MECHANISMS: &[&str] = &["adjust", "recompute", "resource", "rng", "spatial", "value"];
     /// 机制层允许的外部依赖。
     const EXTERNAL: &[&str] = &[
         "bevy_app",
@@ -293,16 +284,7 @@ fn mechanism_crates_only_depend_on_mechanisms() {
 #[test]
 fn domain_leaf_crates_only_depend_downwards() {
     /// 机制层 crate（叶子可以依赖它们）。
-    const MECHANISMS: &[&str] = &[
-        "adjust",
-        "contest",
-        "recompute",
-        "resource",
-        "rng",
-        "spatial",
-        "timeline",
-        "value",
-    ];
+    const MECHANISMS: &[&str] = &["adjust", "recompute", "resource", "rng", "spatial", "value"];
     /// 允许的外部依赖（领域 crate 可以用完整 Bevy + serde）。
     const EXTERNAL: &[&str] = &["bevy", "serde", "serde_json"];
     /// 只允许出现在 `[dev-dependencies]` 的依赖。

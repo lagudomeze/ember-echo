@@ -1,7 +1,8 @@
-# crate 依赖图（按层切分）v1
+# crate 依赖图（按层切分）v2
 
-> 状态：**审计快照**（2026-12-01）。数据来源：各 crate `Cargo.toml` + 全仓库 `content::` 路径统计。
-> 目的：用**每层一张小图**检查依赖方向（D33：机制层 → 领域层 → 表现层），大图见 §7 的边表。
+> 状态：**审计快照**（2026-12-01，机制层收口后）。数据来源：各 crate `Cargo.toml` + 全仓库 import 统计。
+> 目的：用**每层一张小图**检查依赖方向（D33：机制层 → 领域层 → 表现层）。
+> 变更：`timeline` / `contest` 已按"战斗基础"口径并入 `combat`（`combat::time` / `combat::contest`）。
 
 ## 0. 跨层总览（每层一个节点）
 
@@ -11,7 +12,7 @@ flowchart LR
   A --> C[内容组合根<br/>content]
   P --> D[领域层 7]
   P --> C
-  P --> M[机制层 8]
+  P --> M[机制层 6]
   C --> D
   C --> M
   D --> M
@@ -21,7 +22,7 @@ flowchart LR
 
 ---
 
-## 1. 机制层（8 个，叶子）
+## 1. 机制层（6 个，叶子）
 
 ```mermaid
 flowchart LR
@@ -30,15 +31,14 @@ flowchart LR
   resource --> adjust
   resource --> recompute
   rng --> value
-  contest --> rng
-  contest --> timeline
-  contest --> value
   spatial
-  timeline
+  value
 ```
 
-- 只依赖 `bevy_ecs` / `bevy_time` / `rand` 等框架子 crate；**不定义游戏语义**（无 HP/命中/状态）。
-- `spatial` / `timeline` 是无依赖叶子，可被任何层直接使用。
+- 只依赖 `bevy_ecs` / `bevy_time` / `rand` 等框架子 crate；**不定义游戏语义**。
+- `spatial` / `value` 是无依赖叶子，可被任何层直接使用。
+- `combat::time`（绝对时刻/到期/决策槽）与 `combat::contest`（差值 → 概率/倍率/衰减）现在是
+  **领域基础**的一部分，不属于机制层。
 
 ## 2. 领域层（7 个）
 
@@ -64,14 +64,14 @@ flowchart LR
   combat-rules --> MECH
 ```
 
-| crate | 依赖机制层 |
-|---|---|
-| `combat` | adjust / recompute / resource / rng / spatial / timeline / value |
-| `talent` | resource / value |
-| `voxel` | spatial |
-| `crafting` | rng |
-| `combat-rules` | adjust / contest / recompute / resource / rng / spatial / timeline / value |
-| `content-data` / `content-asset` | 无（只有 serde/bevy） |
+| crate | 依赖机制层 | 说明 |
+|---|---|---|
+| `combat` | adjust / recompute / resource / rng / spatial / value | 含 `time`（调度/到期/决策槽）与 `contest`（对抗公式）两个内部模块 |
+| `talent` | resource / value | — |
+| `voxel` | spatial | — |
+| `crafting` | rng | — |
+| `combat-rules` | adjust / recompute / resource / rng / spatial / value | 时间/对抗走 `combat::time` / `combat::contest` |
+| `content-data` / `content-asset` | 无（只有 serde/bevy） | — |
 
 ## 3. 内容组合根（1 个）
 
@@ -84,7 +84,7 @@ flowchart LR
   content --> crafting
   content --> talent
   content --> voxel
-  content --> MECH[机制层<br/>recompute / rng / timeline]
+  content --> MECH[机制层<br/>recompute / rng]
 ```
 
 - 职责：资产 loader 注册 + `ContentSet` 系统链装配 + NPC loader。
@@ -100,7 +100,7 @@ flowchart LR
   app-visuals
   app-sim --> app-core
   app-sim --> app-visuals
-  app-sim --> DOMAIN[领域层<br/>combat / content / content-asset / voxel]
+  app-sim --> DOMAIN[领域层<br/>combat（含 time）/ content / content-asset / voxel]
   app-sim --> MECH
   app-render --> app-core
   app-render --> app-visuals
@@ -116,11 +116,12 @@ flowchart LR
 |---|---|
 | `app-core` | spatial |
 | `app-visuals` | 无（只有 bevy） |
-| `app-sim` | combat / content / content-asset / voxel；resource / rng / spatial / timeline / value |
+| `app-sim` | combat / content / content-asset / voxel；resource / rng / spatial / value |
 | `app-render` | combat / content / content-asset / voxel；spatial |
-| `app-hud` | combat / content；resource / spatial / timeline / value |
+| `app-hud` | combat / content；resource / spatial / value |
 
-**问题边**：`app-sim` / `app-render` / `app-hud` 都依赖 `content`（组合根）——只为拿领域类型，应改为直连领域 crate（见 §6）。
+**问题边**：`app-sim` / `app-render` / `app-hud` 都依赖 `content`（组合根）——只为拿领域类型，
+应改为直连领域 crate（P1）。
 
 ## 5. 表现层组合根（1 个）
 
@@ -132,7 +133,7 @@ flowchart LR
   app --> app-sim
   app --> content
   app --> DOMAIN[领域层<br/>combat / voxel]
-  app --> MECH[机制层<br/>resource / spatial / timeline]
+  app --> MECH[机制层<br/>resource / spatial]
 ```
 
 - `app` 是唯一该依赖 `content` 的 crate（窗口/headless 都要装 `ContentPlugin`）。
@@ -159,17 +160,16 @@ flowchart LR
 | recompute | adjust, value |
 | resource | adjust, recompute, value |
 | rng | value |
-| contest | rng, timeline, value |
-| combat | adjust, recompute, resource, rng, spatial, timeline, value |
+| combat | adjust, recompute, resource, rng, spatial, value |
 | content-data | content-asset |
-| talent | combat, content-asset, content-data, resource, value |
+| talent | combat, content-asset, content-data |
 | voxel | content-asset, spatial |
 | crafting | combat, content-asset, content-data, rng |
-| combat-rules | adjust, combat, content-asset, content-data, contest, recompute, resource, rng, spatial, talent, timeline, value, voxel |
-| content | combat, combat-rules, content-asset, content-data, crafting, recompute, rng, talent, timeline, voxel |
+| combat-rules | adjust, combat, content-asset, content-data, recompute, resource, rng, spatial, talent, value, voxel |
+| content | combat, combat-rules, content-asset, content-data, crafting, recompute, rng, talent, voxel |
 | app-core | spatial |
 | app-visuals | — |
-| app-sim | app-core, app-visuals, combat, content, content-asset, resource, rng, spatial, timeline, value, voxel |
+| app-sim | app-core, app-visuals, combat, content, content-asset, resource, rng, spatial, value, voxel |
 | app-render | app-core, app-visuals, combat, content, content-asset, spatial, voxel |
-| app-hud | app-core, app-visuals, combat, content, resource, spatial, timeline, value |
-| app | app-core, app-hud, app-render, app-sim, combat, content, resource, spatial, timeline, voxel |
+| app-hud | app-core, app-visuals, combat, content, resource, spatial, value |
+| app | app-core, app-hud, app-render, app-sim, combat, content, resource, spatial, voxel |

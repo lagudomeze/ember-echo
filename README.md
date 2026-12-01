@@ -20,10 +20,8 @@
 │   ├── resource/        # 池与表盘（Pool / Gauge）
 │   ├── rng/             # 随机源 / 骰子 / 概率
 │   ├── spatial/         # 格子坐标 / 形状 / 占位 / 视线
-│   ├── timeline/        # 绝对时刻 / 到期 / 决策槽 / 固定步时钟
-│   ├── contest/         # 差值 → 概率 / 倍率 / 时长 / 衰减
 │   # ---- 领域层：一条规则/一个职责一个 crate ----
-│   ├── combat/          # 六主属性 → 九派生、三池、动作槽、Effect trait 家族
+│   ├── combat/          # 六主属性 → 九派生、三池、动作槽、Effect trait 家族、时间原语（`time`）、对抗公式（`contest`）
 │   ├── combat-rules/    # 战斗规则运行时：属性块/装备/施法/反应/打断/天赋/投射物/效果
 │   ├── content-asset/   # 内容资产机械工具：JSON、include 合并、Scene/Bundle 组合
 │   ├── content-data/    # 纯配置 schema + 领域 loader（ai/damage/object/effect/variant）
@@ -58,12 +56,12 @@
 app（组合根）──> content（组合根）──> combat + 领域模块
                      │
                      ▼
-   value / adjust / recompute / resource / rng / spatial / timeline / contest
+   value / adjust / recompute / resource / rng / spatial
 ```
 
 | 层 | crate | 规则 |
 |---|---|---|
-| 机制层 | `value` `adjust` `recompute` `resource` `rng` `spatial` `timeline` `contest` | 不 import 领域层，不定义游戏语义（没有 HP / 命中 / 状态）；只依赖 `bevy_ecs` / `bevy_time` 等底层 |
+| 机制层 | `value` `adjust` `recompute` `resource` `rng` `spatial` | 不 import 领域层，不定义游戏语义（没有 HP / 命中 / 状态）；只依赖 `bevy_ecs` / `bevy_time` 等底层 |
 | 领域层 | `combat`、`combat-rules`、`talent`、`content-data`、`content-asset`、`voxel`、`crafting`、`content` | 用机制层 trait + 类型组合规则；领域 crate 只能向下依赖，`content` 是内容组合根（<500 行） |
 | 表现层 | `app-core` → `app-visuals` → `app-sim` / `app-render` / `app-hud` → `app` | 一种职责一个 crate；`app` 只做插件装配与入口，权威状态来自 `content` |
 
@@ -80,8 +78,8 @@ app（组合根）──> content（组合根）──> combat + 领域模块
 | `resource` | `Pool`（当前值 + 派生上限 + 自动截断）/ `Gauge`；`FillOnSpawn` |
 | `rng` | `Random`（`rand::StdRng`）/ `Chance` |
 | `spatial` | `TilePos` / `Shape` / `Footprint` / 视线 |
-| `timeline` | `Deadline` / `ExpiresAt` / `DecisionSlot` / `SimFlow`（槽空即暂停） |
-| `contest` | `Contest`（差值→概率）/ `Potency`（差值→倍率）/`ScaledDuration` / `Falloff` |
+
+`timeline` / `contest` 已按"战斗基础"口径并入 `combat`（`combat::time` / `combat::contest`）。
 
 ## 三条关键决定
 
@@ -95,7 +93,7 @@ app（组合根）──> content（组合根）──> combat + 领域模块
 cargo test --workspace --offline -j 2       # 全部测试（-j 2 防本机并发 rustc OOM）
 cargo clippy --workspace --all-targets -j 2 -- -D warnings
 cargo fmt --all -- --check
-cargo doc --offline --open -p contest       # 单个机制 crate 的文档
+cargo doc --offline --open -p combat        # 单个领域 crate 的文档
 cargo run -p app -- --headless --frames 600  # 连续推进 smoke（默认）
 cargo run -p app -- --headless --frames 600 --stg  # 半即时验收：决策槽暂停 + 施法/命中
 ```
@@ -113,14 +111,14 @@ cargo run -p app -- --headless --frames 600 --stg  # 半即时验收：决策槽
 > 最新核对：2026-11-30（`cargo test --workspace --offline -j 2 --no-fail-fast` 全绿；
 > `clippy -- -D warnings` 零警告）。里程碑与验收见 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
 
-- ✅ **机制层已收口**：8 个机制 crate 承载全部数值/时间/空间/随机/对抗原语，旧 `prototype` 已删除
+- ✅ **机制层已收口**：6 个机制 crate 承载数值/空间/随机原语（时间与对抗原语并入 `combat`），旧 `prototype` 已删除
 - ✅ **数值/池收口（P1）**：属性块与资源池直接用 `combat::{stats,derived,pools}` +
   `adjust`/`recompute`/`resource`；`content::resource` 重复实现已删除
 - ✅ 配置化内容层：9 个数据领域 + NPC 场景生成 + 施法/反应/打断 + 体素查询 + 制造系统
   （`data/` 87 个配置全量加载；规范见 `docs/design/配置化内容层-v1.md`）
 - ✅ 规则层：六项主属性 → 九项二级属性的派生链（数据只写输入）
 - ✅ 规则接线：效果豁免（`Potency`）、AoE 衰减（`Falloff`）、装备生效（`Loadout` → 装备实体 → `Adjust`）
-- 🔄 **P2 战斗规则收口**：命中/豁免/时长/衰减已切到 `contest`，随机源已切到 `rng`；
+- 🔄 **P2 战斗规则收口**：命中/豁免/时长/衰减已切到 `combat::contest`，随机源已切到 `rng`；
   伤害金额管线（`DamageEvent`/`DamageApplied`/`damage_stages`）已切到 `Milli`；
   `CombatStats` 快照已移除（伤害管线直读 `Final<T>`，组件只剩护甲穿透/韧性/暴击等旋钮）；
   暂停原因已统一为 `PauseReasons`；**action 实体化 S1/S2/S4 完成**（执行 = `ActionOf` + `CastState`

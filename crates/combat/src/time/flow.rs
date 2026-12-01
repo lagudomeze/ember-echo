@@ -14,7 +14,7 @@
 //! ## 到期表
 //!
 //! [`Due`] 是**每步重建**的临时表（不是持久队列）：[`collect_due`] 扫一遍带
-//! [`Deadline`](crate::Deadline) 的实体，把本步到期的按 `(时刻, entity)` 排好序，
+//! [`Deadline`](super::Deadline) 的实体，把本步到期的按 `(时刻, entity)` 排好序，
 //! 消费系统只读这张表。消费端不需要维护队列，也不会有"collector 先跑"的隐性依赖。
 
 use core::time::Duration;
@@ -23,7 +23,7 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::resource::Resource;
 use bevy_time::{Fixed, Time, Virtual};
 
-use crate::Deadline;
+use super::Deadline;
 
 /// 决策槽：装"当前正在执行的 action 实体"。
 ///
@@ -134,7 +134,7 @@ mod tests {
 
     fn world() -> World {
         let mut world = World::new();
-        world.insert_resource(crate::fixed_clock());
+        world.insert_resource(crate::time::fixed_clock());
         world.insert_resource(Time::<Virtual>::default());
         world.insert_resource(Due::default());
         world.insert_resource(SimFlow::default());

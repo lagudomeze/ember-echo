@@ -19,8 +19,8 @@
 //! 移动 action 由 [`crate::move_action`] 负责生成/回收，本模块只读 action 是否存在。
 
 use bevy::prelude::*;
+use combat::time::DecisionSlot;
 use content::action::ActionOf;
-use timeline::DecisionSlot;
 
 use crate::flow::collect_slot_pause;
 use crate::gameplay::{AppSet, Dead, MoveRequest, PlayerCastIntent};
@@ -102,8 +102,8 @@ fn player_decision_slot_system(
 #[cfg(test)]
 mod tests {
     use bevy::prelude::*;
+    use combat::time::DecisionSlot;
     use content::action::ActionOf;
-    use timeline::DecisionSlot;
 
     use super::DecisionPausePlugin;
     use crate::gameplay::{MoveRequest, PlayerCastIntent};

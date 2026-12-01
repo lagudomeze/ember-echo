@@ -81,7 +81,7 @@ mod tests {
     #[test]
     fn expiry_happens_on_its_fixed_step() {
         let mut world = World::new();
-        world.insert_resource(crate::fixed_clock());
+        world.insert_resource(crate::time::fixed_clock());
 
         // 100ms 后到期
         let entity = world

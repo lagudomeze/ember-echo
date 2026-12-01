@@ -6,7 +6,7 @@
 //! 公式与常量留在 `contest`：改平衡性应该去改 `Contest` 的关联常量，
 //! 或者给 [`Hit`] 覆盖常量，而不是在这里另写一份。
 
-use contest::Contest;
+use combat::contest::Contest;
 use rng::Chance;
 use value::Milli;
 

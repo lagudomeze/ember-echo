@@ -22,7 +22,6 @@ app-sim = { path = "../app-sim" }
 combat = { path = "../combat" }
 resource = { path = "../resource" }
 spatial = { path = "../spatial" }
-timeline = { path = "../timeline" }
 voxel = { path = "../voxel" }
 
 [lints]
