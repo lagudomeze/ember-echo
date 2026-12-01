@@ -19,14 +19,10 @@ app-core = { path = "../app-core" }
 app-hud = { path = "../app-hud" }
 app-render = { path = "../app-render" }
 app-sim = { path = "../app-sim" }
-app-visuals = { path = "../app-visuals" }
 combat = { path = "../combat" }
-content-asset = { path = "../content-asset" }
 resource = { path = "../resource" }
-rng = { path = "../rng" }
 spatial = { path = "../spatial" }
 timeline = { path = "../timeline" }
-value = { path = "../value" }
 voxel = { path = "../voxel" }
 
 [lints]

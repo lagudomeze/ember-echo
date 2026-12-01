@@ -267,16 +267,12 @@ dependencies = [
  "app-hud",
  "app-render",
  "app-sim",
- "app-visuals",
  "bevy",
  "combat",
  "content",
- "content-asset",
  "resource",
- "rng",
  "spatial",
  "timeline",
- "value",
  "voxel",
 ]
 
@@ -2452,7 +2448,6 @@ dependencies = [
 name = "content"
 version = "0.1.0"
 dependencies = [
- "adjust",
  "bevy",
  "combat",
  "combat-rules",

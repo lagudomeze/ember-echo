@@ -22,16 +22,3 @@ use bevy::prelude::*;
 /// "正在执行中，拒绝新请求"的守卫。
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ActionOf(pub Entity);
-
-/// 在一个 action 查询结果里找某个执行者当前的 action 实体。
-///
-/// action 数量很少（每个行动单位最多一个），线性查找足够；等 action 数量上来
-/// 再换成反向索引（例如角色身上的 `CurrentAction(Entity)`）。
-pub fn action_of_owner<'a>(
-    mut actions: impl Iterator<Item = (Entity, &'a ActionOf)>,
-    owner: Entity,
-) -> Option<Entity> {
-    actions
-        .find(|(_, action_of)| action_of.0 == owner)
-        .map(|(entity, _)| entity)
-}

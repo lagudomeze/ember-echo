@@ -12,21 +12,23 @@ bevy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
-adjust = { path = "../adjust" }
 combat = { path = "../combat" }
 combat-rules = { path = "../combat-rules" }
 content-asset = { path = "../content-asset" }
 content-data = { path = "../content-data" }
-contest = { path = "../contest" }
 crafting = { path = "../crafting" }
 recompute = { path = "../recompute" }
-resource = { path = "../resource" }
 rng = { path = "../rng" }
-spatial = { path = "../spatial" }
 talent = { path = "../talent" }
 timeline = { path = "../timeline" }
-value = { path = "../value" }
 voxel = { path = "../voxel" }
+
+# 集成测试（crates/content/tests）直接用到的机制层 crate。
+[dev-dependencies]
+contest = { path = "../contest" }
+resource = { path = "../resource" }
+spatial = { path = "../spatial" }
+value = { path = "../value" }
 
 [lints]
 workspace = true
