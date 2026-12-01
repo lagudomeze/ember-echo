@@ -57,6 +57,7 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HudAnim>()
             .add_message::<app_core::UnitDefeated>()
+            .add_message::<app_core::PerfectTiming>()
             .add_systems(Startup, setup_hud)
             .add_systems(
                 Update,
@@ -74,6 +75,7 @@ impl Plugin for HudPlugin {
                     update_danger_overlay,
                     update_enemy_casting,
                     update_chain,
+                    update_perfect_toast,
                     update_result_banner,
                     spawn_damage_texts,
                     update_floating_texts,
@@ -143,6 +145,17 @@ struct HudDangerOverlay;
 #[derive(Component)]
 struct HudEnemyCastingText;
 
+/// 完美时机提示（`PERFECT`，短促弹出）。
+#[derive(Component)]
+struct HudPerfectRoot;
+
+#[derive(Component)]
+struct HudPerfectText;
+
+/// 结算统计行（CLEAR/DEFEATED 下方）。
+#[derive(Component)]
+struct HudResultStats;
+
 /// 连击计数（右侧，`CHAIN xN`）。
 #[derive(Component)]
 struct HudChainRoot;
@@ -174,6 +187,8 @@ pub struct HudAnim {
     pub last_chain: u32,
     /// 连击弹出的缩放脉冲（1 → 0）。
     pub chain_pulse: f32,
+    /// 完美时机提示剩余时间（秒）。
+    pub perfect_timer: f32,
 }
 
 #[derive(Component)]
@@ -269,6 +284,7 @@ fn setup_hud(mut commands: Commands) {
             spawn_danger_overlay(root);
             spawn_enemy_casting(root);
             spawn_chain(root);
+            spawn_perfect_toast(root);
         });
 }
 
@@ -758,6 +774,23 @@ fn spawn_enemy_casting(root: &mut ChildSpawnerCommands<'_>) {
         wrap.spawn((label(14.0, ORANGE, ""), HudEnemyCastingText));
     });
 }
+/// 屏幕中央偏上：完美时机提示（`PERFECT`，蓄满后立刻出手时弹出）。
+fn spawn_perfect_toast(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(30.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            display: Display::None,
+            ..default()
+        },
+        HudPerfectRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((label(40.0, GOLD, "PERFECT"), HudPerfectText));
+    });
+}
 /// 右侧中段：连击计数（`CHAIN x3`，无连击时隐藏）。
 fn spawn_chain(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn((
@@ -792,7 +825,16 @@ fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
         HudResultRoot,
     ))
     .with_children(|wrap| {
-        wrap.spawn((label(64.0, GOLD, "CLEAR!"), HudResultText));
+        wrap.spawn(Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(6.0),
+            ..default()
+        })
+        .with_children(|column| {
+            column.spawn((label(64.0, GOLD, "CLEAR!"), HudResultText));
+            column.spawn((label(18.0, WHITE, ""), HudResultStats));
+        });
     });
 }
 
@@ -1521,6 +1563,59 @@ pub const DEFEAT_TOAST_SECS: f32 = 1.1;
 /// 换波脉冲的衰减速度（每秒）。
 pub const WAVE_PULSE_DECAY: f32 = 1.6;
 
+/// 完美时机提示总时长（秒）。
+pub const PERFECT_TOAST_SECS: f32 = 0.75;
+
+/// 完美提示的透明度（纯函数）：前段不透明，后段淡出。
+pub fn perfect_toast_alpha(timer: f32) -> f32 {
+    let t = (timer / PERFECT_TOAST_SECS).clamp(0.0, 1.0);
+    if t > 0.35 { 1.0 } else { t / 0.35 }
+}
+
+/// 完美提示的字号（纯函数）：弹出瞬间放大到 58，再回到 40。
+pub fn perfect_toast_size(timer: f32) -> f32 {
+    let pop = (timer / PERFECT_TOAST_SECS).clamp(0.0, 1.0);
+    40.0 + 18.0 * pop
+}
+
+/// 结算统计行文案（纯函数）：`DMG 67  CRITS 1  BEST CHAIN x3`。
+pub fn result_stats_text(damage: u32, crits: u32, casts: u32, best_chain: u32) -> String {
+    format!("DMG {damage}   CRITS {crits}   CASTS {casts}   BEST CHAIN x{best_chain}")
+}
+
+/// 完美时机提示：蓄满后立刻出手 → `PERFECT` 弹出放大后淡出。
+fn update_perfect_toast(
+    real: Res<Time<Real>>,
+    mut anim: ResMut<HudAnim>,
+    mut perfect: MessageReader<app_core::PerfectTiming>,
+    mut roots: Query<&mut Node, With<HudPerfectRoot>>,
+    mut texts: Query<(&mut Text, &mut TextColor, &mut TextFont), With<HudPerfectText>>,
+) {
+    for _ in perfect.read() {
+        anim.perfect_timer = PERFECT_TOAST_SECS;
+    }
+    anim.perfect_timer = (anim.perfect_timer - real.delta_secs()).max(0.0);
+    let visible = anim.perfect_timer > 0.0;
+    for mut root in &mut roots {
+        let display = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    if !visible {
+        return;
+    }
+    let alpha = perfect_toast_alpha(anim.perfect_timer);
+    let size = perfect_toast_size(anim.perfect_timer);
+    for (_, mut color, mut font) in &mut texts {
+        color.0 = Color::srgba(1.0, 0.90, 0.42, alpha);
+        font.font_size = FontSize::Px(size);
+    }
+}
 /// 击倒提示的透明度（纯函数）：前 70% 保持不透明，最后淡出。
 pub fn defeat_toast_alpha(timer: f32) -> f32 {
     let t = (timer / DEFEAT_TOAST_SECS).clamp(0.0, 1.0);
@@ -1659,8 +1754,10 @@ fn update_defeat_toast(
 /// 中央胜负横幅。
 fn update_result_banner(
     arena: Option<Res<ArenaState>>,
+    stats: Option<Res<app_core::BattleStats>>,
     mut roots: Query<&mut Node, With<HudResultRoot>>,
     mut texts: Query<(&mut Text, &mut TextColor), With<HudResultText>>,
+    mut stat_texts: Query<&mut Text, (With<HudResultStats>, Without<HudResultText>)>,
 ) {
     let Some(arena) = arena else {
         return;
@@ -1686,6 +1783,18 @@ fn update_result_banner(
         for (mut text, mut text_color) in &mut texts {
             set_text(&mut text, value);
             text_color.0 = color;
+        }
+        // 结算统计：一局打完给玩家一个"我打得怎么样"的收尾。
+        let stats_text = stats.as_deref().map_or_else(String::new, |stats| {
+            result_stats_text(
+                stats.damage_to_enemies,
+                stats.crits,
+                stats.casts,
+                stats.best_chain,
+            )
+        });
+        for mut text in &mut stat_texts {
+            set_text(&mut text, &stats_text);
         }
     }
 }
@@ -2059,5 +2168,20 @@ mod tests {
         assert_ne!(chain_color(7), chain_color(12), "10+ 再变色");
         assert!((chain_scale(0.0) - 1.0).abs() < 1e-3);
         assert!(chain_scale(1.0) > 1.2, "弹出时应放大");
+    }
+
+    #[test]
+    fn perfect_toast_pops_and_fades() {
+        assert!((perfect_toast_alpha(PERFECT_TOAST_SECS) - 1.0).abs() < 1e-3);
+        assert!(perfect_toast_alpha(0.0) < 0.05);
+        assert!(perfect_toast_size(PERFECT_TOAST_SECS) > perfect_toast_size(0.0));
+    }
+
+    #[test]
+    fn result_stats_text_summarizes_a_run() {
+        assert_eq!(
+            result_stats_text(67, 1, 16, 3),
+            "DMG 67   CRITS 1   CASTS 16   BEST CHAIN x3"
+        );
     }
 }

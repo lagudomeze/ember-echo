@@ -14,6 +14,7 @@
 //!
 //! 本模块只管**节奏**，不含战斗结算。AI 在 `ai::ai_decide_system` 里按同一规则节流。
 
+use app_core::{PERFECT_WINDOW_SECS, PerfectTiming};
 use bevy::prelude::*;
 use content::action::ActionOf;
 use content::components::{ActionGauge, CombatStats};
@@ -33,7 +34,10 @@ impl Plugin for GaugePlugin {
         .add_systems(
             FixedUpdate,
             (tick_action_gauges, consume_gauges_on_action).chain(),
-        );
+        )
+        .init_resource::<GaugeTiming>()
+        .add_message::<PerfectTiming>()
+        .add_systems(Update, (stamp_player_ready, detect_perfect).chain());
     }
 }
 
@@ -93,6 +97,9 @@ mod tests {
         app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
             std::time::Duration::from_secs_f64(1.0 / 60.0),
         ));
+        // `detect_perfect` 读这两条消息；无头测试 App 里要显式注册。
+        app.add_message::<content::combat::cast::CastStarted>()
+            .add_message::<crate::gameplay::MoveRequest>();
         app.add_plugins(GaugePlugin);
         app
     }
@@ -192,5 +199,58 @@ mod tests {
             fast_gauge.current > slow_gauge.current,
             "速度快的单位行动槽应更满"
         );
+    }
+}
+
+/// 玩家行动槽"刚蓄满"的（真实）时刻，用于判定 PERFECT 出手。
+#[derive(Resource, Debug, Default)]
+pub struct GaugeTiming {
+    /// 蓄满时刻（`Time<Real>` 秒）；`None` = 还没蓄满过/已奖励过。
+    pub player_ready_at: Option<f64>,
+}
+
+/// 检测玩家行动槽从"未满"到"蓄满"的上升沿，记录时刻。
+fn stamp_player_ready(
+    real: Res<Time<Real>>,
+    mut timing: ResMut<GaugeTiming>,
+    players: Query<&ActionGauge, With<app_core::Player>>,
+) {
+    let Ok(gauge) = players.single() else {
+        return;
+    };
+    if gauge.ready() {
+        if timing.player_ready_at.is_none() {
+            timing.player_ready_at = Some(real.elapsed_secs_f64());
+        }
+    } else {
+        // 掉出蓄满（刚出手/被消耗）：下一次蓄满重新计时。
+        timing.player_ready_at = None;
+    }
+}
+
+/// 蓄满后 `PERFECT_WINDOW_SECS` 内起手 → 发 `PerfectTiming`（一次蓄满只奖励一次）。
+fn detect_perfect(
+    real: Res<Time<Real>>,
+    mut timing: ResMut<GaugeTiming>,
+    players: Query<Entity, With<app_core::Player>>,
+    mut started: MessageReader<content::combat::cast::CastStarted>,
+    mut perfect: MessageWriter<PerfectTiming>,
+    mut moves: MessageReader<crate::gameplay::MoveRequest>,
+) {
+    let Ok(player) = players.single() else {
+        return;
+    };
+    // 移动也算"出手"（半即时里移动同样消耗行动力）。
+    let acted = started.read().any(|event| event.actor == player)
+        || moves.read().any(|event| event.actor == player);
+    if !acted {
+        return;
+    }
+    let Some(ready_at) = timing.player_ready_at else {
+        return;
+    };
+    if real.elapsed_secs_f64() - ready_at <= f64::from(PERFECT_WINDOW_SECS) {
+        perfect.write(PerfectTiming);
+        timing.player_ready_at = None;
     }
 }
