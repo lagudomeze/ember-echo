@@ -79,6 +79,65 @@ impl Default for ArenaState {
     }
 }
 
+/// 连击窗口（秒）：两次命中间隔超过它就断连。
+pub const COMBO_WINDOW_SECS: f32 = 2.0;
+
+/// 连击状态（表现层激励；**不改变任何战斗数值**）。
+///
+/// 由 `app-sim` 在敌人受击时维护，HUD 只读它画 `CHAIN xN`。
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct ComboState {
+    /// 当前连击数（0 = 无连击）。
+    pub count: u32,
+    /// 本局最高连击。
+    pub best: u32,
+    /// 距离断连还剩多少秒（真实时间）。
+    pub remaining: f32,
+}
+
+impl ComboState {
+    /// 记一次命中：刷新连击窗口；断连后从 1 重新开始。
+    pub fn hit(&mut self) {
+        self.count = if self.remaining > 0.0 {
+            self.count.saturating_add(1)
+        } else {
+            1
+        };
+        self.remaining = COMBO_WINDOW_SECS;
+        self.best = self.best.max(self.count);
+    }
+
+    /// 按真实时间推进：窗口耗尽则断连。
+    pub fn tick(&mut self, dt: f32) {
+        if self.remaining <= 0.0 {
+            return;
+        }
+        self.remaining = (self.remaining - dt).max(0.0);
+        if self.remaining == 0.0 {
+            self.count = 0;
+        }
+    }
+
+    /// 是否在连击中（HUD 只在 ≥2 时显示）。
+    pub fn active(self) -> bool {
+        self.count >= 2 && self.remaining > 0.0
+    }
+}
+
+/// 连击推进（纯函数版本，便于单测）：返回新的 `(count, best, remaining)`。
+pub fn advance_combo(count: u32, best: u32, remaining: f32, hit: bool, dt: f32) -> (u32, u32, f32) {
+    let mut state = ComboState {
+        count,
+        best,
+        remaining,
+    };
+    state.tick(dt);
+    if hit {
+        state.hit();
+    }
+    (state.count, state.best, state.remaining)
+}
+
 /// 战斗日志（HUD 显示最近 N 条）。
 #[derive(Resource, Debug, Default)]
 pub struct CombatLog {
@@ -166,5 +225,48 @@ pub fn direction_toward(from: TilePos, to: TilePos) -> TilePos {
         TilePos::new(dx, 0)
     } else {
         TilePos::new(0, dy)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{COMBO_WINDOW_SECS, ComboState, advance_combo};
+
+    #[test]
+    fn hits_within_window_chain() {
+        let mut combo = ComboState::default();
+        combo.hit();
+        assert_eq!(combo.count, 1, "首次命中也算 1 连");
+        combo.hit();
+        combo.hit();
+        assert_eq!(combo.count, 3);
+        assert_eq!(combo.best, 3);
+        assert!(combo.active(), "≥2 且未断连才显示");
+    }
+
+    #[test]
+    fn window_expiry_breaks_chain() {
+        let mut combo = ComboState::default();
+        combo.hit();
+        combo.hit();
+        combo.tick(COMBO_WINDOW_SECS + 0.01);
+        assert_eq!(combo.count, 0, "窗口耗尽断连");
+        assert!(!combo.active());
+        // 断连后再命中从 1 开始，best 保留。
+        combo.hit();
+        assert_eq!(combo.count, 1);
+        assert_eq!(combo.best, 2);
+    }
+
+    #[test]
+    fn pure_advance_matches_state_machine() {
+        let (count, best, remaining) = advance_combo(2, 4, COMBO_WINDOW_SECS, true, 0.5);
+        assert_eq!(count, 3);
+        assert_eq!(best, 4);
+        assert!(remaining > 0.0);
+        // 长时间没命中后推进：断连。
+        let (count, _, remaining) = advance_combo(3, 3, 0.1, false, 1.0);
+        assert_eq!(count, 0);
+        assert_eq!(remaining, 0.0);
     }
 }

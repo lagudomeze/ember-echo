@@ -73,6 +73,7 @@ impl Plugin for HudPlugin {
                     update_defeat_toast,
                     update_danger_overlay,
                     update_enemy_casting,
+                    update_chain,
                     update_result_banner,
                     spawn_damage_texts,
                     update_floating_texts,
@@ -142,6 +143,13 @@ struct HudDangerOverlay;
 #[derive(Component)]
 struct HudEnemyCastingText;
 
+/// 连击计数（右侧，`CHAIN xN`）。
+#[derive(Component)]
+struct HudChainRoot;
+
+#[derive(Component)]
+struct HudChainText;
+
 #[derive(Component)]
 struct HudDefeatText;
 
@@ -162,6 +170,10 @@ pub struct HudAnim {
     pub last_wave: u32,
     /// 换波脉冲强度（1 → 0）。
     pub wave_pulse: f32,
+    /// 上一帧的连击数（用于检测"连击增加"的弹出脉冲）。
+    pub last_chain: u32,
+    /// 连击弹出的缩放脉冲（1 → 0）。
+    pub chain_pulse: f32,
 }
 
 #[derive(Component)]
@@ -256,6 +268,7 @@ fn setup_hud(mut commands: Commands) {
             spawn_defeat_toast(root);
             spawn_danger_overlay(root);
             spawn_enemy_casting(root);
+            spawn_chain(root);
         });
 }
 
@@ -593,6 +606,69 @@ fn spawn_defeat_toast(root: &mut ChildSpawnerCommands<'_>) {
         ));
     });
 }
+/// 连击数字文案（纯函数）。
+pub fn chain_text(count: u32) -> String {
+    format!("x{count}")
+}
+
+/// 连击颜色（纯函数）：2–4 金 → 5–9 橙 → 10+ 红（越打越燃）。
+pub fn chain_color(count: u32) -> Color {
+    match count {
+        0..=4 => Color::srgb(1.0, 0.84, 0.34),
+        5..=9 => Color::srgb(1.0, 0.62, 0.24),
+        _ => Color::srgb(1.0, 0.38, 0.28),
+    }
+}
+
+/// 连击弹出缩放（纯函数）：脉冲越大字号越大（刚接上时"跳"一下）。
+pub fn chain_scale(pulse: f32) -> f32 {
+    1.0 + 0.35 * pulse.clamp(0.0, 1.0)
+}
+
+/// 连击计数：≥2 才显示；每次增加弹一下（右侧 `CHAIN xN`）。
+fn update_chain(
+    real: Res<Time<Real>>,
+    combo: Option<Res<app_core::ComboState>>,
+    mut anim: ResMut<HudAnim>,
+    mut roots: Query<&mut Node, With<HudChainRoot>>,
+    mut texts: Query<(&mut Text, &mut TextColor, &mut TextFont), With<HudChainText>>,
+) {
+    let Some(combo) = combo else {
+        return;
+    };
+    // 连击增加 → 弹出脉冲。
+    if combo.count > anim.last_chain {
+        anim.chain_pulse = 1.0;
+    }
+    anim.last_chain = combo.count;
+    anim.chain_pulse = (anim.chain_pulse - 3.0 * real.delta_secs()).max(0.0);
+
+    let visible = combo.active();
+    for mut root in &mut roots {
+        let display = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    if !visible {
+        return;
+    }
+    let value = chain_text(combo.count);
+    let color = chain_color(combo.count);
+    let base = 34.0_f32;
+    let size = base * chain_scale(anim.chain_pulse);
+    for (mut text, mut text_color, mut font) in &mut texts {
+        set_text(&mut text, &value);
+        if text_color.0 != color {
+            text_color.0 = color;
+        }
+        font.font_size = FontSize::Px(size);
+    }
+}
 /// 敌方蓄力提示文案（纯函数）：0 → 空；1 → `1 ENEMY CASTING`；多 → `N ENEMIES CASTING`。
 pub fn enemy_casting_text(count: usize) -> String {
     match count {
@@ -680,6 +756,26 @@ fn spawn_enemy_casting(root: &mut ChildSpawnerCommands<'_>) {
     })
     .with_children(|wrap| {
         wrap.spawn((label(14.0, ORANGE, ""), HudEnemyCastingText));
+    });
+}
+/// 右侧中段：连击计数（`CHAIN x3`，无连击时隐藏）。
+fn spawn_chain(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            right: Val::Px(24.0),
+            top: Val::Percent(38.0),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(0.0),
+            display: Display::None,
+            ..default()
+        },
+        HudChainRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn(label(12.0, Color::srgba(1.0, 0.85, 0.35, 0.8), "CHAIN"));
+        wrap.spawn((label(34.0, GOLD, ""), HudChainText));
     });
 }
 /// 屏幕中央：CLEAR / DEFEATED（默认隐藏）。
@@ -1954,5 +2050,14 @@ mod tests {
         let urgent_b = enemy_casting_color(true, 0.1);
         assert_ne!(urgent_a, urgent_b, "紧急时应闪烁");
         assert!(urgent_a.to_srgba().red >= 0.99, "紧急色应偏红");
+    }
+
+    #[test]
+    fn chain_escalates_and_scales() {
+        assert_eq!(chain_text(3), "x3");
+        assert_ne!(chain_color(3), chain_color(7), "5+ 变色");
+        assert_ne!(chain_color(7), chain_color(12), "10+ 再变色");
+        assert!((chain_scale(0.0) - 1.0).abs() < 1e-3);
+        assert!(chain_scale(1.0) > 1.2, "弹出时应放大");
     }
 }
