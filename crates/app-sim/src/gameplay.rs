@@ -23,7 +23,7 @@ use spatial::{Footprint, TilePos, chebyshev};
 use crate::flow::PauseReasons;
 use crate::move_action::{expire_move_actions, spawn_move_actions};
 use app_core::display::{display_name, display_talent};
-use app_core::{ArenaState, CombatLog, Player, UnitDefeated};
+use app_core::{ArenaState, CombatLog, ComboState, Player, UnitDefeated};
 
 // ---------------------------------------------------------------------------
 // app 本地系统集（把"输入 → 移动/施法 → content 结算 → 观测"排成确定顺序）
@@ -117,6 +117,7 @@ pub struct GameplayPlugin;
 impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Selection>()
+            .init_resource::<ComboState>()
             .add_message::<UnitDefeated>()
             .add_message::<MoveRequest>()
             .add_message::<PlayerCastIntent>()
@@ -148,7 +149,7 @@ impl Plugin for GameplayPlugin {
             )
             .add_systems(
                 FixedUpdate,
-                (combat_log_system, handle_player_death).in_set(AppSet::Observe),
+                (combat_log_system, handle_player_death, track_combo).in_set(AppSet::Observe),
             );
     }
 }
@@ -433,6 +434,30 @@ fn handle_player_death(
                 hostile: false,
                 name: "PYROMANCER".to_string(),
             });
+        }
+    }
+}
+
+/// 连击计数：敌人受击累积连击（真实时间窗口 2s），HUD 画 `CHAIN xN`。
+///
+/// 只做表现层激励，**不改伤害/节奏**；Miss 不计数也不断连（空挥不该惩罚）。
+fn track_combo(
+    real: Res<Time<Real>>,
+    mut combo: ResMut<ComboState>,
+    mut applied: MessageReader<DamageApplied>,
+    hostiles: Query<&Faction>,
+) {
+    combo.tick(real.delta_secs());
+    for event in applied.read() {
+        if !event.hit || event.amount <= value::Milli::ZERO {
+            continue;
+        }
+        // 只在打敌人时计数（打自己/无阵营不连击）。
+        if hostiles
+            .get(event.target)
+            .is_ok_and(|faction| faction.is_hostile_to(Faction::Player))
+        {
+            combo.hit();
         }
     }
 }
