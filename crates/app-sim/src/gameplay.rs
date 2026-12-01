@@ -23,7 +23,7 @@ use spatial::{Footprint, TilePos, chebyshev};
 use crate::flow::PauseReasons;
 use crate::move_action::{expire_move_actions, spawn_move_actions};
 use app_core::display::{display_name, display_talent};
-use app_core::{ArenaState, CombatLog, ComboState, Player, UnitDefeated};
+use app_core::{ArenaState, BattleStats, CombatLog, ComboState, Player, UnitDefeated};
 
 // ---------------------------------------------------------------------------
 // app 本地系统集（把"输入 → 移动/施法 → content 结算 → 观测"排成确定顺序）
@@ -118,6 +118,7 @@ impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Selection>()
             .init_resource::<ComboState>()
+            .init_resource::<BattleStats>()
             .add_message::<UnitDefeated>()
             .add_message::<MoveRequest>()
             .add_message::<PlayerCastIntent>()
@@ -149,7 +150,13 @@ impl Plugin for GameplayPlugin {
             )
             .add_systems(
                 FixedUpdate,
-                (combat_log_system, handle_player_death, track_combo).in_set(AppSet::Observe),
+                (
+                    combat_log_system,
+                    handle_player_death,
+                    track_combo,
+                    track_battle_stats,
+                )
+                    .in_set(AppSet::Observe),
             );
     }
 }
@@ -459,5 +466,38 @@ fn track_combo(
         {
             combo.hit();
         }
+    }
+}
+
+/// 本局战斗统计（结算面板用）：对敌伤害 / 暴击 / 施法次数 / 最高连击。
+fn track_battle_stats(
+    mut stats: ResMut<BattleStats>,
+    combo: Res<ComboState>,
+    mut applied: MessageReader<DamageApplied>,
+    mut started: MessageReader<CastStarted>,
+    hostiles: Query<&Faction>,
+    players: Query<Entity, With<Player>>,
+) {
+    stats.best_chain = combo.best.max(stats.best_chain);
+    for event in applied.read() {
+        if !event.hit || event.amount <= value::Milli::ZERO {
+            continue;
+        }
+        if hostiles
+            .get(event.target)
+            .is_ok_and(|faction| faction.is_hostile_to(Faction::Player))
+        {
+            stats.damage_to_enemies = stats
+                .damage_to_enemies
+                .saturating_add(event.amount.to_int().max(0) as u32);
+            if event.crit {
+                stats.crits = stats.crits.saturating_add(1);
+            }
+        }
+    }
+    if let Ok(player) = players.single() {
+        stats.casts = stats
+            .casts
+            .saturating_add(started.read().filter(|event| event.actor == player).count() as u32);
     }
 }

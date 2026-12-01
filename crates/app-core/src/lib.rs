@@ -82,6 +82,26 @@ impl Default for ArenaState {
 /// 连击窗口（秒）：两次命中间隔超过它就断连。
 pub const COMBO_WINDOW_SECS: f32 = 2.0;
 
+/// 完美时机窗口（秒）：行动槽刚蓄满的这段时间内出手 = PERFECT。
+pub const PERFECT_WINDOW_SECS: f32 = 0.30;
+
+/// 完美时机（蓄满后立刻出手）→ HUD 弹 "PERFECT"（纯表现层激励）。
+#[derive(Message, Debug, Clone, Copy, Default)]
+pub struct PerfectTiming;
+
+/// 本局战斗统计（结算面板用；只统计对敌人的输出）。
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct BattleStats {
+    /// 对敌人造成的总伤害。
+    pub damage_to_enemies: u32,
+    /// 暴击次数。
+    pub crits: u32,
+    /// 玩家施法次数。
+    pub casts: u32,
+    /// 本局最高连击（由连击系统同步）。
+    pub best_chain: u32,
+}
+
 /// 连击状态（表现层激励；**不改变任何战斗数值**）。
 ///
 /// 由 `app-sim` 在敌人受击时维护，HUD 只读它画 `CHAIN xN`。
