@@ -385,7 +385,7 @@ fn build_report(app: &mut App, frames: u32) -> Report {
         .iter()
         .rev()
         .take(5)
-        .cloned()
+        .map(|line| line.text.clone())
         .collect::<Vec<_>>()
         .into_iter()
         .rev()

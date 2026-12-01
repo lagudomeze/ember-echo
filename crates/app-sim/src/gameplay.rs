@@ -276,7 +276,7 @@ fn player_cast_intent_system(
         }
 
         if best.is_none() && at.is_none() {
-            log.push("No target in range");
+            log.push(app_core::LogKind::Info, "No target in range");
             continue;
         }
 
@@ -374,14 +374,17 @@ fn combat_log_system(
     for event in applied.read() {
         let name = name_of(event.target);
         if !event.hit {
-            log.push(format!("{name} dodged the attack"));
+            log.push(app_core::LogKind::Info, format!("{name} dodged the attack"));
         } else if event.crit {
-            log.push(format!(
-                "CRIT! {name} takes {} damage",
-                event.amount.to_int()
-            ));
+            log.push(
+                app_core::LogKind::Crit,
+                format!("CRIT! {name} takes {} damage", event.amount.to_int()),
+            );
         } else if event.amount.to_int() > 0 {
-            log.push(format!("{name} takes {} damage", event.amount.to_int()));
+            log.push(
+                app_core::LogKind::Damage,
+                format!("{name} takes {} damage", event.amount.to_int()),
+            );
         }
     }
     for event in started.read() {
@@ -397,19 +400,22 @@ fn combat_log_system(
             .ok()
             .map(|parts| display_talent(parts.name(), parts.id()))
             .unwrap_or_else(|| "skill".to_string());
-        log.push(format!(
-            "{} starts casting [{talent}]",
-            name_of(event.actor)
-        ));
+        log.push(
+            app_core::LogKind::Info,
+            format!("{} starts casting [{talent}]", name_of(event.actor)),
+        );
     }
     for event in interrupted.read() {
-        log.push(format!(
-            "Interrupted: {} cast was stopped",
-            name_of(event.actor)
-        ));
+        log.push(
+            app_core::LogKind::Interrupt,
+            format!("Interrupted: {} cast was stopped", name_of(event.actor)),
+        );
     }
     for event in counters.read() {
-        log.push(format!("{} counterattacked", name_of(event.actor)));
+        log.push(
+            app_core::LogKind::Interrupt,
+            format!("{} counterattacked", name_of(event.actor)),
+        );
     }
 }
 
@@ -432,7 +438,10 @@ fn handle_player_death(
         }
         arena.failed = true;
         commands.entity(entity).insert(Dead);
-        log.push("You have fallen... M1 challenge failed");
+        log.push(
+            app_core::LogKind::System,
+            "You have fallen... M1 challenge failed",
+        );
         if let Ok(footprint) = footprints.get(entity) {
             defeated.write(UnitDefeated {
                 unit: entity,
