@@ -158,17 +158,48 @@ pub fn advance_combo(count: u32, best: u32, remaining: f32, hit: bool, dt: f32) 
     (state.count, state.best, state.remaining)
 }
 
+/// 战斗日志行的分类（HUD 用它上色/加标记；不影响玩法）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LogKind {
+    /// 普通信息（闪避、敌人起手、无目标等）。
+    #[default]
+    Info,
+    /// 普通受击伤害。
+    Damage,
+    /// 暴击。
+    Crit,
+    /// 击杀敌人。
+    Kill,
+    /// 打断 / 反制。
+    Interrupt,
+    /// 状态效果（预留：施加/到期/跳伤）。
+    Status,
+    /// 系统/流程提示（场景就绪、波次、加载完成）。
+    System,
+}
+
+/// 一条战斗日志。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LogLine {
+    pub kind: LogKind,
+    pub text: String,
+}
+
 /// 战斗日志（HUD 显示最近 N 条）。
 #[derive(Resource, Debug, Default)]
 pub struct CombatLog {
-    pub lines: VecDeque<String>,
+    pub lines: VecDeque<LogLine>,
 }
 
 impl CombatLog {
     pub const CAPACITY: usize = 8;
 
-    pub fn push(&mut self, line: impl Into<String>) {
-        self.lines.push_back(line.into());
+    /// 追加一行（带分类），超出容量丢最旧的。
+    pub fn push(&mut self, kind: LogKind, text: impl Into<String>) {
+        self.lines.push_back(LogLine {
+            kind,
+            text: text.into(),
+        });
         while self.lines.len() > Self::CAPACITY {
             self.lines.pop_front();
         }

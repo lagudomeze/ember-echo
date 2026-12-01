@@ -210,8 +210,14 @@ fn spawn_arena(
     state.wave = 1;
     tracker.wave1_started_at = Some(time.elapsed_secs());
     let bounds = format!("({},{})-({},{})", min.x, min.y, max.x, max.y);
-    log.push(format!("Scene ready: Forest Clearing, bounds {bounds}"));
-    log.push("Wave 1: 2 wolves enter the clearing");
+    log.push(
+        app_core::LogKind::System,
+        format!("Scene ready: Forest Clearing, bounds {bounds}"),
+    );
+    log.push(
+        app_core::LogKind::System,
+        "Wave 1: 2 wolves enter the clearing",
+    );
 }
 
 /// 波次推进：第 1 波清空（或超时）→ 第 2 波；两波清空 → CLEAR。
@@ -261,7 +267,10 @@ fn wave_progress(
             }
             tracker.wave2_spawned = true;
             state.wave = 2;
-            log.push("Wave 2: Goblin Archer and Shield Guard join");
+            log.push(
+                app_core::LogKind::System,
+                "Wave 2: Goblin Archer and Shield Guard join",
+            );
         }
         // 第 2 波刚生成时 Commands 还未落地，本帧不判 CLEAR。
         return;
@@ -269,7 +278,10 @@ fn wave_progress(
 
     if alive == 0 && !state.cleared {
         state.cleared = true;
-        log.push("CLEAR! The forest clearing is safe");
+        log.push(
+            app_core::LogKind::System,
+            "CLEAR! The forest clearing is safe",
+        );
     }
 }
 
@@ -294,7 +306,7 @@ fn check_scene_ready(
     });
     if player_loaded {
         ready.ready = true;
-        log.push("Character and talents loaded");
+        log.push(app_core::LogKind::System, "Character and talents loaded");
     }
 }
 
@@ -319,7 +331,7 @@ fn despawn_defeated_enemies(
             continue;
         }
         let name = name.map_or_else(|| "Enemy".to_string(), |name| display_name(name.as_str()));
-        log.push(format!("{name} defeated"));
+        log.push(app_core::LogKind::Kill, format!("{name} defeated"));
         // despawn 之前广播：渲染层要位置播死亡爆散，HUD 要播"击倒"提示。
         if let Ok(footprint) = footprints.get(entity) {
             defeated.write(app_core::UnitDefeated {
