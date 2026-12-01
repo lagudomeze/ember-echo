@@ -43,7 +43,7 @@ use content::loaders::effect_loader::EffectAsset;
 use content::loaders::talent_loader::TalentParts;
 use resource::PoolView;
 use spatial::{Footprint, chebyshev};
-use timeline::ExpiresAt;
+use timeline::{DecisionSlot, ExpiresAt};
 use value::Milli;
 
 use app_core::tile_to_world;
@@ -76,6 +76,7 @@ impl Plugin for HudPlugin {
                     update_enemy_casting,
                     update_chain,
                     update_perfect_toast,
+                    update_your_turn,
                     update_result_banner,
                     spawn_damage_texts,
                     update_floating_texts,
@@ -148,6 +149,13 @@ struct HudEnemyCastingText;
 /// 完美时机提示（`PERFECT`，短促弹出）。
 #[derive(Component)]
 struct HudPerfectRoot;
+
+/// "轮到你"提示（槽空暂停时出现，靠近技能栏）。
+#[derive(Component)]
+struct HudYourTurnRoot;
+
+#[derive(Component)]
+struct HudYourTurnText;
 
 #[derive(Component)]
 struct HudPerfectText;
@@ -285,6 +293,7 @@ fn setup_hud(mut commands: Commands) {
             spawn_enemy_casting(root);
             spawn_chain(root);
             spawn_perfect_toast(root);
+            spawn_your_turn(root);
         });
 }
 
@@ -772,6 +781,23 @@ fn spawn_enemy_casting(root: &mut ChildSpawnerCommands<'_>) {
     })
     .with_children(|wrap| {
         wrap.spawn((label(14.0, ORANGE, ""), HudEnemyCastingText));
+    });
+}
+/// 技能栏上方：`YOUR TURN`（槽空暂停 + 行动槽蓄满 = 轮到你决策）。
+fn spawn_your_turn(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: Val::Px(122.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            display: Display::None,
+            ..default()
+        },
+        HudYourTurnRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((label(22.0, GOLD, "YOUR TURN"), HudYourTurnText));
     });
 }
 /// 屏幕中央偏上：完美时机提示（`PERFECT`，蓄满后立刻出手时弹出）。
@@ -1563,6 +1589,48 @@ pub const DEFEAT_TOAST_SECS: f32 = 1.1;
 /// 换波脉冲的衰减速度（每秒）。
 pub const WAVE_PULSE_DECAY: f32 = 1.6;
 
+/// "轮到你"判定（纯函数）：逻辑时间暂停 + 玩家决策槽为空 + 行动槽已满。
+pub fn your_turn_visible(paused: bool, slot_empty: bool, gauge_ready: bool) -> bool {
+    paused && slot_empty && gauge_ready
+}
+
+/// "轮到你"的呼吸透明度（纯函数）：2.2Hz 呼吸，范围 0.45..1.0。
+pub fn your_turn_alpha(clock: f32) -> f32 {
+    let breath = (clock * 2.2 * std::f32::consts::TAU).sin() * 0.5 + 0.5;
+    0.45 + 0.55 * breath
+}
+
+/// 槽空暂停时在技能栏上方提示"轮到你"（半即时节奏的决策点）。
+fn update_your_turn(
+    real: Res<Time<Real>>,
+    virtual_time: Res<Time<Virtual>>,
+    players: Query<(Entity, Option<&DecisionSlot>, Option<&ActionGauge>), With<Player>>,
+    mut roots: Query<&mut Node, With<HudYourTurnRoot>>,
+    mut texts: Query<(&mut Text, &mut TextColor), With<HudYourTurnText>>,
+) {
+    let (visible, alpha) = players.single().map_or((false, 0.0), |(_, slot, gauge)| {
+        let slot_empty = slot.is_none_or(|slot| slot.is_empty());
+        let gauge_ready = gauge.is_none_or(|gauge| gauge.ready());
+        let visible = your_turn_visible(virtual_time.is_paused(), slot_empty, gauge_ready);
+        (visible, your_turn_alpha(real.elapsed_secs()))
+    });
+    for mut root in &mut roots {
+        let display = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    if !visible {
+        return;
+    }
+    for (_, mut color) in &mut texts {
+        color.0 = Color::srgba(1.0, 0.88, 0.42, alpha);
+    }
+}
 /// 完美时机提示总时长（秒）。
 pub const PERFECT_TOAST_SECS: f32 = 0.75;
 
@@ -2183,5 +2251,18 @@ mod tests {
             result_stats_text(67, 1, 16, 3),
             "DMG 67   CRITS 1   CASTS 16   BEST CHAIN x3"
         );
+    }
+
+    #[test]
+    fn your_turn_needs_all_three_conditions() {
+        assert!(your_turn_visible(true, true, true));
+        assert!(!your_turn_visible(false, true, true), "没暂停不算轮到你");
+        assert!(!your_turn_visible(true, false, true), "有行动在跑不算");
+        assert!(!your_turn_visible(true, true, false), "槽没满不算");
+        // 呼吸：不同相位透明度不同，但始终可见。
+        let a = your_turn_alpha(0.0);
+        let b = your_turn_alpha(0.12);
+        assert!(a > 0.4 && b > 0.4);
+        assert_ne!(a, b);
     }
 }
