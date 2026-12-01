@@ -7,7 +7,7 @@
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
-use contest::Falloff;
+use combat::contest::Falloff;
 use resource::PoolView;
 use spatial::{Footprint, TilePos, chebyshev};
 use value::{Factor, Milli};
@@ -268,7 +268,7 @@ pub fn resolve_target_hits(
         if !shape_contains(targeting.shape, center, pos) {
             continue;
         }
-        // 距离衰减走 `contest::Falloff`：没有衰减时按全额。
+        // 距离衰减走 `combat::contest::Falloff`：没有衰减时按全额。
         let multiplier = falloff.factor(chebyshev(center, pos)).to_ratio_f32();
         hits.push((candidate.entity, multiplier));
     }
@@ -336,7 +336,7 @@ fn shape_contains(shape: TargetShape, origin: TilePos, point: TilePos) -> bool {
 
 /// 环表衰减：`rings[0]` 是中心，超出表长沿用最后一环。
 ///
-/// 这是 `contest::Falloff` 的具体实现；形状（几环、每环多少）
+/// 这是 `combat::contest::Falloff` 的具体实现；形状（几环、每环多少）
 /// 以后可以随天赋数据下发，机制不变。
 #[derive(Debug, Clone, Copy)]
 pub struct Rings(pub &'static [Factor]);

@@ -8,7 +8,7 @@
 > - [`2026-11-13-Action实体化-批判性review.md`](../discussions/2026-11-13-Action实体化-批判性review.md)
 >   ——"定义 / 实例 / 执行"必须分层，执行载体要独立
 > - 现状代码：`combat-rules::combat::cast`（`CastState` 在施法者身上）、
->   `timeline::{Deadline, Due, DecisionSlot, SimFlow}`、`app-sim::flow::PauseReasons`
+>   `combat::time::{Deadline, Due, DecisionSlot, SimFlow}`、`app-sim::flow::PauseReasons`
 
 ## 1. 现状（M1 已实现的部分）
 

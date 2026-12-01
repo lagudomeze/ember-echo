@@ -155,7 +155,7 @@ impl MulAssign<Factor> for Milli {
 }
 
 impl AsRef<Milli> for Milli {
-    /// 让 `contest::Contest` / `contest::Potency` 的关联类型可以直接用 [`Milli`]。
+    /// 让 `combat::contest::Contest` / `combat::contest::Potency` 的关联类型可以直接用 [`Milli`]。
     fn as_ref(&self) -> &Milli {
         self
     }

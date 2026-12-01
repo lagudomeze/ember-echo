@@ -14,9 +14,9 @@
 | 指标 | 值 | 怎么得到的 |
 |---|---|---|
 | 快照 commit | 见 `git log --oneline -1` | `git rev-parse --short HEAD` |
-| 工作区测试 | 最近一次全量测量 **350 passed / 0 failed / 2 ignored**（2026-12-01，战斗日志分色后） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
+| 工作区测试 | 最近一次全量测量 **347 passed / 0 failed / 2 ignored**（2026-12-01，`timeline`/`contest` 并入 `combat` 后） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
 | 内容配置 | 87 个 `.scn.json`（9 个领域 + 片段） | `data/**/*.scn.json` |
-| 代码规模 | 机制层 8 个 + 领域层 8 个 + 表现层 6 个 = 22 个工作区 crate（另 2 个验证 crate） | `Get-ChildItem crates/*/src -Recurse` |
+| 代码规模 | 机制层 6 个 + 领域层 8 个 + 表现层 6 个 = 20 个工作区 crate（另 2 个验证 crate） | `Get-ChildItem crates/*/src -Recurse` |
 | 可玩切片 | 窗口 + headless 两种模式：连续推进（`interrupts=2 paused_frames=10`）与半即时 `--stg`（行动槽节奏：`paused_frames=10 decisions=9 casts_started=1 damage_events=1`） | `cargo run -p app -- --headless --frames 600 [--stg]` |
 | CI | fmt + clippy `-D warnings` + test | `.github/workflows/ci.yml` |
 
@@ -36,8 +36,8 @@
 | 数值底座（定点 `Milli`/倍率 `Factor`/修正/`Accumulator`） | ✅ | `value` / `adjust` / `recompute` |
 | 六主属性 → 九派生（数据只写输入） | ✅ | `combat::{stats,derived}` + `Final<T>` 直读（无快照缓存） |
 | 资源池（HP/MP/精力，派生上限 + 自动截断） | ✅ | `resource` + `combat::pools`（content 只做接线） |
-| 绝对时刻调度（`Deadline` / `ExpiresAt` / 冷却） | ✅ | `timeline` |
-| 判定原语（概率 / 对抗 / 强度 / 时长 / 衰减） | ✅ | `contest` + `rng` |
+| 绝对时刻调度（`Deadline` / `ExpiresAt` / 冷却） | ✅ | `combat::time`（原 `timeline`） |
+| 判定原语（概率 / 对抗 / 强度 / 衰减） | ✅ | `combat::contest`（原 `contest`）+ `rng` |
 | 天赋 / 状态 / 投射物 / 施法相位 | ✅ | `content/combat/*`（待 P2 拆成 `combat-rules`） |
 | 配置化内容层（9 领域 loader + 私有 enum） | ✅ | `content/loaders/*`、`data/**` |
 | 可玩切片（森林空地 + 4 单位 + 反应窗口 + HUD） | ✅ | `app` + `content` |
@@ -141,7 +141,8 @@
 
 1. **scene 组合方案**：Bevy 原生 `Scene` / `bsn!` 组合；`data/` + loader 只作为内容输入之一；
 2. **小 crate 的切法**：三层 + 领域内按概念切——机制层（`value` / `adjust` / `recompute` /
-   `resource` / `rng` / `spatial` / `timeline` / `contest`）→ 领域层（`combat` / `combat-rules` /
+   `resource` / `rng` / `spatial`；时间/对抗原语在 `combat::time` / `combat::contest`）
+   → 领域层（`combat` / `combat-rules` /
    `voxel` / `crafting` / `content-data` / `content` 组合根）→ 表现层（`app-render` / `app-hud` /
    `app-input` / `app-ai` / `app-scene` / `app` 组合根）；
 3. **`data/` 去向**：保留，内容仍数据驱动；
@@ -160,7 +161,9 @@
 
 - [x] `spatial`：`prototype::spatial` 平移，`combat` 的 v0 占位 `TilePos` 改用 re-export
 - [x] `timeline`：合并 `prototype::{time,action}` 与 `combat::time` 的绝对时刻/决策槽
-- [x] `contest`：差值 → 概率/倍率/时长/衰减（`Contest` / `Potency` / `ScaledDuration` / `Falloff`）
+      （2026-12-01 按"战斗基础"口径并入 `combat::time`）
+- [x] `contest`：差值 → 概率/倍率/时长/衰减（`Contest` / `Potency` / `Falloff`）
+      （2026-12-01 并入 `combat::contest`，`ScaledDuration` 无消费者已删除）
 - [x] `rng`：随机源/骰子/概率
 - [x] `content` / `app` 改为直接依赖机制层小 crate；**`prototype` 已删除**
 - **出口**：✅ `cargo test --workspace` 全绿，旧机制层无独立实现
@@ -174,7 +177,7 @@
 
 ### P2 · 战斗规则收口（进行中）
 
-- [x] 命中/豁免/时长/衰减切到 `contest`；随机源切到 `rng`
+- [x] 命中/豁免/时长/衰减切到 `combat::contest`；随机源切到 `rng`
 - [x] 伤害/效果/天赋/投射物的金额管线切到 `Milli`：
       `DamageEvent` / `DamageApplied` / `DamageOutcome` / `damage_stages` 全程定点，
       阶段之间不再取整（落地直接扣 `Milli` 池；`to_int()` 只用于显示/阈值）
@@ -187,7 +190,7 @@
 - [x] 暂停原因统一：`PauseReasons { user, pc_slot_empty, threat }` + `apply_pause`
       单点 pause/unpause；用户暂停、反制窗口、决策槽不再互相覆盖（5 个单测）
 - [x] 反制窗口并入同一套时间线：`ReactWindow.expires_at` 改绝对 `Duration`，
-      到期交给 `timeline::ExpiresAt` + `expire_deadlines`（与效果/投射物同机制）
+      到期交给 `combat::time::ExpiresAt` + `expire_deadlines`（与效果/投射物同机制）
 - [x] **action 实体化 S1/S2/S4**：执行从施法者身上的 `CastState` 升格为 action 实体
       （`ActionOf` 关系 + `CastState` + `Deadline`）；中断/反应/投射物/伤害打断全部改查
       `ActionOf`，结束/打断即 despawn；HUD/渲染/AI 改读 action 关系
@@ -260,6 +263,7 @@
 | 2026-11-18 | **方向订正**：确认 `content`/`prototype`/`app` 均为旧实现、准备重写拆小；配置化非必选（`bsn!` 可直接组合）；属性个数属内容决定。见 [重建方向](discussions/2026-11-18-重建方向-旧crate与scene组合.md) |
 | 2026-11-30 | 合并 origin 全部分支（docs-goal-roadmap / rust-style-guide / test-iso-map）；拍板 [D33 crate 地图](discussions/2026-11-30-新crate地图与迁移计划.md) |
 | 2026-11-30 | **P0 完成**：新增 `spatial` / `timeline` / `contest`，随机源收口到 `rng`；`prototype` crate 删除 |
+| 2026-12-01 | **机制层收口**：`timeline` / `contest` 并入 `combat`（`combat::time` / `combat::contest`），机制层 8 → 6 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

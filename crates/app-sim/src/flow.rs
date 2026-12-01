@@ -18,7 +18,7 @@
 //! 恒为 `false`（连续推进语义）。
 
 use bevy::prelude::*;
-use timeline::{DecisionSlot, SimFlow};
+use combat::time::{DecisionSlot, SimFlow};
 
 use crate::gameplay::AppSet;
 
@@ -101,7 +101,7 @@ pub(crate) fn apply_pause(
 #[cfg(test)]
 mod tests {
     use bevy::prelude::*;
-    use timeline::{DecisionSlot, SimFlow};
+    use combat::time::{DecisionSlot, SimFlow};
 
     use super::{PauseReasons, SimFlowPlugin};
 

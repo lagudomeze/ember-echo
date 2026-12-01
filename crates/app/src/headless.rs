@@ -15,13 +15,13 @@ use bevy::prelude::*;
 use bevy::scene::ScenePlugin;
 use bevy::time::{Fixed, TimeUpdateStrategy};
 use combat::Health;
+use combat::time::DecisionSlot;
 use content::ContentPlugin;
 use content::combat::cast::{CastInterrupted, CastStarted};
 use content::combat::react::{ReactChoice, ReactWindow};
 use content::combat::systems::DamageApplied;
 use resource::PoolView;
 use spatial::{Footprint, TilePos, chebyshev};
-use timeline::DecisionSlot;
 use voxel::query::VoxelWorld;
 
 use crate::ai::next_path_step;

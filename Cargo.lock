@@ -272,7 +272,6 @@ dependencies = [
  "content",
  "resource",
  "spatial",
- "timeline",
  "voxel",
 ]
 
@@ -295,7 +294,6 @@ dependencies = [
  "content",
  "resource",
  "spatial",
- "timeline",
  "value",
 ]
 
@@ -328,7 +326,6 @@ dependencies = [
  "resource",
  "rng",
  "spatial",
- "timeline",
  "value",
  "voxel",
 ]
@@ -2353,7 +2350,6 @@ dependencies = [
  "serde",
  "serde_json",
  "spatial",
- "timeline",
  "value",
 ]
 
@@ -2366,14 +2362,12 @@ dependencies = [
  "combat",
  "content-asset",
  "content-data",
- "contest",
  "recompute",
  "resource",
  "rng",
  "serde",
  "spatial",
  "talent",
- "timeline",
  "value",
  "voxel",
 ]
@@ -2453,7 +2447,6 @@ dependencies = [
  "combat-rules",
  "content-asset",
  "content-data",
- "contest",
  "crafting",
  "recompute",
  "resource",
@@ -2462,7 +2455,6 @@ dependencies = [
  "serde_json",
  "spatial",
  "talent",
- "timeline",
  "value",
  "voxel",
 ]
@@ -2484,17 +2476,6 @@ dependencies = [
  "content-asset",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "contest"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_time",
- "rng",
- "timeline",
- "value",
 ]
 
 [[package]]
@@ -5718,14 +5699,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_regex",
-]
-
-[[package]]
-name = "timeline"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_time",
 ]
 
 [[package]]

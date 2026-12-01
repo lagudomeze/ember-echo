@@ -19,9 +19,9 @@
   [`docs/discussions/2026-11-30-新crate地图与迁移计划.md`](docs/discussions/2026-11-30-新crate地图与迁移计划.md)。
 - **当前状态（2026-11-30，D33 P0–P5 拆包完成）**：`prototype` 已删除，旧 `content` / `app` 已按
   D33 全部拆成小 crate；两个组合根只剩装配职责：
-  - 机制层（8 个）：`value` / `adjust` / `recompute` / `resource` / `rng` / `spatial` /
-    `timeline` / `contest`；
-  - 领域层：`combat`（属性/池/动作/Effect trait 家族）、`combat-rules`（战斗规则运行时）、
+  - 机制层（6 个）：`value` / `adjust` / `recompute` / `resource` / `rng` / `spatial`；
+  - 领域层：`combat`（属性/池/动作/Effect trait 家族 + 时间原语 `time` + 对抗公式 `contest`）、
+    `combat-rules`（战斗规则运行时）、
     `talent`（天赋 schema + 组件 + loader）、`content-data`（纯 schema + loader）、
     `content-asset`（JSON/组合工具）、`voxel`、`crafting`；
   - 表现层：`app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`；
@@ -33,7 +33,7 @@
   （`git push origin --delete <branch>`）、`git fetch --prune` 清 tracking ref，
   并移除对应 worktree；本地只保留 `main`、M2 参考 `backup/combat-v0-slice-b32e0fc`
   与明确要留的 WIP 分支。
-- **机制层小 crate 里有的直接用**；不够就改小 crate，不许在业务层另写一份。
+- **机制层 / 领域基础 crate 里有的直接用**（时间原语在 `combat::time`、对抗公式在 `combat::contest`）；不够就改小 crate，不许在业务层另写一份。
   新逻辑不再有 `prototype` 这个落点（已删除），旧文档里提到它的地方按历史口径读。
 - 数据驱动：数值与内容写在 `data/**.scn.json`，Rust 里只写规则与结构；配置是**内容输入**，
   不是架构核心（组合用 `Scene` / `bsn!`）。
@@ -133,7 +133,7 @@ cargo test --workspace
 1. **会 panic 吗**：`unwrap` / 索引 / `single()` / 资产缺失。
 2. **会静默错吗**：系统顺序、`Commands` 延迟、查询冲突、配置字段没有消费者（工程约束 §4）。
 3. **概念重复了吗**：机制层小 crate（`value` / `adjust` / `recompute` / `resource` / `rng` /
-   `spatial` / `timeline` / `contest`）里有没有现成机制；`prototype` 只作参考，不是新代码的落点。
+   `spatial`）与领域基础 crate（`combat` 的 `time` / `contest` 模块）里有没有现成机制；`prototype` 只作参考，不是新代码的落点。
 4. **数据写进代码了吗**：数值应在 `data/`，派生值不应手写。
 5. **借用是否过度**：多余的 `clone`、`&String`、`Rc<RefCell<_>>`。
 6. **文档与测试**：新行为有断言，公共项有 `///`，失败模式写进 `# Errors`。

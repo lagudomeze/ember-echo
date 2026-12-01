@@ -39,9 +39,9 @@ use crate::loaders::npc_loader::NpcSceneLoader;
 use crate::loaders::object_loader::{ObjectAsset, ObjectLoader};
 use crate::loaders::talent_loader::TalentLoader;
 use crate::loaders::variant_loader::{VariantAsset, VariantLoader};
+use combat::time::expire_deadlines;
+use combat::time::{Due, collect_due};
 use rng::Random;
-use timeline::expire_deadlines;
-use timeline::{Due, collect_due};
 use voxel::VoxelPlugin;
 
 /// 配置化内容层插件。

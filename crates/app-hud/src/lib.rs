@@ -31,6 +31,7 @@ use bevy::time::Fixed;
 
 use combat::Health;
 use combat::Mana;
+use combat::time::{DecisionSlot, ExpiresAt};
 use content::action::ActionOf;
 use content::combat::cast::{CastPhase, CastState};
 use content::combat::react::ReactWindow;
@@ -43,7 +44,6 @@ use content::loaders::effect_loader::EffectAsset;
 use content::loaders::talent_loader::TalentParts;
 use resource::PoolView;
 use spatial::{Footprint, chebyshev};
-use timeline::{DecisionSlot, ExpiresAt};
 use value::Milli;
 
 use app_core::tile_to_world;

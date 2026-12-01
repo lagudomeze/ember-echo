@@ -15,13 +15,11 @@ adjust = { path = "../adjust" }
 combat = { path = "../combat" }
 content-asset = { path = "../content-asset" }
 content-data = { path = "../content-data" }
-contest = { path = "../contest" }
 recompute = { path = "../recompute" }
 resource = { path = "../resource" }
 rng = { path = "../rng" }
 spatial = { path = "../spatial" }
 talent = { path = "../talent" }
-timeline = { path = "../timeline" }
 value = { path = "../value" }
 voxel = { path = "../voxel" }
 

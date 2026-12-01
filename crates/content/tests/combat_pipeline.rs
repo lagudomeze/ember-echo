@@ -699,13 +699,13 @@ fn projectile_aoe_skips_self_and_allies_but_hits_hostile_and_neutral() {
 }
 
 // ---------------------------------------------------------------------------
-// 距离衰减：走 `contest::Falloff`
+// 距离衰减：走 `combat::contest::Falloff`
 // ---------------------------------------------------------------------------
 
 #[test]
 fn default_rings_fall_off_by_distance() {
+    use combat::contest::Falloff;
     use content::combat::projectile::{DEFAULT_RINGS, Rings};
-    use contest::Falloff;
 
     // 中心全额，其余 50%，超出表长沿用最后一环。
     assert_eq!(DEFAULT_RINGS.factor(0), Factor::ONE);

@@ -6,18 +6,21 @@
 //! - [`action`]：动作槽 `Action`、目标意图 `Targeting`、动作完成消息；
 //! - [`effect`]：`Effect` trait（关联触发消息 + `ctx`）+ 具体效果（伤害…）。
 //!
-//! 机制复用：概率/随机源在 [`rng`]，空间在 [`spatial`]，绝对时刻与到期在 [`timeline`]；
-//! 本 crate 只重新导出，不重复定义。
+//! 机制复用：概率/随机源在 [`rng`]，空间在 [`spatial`]；绝对时刻/到期与对抗判定
+//! 曾是两个独立机制 crate（`timeline` / `contest`），按"战斗基础"口径并入本 crate：
+//! [`time`]（调度/到期/决策槽）与 [`contest`]（差值 → 概率/倍率/时长/衰减）。
 //!
 //! 测试布局：纯逻辑单测留在各模块 `#[cfg(test)]`；需要 App / 资产 / scene 的
 //! 集成测试放 `tests/`，共享夹具在 `tests/common/mod.rs`。
 
 mod action;
+pub mod contest;
 mod derived;
 mod effect;
 mod health;
 mod pools;
 mod stats;
+pub mod time;
 
 pub use action::{Action, ActionTriggered, MIN_WINDUP, Targeting, finish_action_system};
 pub use derived::{
@@ -40,4 +43,4 @@ pub use stats::{
     Constitution, Cunning, Dexterity, Level, Magic, Stat, StatTag, Stats, StatsProps, StatsView,
     StatsViewItem, Strength, Willpower, add_stats_systems, stats_systems,
 };
-pub use timeline::{Deadline, DeadlineView, ReadyAt, ReadyAtView};
+pub use time::{Deadline, DeadlineView, ReadyAt, ReadyAtView};

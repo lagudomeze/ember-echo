@@ -15,7 +15,7 @@
 //! 效果变体家族（None / DoT / HoT / StatModifier / Control）现已全部有运行时解释。
 
 use bevy::asset::Handle;
-use contest::Potency;
+use combat::contest::Potency;
 use value::{Factor, Milli};
 
 use crate::effects::StackRule;
@@ -110,7 +110,7 @@ pub fn tick_event(
 // 强度对抗
 // ---------------------------------------------------------------------------
 
-/// 效果豁免：`Power` vs `Save`（`contest::Potency` 的具体规则）。
+/// 效果豁免：`Power` vs `Save`（`combat::contest::Potency` 的具体规则）。
 ///
 /// 倍率 = 1.0 + (强度 − 豁免) × 1%，夹在 `0..=2.5`；`0` 表示完全抵抗。
 pub struct SaveCheck;
