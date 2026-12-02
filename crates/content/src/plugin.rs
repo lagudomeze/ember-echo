@@ -129,7 +129,9 @@ impl Plugin for ContentPlugin {
             .add_message::<DamageApplied>()
             .add_message::<ApplyEffect>()
             .add_message::<ProjectileImpact>()
-            .add_message::<combat_rules::skill::Effect>();
+            .add_message::<combat_rules::skill::Effect>()
+            .add_message::<combat_rules::skill::ProcessStarted>()
+            .add_message::<combat_rules::skill::ProcessFinished>();
 
         // 4. 固定步长系统链（顺序显式；`Messages` 清理由 App 的 First 调度负责）。
         app.configure_sets(

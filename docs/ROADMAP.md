@@ -270,8 +270,8 @@
   （半季时制 + Effect/Process/Trigger 三层 + 组合器 + 五款游戏机制映射 + 10 个技能拆分）
 - 现状映射与落地切片见该文档 §十二：
   - **S1** 统一 Effect 层（`combat::effect` v0 与 `combat-rules::effect_runtime` 收口）
-  - **S2** `Process` trait + `Scheduler`（action/投射物统一生命周期）
-  - **S3** `Trigger` + `EventBus`（DirectOnly / OncePerTarget / ICD / ChainDepth）
+  - **S2 ✅** `Process` 生命周期事件（Cast/Move/Projectile 起止 + interrupted）
+  - **S3 ⬜ 下一步** `Trigger` + `EventBus`（DirectOnly / OncePerTarget / ICD / ChainDepth）
   - **S4** Effect 组合器 + JSON 执行树（火球改造）
   - **S5** 冲锋 / 猛踹（`ChargeProcess` / `KnockbackProcess` + 碰撞事件）
   - **S6** 九命（`OnLethalDamage` 拦截）、造水+电击（Surface / 元素反应）
@@ -328,6 +328,7 @@
 | 2026-12-02 | **技能系统 S1**：`combat-rules::skill::Effect` + `settle_effects` 统一结算入口；349 tests 全绿 |
 | 2026-12-02 | **HD 角色**：3wizard 图集接入玩家（三态 + 8 方向）；地图/角色资产迁入 `data/`；352 tests 全绿 |
 | 2026-12-02 | **场景数据化 + 岛图**：`data/scenes/` + `--map`；Tiled 岛图转体素接入；358 tests 全绿 |
+| 2026-12-02 | **技能系统 S2**：`skill::process` 统一 Process 起止事件（Cast/Move/Projectile）；362 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

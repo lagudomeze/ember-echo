@@ -23,6 +23,7 @@ use combat::time::Deadline;
 use combat_rules::action::ActionOf;
 use combat_rules::components::Facing;
 use combat_rules::effects::Frozen;
+use combat_rules::skill::{ProcessFinished, ProcessKind, ProcessStarted};
 use spatial::{Footprint, TilePos};
 use voxel::query::VoxelWorld;
 
@@ -53,6 +54,7 @@ pub fn spawn_move_actions(
     world: Option<Res<VoxelWorld>>,
     bounds: Option<Res<ArenaBounds>>,
     mut commands: Commands,
+    mut process_started: MessageWriter<ProcessStarted>,
 ) {
     if requests.is_empty() {
         return;
@@ -118,11 +120,14 @@ pub fn spawn_move_actions(
             // 正在施法（或其他非移动 action）：移动请求被拒绝。
             Some(_) => continue,
             None => {
-                commands.spawn((
-                    ActionOf(entity),
-                    MoveStep { from, to: target },
-                    Deadline::after(now, duration),
-                ));
+                let action = commands
+                    .spawn((
+                        ActionOf(entity),
+                        MoveStep { from, to: target },
+                        Deadline::after(now, duration),
+                    ))
+                    .id();
+                process_started.write(ProcessStarted::movement(entity, action));
             }
         }
 
@@ -138,12 +143,18 @@ pub fn spawn_move_actions(
 /// 到期回收移动 action：`ends_at` 之后 despawn（角色恢复可决策）。
 pub fn expire_move_actions(
     time: Res<Time<Fixed>>,
-    actions: Query<(Entity, &MoveStep, &Deadline)>,
+    actions: Query<(Entity, &ActionOf, &MoveStep, &Deadline)>,
     mut commands: Commands,
+    mut process_finished: MessageWriter<ProcessFinished>,
 ) {
     let now = time.elapsed();
-    for (entity, _, deadline) in &actions {
+    for (entity, action_of, _, deadline) in &actions {
         if now >= deadline.at {
+            process_finished.write(ProcessFinished::finished(
+                action_of.0,
+                entity,
+                ProcessKind::Move,
+            ));
             commands.entity(entity).despawn();
         }
     }
@@ -155,6 +166,7 @@ mod tests {
     use combat::time::Deadline;
     use combat_rules::action::ActionOf;
     use combat_rules::effects::Frozen;
+    use combat_rules::skill::{ProcessFinished, ProcessStarted};
     use spatial::{Footprint, TilePos};
 
     use bevy::time::TimeUpdateStrategy;
@@ -171,6 +183,8 @@ mod tests {
             1.0 / 60.0,
         )));
         app.add_message::<MoveRequest>();
+        app.add_message::<ProcessStarted>();
+        app.add_message::<ProcessFinished>();
         app.add_systems(
             FixedUpdate,
             (spawn_move_actions, expire_move_actions).chain(),
@@ -274,5 +288,38 @@ mod tests {
             action_of(&mut app, owner).is_none(),
             "冻结中不应生成移动 action"
         );
+    }
+
+    #[test]
+    fn move_emits_process_started_and_finished() {
+        let mut app = app_with_movers();
+        let owner = player(&mut app);
+        app.update();
+        app.world_mut().write_message(MoveRequest {
+            actor: owner,
+            dir: TilePos::new(1, 0),
+        });
+        app.update();
+        let started: Vec<ProcessStarted> = app
+            .world_mut()
+            .resource_mut::<Messages<ProcessStarted>>()
+            .drain()
+            .collect();
+        assert_eq!(started.len(), 1, "一次移动应发一条 ProcessStarted");
+        assert_eq!(started[0].kind, combat_rules::skill::ProcessKind::Move);
+        assert_eq!(started[0].actor, owner);
+
+        // 推进超过 MOVE_ACTION_SECS → 自然结束，发 interrupted=false。
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(MOVE_ACTION_SECS) + Duration::from_millis(20));
+        app.update();
+        let finished: Vec<ProcessFinished> = app
+            .world_mut()
+            .resource_mut::<Messages<ProcessFinished>>()
+            .drain()
+            .collect();
+        assert_eq!(finished.len(), 1, "到期应发一条 ProcessFinished");
+        assert!(!finished[0].interrupted, "移动到期是自然结束");
     }
 }

@@ -107,11 +107,17 @@ pub fn projectile_system(
     factions: Query<&Faction>,
     mut effects: MessageWriter<crate::skill::Effect>,
     mut impacts: MessageWriter<ProjectileImpact>,
+    mut process_finished: MessageWriter<crate::skill::ProcessFinished>,
 ) {
     let dt = time.delta_secs();
     for (entity, mut projectile) in &mut projectiles {
         let Some(parts) = talents.get(projectile.talent).ok() else {
-            // 实例参数尚未就绪/实例已被移除：投射物没有参数可结算，直接清理。
+            // 实例参数尚未就绪/实例已被移除：投射物没有参数可结算，直接清理（中止）。
+            process_finished.write(crate::skill::ProcessFinished::interrupted(
+                projectile.source,
+                entity,
+                crate::skill::ProcessKind::Projectile,
+            ));
             commands.entity(entity).despawn();
             continue;
         };
@@ -203,6 +209,11 @@ pub fn projectile_system(
                 ));
             }
         }
+        process_finished.write(crate::skill::ProcessFinished::finished(
+            projectile.source,
+            entity,
+            crate::skill::ProcessKind::Projectile,
+        ));
         impacts.write(ProjectileImpact {
             source: projectile.source,
             pos: projectile.to,

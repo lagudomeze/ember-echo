@@ -140,10 +140,16 @@ pub enum ContentSet {
 // ---------------------------------------------------------------------------
 
 /// 校验并开始施法。
-#[expect(
-    clippy::too_many_arguments,
-    reason = "施法校验要同时读天赋实例/位置/两个资源池，参数显式展开便于核对先后顺序"
-)]
+/// `cast_start_system` 的只读查询组。
+///
+/// Bevy 单系统最多 16 个参数；这里把三个同类只读查询打包（不是为复用，是被框架限制逼的）。
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct CastStartReads<'w, 's> {
+    actions: Query<'w, 's, &'static ActionOf>,
+    frozen: Query<'w, 's, (), With<Frozen>>,
+    footprints: Query<'w, 's, &'static Footprint>,
+}
+
 pub fn cast_start_system(
     time: Res<Time<Fixed>>,
     mut commands: Commands,
@@ -153,14 +159,13 @@ pub fn cast_start_system(
     levels: Query<&TalentLevel>,
     cooldowns: Query<&CooldownRemaining>,
     owners: Query<&TalentOf>,
-    actions: Query<&ActionOf>,
-    frozen: Query<(), With<Frozen>>,
-    footprints: Query<&Footprint>,
+    reads: CastStartReads,
     variants: Res<Assets<VariantAsset>>,
     effects: Query<&Effects>,
     instances: Query<&EffectInstance>,
     mut manas: Query<PoolMut<Mana>>,
     mut staminas: Query<PoolMut<Stamina>>,
+    mut process_started: MessageWriter<crate::skill::ProcessStarted>,
 ) {
     for request in requests.read() {
         // 实例必须属于施法者：消息只带实例实体，所有权在这里校验。
@@ -168,10 +173,14 @@ pub fn cast_start_system(
             continue;
         }
         // 冻结/控制中：不能开始新的 action（已在进行中的 action 不在此中断）。
-        if frozen.contains(request.actor) {
+        if reads.frozen.contains(request.actor) {
             continue;
         }
-        if actions.iter().any(|action_of| action_of.0 == request.actor) {
+        if reads
+            .actions
+            .iter()
+            .any(|action_of| action_of.0 == request.actor)
+        {
             continue;
         }
         if cooldowns
@@ -191,11 +200,12 @@ pub fn cast_start_system(
         }
         // 权威侧距离校验：表现层/AI 的射程只是意图过滤，最终以定义实体为准。
         // 缺 `Footprint`（无头测试/木桩）时无法度量，保持不拦截以向后兼容。
-        if let Ok(caster_footprint) = footprints.get(request.actor) {
+        if let Ok(caster_footprint) = reads.footprints.get(request.actor) {
             let destination = request
                 .target
                 .and_then(|target| {
-                    footprints
+                    reads
+                        .footprints
                         .get(target)
                         .ok()
                         .map(|footprint| footprint.origin)
@@ -255,7 +265,10 @@ pub fn cast_start_system(
         // 第一个到点事件是前摇结束；之后每个相位结束都会改写这个 `Deadline`。
         // 执行落到独立 action 实体（M2 S1）：角色身上不再挂 `CastState`。
         let windup_end = now.saturating_add(state.windup);
-        commands.spawn((ActionOf(request.actor), state, Deadline::at(windup_end)));
+        let action = commands
+            .spawn((ActionOf(request.actor), state, Deadline::at(windup_end)))
+            .id();
+        process_started.write(crate::skill::ProcessStarted::cast(request.actor, action));
         started.write(CastStarted {
             actor: request.actor,
             talent: request.talent,
@@ -395,6 +408,7 @@ pub fn cast_tick_system(
     mut commands: Commands,
     mut activated: MessageWriter<CastActivated>,
     mut finished: MessageWriter<CastFinished>,
+    mut process_finished: MessageWriter<crate::skill::ProcessFinished>,
 ) {
     let now = time.elapsed();
     for (_, entity) in &due.deadlines {
@@ -437,7 +451,14 @@ pub fn cast_tick_system(
                     if now < cast.ends_at {
                         Some(cast.ends_at)
                     } else {
-                        finish_cast(&mut cast, &mut commands, *entity, actor, &mut finished);
+                        finish_cast(
+                            &mut cast,
+                            &mut commands,
+                            *entity,
+                            actor,
+                            &mut finished,
+                            &mut process_finished,
+                        );
                         break;
                     }
                 }
@@ -458,12 +479,18 @@ fn finish_cast(
     action: Entity,
     actor: Entity,
     finished: &mut MessageWriter<CastFinished>,
+    process_finished: &mut MessageWriter<crate::skill::ProcessFinished>,
 ) {
     cast.phase = CastPhase::Idle;
     cast.interruptible = false;
     if let Some(talent) = cast.talent.take() {
         finished.write(CastFinished { actor, talent });
     }
+    process_finished.write(crate::skill::ProcessFinished::finished(
+        actor,
+        action,
+        crate::skill::ProcessKind::Cast,
+    ));
     commands.entity(action).despawn();
 }
 
@@ -488,6 +515,7 @@ pub fn talent_effect_system(
     casters: Query<DerivedView>,
     targets: Query<(Entity, PoolView<Health>, Option<&Faction>)>,
     mut effects: MessageWriter<crate::skill::Effect>,
+    mut process_started: MessageWriter<crate::skill::ProcessStarted>,
 ) {
     for event in activated.read() {
         // 实例参数未就绪（或已被移除）：本次生效帧没有参数，跳过。
@@ -567,7 +595,7 @@ pub fn talent_effect_system(
                         .and_then(|target| footprints.get(target).ok().map(|f| f.origin))
                 })
                 .unwrap_or(from);
-            spawn_projectile(
+            let projectile = spawn_projectile(
                 &mut commands,
                 event.actor,
                 event.talent,
@@ -578,6 +606,10 @@ pub fn talent_effect_system(
                 event.target,
                 event.variant.clone(),
             );
+            process_started.write(crate::skill::ProcessStarted::projectile(
+                event.actor,
+                projectile,
+            ));
             continue;
         }
 
@@ -1305,6 +1337,12 @@ pub fn build_world() -> World {
     bevy::ecs::message::MessageRegistry::register_message::<ApplyEffect>(&mut world);
     bevy::ecs::message::MessageRegistry::register_message::<ProjectileImpact>(&mut world);
     bevy::ecs::message::MessageRegistry::register_message::<crate::skill::Effect>(&mut world);
+    bevy::ecs::message::MessageRegistry::register_message::<crate::skill::ProcessStarted>(
+        &mut world,
+    );
+    bevy::ecs::message::MessageRegistry::register_message::<crate::skill::ProcessFinished>(
+        &mut world,
+    );
     world
 }
 

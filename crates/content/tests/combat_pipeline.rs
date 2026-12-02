@@ -17,6 +17,7 @@ use combat_rules::combat::systems::{
 };
 use combat_rules::combat::talent_instance::spawn_talent_instance;
 use combat_rules::components::{CombatStats, DamageReduction, Faction, Penetrations, Resistances};
+use combat_rules::skill::{ProcessFinished, ProcessKind, ProcessStarted};
 use combat_rules::vitals::{Health, fixed_health};
 use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use recompute::Final;
@@ -85,6 +86,13 @@ fn defense_profile(armor: i32, hardiness: f32) -> DefenseProfile {
     }
 }
 
+/// 取走某类消息（`Messages<M>` 双缓冲全量 drain）。
+fn drain<M: Message>(world: &mut World) -> Vec<M> {
+    world
+        .resource_mut::<Messages<M>>()
+        .drain()
+        .collect::<Vec<_>>()
+}
 #[test]
 fn damage_stages_armor_uses_hardiness_cap() {
     let outcome = damage_stages(
@@ -424,7 +432,14 @@ fn projectile_flies_and_aoe_falls_off() {
     });
 
     // 起飞 + 飞行 + 命中：最多 10 步足够（speed=120）。
-    step_n(&mut world, &mut schedule, 10);
+    // 每步都 drain：`ContentSet::Messages` 每步会清旧消息，攒到 10 步后就读不到了。
+    let mut started = Vec::new();
+    let mut finished = Vec::new();
+    for _ in 0..10 {
+        step(&mut world, &mut schedule);
+        started.extend(drain::<ProcessStarted>(&mut world));
+        finished.extend(drain::<ProcessFinished>(&mut world));
+    }
     assert_eq!(projectile_count(&mut world), 0, "投射物应已命中并 despawn");
 
     let health = |entity| {
@@ -437,6 +452,20 @@ fn projectile_flies_and_aoe_falls_off() {
     assert_eq!(health(center), 90, "中心 100% 伤害");
     assert_eq!(health(ring), 95, "外围 50% 衰减");
     assert_eq!(health(outside), 100, "范围外不命中");
+
+    // S2：投射物也要发 Process 生命周期事件（Trigger 层只认事件，不认具体实现）。
+    assert!(
+        started
+            .iter()
+            .any(|event| event.kind == ProcessKind::Projectile && event.actor == caster),
+        "投射物起飞应发 ProcessStarted(Projectile)：{started:?}"
+    );
+    assert!(
+        finished
+            .iter()
+            .any(|event| event.kind == ProcessKind::Projectile && !event.interrupted),
+        "投射物命中应发 ProcessFinished(Projectile, interrupted=false)：{finished:?}"
+    );
 }
 
 #[test]
