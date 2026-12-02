@@ -124,7 +124,8 @@ impl Plugin for ContentPlugin {
             .add_message::<DamageEvent>()
             .add_message::<DamageApplied>()
             .add_message::<ApplyEffect>()
-            .add_message::<ProjectileImpact>();
+            .add_message::<ProjectileImpact>()
+            .add_message::<combat_rules::skill::Effect>();
 
         // 4. 固定步长系统链（顺序显式；`Messages` 清理由 App 的 First 调度负责）。
         app.configure_sets(
@@ -140,6 +141,7 @@ impl Plugin for ContentPlugin {
                 ContentSet::CastTick,
                 ContentSet::TalentEffect,
                 ContentSet::Projectile,
+                ContentSet::Settle,
                 ContentSet::Status,
                 ContentSet::Damage,
                 ContentSet::ReactChoice,
@@ -164,6 +166,7 @@ impl Plugin for ContentPlugin {
                 cast_tick_system.in_set(ContentSet::CastTick),
                 talent_effect_system.in_set(ContentSet::TalentEffect),
                 projectile_system.in_set(ContentSet::Projectile),
+                combat_rules::skill::settle_effects.in_set(ContentSet::Settle),
                 (
                     apply_effects_system,
                     expire_deadlines,

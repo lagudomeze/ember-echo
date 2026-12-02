@@ -268,7 +268,7 @@
   - **S4** Effect 组合器 + JSON 执行树（火球改造）
   - **S5** 冲锋 / 猛踹（`ChargeProcess` / `KnockbackProcess` + 碰撞事件）
   - **S6** 九命（`OnLethalDamage` 拦截）、造水+电击（Surface / 元素反应）
-- [ ] S1 统一 Effect 层
+- [x] **S1 统一 Effect 层**：`combat-rules::skill::Effect`（Damage/ApplyStatus）+ `settle_effects`\n  （`ContentSet::Settle`）；施法/投射物执行层只写 Effect，伤害/状态各只有一个入口
 
 ### P3-P4 · content / app 拆包 ✅
 
@@ -318,6 +318,7 @@
 | 2026-11-30 | **P0 完成**：新增 `spatial` / `timeline` / `contest`，随机源收口到 `rng`；`prototype` crate 删除 |
 | 2026-12-01 | **机制层收口**：`timeline` / `contest` 并入 `combat`（`combat::time` / `combat::contest`），机制层 8 → 6 |
 | 2026-12-02 | **P1 依赖收口**：表现层直连领域 crate，`content` facade 删除（只剩 `app` 依赖它）；新增技能系统设计草案 |
+| 2026-12-02 | **技能系统 S1**：`combat-rules::skill::Effect` + `settle_effects` 统一结算入口；349 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |
