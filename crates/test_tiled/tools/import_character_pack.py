@@ -18,7 +18,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SRC = REPO_ROOT / "tield" / "Spritesheets" / "With shadow"
-DST = REPO_ROOT / "crates" / "test_tiled" / "assets" / "characters" / "pack"
+DST = REPO_ROOT / "data" / "characters" / "pack"
 CHARACTER_ORDER = [
     "1Knight",
     "2Archer",

@@ -37,7 +37,8 @@
 │   ├── app-hud/         # 资源条、技能栏、战斗日志、波次/暂停
 │   ├── app/             # 表现层组合根：插件装配 + main + headless
 │   └── test_config/     # 配置化 BSN 示例（配置 → 私有 enum → ScenePatch）
-├── data/                # 游戏内容配置（87 个 .scn.json）+ visuals/ 像素素材（PixelForge 生成）
+├── data/                # 游戏内容：87 个 .scn.json + visuals/ 像素素材 + characters/ HD 角色图集
+│                        #          + tiled/ 地图源文件（Tiled 管线，见 crates/test_tiled）
 ├── docs/                # 设计文档（入口：docs/README.md）
 │   ├── 00-goal.md       #   目标与边界（唯一权威）
 │   ├── ROADMAP.md       #   路线图与验收

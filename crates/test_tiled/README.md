@@ -10,12 +10,12 @@
 
 | 路径 | 作用 |
 |---|---|
-| `assets/spritesheet.png` | 352×352 等距图集（11×11 个 32×32 图块），`terrain.tsx` 引用它 |
-| `assets/tiled/` | Tiled 项目：概念图块集、规则地图、样板地图 |
-| `tools/tiled_pipeline.py` | 生成 `assets/tiled/` 下所有 tsx/tmx/规则（含布局自检 + 参考实现） |
-| `assets/characters/3wizard/` | 8 方向角色图集：`Idle / Walk / CastSpell`（128×128 帧，15 列 × 8 行），演示模式用 |
-| `assets/characters/pack/` | **本地导入**的完整角色包（9 角色 × 29~30 动作，约 189MB，**不入库**），查看器用 |
-| `tools/import_character_pack.py` | 从 `tield/Spritesheets/With shadow` 导入完整角色包到 `assets/characters/pack/` |
+| **`data/spritesheet.png`**（仓库根） | 352×352 等距图集（11×11 个 32×32 图块），`terrain.tsx` 引用它 |
+| **`data/tiled/`**（仓库根） | Tiled 项目：概念图块集、规则地图、样板地图（游戏共用资产根） |
+| `tools/tiled_pipeline.py` | 生成 `data/tiled/` 下所有 tsx/tmx/规则（含布局自检 + 参考实现） |
+| **`data/characters/3wizard/`**（仓库根） | 8 方向角色图集：`Idle / Walk / CastSpell`（128×128 帧，15 列 × 8 行）；正式游戏里用作玩家 HD 角色 |
+| `data/characters/pack/` | **本地导入**的完整角色包（9 角色 × 29~30 动作，约 189MB，**不入库**），查看器用 |
+| `tools/import_character_pack.py` | 从 `tield/Spritesheets/With shadow` 导入完整角色包到 `data/characters/pack/` |
 | `src/main.rs` | App 组装：插件、HUD、`DemoSet` 系统顺序 |
 | `src/map.rs` | `MapPlugin`：地图加载、`MapGeometry`（格子 ↔ 世界坐标） |
 | `src/character.rs` | `CharacterPlugin`：角色资产、实体层级、`bevy_tweening` 帧动画 |
@@ -79,7 +79,7 @@ cargo run -p test_tiled
 - 输入/自动演示只写意图消息（`MoveRequest` / `CastRequest`），起步、落格、施法状态机都在 ECS 系统里，
   手动操作和自动演示走完全相同的规则。
 - **角色/动作查看器**（`src/viewer.rs` + `src/ui.rs`，`V` 开关）：
-  启动时扫描 `assets/characters/pack/` 得到「9 角色 × 29~30 动作」目录；
+  启动时扫描 `data/characters/pack/` 得到「9 角色 × 29~30 动作」目录；
   选中项变化时按需加载对应 sheet（1920×1024、15×8 帧），一次只把当前一张图放显存；
   右侧 UI 面板可点选 角色 / 动作 / 8 方向 / 速度（0.25x~2x）/ 播放暂停，
   也支持键盘（`1..9`、`,` `.`、`↑` `↓`、`P`）。查看器激活时精灵由 `ViewerSprite` 标记接管，
@@ -102,7 +102,7 @@ cargo run -p test_tiled
 
 - 来源：smallscaleint 的 *HD 8 Directional Top Down Character Pack 1*（用户本地素材，见 `tield/Spritesheets/`）。
 - **完整包导入**：`tools/import_character_pack.py` 把 `tield/Spritesheets/With shadow/<角色>/*.png` 复制到
-  `assets/characters/pack/`（9 角色、267 个 sheet、约 189MB）。该目录在 `.gitignore` 里（体积太大不入库），
+  `data/characters/pack/`（9 角色、267 个 sheet、约 189MB）。该目录在 `.gitignore` 里（体积太大不入库），
   换机器跑查看器前重新执行一次导入即可；只跑「走路演示」不需要它（`3wizard` 三张图已入库）。
 - 图集布局：每张 1920×1024 = **15 列 × 8 行**，帧 128×128（官方说明也是 128×128）；实测行序为
   `E / SE / S / SW / W / NW / N / NE`（顺时针，0 = 东），是把逐帧 PNG 与图集逐行做像素比对得到的。
@@ -134,7 +134,7 @@ cargo run -p test_tiled
 python crates/test_tiled/tools/tiled_pipeline.py
 ```
 
-改图块分类、规则参数（`.py` 顶部常量）后必须重跑，不要手工改 `assets/tiled/` 下的生成物。
+改图块分类、规则参数（`.py` 顶部常量）后必须重跑，不要手工改 `data/tiled/` 下的生成物。
 
 ## Bevy 侧踩坑记录
 
