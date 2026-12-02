@@ -29,7 +29,10 @@ use combat_rules::components::{
     AiBrain, CombatStats, CombatStatsProps, DamageReduction, Faction, Loadout, Penetrations,
     ReductionEntry, ResistEntry, Resistances,
 };
-use content_asset::{ai_path, insert_component, object_path, read_json, talent_path};
+use combat_rules::skill::trigger::{
+    TriggerAction, TriggerEvent, TriggerSpec, TriggerState, TriggerTarget, Triggers,
+};
+use content_asset::{ai_path, effect_path, insert_component, object_path, read_json, talent_path};
 
 /// NPC 资产路径：`npcs/{id}.npc.scn.json`。
 pub fn npc_asset_path(id: &str) -> AssetPath<'static> {
@@ -54,6 +57,8 @@ enum NpcComp {
     CombatStats(CombatStatsProps),
     /// `[{ "key": "fire", "percent": 0.2 }]`
     Resistances(Vec<ResistEntry>),
+    /// 被动触发（`on`: hit/miss/kill；`effect` 施加 / `remove` 移除）。
+    Triggers(Vec<TriggerProps>),
     /// `[{ "key": "fire", "percent": 0.1 }]`
     Penetrations(Vec<ResistEntry>),
     /// `[{ "key": "physical", "value": 2 }]`
@@ -64,6 +69,45 @@ enum NpcComp {
 struct FactionProps {
     #[serde(default)]
     kind: Faction,
+}
+
+/// 一条被动触发配置（JSON 形态）。
+#[derive(Debug, Clone, Deserialize)]
+struct TriggerProps {
+    on: TriggerEventProps,
+    /// 施加的效果 id（与 `remove` 二选一）。
+    #[serde(default)]
+    effect: Option<String>,
+    /// 移除的效果 id。
+    #[serde(default)]
+    remove: Option<String>,
+    #[serde(default)]
+    target: TriggerTargetProps,
+    /// 只认直接攻击（忽略 DoT/环境）。
+    #[serde(default)]
+    direct_only: bool,
+    /// 同一目标只触发一次。
+    #[serde(default)]
+    once_per_target: bool,
+    /// 内置 CD（秒）。
+    #[serde(default)]
+    internal_cooldown: f32,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum TriggerEventProps {
+    Hit,
+    Miss,
+    Kill,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum TriggerTargetProps {
+    #[default]
+    SelfUnit,
+    Other,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -107,6 +151,39 @@ impl Scene for NpcComp {
             NpcComp::Faction(props) => {
                 let faction = props.kind;
                 bsn! { faction }.resolve(context, scene)
+            }
+
+            NpcComp::Triggers(props) => {
+                let mut specs = Vec::with_capacity(props.len());
+                for trigger in &props {
+                    let action = match (&trigger.effect, &trigger.remove) {
+                        (Some(id), _) => TriggerAction::Apply(context.assets.load(effect_path(id))),
+                        (None, Some(id)) => {
+                            TriggerAction::Remove(context.assets.load(effect_path(id)))
+                        }
+                        (None, None) => continue,
+                    };
+                    let event = match trigger.on {
+                        TriggerEventProps::Hit => TriggerEvent::Hit,
+                        TriggerEventProps::Miss => TriggerEvent::Miss,
+                        TriggerEventProps::Kill => TriggerEvent::Kill,
+                    };
+                    let target = match trigger.target {
+                        TriggerTargetProps::SelfUnit => TriggerTarget::SelfUnit,
+                        TriggerTargetProps::Other => TriggerTarget::Other,
+                    };
+                    specs.push(TriggerSpec {
+                        event,
+                        action,
+                        target,
+                        direct_only: trigger.direct_only,
+                        once_per_target: trigger.once_per_target,
+                        internal_cooldown: trigger.internal_cooldown,
+                    });
+                }
+                insert_component(scene, Triggers::new(specs));
+                insert_component(scene, TriggerState::default());
+                Ok(())
             }
             NpcComp::TalentBook(props) => {
                 let handles: Vec<Handle<ScenePatch>> = props
@@ -175,6 +252,15 @@ impl Scene for NpcComp {
                     .flatten()
                 {
                     dependencies.register::<ObjectAsset>(object_path(id));
+                }
+            }
+            NpcComp::Triggers(props) => {
+                for trigger in props {
+                    for id in [&trigger.effect, &trigger.remove].into_iter().flatten() {
+                        dependencies.register::<content_data::loaders::effect_loader::EffectAsset>(
+                            effect_path(id),
+                        );
+                    }
                 }
             }
             NpcComp::Name(_)

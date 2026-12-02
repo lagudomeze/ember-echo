@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use bevy::app::TaskPoolPlugin;
-use bevy::asset::{AssetPlugin, AssetServer, Assets, Handle};
+use bevy::asset::{AssetId, AssetPlugin, AssetServer, Assets, Handle};
 use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance, ScenePlugin};
 use combat_rules::attributes::{Accuracy, Armor, Evasion, Level};
@@ -20,6 +20,7 @@ use combat_rules::combat::talent_instance::{TalentList, TalentLoadout, TalentSou
 use combat_rules::components::{
     AiBrain, CombatStats, Facing, Faction, Loadout, Penetrations, Resistances,
 };
+use combat_rules::skill::trigger::{TriggerAction, TriggerEvent, Triggers};
 use combat_rules::vitals::Health;
 use content::ContentPlugin;
 use content_asset::{
@@ -179,7 +180,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     let workbench_ids = ids_in("crafting/workbenches", ".workbench.scn.json");
 
     assert_eq!(talent_ids.len(), 21, "talents 数量");
-    assert_eq!(effect_ids.len(), 9, "effects 数量");
+    assert_eq!(effect_ids.len(), 10, "effects 数量");
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
     assert_eq!(ai_ids.len(), 4, "ai 数量");
     assert!(object_ids.len() >= 18, "objects 数量");
@@ -501,6 +502,34 @@ fn spawns_npcs_from_real_scene_configs() {
 
     // 牌手：faction/资源/技能书/火抗/战斗数值/朝向（NPC loader 自动补 Facing）。
     assert_eq!(app.world().get::<Faction>(player), Some(&Faction::Player));
+    // 被动触发（S3）：玩家 NPC 配置了"未命中 → 专注 / 命中 → 移除专注"。
+    let triggers = app
+        .world()
+        .get::<Triggers>(player)
+        .expect("player Triggers（被动触发配置）");
+    assert_eq!(triggers.0.len(), 2, "玩家应有两条被动触发");
+    assert!(triggers.0.iter().any(|spec| {
+        spec.event == TriggerEvent::Miss
+            && matches!(&spec.action, TriggerAction::Apply(handle) if handle.id() != AssetId::default())
+    }));
+    assert!(triggers.0.iter().any(|spec| {
+        spec.event == TriggerEvent::Hit && matches!(spec.action, TriggerAction::Remove(_))
+    }));
+    let focus = triggers
+        .0
+        .iter()
+        .find_map(|spec| match &spec.action {
+            TriggerAction::Apply(handle) => Some(handle.clone()),
+            TriggerAction::Remove(_) => None,
+        })
+        .expect("未命中触发应指向 focus 效果");
+    assert!(
+        app.world()
+            .resource::<Assets<EffectAsset>>()
+            .get(&focus)
+            .is_some_and(|asset| asset.id == "focus"),
+        "focus 效果资产应已加载"
+    );
     // 法力上限由 MAG/WIL 派生：`50 + 3×MAG + 2×WIL`，玩家 MAG 10 / WIL 12 → 104。
     let mana_max = app
         .world()

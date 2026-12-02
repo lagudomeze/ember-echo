@@ -29,6 +29,8 @@
 
 pub mod effect;
 pub mod process;
+pub mod trigger;
 
-pub use effect::{DamageEffect, Effect, StatusApply, settle_effects};
+pub use effect::{DamageEffect, Effect, RemoveStatus, StatusApply, settle_effects};
 pub use process::{ProcessFinished, ProcessKind, ProcessStarted};
+pub use trigger::{OnHit, OnKill, OnMiss, TriggerEvent, Triggers};

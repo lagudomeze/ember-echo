@@ -84,11 +84,15 @@ pub struct DamageEvent {
 /// 伤害结算完成（含未命中的观测）。飘字/HUD 消费。
 #[derive(Message, Debug, Clone)]
 pub struct DamageApplied {
+    /// 伤害来源（DoT/环境可为 `None`）。
+    pub source: Option<Entity>,
     pub target: Entity,
     /// 实际落地伤害（定点数：`to_int()` 用于显示/阈值比较）。
     pub amount: Milli,
     pub hit: bool,
     pub crit: bool,
+    /// 是否直接攻击（`DamageEvent.is_attack`）；触发器的 DirectOnly 靠它过滤。
+    pub direct: bool,
 }
 
 /// 施加状态效果的请求。由 `apply_effects_system` 消费（效果域怎么 tick，别处不管）。
@@ -129,6 +133,8 @@ pub enum ContentSet {
     Settle,
     Status,
     Damage,
+    /// 战斗事实 → Trigger 事件 → 被动效果（在 `Damage` 之后，看到本步的命中/击杀）。
+    Trigger,
     ReactChoice,
     Interrupt,
     Cooldown,
@@ -870,10 +876,12 @@ pub fn damage_system(
 
         if !hit {
             applied.write(DamageApplied {
+                source: event.source,
                 target: event.target,
                 amount: Milli::ZERO,
                 hit: false,
                 crit: false,
+                direct: event.is_attack,
             });
             continue;
         }
@@ -923,10 +931,12 @@ pub fn damage_system(
             Err(_) => Milli::ZERO,
         };
         applied.write(DamageApplied {
+            source: event.source,
             target: event.target,
             amount: landed,
             hit: outcome.hit,
             crit: outcome.crit,
+            direct: event.is_attack,
         });
     }
 }
@@ -1337,6 +1347,15 @@ pub fn build_world() -> World {
     bevy::ecs::message::MessageRegistry::register_message::<ApplyEffect>(&mut world);
     bevy::ecs::message::MessageRegistry::register_message::<ProjectileImpact>(&mut world);
     bevy::ecs::message::MessageRegistry::register_message::<crate::skill::Effect>(&mut world);
+    bevy::ecs::message::MessageRegistry::register_message::<crate::skill::trigger::OnHit>(
+        &mut world,
+    );
+    bevy::ecs::message::MessageRegistry::register_message::<crate::skill::trigger::OnMiss>(
+        &mut world,
+    );
+    bevy::ecs::message::MessageRegistry::register_message::<crate::skill::trigger::OnKill>(
+        &mut world,
+    );
     bevy::ecs::message::MessageRegistry::register_message::<crate::skill::ProcessStarted>(
         &mut world,
     );
@@ -1366,6 +1385,7 @@ pub fn build_schedule() -> Schedule {
             ContentSet::Settle,
             ContentSet::Status,
             ContentSet::Damage,
+            ContentSet::Trigger,
             ContentSet::ReactChoice,
             ContentSet::Interrupt,
             ContentSet::Cooldown,
@@ -1407,6 +1427,14 @@ pub fn build_schedule() -> Schedule {
         (damage_system, damage_interrupt_system)
             .chain()
             .in_set(ContentSet::Damage),
+    );
+    schedule.add_systems(
+        (
+            crate::skill::trigger::emit_combat_events,
+            crate::skill::trigger::fire_triggers,
+        )
+            .chain()
+            .in_set(ContentSet::Trigger),
     );
     schedule.add_systems(
         (cleanup_expired_react_windows, react_choice_system)

@@ -18,6 +18,7 @@ use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content_data::loaders::effect_loader::EffectAsset;
 
 use crate::combat::systems::{ApplyEffect, DamageEvent};
+use crate::effects::{EffectInstance, EffectOf};
 
 /// 一次「对目标造成伤害」的结算请求（伤害公式在 `damage_system` 里）。
 #[derive(Debug, Clone)]
@@ -45,11 +46,19 @@ pub struct StatusApply {
     pub stacks: u8,
 }
 
+/// 一次「移除目标身上的某个状态」的结算请求（触发器"命中重置"等用）。
+#[derive(Debug, Clone)]
+pub struct RemoveStatus {
+    pub target: Entity,
+    pub effect: Handle<EffectAsset>,
+}
+
 /// 瞬时效果：执行层产出，[`settle_effects`] 统一结算。
 #[derive(Message, Debug, Clone)]
 pub enum Effect {
     Damage(DamageEffect),
     ApplyStatus(StatusApply),
+    RemoveStatus(RemoveStatus),
 }
 
 /// 统一结算：`Effect` → 既有管线消息（伤害/状态各只有一条入口）。
@@ -57,6 +66,8 @@ pub fn settle_effects(
     mut effects: MessageReader<Effect>,
     mut damage: MessageWriter<DamageEvent>,
     mut apply_effect: MessageWriter<ApplyEffect>,
+    instances: Query<(Entity, &EffectInstance, &EffectOf)>,
+    mut commands: Commands,
 ) {
     for effect in effects.read() {
         match effect {
@@ -78,6 +89,14 @@ pub fn settle_effects(
                     power: apply.power,
                     kind: apply.kind,
                 });
+            }
+            Effect::RemoveStatus(remove) => {
+                // 移除目标身上所有匹配该效果的实例（重置类触发要求"清干净"）。
+                for (entity, instance, effect_of) in &instances {
+                    if effect_of.0 == remove.target && instance.effect == remove.effect {
+                        commands.entity(entity).despawn();
+                    }
+                }
             }
         }
     }

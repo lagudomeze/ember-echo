@@ -1816,10 +1816,12 @@ mod tests {
 
         // ---- 飘字：DamageApplied → Text2d ----
         app.world_mut().write_message(DamageApplied {
+            source: Some(unit),
             target: unit,
             amount: value::Milli::from_int(7),
             hit: true,
             crit: false,
+            direct: true,
         });
         app.update();
         {
