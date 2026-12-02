@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "id": "focus",
+    "name": "专注"
+  },
+  "scenes": [
+    {
+      "timing": {
+        "duration": 10.0
+      }
+    },
+    {
+      "stacking": {
+        "rule": "refresh",
+        "max": 1
+      }
+    },
+    {
+      "tick": {
+        "kind": "none"
+      }
+    },
+    {
+      "modifiers": [
+        {
+          "stat": "accuracy",
+          "op": "add",
+          "value": 2
+        }
+      ]
+    }
+  ]
+}

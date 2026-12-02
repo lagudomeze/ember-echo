@@ -131,7 +131,10 @@ impl Plugin for ContentPlugin {
             .add_message::<ProjectileImpact>()
             .add_message::<combat_rules::skill::Effect>()
             .add_message::<combat_rules::skill::ProcessStarted>()
-            .add_message::<combat_rules::skill::ProcessFinished>();
+            .add_message::<combat_rules::skill::ProcessFinished>()
+            .add_message::<combat_rules::skill::trigger::OnHit>()
+            .add_message::<combat_rules::skill::trigger::OnMiss>()
+            .add_message::<combat_rules::skill::trigger::OnKill>();
 
         // 4. 固定步长系统链（顺序显式；`Messages` 清理由 App 的 First 调度负责）。
         app.configure_sets(
@@ -150,6 +153,7 @@ impl Plugin for ContentPlugin {
                 ContentSet::Settle,
                 ContentSet::Status,
                 ContentSet::Damage,
+                ContentSet::Trigger,
                 ContentSet::ReactChoice,
                 ContentSet::Interrupt,
                 ContentSet::Cooldown,
@@ -186,6 +190,12 @@ impl Plugin for ContentPlugin {
                 (damage_system, damage_interrupt_system)
                     .chain()
                     .in_set(ContentSet::Damage),
+                (
+                    combat_rules::skill::trigger::emit_combat_events,
+                    combat_rules::skill::trigger::fire_triggers,
+                )
+                    .chain()
+                    .in_set(ContentSet::Trigger),
                 (cleanup_expired_react_windows, react_choice_system)
                     .chain()
                     .in_set(ContentSet::ReactChoice),

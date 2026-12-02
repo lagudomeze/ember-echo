@@ -33,6 +33,23 @@
       }
     },
     {
+      "triggers": [
+        {
+          "on": "miss",
+          "effect": "focus",
+          "target": "self_unit",
+          "direct_only": true,
+          "internal_cooldown": 0.5
+        },
+        {
+          "on": "hit",
+          "remove": "focus",
+          "target": "self_unit",
+          "direct_only": true
+        }
+      ]
+    },
+    {
       "combat_stats": {
         "hardiness": 0.3,
         "crit_chance": 0.1,

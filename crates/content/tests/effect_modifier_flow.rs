@@ -11,12 +11,15 @@ use std::time::{Duration, Instant};
 use bevy::asset::AssetPlugin;
 use bevy::prelude::*;
 use bevy::scene::ScenePlugin;
-use combat_rules::attributes::{self, Armor, AttributesProps, Strength};
+use combat_rules::attributes::{self, Accuracy, Armor, AttributesProps, Strength};
 use combat_rules::combat::cast::CastRequest;
-use combat_rules::combat::systems::{ApplyEffect, build_schedule, build_world, step, step_n};
+use combat_rules::combat::systems::{
+    ApplyEffect, DamageApplied, build_schedule, build_world, step, step_n,
+};
 use combat_rules::combat::talent_instance::spawn_talent_instance;
 use combat_rules::components::CombatStats;
 use combat_rules::effects::Effects;
+use combat_rules::skill::trigger::{TriggerSpec, TriggerState, Triggers};
 use content_data::loaders::damage_loader::PowerKind;
 use content_data::loaders::effect_loader::{
     EffectAsset, EffectModifier, EffectTick, ModifierOp, Stacking,
@@ -326,5 +329,87 @@ fn stat_modifier_tick_changes_finals_until_expiry() {
         final_int::<Armor>(&world, unit),
         base_armor,
         "到期后护甲应还原"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// S3：Trigger 层端到端（真实 Effect 资产通路 + 派生值重算）
+// ---------------------------------------------------------------------------
+
+/// 只加命中（accuracy +2）、没有周期行为的效果。
+fn focus_effect() -> EffectAsset {
+    EffectAsset {
+        id: "focus".into(),
+        name: "专注".into(),
+        tick: EffectTick::None,
+        stacking: Stacking::Refresh,
+        max_stacks: 1,
+        duration: 10.0,
+        modifiers: vec![EffectModifier {
+            stat: "accuracy".into(),
+            op: ModifierOp::Add,
+            value: 2.0,
+        }],
+        consumed_by: None,
+    }
+}
+
+#[test]
+fn on_miss_trigger_applies_focus_and_on_hit_removes_it() {
+    use combat_rules::vitals::fixed_health;
+
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let unit = attributes::spawn_block(
+        &mut world,
+        AttributesProps::default(),
+        CombatStats::default(),
+    );
+    let focus = world
+        .resource_mut::<Assets<EffectAsset>>()
+        .add(focus_effect());
+    world.entity_mut(unit).insert((
+        Effects::default(),
+        Triggers::new(vec![
+            TriggerSpec::self_on_miss(focus.clone(), false),
+            TriggerSpec::self_remove_on_hit(focus),
+        ]),
+        TriggerState::default(),
+    ));
+    let enemy = world.spawn(fixed_health(100)).id();
+    step(&mut world, &mut schedule);
+
+    let base_accuracy = final_int::<Accuracy>(&world, unit);
+
+    // 闪避：OnMiss → 给自身上 focus（Trigger 写 Effect → 下一帧 settle/apply）。
+    world.write_message(DamageApplied {
+        source: Some(unit),
+        target: enemy,
+        amount: Milli::ZERO,
+        hit: false,
+        crit: false,
+        direct: true,
+    });
+    step_n(&mut world, &mut schedule, 3);
+    assert_eq!(
+        final_int::<Accuracy>(&world, unit),
+        base_accuracy + 2,
+        "未命中应通过 focus 提升 2 点命中"
+    );
+
+    // 命中：OnHit → 移除 focus，派生值还原。
+    world.write_message(DamageApplied {
+        source: Some(unit),
+        target: enemy,
+        amount: Milli::from_int(1),
+        hit: true,
+        crit: false,
+        direct: true,
+    });
+    step_n(&mut world, &mut schedule, 3);
+    assert_eq!(
+        final_int::<Accuracy>(&world, unit),
+        base_accuracy,
+        "命中应移除 focus（重置未命中惩罚）"
     );
 }

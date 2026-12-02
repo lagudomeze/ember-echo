@@ -176,20 +176,24 @@ mod tests {
         let target = world.spawn_empty().id();
 
         world.write_message(DamageApplied {
+            source: None,
             target,
             amount: Milli::from_int(10),
             hit: true,
             crit: false,
+            direct: true,
         });
         schedule.run(&mut world);
         assert_eq!(world.resource::<HitStop>().remaining, HIT_STOP_SECS);
 
         // 暴击更重。
         world.write_message(DamageApplied {
+            source: None,
             target,
             amount: Milli::from_int(30),
             hit: true,
             crit: true,
+            direct: true,
         });
         schedule.run(&mut world);
         assert_eq!(world.resource::<HitStop>().remaining, CRIT_HIT_STOP_SECS);
@@ -197,10 +201,12 @@ mod tests {
         // 未命中不触发（数值不变）。
         world.resource_mut::<HitStop>().remaining = 0.0;
         world.write_message(DamageApplied {
+            source: None,
             target,
             amount: Milli::ZERO,
             hit: false,
             crit: false,
+            direct: true,
         });
         schedule.run(&mut world);
         assert_eq!(world.resource::<HitStop>().remaining, 0.0, "MISS 不应顿帧");
