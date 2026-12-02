@@ -212,10 +212,63 @@
       与装备同一条 `Final<T>` 重算链（buff/debuff 真正改数值，到期还原）；新增 `self` 目标模式供自施法；
       新增 `data/effects/rally.effect.scn.json`（+2 力量/+3 护甲 5s）与 `data/talents/warcry.talent.scn.json`
       （战吼）；设备/效果共用属性名映射抽到 `stat_modifiers`（唯一解释处）
-- [x] **战吼接入实战循环**：玩家天赋书扩到 5 条（数字键 5 / HUD 5 格），自施法意图走 `SelfCast` 分支；\n      headless 默认与 `--stg` 脚本都会施放战吼；新增自施法端到端测试（CastRequest → rally → Final 变化）\n- [x] **控制类效果（`EffectTick::Control` → frozen）**：每步按活动效果重算宿主 `Frozen` 标记；\n      冻结中不能开始新施法/移动，AI 不出手、行动槽不累积；`data/effects/frozen.effect.scn.json` 真实生效\n- [x] **行动槽按速度蓄满**：`fill_seconds = FILL_SECONDS / speed`（`ActionGauge::fill_seconds/remaining_seconds`）；\n      NPC 速度分档（狼 1.15 / 哥布林 1.05 / 盾卫 0.85 / 木桩 0.0）；HUD 显示剩余秒数并在蓄满时变绿\n- [x] **`EffectTick::StatModifier` 运行时**：单一修正型效果与 `modifiers[]` 等价，存续期内挂 `Adjust<T>`；\n      `mul/more` 按层**复合**（两层 ×0.75 = ×0.5625，修掉线性放大把减益变增益的隐患）；\n      `sunder`（破甲）改用该变体；`EffectTick` 解释点收敛到 `effect_runtime`（遵守领域 enum 分层）\n- [x] 效果变体家族（None / DoT / HoT / StatModifier / Control）现全部有运行时解释\n- [x] **打击反馈包（游戏手感）**：命中顿帧（45ms / 暴击 100ms，`Time<Real>` 计时不会睡死）、\n      屏幕震动（确定性正弦噪声 + 指数衰减）、受击闪白、HP 残影条（先停 0.35s 再匀速回落）、\n      伤害数字弹出动画、状态效果行（名称+层数+剩余秒数，被控制时变红）\n- [x] **交互清晰度包**：Tab 锁定目标金色脉冲环 + 四角刻度（`Selection` 上移 `app-core` 供渲染只读）、\n      HUD 显示当前目标名；反应窗口倒计时（<0.4s 闪烁提醒）；行动槽"刚蓄满"脉冲（ACT READY! 闪白）；\n      命中火花粒子（暴击 6 个、普通 3 个，黄金角散布 + 阻力减速 + 淡出）\n- [x] **信息即交互**：敌人前摇世界空间倒计时数字（`0.4`，<0.35s 变红）、\n      技能格四态（就绪绿 / 冷却橙+倒计时 / 缺资源蓝灰 / 未学会暗，图标同步变暗）\n- [x] **击杀与换波反馈**：`UnitDefeated` 消息（阵营/位置/名字）→ 渲染层死亡爆散\n      （重力下坠 + 阻力 + 淡出，敌方 10 片/玩家 20 片）+ 更强震动；HUD 中央 `WOLF DEFEATED` 弹出\n      （放大后淡出）；换波时波次文字闪金白脉冲\n- [x] **聚能与危险反馈**：玩家前摇脚下聚能环（收束 + 反相内环 + 最后 25% 白闪与迸线）；\n      HP < 30% 全屏红色边框心跳脉动（越低越浓，峰值约 0.62 alpha）\n- [x] **射程可视化**：锁定目标时玩家脚下画虚线射程圈（最大技能射程，24 段留白）；\n      锁定环按"够不够得到"变色（绿=可打 / 红=超距）；HUD 目标行显示 `IN RANGE` / `OUT OF RANGE`\n- [x] **节奏联动**：行动槽未满时技能格显示 `WAIT 62%`（灰），蓄满瞬间全部变亮——\n      "什么时候能出手"与"能放哪个"合成一个视线流；HUD 顶部汇总 `N ENEMIES CASTING`，\n      有敌人快出手时红色闪烁，不用四处找前摇圈\n- [x] **连击（CHAIN）**：敌人受击在 2s 真实时间窗口内累积连击（`app-core::ComboState`，\n      `app-sim` 维护、HUD 只读）；HUD 右侧 `CHAIN xN`，2–4 金 / 5–9 橙 / 10+ 红，\n      每次增加弹出放大；Miss 不计数也不断连\n- [x] **完美时机 + 结算统计**：行动槽蓄满 0.3s 内出手（含移动）→ 中央 `PERFECT` 弹出；\n      `BattleStats`（对敌伤害/暴击/施法/最高连击）在 CLEAR/DEFEATED 下方汇总一行\n- [x] **"轮到你"提示**：槽空暂停 + 行动槽蓄满时技能栏上方 `YOUR TURN` 呼吸提示，\n      明确"现在该我决策了"（半即时节奏的决策点收口）\n- [x] **敌人"打哪格"预警**：`combat-rules::projectile::shape_tiles` 复用命中形状逻辑算出覆盖格，\n      渲染层铺半透明橙红色块（越接近出手越实）；玩家站在命中格里时更红更亮；动作结束自动回收\n- [x] **战斗日志分色 + 事件标记**：`CombatLog` 从 `Vec<String>` 升级为带 `LogKind` 的行\n      （Info/Damage/Crit/Kill/Interrupt/Status/System），HUD 按类型上色并加 ASCII 前缀\n      （`>` 伤害 / `!` 暴击 / `X` 击杀 / `~` 打断 / `#` 系统），日志从文字堆变成可扫读信息流\n- [ ] 后续：命中音效、冲锋/位移技能 action 实体、D1-D32 其余功能面
+- [x] **战吼接入实战循环**：玩家天赋书扩到 5 条（数字键 5 / HUD 5 格），自施法意图走 `SelfCast` 分支；
+      headless 默认与 `--stg` 脚本都会施放战吼；新增自施法端到端测试（CastRequest → rally → Final 变化）
+- [x] **控制类效果（`EffectTick::Control` → frozen）**：每步按活动效果重算宿主 `Frozen` 标记；
+      冻结中不能开始新施法/移动，AI 不出手、行动槽不累积；`data/effects/frozen.effect.scn.json` 真实生效
+- [x] **行动槽按速度蓄满**：`fill_seconds = FILL_SECONDS / speed`（`ActionGauge::fill_seconds/remaining_seconds`）；
+      NPC 速度分档（狼 1.15 / 哥布林 1.05 / 盾卫 0.85 / 木桩 0.0）；HUD 显示剩余秒数并在蓄满时变绿
+- [x] **`EffectTick::StatModifier` 运行时**：单一修正型效果与 `modifiers[]` 等价，存续期内挂 `Adjust<T>`；
+      `mul/more` 按层**复合**（两层 ×0.75 = ×0.5625，修掉线性放大把减益变增益的隐患）；
+      `sunder`（破甲）改用该变体；`EffectTick` 解释点收敛到 `effect_runtime`（遵守领域 enum 分层）
+- [x] 效果变体家族（None / DoT / HoT / StatModifier / Control）现全部有运行时解释
+- [x] **打击反馈包（游戏手感）**：命中顿帧（45ms / 暴击 100ms，`Time<Real>` 计时不会睡死）、
+      屏幕震动（确定性正弦噪声 + 指数衰减）、受击闪白、HP 残影条（先停 0.35s 再匀速回落）、
+      伤害数字弹出动画、状态效果行（名称+层数+剩余秒数，被控制时变红）
+- [x] **交互清晰度包**：Tab 锁定目标金色脉冲环 + 四角刻度（`Selection` 上移 `app-core` 供渲染只读）、
+      HUD 显示当前目标名；反应窗口倒计时（<0.4s 闪烁提醒）；行动槽"刚蓄满"脉冲（ACT READY! 闪白）；
+      命中火花粒子（暴击 6 个、普通 3 个，黄金角散布 + 阻力减速 + 淡出）
+- [x] **信息即交互**：敌人前摇世界空间倒计时数字（`0.4`，<0.35s 变红）、
+      技能格四态（就绪绿 / 冷却橙+倒计时 / 缺资源蓝灰 / 未学会暗，图标同步变暗）
+- [x] **击杀与换波反馈**：`UnitDefeated` 消息（阵营/位置/名字）→ 渲染层死亡爆散
+      （重力下坠 + 阻力 + 淡出，敌方 10 片/玩家 20 片）+ 更强震动；HUD 中央 `WOLF DEFEATED` 弹出
+      （放大后淡出）；换波时波次文字闪金白脉冲
+- [x] **聚能与危险反馈**：玩家前摇脚下聚能环（收束 + 反相内环 + 最后 25% 白闪与迸线）；
+      HP < 30% 全屏红色边框心跳脉动（越低越浓，峰值约 0.62 alpha）
+- [x] **射程可视化**：锁定目标时玩家脚下画虚线射程圈（最大技能射程，24 段留白）；
+      锁定环按"够不够得到"变色（绿=可打 / 红=超距）；HUD 目标行显示 `IN RANGE` / `OUT OF RANGE`
+- [x] **节奏联动**：行动槽未满时技能格显示 `WAIT 62%`（灰），蓄满瞬间全部变亮——
+      "什么时候能出手"与"能放哪个"合成一个视线流；HUD 顶部汇总 `N ENEMIES CASTING`，
+      有敌人快出手时红色闪烁，不用四处找前摇圈
+- [x] **连击（CHAIN）**：敌人受击在 2s 真实时间窗口内累积连击（`app-core::ComboState`，
+      `app-sim` 维护、HUD 只读）；HUD 右侧 `CHAIN xN`，2–4 金 / 5–9 橙 / 10+ 红，
+      每次增加弹出放大；Miss 不计数也不断连
+- [x] **完美时机 + 结算统计**：行动槽蓄满 0.3s 内出手（含移动）→ 中央 `PERFECT` 弹出；
+      `BattleStats`（对敌伤害/暴击/施法/最高连击）在 CLEAR/DEFEATED 下方汇总一行
+- [x] **"轮到你"提示**：槽空暂停 + 行动槽蓄满时技能栏上方 `YOUR TURN` 呼吸提示，
+      明确"现在该我决策了"（半即时节奏的决策点收口）
+- [x] **敌人"打哪格"预警**：`combat-rules::projectile::shape_tiles` 复用命中形状逻辑算出覆盖格，
+      渲染层铺半透明橙红色块（越接近出手越实）；玩家站在命中格里时更红更亮；动作结束自动回收
+- [x] **战斗日志分色 + 事件标记**：`CombatLog` 从 `Vec<String>` 升级为带 `LogKind` 的行
+      （Info/Damage/Crit/Kill/Interrupt/Status/System），HUD 按类型上色并加 ASCII 前缀
+      （`>` 伤害 / `!` 暴击 / `X` 击杀 / `~` 打断 / `#` 系统），日志从文字堆变成可扫读信息流
+- [ ] 后续：命中音效、冲锋/位移技能 action 实体、D1-D32 其余功能面
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0` ✅
+
+### 技能系统（Effect / Process / Trigger）· 设计草案 🟡
+
+- 设计规范：[`design/半季时制-技能系统-v1.md`](design/半季时制-技能系统-v1.md)
+  （半季时制 + Effect/Process/Trigger 三层 + 组合器 + 五款游戏机制映射 + 10 个技能拆分）
+- 现状映射与落地切片见该文档 §十二：
+  - **S1** 统一 Effect 层（`combat::effect` v0 与 `combat-rules::effect_runtime` 收口）
+  - **S2** `Process` trait + `Scheduler`（action/投射物统一生命周期）
+  - **S3** `Trigger` + `EventBus`（DirectOnly / OncePerTarget / ICD / ChainDepth）
+  - **S4** Effect 组合器 + JSON 执行树（火球改造）
+  - **S5** 冲锋 / 猛踹（`ChargeProcess` / `KnockbackProcess` + 碰撞事件）
+  - **S6** 九命（`OnLethalDamage` 拦截）、造水+电击（Surface / 元素反应）
+- [ ] S1 统一 Effect 层
 
 ### P3-P4 · content / app 拆包 ✅
 
@@ -264,6 +317,7 @@
 | 2026-11-30 | 合并 origin 全部分支（docs-goal-roadmap / rust-style-guide / test-iso-map）；拍板 [D33 crate 地图](discussions/2026-11-30-新crate地图与迁移计划.md) |
 | 2026-11-30 | **P0 完成**：新增 `spatial` / `timeline` / `contest`，随机源收口到 `rng`；`prototype` crate 删除 |
 | 2026-12-01 | **机制层收口**：`timeline` / `contest` 并入 `combat`（`combat::time` / `combat::contest`），机制层 8 → 6 |
+| 2026-12-02 | **P1 依赖收口**：表现层直连领域 crate，`content` facade 删除（只剩 `app` 依赖它）；新增技能系统设计草案 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |
