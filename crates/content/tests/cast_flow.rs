@@ -16,6 +16,7 @@ use combat_rules::combat::talent_instance::{
 };
 use combat_rules::combat::{build_schedule, build_world, step, step_n};
 use combat_rules::components::Faction;
+use combat_rules::skill::{ProcessFinished, ProcessKind, ProcessStarted};
 use combat_rules::vitals::{Health, fixed_health};
 use resource::Current;
 use spatial::Footprint;
@@ -104,6 +105,14 @@ fn cast_state(world: &mut World, actor: Entity) -> Option<CastState> {
         .iter(world)
         .find(|(action_of, _)| action_of.0 == actor)
         .map(|(_, cast)| cast.clone())
+}
+
+/// 取走某类消息（`Messages<M>` 双缓冲全量 drain）。
+fn drain<M: Message>(world: &mut World) -> Vec<M> {
+    world
+        .resource_mut::<Messages<M>>()
+        .drain()
+        .collect::<Vec<_>>()
 }
 
 fn health(world: &World, entity: Entity) -> i32 {
@@ -716,4 +725,72 @@ fn damage_below_ten_percent_does_not_interrupt() {
         CastPhase::Windup,
         "不足 10% 的伤害不该打断"
     );
+}
+
+// ---------------------------------------------------------------------------
+// S2：Process 生命周期事件
+// ---------------------------------------------------------------------------
+
+#[test]
+fn cast_emits_process_started_and_finished() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let caster = spawn_caster(&mut world, Faction::Player);
+    let talent = add_talent(&mut world, caster, "blast", |_, _| {});
+    let target = spawn_target(&mut world);
+    world.write_message(CastRequest {
+        actor: caster,
+        talent,
+        target: Some(target),
+        target_pos: None,
+    });
+    step(&mut world, &mut schedule);
+
+    let started = drain::<ProcessStarted>(&mut world);
+    assert_eq!(started.len(), 1, "一次施法应发一条 ProcessStarted");
+    assert_eq!(started[0].actor, caster);
+    assert_eq!(started[0].kind, ProcessKind::Cast);
+
+    // 跑完 0.2s 前摇 + 后摇；逐帧 drain（`ContentSet::Messages` 每步清旧消息）。
+    let mut finished = Vec::new();
+    for _ in 0..30 {
+        step(&mut world, &mut schedule);
+        finished.extend(drain::<ProcessFinished>(&mut world));
+    }
+    assert_eq!(finished.len(), 1, "一次施法应发一条 ProcessFinished");
+    assert_eq!(
+        finished[0].process, started[0].process,
+        "起止应指向同一 action"
+    );
+    assert!(!finished[0].interrupted, "自然结束不是打断");
+}
+
+#[test]
+fn interrupted_cast_emits_interrupted_process() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let caster = spawn_caster(&mut world, Faction::Player);
+    let talent = add_talent(&mut world, caster, "blast", |_, _| {});
+    world.write_message(CastRequest {
+        actor: caster,
+        talent,
+        target: None,
+        target_pos: None,
+    });
+    step(&mut world, &mut schedule);
+    let started = drain::<ProcessStarted>(&mut world);
+    assert_eq!(started.len(), 1);
+
+    // 前摇中打断（实例配置的打断类别是 Magical）。
+    world.write_message(InterruptEvent {
+        target: caster,
+        class: InterruptClass::Magical,
+        power: value::Milli::from_int(1),
+        ignore_class: false,
+    });
+    step(&mut world, &mut schedule);
+    let finished = drain::<ProcessFinished>(&mut world);
+    assert_eq!(finished.len(), 1);
+    assert!(finished[0].interrupted, "打断应标记 interrupted");
+    assert_eq!(finished[0].process, started[0].process);
 }

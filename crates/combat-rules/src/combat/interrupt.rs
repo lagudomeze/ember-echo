@@ -31,6 +31,7 @@ pub fn interrupt_system(
     mut cooldowns: Query<&mut CooldownRemaining>,
     mut commands: Commands,
     mut interrupted: MessageWriter<CastInterrupted>,
+    mut process_finished: MessageWriter<crate::skill::ProcessFinished>,
 ) {
     for attempt in attempts.read() {
         let Some((action, mut cast)) = actions
@@ -62,6 +63,11 @@ pub fn interrupt_system(
         {
             cooldown.0 = parts.interrupt_cooldown();
         }
+        process_finished.write(crate::skill::ProcessFinished::interrupted(
+            attempt.target,
+            action,
+            crate::skill::ProcessKind::Cast,
+        ));
         interrupted.write(CastInterrupted {
             actor: attempt.target,
             talent,

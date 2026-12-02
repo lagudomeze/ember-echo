@@ -1,11 +1,11 @@
 //! 技能组织：按「Ability → Execution（Process + Effect）→ Trigger」三层收口。
 //!
-//! 设计见 `docs/design/半季时制-技能系统-v1.md`。本模块只落地第一层：
+//! 设计见 `docs/design/半季时制-技能系统-v1.md`：S1 = Effect 统一结算，S2 = Process 生命周期事件。
 //!
 //! ```text
 //! Ability（技能入口）      cast_start_system：校验/扣费/冷却/生成 action 实体
 //!   ↓
-//! Execution（执行层）      action 实体（施法/移动） + 投射物实体   ← Process 雏形
+//! Execution（执行层）      action 实体（施法/移动） + 投射物实体   ← Process（[`process`] 统一生命周期事件）
 //!   Effect（瞬时结算）     本模块：Effect 数据 + settle_effects 统一结算
 //!   ↓
 //! Trigger（事件层）        react / interrupt / damage_interrupt / DoT tick   ← 后续切片统一
@@ -28,5 +28,7 @@
 //! 本模块**不碰时间**（Process/Deadline 的职责），也不做 Trigger 匹配。
 
 pub mod effect;
+pub mod process;
 
 pub use effect::{DamageEffect, Effect, StatusApply, settle_effects};
+pub use process::{ProcessFinished, ProcessKind, ProcessStarted};
