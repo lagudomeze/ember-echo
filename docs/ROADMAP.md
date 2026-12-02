@@ -252,7 +252,11 @@
 - [x] **战斗日志分色 + 事件标记**：`CombatLog` 从 `Vec<String>` 升级为带 `LogKind` 的行
       （Info/Damage/Crit/Kill/Interrupt/Status/System），HUD 按类型上色并加 ASCII 前缀
       （`>` 伤害 / `!` 暴击 / `X` 击杀 / `~` 打断 / `#` 系统），日志从文字堆变成可扫读信息流
-- [ ] 后续：命中音效、冲锋/位移技能 action 实体、D1-D32 其余功能面
+- [x] **HD 8 方向角色接入**：合并分支的 `3wizard` 图集（Idle/Walk/CastSpell，15×8 × 128px）
+      作为玩家角色：按玩法状态切待机/行走/施法，按朝向切 8 方向行，帧内脚底点对齐格子中心
+- [x] **地图/角色资产迁入内容根**：`data/characters/` + `data/tiled/`（Tiled 管线），
+      `crates/test_tiled` 改为共用 `data/` 资产根（不再有 crate 内私有素材）
+- [ ] 后续：命中音效、冲锋/位移技能 action 实体、地图场景数据化（岛图作为第二张可玩地图）、D1-D32 其余功能面
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0` ✅
@@ -319,6 +323,7 @@
 | 2026-12-01 | **机制层收口**：`timeline` / `contest` 并入 `combat`（`combat::time` / `combat::contest`），机制层 8 → 6 |
 | 2026-12-02 | **P1 依赖收口**：表现层直连领域 crate，`content` facade 删除（只剩 `app` 依赖它）；新增技能系统设计草案 |
 | 2026-12-02 | **技能系统 S1**：`combat-rules::skill::Effect` + `settle_effects` 统一结算入口；349 tests 全绿 |
+| 2026-12-02 | **HD 角色**：3wizard 图集接入玩家（三态 + 8 方向）；地图/角色资产迁入 `data/`；352 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

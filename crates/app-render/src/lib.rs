@@ -52,7 +52,8 @@ use spatial::{Footprint, TilePos};
 use voxel::loader::VoxelAsset;
 
 use app_visuals::{
-    self, FALLBACK_GRAY, IdleAnim, MaterialLook, RenderUnit, UnitLook, VisualAssets, hash2,
+    self, FALLBACK_GRAY, HD_FRAME, HD_SCALE, HdAnimKind, IdleAnim, MaterialLook, RenderUnit,
+    UnitLook, VisualAssets, direction_row, hash2, hd_frame_index, hd_loop_column, hd_once_column,
 };
 
 pub use app_core::{TILE, tile_to_world};
@@ -104,6 +105,7 @@ impl Plugin for RenderPlugin {
                         upgrade_unit_art,
                         update_unit_visuals,
                         animate_idle_units,
+                        animate_hd_units,
                         cleanup_orphan_unit_visuals,
                     )
                         .chain(),
@@ -637,6 +639,8 @@ enum UnitArtLevel {
     Procedural,
     Static,
     Animated,
+    /// HD 8 方向角色（三张 sheet；当前只有玩家有素材）。
+    Hd,
 }
 
 /// 某个单位当前**可用**的最好素材（每帧按 `Assets` 现查；纯函数，便于推理/测试）。
@@ -652,6 +656,11 @@ enum UnitArtTarget {
         layout: Handle<TextureAtlasLayout>,
         anim: IdleAnim,
     },
+    /// 特级：HD 8 方向角色（三张 sheet：Idle / Walk / Cast）。
+    Hd {
+        sheets: [Handle<Image>; 3],
+        layout: Handle<TextureAtlasLayout>,
+    },
 }
 
 impl UnitArtTarget {
@@ -660,6 +669,7 @@ impl UnitArtTarget {
             UnitArtTarget::Procedural => UnitArtLevel::Procedural,
             UnitArtTarget::Static { .. } => UnitArtLevel::Static,
             UnitArtTarget::Animated { .. } => UnitArtLevel::Animated,
+            UnitArtTarget::Hd { .. } => UnitArtLevel::Hd,
         }
     }
 
@@ -669,6 +679,7 @@ impl UnitArtTarget {
             UnitArtTarget::Procedural => None,
             UnitArtTarget::Static { size, .. } => Some(*size),
             UnitArtTarget::Animated { anim, .. } => Some(anim.cell.as_vec2()),
+            UnitArtTarget::Hd { .. } => Some(Vec2::splat(HD_FRAME as f32 * HD_SCALE)),
         }
     }
 }
@@ -680,6 +691,20 @@ fn resolve_unit_art(
     layouts: &Assets<TextureAtlasLayout>,
     look: UnitLook,
 ) -> UnitArtTarget {
+    // 特级：HD 8 方向角色（三张 sheet + 图集都就绪才算；缺一张不进入，避免动作切换显示错图）。
+    if look.hd_character().is_some() {
+        let layout = visuals.hd_layout(look);
+        if visuals.hd_ready(images, look) && layouts.get(layout.id()).is_some() {
+            return UnitArtTarget::Hd {
+                sheets: [
+                    visuals.hd_sheet(look, HdAnimKind::Idle).clone(),
+                    visuals.hd_sheet(look, HdAnimKind::Walk).clone(),
+                    visuals.hd_sheet(look, HdAnimKind::Cast).clone(),
+                ],
+                layout: layout.clone(),
+            };
+        }
+    }
     // 一级：待机动画（sheet 图片 + 图集布局都就绪才算）。
     if let Some(anim) = look.idle_anim() {
         let sheet = visuals.idle_sheet(look);
@@ -711,6 +736,10 @@ struct BodyParts {
     texture_atlas: Option<TextureAtlas>,
     custom_size: Vec2,
     anim_state: Option<IdleAnimState>,
+    /// sprite 锚点：普通单位锚脚底（`BOTTOM_CENTER`），HD 帧锚帧内脚底点。
+    anchor: Anchor,
+    /// HD 角色动作状态（只有 HD 素材有）。
+    hd: Option<HdVisualState>,
 }
 
 fn body_parts(target: &UnitArtTarget, procedural: Handle<Image>) -> BodyParts {
@@ -732,6 +761,8 @@ fn body_parts(target: &UnitArtTarget, procedural: Handle<Image>) -> BodyParts {
                 frame_ms: anim.frame_ms,
                 elapsed: 0.0,
             }),
+            anchor: Anchor::BOTTOM_CENTER,
+            hd: None,
         },
         UnitArtTarget::Static { image, size } => BodyParts {
             level: UnitArtLevel::Static,
@@ -739,6 +770,20 @@ fn body_parts(target: &UnitArtTarget, procedural: Handle<Image>) -> BodyParts {
             texture_atlas: None,
             custom_size: *size,
             anim_state: None,
+            anchor: Anchor::BOTTOM_CENTER,
+            hd: None,
+        },
+        UnitArtTarget::Hd { sheets, layout } => BodyParts {
+            level: UnitArtLevel::Hd,
+            image: sheets[0].clone(),
+            texture_atlas: Some(TextureAtlas {
+                layout: layout.clone(),
+                index: hd_frame_index(HD_DEFAULT_ROW, 0),
+            }),
+            custom_size: Vec2::splat(HD_FRAME as f32 * HD_SCALE),
+            anim_state: None,
+            anchor: HD_ANCHOR,
+            hd: Some(HdVisualState::new()),
         },
         UnitArtTarget::Procedural => BodyParts {
             level: UnitArtLevel::Procedural,
@@ -746,6 +791,8 @@ fn body_parts(target: &UnitArtTarget, procedural: Handle<Image>) -> BodyParts {
             texture_atlas: None,
             custom_size: Vec2::splat(TILE),
             anim_state: None,
+            anchor: Anchor::BOTTOM_CENTER,
+            hd: None,
         },
     }
 }
@@ -776,6 +823,41 @@ pub(crate) enum UnitVisualKind {
 #[derive(Component, Debug, Clone, Copy)]
 pub struct SmoothPos {
     pub current: Vec2,
+}
+
+/// HD 帧内脚底点：帧坐标 (64, 80)，相对帧中心向下 16px → 归一化 -16/128。
+const HD_ANCHOR: Anchor = Anchor(Vec2::new(0.0, -0.125));
+/// HD 默认朝向：图集第 2 行 = 南。
+const HD_DEFAULT_ROW: usize = 2;
+
+/// HD 角色当前动作（挂在 body 表现实体上，只影响显示）。
+#[derive(Component, Debug, Clone, Copy)]
+struct HdVisualState {
+    kind: HdAnimKind,
+    elapsed: f32,
+    /// 图集行（8 方向，0=东 / 2=南 / 4=西 / 6=北）。
+    row: usize,
+}
+
+impl HdVisualState {
+    fn new() -> Self {
+        Self {
+            kind: HdAnimKind::Idle,
+            elapsed: 0.0,
+            row: HD_DEFAULT_ROW,
+        }
+    }
+}
+
+/// 动作选择（纯函数）：施法 > 行走 > 待机（施法期间不播走路）。
+fn select_hd_kind(casting: bool, moving: bool) -> HdAnimKind {
+    if casting {
+        HdAnimKind::Cast
+    } else if moving {
+        HdAnimKind::Walk
+    } else {
+        HdAnimKind::Idle
+    }
 }
 
 /// 待机动画播放状态（挂在 body 表现实体上，只影响显示）。
@@ -842,11 +924,14 @@ fn spawn_unit_visuals(
                 custom_size: Some(parts.custom_size),
                 ..default()
             },
-            Anchor::BOTTOM_CENTER,
+            parts.anchor,
             Transform::from_xyz(feet.x, feet.y, z),
             Name::new("unit_body"),
         ));
         if let Some(state) = parts.anim_state {
+            body.insert(state);
+        }
+        if let Some(state) = parts.hd {
             body.insert(state);
         }
         commands.entity(unit).insert(UnitVisualized);
@@ -876,7 +961,14 @@ fn upgrade_unit_art(
                 sprite.image = parts.image;
                 sprite.texture_atlas = parts.texture_atlas;
                 sprite.custom_size = Some(parts.custom_size);
+                // 锚点随素材等级切换（HD 帧要锚帧内脚底点，普通素材锚 sprite 底边）。
+                commands.entity(entity).insert(parts.anchor);
                 if let Some(state) = parts.anim_state {
+                    commands.entity(entity).insert(state);
+                }
+                if let Some(state) = parts.hd {
+                    // HD 用自己的动画状态机；旧的待机动画状态要移除，否则两套系统抢图集下标。
+                    commands.entity(entity).remove::<IdleAnimState>();
                     commands.entity(entity).insert(state);
                 }
             }
@@ -904,15 +996,73 @@ fn animate_idle_units(time: Res<Time>, mut query: Query<(&mut IdleAnimState, &mu
     }
 }
 
+/// 推进 HD 角色动画：按玩法状态选 Idle/Walk/Cast，按朝向选 8 方向行。
+///
+/// - 施法：该单位有 `CastState` 的 action；
+/// - 行走：表现位置还没追上逻辑格（`SmoothPos` 与目标格中心有距离）；
+/// - 待机：其余。
+fn animate_hd_units(
+    time: Res<Time>,
+    visuals: Res<VisualAssets>,
+    mut bodies: Query<(
+        &UnitVisual,
+        &mut HdVisualState,
+        &mut Sprite,
+        Option<&SmoothPos>,
+    )>,
+    units: Query<(&RenderUnit, Option<&Facing>, &Footprint)>,
+    casting: Query<&ActionOf, With<CastState>>,
+) {
+    let dt = time.delta_secs().max(0.0);
+    for (visual, mut state, mut sprite, smooth) in &mut bodies {
+        let Ok((look, facing, footprint)) = units.get(visual.unit) else {
+            continue;
+        };
+        // 只有配了 HD 素材的单位才走这套动画（目前是玩家）。
+        if look.0.hd_character().is_none() {
+            continue;
+        }
+        let is_casting = casting.iter().any(|action| action.0 == visual.unit);
+        let target = tile_to_world(footprint.origin) + Vec2::new(0.0, -TILE * 0.5 + 6.0);
+        let moving = smooth.is_some_and(|smooth| smooth.current.distance_squared(target) > 4.0);
+        if let Some(facing) = facing {
+            state.row = direction_row(facing.dx, facing.dy);
+        }
+        let want = select_hd_kind(is_casting, moving);
+        if want != state.kind {
+            state.kind = want;
+            state.elapsed = 0.0;
+            sprite.image = visuals.hd_sheet(look.0, want).clone();
+        }
+        state.elapsed += dt;
+        let column = match state.kind {
+            HdAnimKind::Cast => hd_once_column(state.elapsed, state.kind),
+            other => hd_loop_column(state.elapsed, other),
+        };
+        if let Some(atlas) = sprite.texture_atlas.as_mut() {
+            let index = hd_frame_index(state.row, column);
+            if atlas.index != index {
+                atlas.index = index;
+            }
+        }
+    }
+}
+
 /// 每帧：表现位置向 `Footprint` 平滑插值，z 按 y 重算（画家排序），朝向翻转身体 sprite。
 fn update_unit_visuals(
     time: Res<Time>,
     units: Query<(&Footprint, Option<&Facing>)>,
-    mut visuals: Query<(&UnitVisual, &mut SmoothPos, &mut Transform, &mut Sprite)>,
+    mut visuals: Query<(
+        &UnitVisual,
+        &mut SmoothPos,
+        &mut Transform,
+        &mut Sprite,
+        Option<&HdVisualState>,
+    )>,
 ) {
     // 帧率无关的指数平滑（大 dt 也不会突跳太多）。
     let factor = 1.0 - (-time.delta_secs() * 16.0).exp();
-    for (visual, mut smooth, mut transform, mut sprite) in &mut visuals {
+    for (visual, mut smooth, mut transform, mut sprite, hd) in &mut visuals {
         let Ok((footprint, facing)) = units.get(visual.unit) else {
             continue;
         };
@@ -922,7 +1072,9 @@ fn update_unit_visuals(
         match visual.kind {
             UnitVisualKind::Body => {
                 transform.translation = Vec3::new(smooth.current.x, smooth.current.y, z);
-                if let Some(facing) = facing
+                // HD 角色按 8 方向行切换，不再做左右翻转（否则西向会被翻成东向）。
+                if hd.is_none()
+                    && let Some(facing) = facing
                     && facing.dx != 0
                 {
                     sprite.flip_x = facing.dx < 0;
@@ -1332,6 +1484,18 @@ mod tests {
         assert!(plan.iter().any(|piece| {
             matches!(piece, TerrainPiece::Rock { tile, .. } if *tile == TilePos::new(4, 4))
         }));
+    }
+
+    #[test]
+    fn hd_animation_follows_gameplay_state() {
+        assert_eq!(select_hd_kind(false, false), HdAnimKind::Idle);
+        assert_eq!(select_hd_kind(false, true), HdAnimKind::Walk);
+        assert_eq!(select_hd_kind(true, false), HdAnimKind::Cast);
+        assert_eq!(
+            select_hd_kind(true, true),
+            HdAnimKind::Cast,
+            "施法优先于行走"
+        );
     }
 
     #[test]

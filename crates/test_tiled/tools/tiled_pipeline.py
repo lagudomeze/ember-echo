@@ -2,7 +2,7 @@
 
 职责
 ----
-从 `crates/test_tiled/assets/spritesheet.png`（352x352，11x11 个 32x32 图块，
+从 `data/spritesheet.png`（352x352，11x11 个 32x32 图块，
 素材：32x32 Pixel Isometric Tiles by scrabling, CC BY 4.0）生成一套可在 Tiled 1.12
 打开、跑 Automapping 的资产：
 
@@ -48,7 +48,7 @@ TILE = 32
 COLS = 11
 ROWS = 11
 
-ASSETS = Path(__file__).resolve().parents[1] / "assets"
+ASSETS = Path(__file__).resolve().parents[3] / "data"
 TILED = ASSETS / "tiled"
 RULES_DIR = TILED / "rules"
 MAPS_DIR = TILED / "maps"

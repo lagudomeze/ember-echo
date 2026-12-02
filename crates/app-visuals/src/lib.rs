@@ -1,7 +1,10 @@
 //! 程序化占位美术 + PixelForge 真素材句柄：纹理生成与调色板（零二进制依赖的兜底）。
 //!
 //! **素材优先级（M1.1 / M1.2）**：
-//! 1. `data/visuals/animations/<unit>/sheet.png` 的**待机动画**（4 个单位，sprite sheet
+//! 1. `data/characters/3wizard/*.png` 的 **HD 8 方向角色**（Idle / Walk / CastSpell，
+//!    128px 帧、15×8；目前玩家用：待机/行走/施法三态 + 八方向；占位图集来自合并的
+//!    `test-iso-map` 分支）；
+//! 2. `data/visuals/animations/<unit>/sheet.png` 的**待机动画**（4 个单位，sprite sheet
 //!    + `TextureAtlasLayout` 逐帧播放；数据表见 [`IdleAnim`] / [`UnitLook::idle_anim`]）；
 //! 2. `data/visuals/**/*.png` 的静态真素材（PixelForge 生成，`manifest.json` 记录参数）；
 //! 3. 真素材缺失/未加载时，回退本文件**程序化生成**的 16×16 像素纹理（零外部依赖，保证能跑）。
@@ -124,6 +127,111 @@ pub const ICON_TALENT_IDS: [&str; 4] = ["spark", "fireball", "ignite", "intercep
 // 训练木桩没有待机动画（`idle_anim()` 返回 None，保持静态立绘）。
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// HD 8 方向角色（`data/characters/3wizard`，源自 test-iso-map 分支合并的素材）
+//
+// 图集：15 列 × 8 行、帧 128×128；行序顺时针 0=E / 1=SE / 2=S / 3=SW / 4=W / 5=NW / 6=N / 7=NE。
+// 一个角色三张 sheet：Idle / Walk / CastSpell；帧序一致，按方向选行、按时间选列。
+// ---------------------------------------------------------------------------
+
+/// HD 角色单帧边长（像素，图集原始分辨率）。
+pub const HD_FRAME: u32 = 128;
+/// HD 角色图集列数（= 每个动作的帧数）。
+pub const HD_COLUMNS: u32 = 15;
+/// HD 角色图集行数（= 8 个方向）。
+pub const HD_ROWS: u32 = 8;
+/// HD 角色渲染缩放：128px 帧 × 0.5 = 64px 世界像素（本体约 1 格高，与 32px 图块协调）。
+pub const HD_SCALE: f32 = 0.5;
+
+/// HD 角色的动作种类（对应三张 sheet）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HdAnimKind {
+    Idle,
+    Walk,
+    Cast,
+}
+
+impl HdAnimKind {
+    /// 每帧时长（毫秒）：待机舒缓、行走利落、施法更快。
+    pub fn frame_ms(self) -> u32 {
+        match self {
+            HdAnimKind::Idle => 120,
+            HdAnimKind::Walk => 75,
+            HdAnimKind::Cast => 60,
+        }
+    }
+}
+
+/// 一个单位的 HD 8 方向角色数据（三张 sheet 路径）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HdCharacter {
+    pub idle: &'static str,
+    pub walk: &'static str,
+    pub cast: &'static str,
+}
+
+impl HdCharacter {
+    /// 动作 → sheet 路径（AssetPlugin 资产根 = `data/`）。
+    pub fn sheet_path(self, kind: HdAnimKind) -> &'static str {
+        match kind {
+            HdAnimKind::Idle => self.idle,
+            HdAnimKind::Walk => self.walk,
+            HdAnimKind::Cast => self.cast,
+        }
+    }
+
+    /// 动作在 [`VisualAssets`] 里的索引（0=Idle / 1=Walk / 2=Cast）。
+    pub fn kind_index(kind: HdAnimKind) -> usize {
+        match kind {
+            HdAnimKind::Idle => 0,
+            HdAnimKind::Walk => 1,
+            HdAnimKind::Cast => 2,
+        }
+    }
+}
+
+/// 网格方向 → 图集行号（纯函数）：行序顺时针 0=E / 1=SE / 2=S / 3=SW / 4=W / 5=NW / 6=N / 7=NE。
+///
+/// 输入是**格子坐标**方向：`+x` 东、`+y` 南（屏幕向下），与 `Facing::towards` 一致。
+pub fn direction_row(dx: i32, dy: i32) -> usize {
+    match (dx.signum(), dy.signum()) {
+        (1, 0) => 0,
+        (1, 1) => 1,
+        (0, 1) => 2,
+        (-1, 1) => 3,
+        (-1, 0) => 4,
+        (-1, -1) => 5,
+        (0, -1) => 6,
+        (1, -1) => 7,
+        // 原地（0,0）：默认朝南；调用方一般会先用上一帧方向兜底。
+        _ => 2,
+    }
+}
+
+/// `(行, 列)` → 图集下标（行优先，15 列；`TextureAtlas::index` 是 `usize`）。
+pub fn hd_frame_index(row: usize, column: u32) -> usize {
+    ((row as u32 % HD_ROWS) * HD_COLUMNS + column % HD_COLUMNS) as usize
+}
+
+/// 循环动画（Idle/Walk）在 `elapsed` 秒时的列号（纯函数）。
+pub fn hd_loop_column(elapsed_secs: f32, kind: HdAnimKind) -> u32 {
+    if !elapsed_secs.is_finite() || elapsed_secs <= 0.0 {
+        return 0;
+    }
+    let elapsed = elapsed_secs as f64 * 1000.0;
+    let frame_ms = kind.frame_ms().max(1) as f64;
+    (elapsed / frame_ms).floor().rem_euclid(HD_COLUMNS as f64) as u32
+}
+
+/// 一次性动画（Cast）在 `elapsed` 秒时的列号：播到最后一帧停住，不循环。
+pub fn hd_once_column(elapsed_secs: f32, kind: HdAnimKind) -> u32 {
+    if !elapsed_secs.is_finite() || elapsed_secs <= 0.0 {
+        return 0;
+    }
+    let elapsed = elapsed_secs as f64 * 1000.0;
+    let frame_ms = kind.frame_ms().max(1) as f64;
+    ((elapsed / frame_ms).floor() as u32).min(HD_COLUMNS - 1)
+}
 /// 一个单位的待机动画数据（`data/visuals/animations/<dir>/sheet.png`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IdleAnim {
@@ -154,6 +262,18 @@ impl IdleAnim {
 }
 
 impl UnitLook {
+    /// 这个单位的 HD 8 方向角色（目前只有玩家；素材来自合并的 `test-iso-map` 分支）。
+    pub fn hd_character(self) -> Option<HdCharacter> {
+        match self {
+            UnitLook::Player => Some(HdCharacter {
+                idle: "characters/3wizard/Idle.png",
+                walk: "characters/3wizard/Walk.png",
+                cast: "characters/3wizard/CastSpell.png",
+            }),
+            _ => None,
+        }
+    }
+
     /// 这个单位的待机动画（没有动画返回 `None`，渲染层保持静态图）。
     pub fn idle_anim(self) -> Option<IdleAnim> {
         match self {
@@ -295,6 +415,12 @@ pub struct VisualAssets {
     idle_sheets: [Handle<Image>; 5],
     /// 待机动画图集布局，按 [`UnitLook::index`] 索引。
     idle_layouts: [Handle<TextureAtlasLayout>; 5],
+
+    // --- HD 8 方向角色（`data/characters/3wizard`；未就绪 → 回退待机动画/静态立绘） ---
+    /// Idle / Walk / CastSpell 三张 sheet，按 [`UnitLook::index`] 索引。
+    hd_sheets: [[Handle<Image>; 3]; 5],
+    /// HD 角色图集布局（128px 格，15×8），按 [`UnitLook::index`] 索引。
+    hd_layouts: [Handle<TextureAtlasLayout>; 5],
 }
 
 impl VisualAssets {
@@ -316,6 +442,23 @@ impl VisualAssets {
     /// 待机动画图集布局。调用方需自行确认 `Assets<TextureAtlasLayout>` 里已存在。
     pub fn idle_layout(&self, look: UnitLook) -> &Handle<TextureAtlasLayout> {
         &self.idle_layouts[look.index()]
+    }
+
+    /// HD 角色某动作的 sheet。调用方需自行确认 `Assets<Image>` 里已加载。
+    pub fn hd_sheet(&self, look: UnitLook, kind: HdAnimKind) -> &Handle<Image> {
+        &self.hd_sheets[look.index()][HdCharacter::kind_index(kind)]
+    }
+
+    /// 三张 HD sheet 是否全部就绪（缺一张就不进 HD 模式，避免切动作时显示错图）。
+    pub fn hd_ready(&self, images: &Assets<Image>, look: UnitLook) -> bool {
+        self.hd_sheets[look.index()]
+            .iter()
+            .all(|handle| images.get(handle.id()).is_some())
+    }
+
+    /// HD 角色图集布局。调用方需自行确认 `Assets<TextureAtlasLayout>` 里已存在。
+    pub fn hd_layout(&self, look: UnitLook) -> &Handle<TextureAtlasLayout> {
+        &self.hd_layouts[look.index()]
     }
 
     /// 技能 id → 图标句柄（没有对应图标返回 `None`，调用方回退文字）。
@@ -388,6 +531,25 @@ pub fn setup_visuals(
         visuals.idle_sheets[look.index()] = asset_server.load(anim.sheet_path);
         let layout = TextureAtlasLayout::from_grid(anim.cell, anim.columns, anim.rows, None, None);
         visuals.idle_layouts[look.index()] = atlas_layouts.add(layout);
+    }
+
+    // HD 8 方向角色：三张 sheet + 一个 128px 图集布局（15×8）。
+    for look in UnitLook::ALL {
+        let Some(character) = look.hd_character() else {
+            continue;
+        };
+        for kind in [HdAnimKind::Idle, HdAnimKind::Walk, HdAnimKind::Cast] {
+            visuals.hd_sheets[look.index()][HdCharacter::kind_index(kind)] =
+                asset_server.load(character.sheet_path(kind));
+        }
+        let layout = TextureAtlasLayout::from_grid(
+            UVec2::new(HD_FRAME, HD_FRAME),
+            HD_COLUMNS,
+            HD_ROWS,
+            None,
+            None,
+        );
+        visuals.hd_layouts[look.index()] = atlas_layouts.add(layout);
     }
 
     // `init_resource` 已插入默认值；这里整体覆盖成真正生成的句柄。
@@ -1255,5 +1417,48 @@ mod tests {
             "material_water",
             material_image(hex_color("#2f6f8f"), MaterialLook::Water, 0),
         );
+    }
+
+    #[test]
+    fn hd_direction_rows_cover_all_eight_directions() {
+        assert_eq!(direction_row(1, 0), 0, "东");
+        assert_eq!(direction_row(1, 1), 1, "东南");
+        assert_eq!(direction_row(0, 1), 2, "南");
+        assert_eq!(direction_row(-1, 1), 3, "西南");
+        assert_eq!(direction_row(-1, 0), 4, "西");
+        assert_eq!(direction_row(-1, -1), 5, "西北");
+        assert_eq!(direction_row(0, -1), 6, "北");
+        assert_eq!(direction_row(1, -1), 7, "东北");
+        // 8 个非零方向必须恰好映射到 8 个不同行。
+        let mut rows = std::collections::BTreeSet::new();
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                if dx != 0 || dy != 0 {
+                    rows.insert(direction_row(dx, dy));
+                }
+            }
+        }
+        assert_eq!(rows.len(), 8, "8 方向应一一对应图集行");
+    }
+
+    #[test]
+    fn hd_frames_are_row_major_and_looped() {
+        assert_eq!(hd_frame_index(0, 0), 0);
+        assert_eq!(hd_frame_index(2, 3), 2 * 15 + 3);
+        assert_eq!(hd_loop_column(0.0, HdAnimKind::Idle), 0);
+        // 用非边界值（0.13s = 130ms）避免 f32 精度在 120ms 边界上向 0 取整。
+        assert_eq!(hd_loop_column(0.13, HdAnimKind::Idle), 1, "120ms 一帧");
+        assert_eq!(
+            hd_loop_column(1.9, HdAnimKind::Idle),
+            0,
+            "一轮 15 帧后循环回第一列"
+        );
+        assert_eq!(
+            hd_once_column(10.0, HdAnimKind::Cast),
+            14,
+            "施法是一次性动画，播到最后一帧停住"
+        );
+        assert_eq!(HdAnimKind::Idle.frame_ms(), 120);
+        assert_eq!(HdAnimKind::Walk.frame_ms(), 75);
     }
 }

@@ -10,10 +10,10 @@ Cargo.lock.bak
 /.codegraph/
 
 # test_tiled 的角色素材包（约 189MB，由 tools/import_character_pack.py 从 tield/ 导入，不入库）
-/crates/test_tiled/assets/characters/pack/
+/data/characters/pack/
 
 # tield/ 下是本地下载的外部素材（约 1.3GB，9 个角色包 + 压缩包），不入库；
-# 角色演示只把需要的 3 张图拷到 crates/test_tiled/assets/characters/
+# 角色演示只把需要的 3 张图放在 data/characters/（游戏与 demo 共用）
 /tield/1Knight/
 /tield/2Archer/
 /tield/3Wizard/
