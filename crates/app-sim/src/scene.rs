@@ -1,20 +1,28 @@
-//! 场景：加载体素森林空地、按波次生成玩家/敌人、死亡清理与胜负判定。
+//! 场景：按 `data/scenes/{id}.scene.scn.json` 装地图、出生点与波次。
 //!
-//! 数据全部来自 `data/`（M1 可玩切片 §1）：
-//! - `voxel/forest_clearing.voxel.scn.json`：24×16 森林空地，走 `VoxelSource → VoxelWorld`；
-//! - `npcs/player_pyromancer.npc.scn.json` + `npcs/wolf|goblin_archer|shield_guard`：
-//!   走 NPC 场景 loader（`ScenePatchInstance`），实体上的组件由 loader 异步补齐。
+//! 数据链（全部限时/条件判断，绝不 `unwrap` 资产）：
 //!
-//! 生成顺序（全部限时/条件判断，绝不 `unwrap` 资产）：
-//! 1. Startup 只发起资产加载并把体素 handle 塞进 `VoxelSource`；
-//! 2. `VoxelWorld` 装好后（`world.len() > 0`）生成玩家与第 1 波；
-//! 3. 第 1 波清空（或 25s 兜底）后生成第 2 波；两波清空 → `cleared`；玩家死 → `failed`。
+//! ```text
+//! app_core::MapChoice ──> data/scenes/{id}.scene.scn.json（ScenarioAsset）
+//!     ├─ voxel 字段 ──> data/voxel/{id}.voxel.scn.json ──> VoxelSource / VoxelWorld
+//!     ├─ player     ──> data/npcs/{npc}.npc.scn.json   ──> ScenePatchInstance
+//!     └─ waves[]    ──> 每波敌人 NPC + 出生格
+//! ```
+//!
+//! 生成顺序：
+//! 1. Startup 只发起场景资产加载；
+//! 2. 场景数据就绪 → 加载体素 + 本场景需要的 NPC（玩家 + 每波敌人）；
+//! 3. `VoxelWorld` 装好后生成玩家并放第 1 波；当前波清空（或兜底超时）→ 下一波；
+//!    最后一波清空 → `cleared`；玩家死 → `failed`。
+
+use std::collections::HashMap;
 
 use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance};
 use combat::Health;
 use combat_rules::combat::talent_instance::TalentList;
 use content_asset::{npc_path, voxel_path};
+use content_data::loaders::scenario_loader::{ScenarioAsset, SpawnSpec, scenario_path};
 use resource::PoolView;
 use spatial::{Footprint, TilePos};
 use talent::TalentParts;
@@ -24,22 +32,17 @@ use voxel::systems::{VoxelSource, install_loaded_voxels};
 
 use crate::gameplay::{AppSet, ArenaBounds};
 use app_core::display::display_name;
-use app_core::{ArenaState, CombatLog, Player};
+use app_core::{ArenaState, CombatLog, MapChoice, Player};
 use app_visuals::{RenderUnit, UnitLook};
 
 // ---------------------------------------------------------------------------
-// 场景常量（M1 可玩切片 §1）
+// 场景常量
 // ---------------------------------------------------------------------------
 
-/// 玩家出生格。
-pub const PLAYER_SPAWN: TilePos = TilePos::new(3, 12);
-/// 第 1 波：2 只狼。
-pub const WOLF_SPAWNS: [TilePos; 2] = [TilePos::new(18, 3), TilePos::new(21, 8)];
-/// 第 2 波：哥布林弓手 + 盾卫。
-pub const GOBLIN_SPAWN: TilePos = TilePos::new(20, 13);
-pub const SHIELD_SPAWN: TilePos = TilePos::new(12, 2);
-/// 第 1 波清空后最多等这么久（秒）就放第 2 波，避免卡关。
-pub const WAVE2_FALLBACK_DELAY: f32 = 25.0;
+/// 当前波清空后最多等这么久（秒）就放下一波，避免卡关。
+pub const WAVE_CLEAR_FALLBACK_DELAY: f32 = 25.0;
+/// 进波后至少过这么久才允许"清空"判定（防止生成命令尚未生效的极早期帧误判）。
+pub const WAVE_SPAWN_GRACE: f32 = 0.2;
 
 // ---------------------------------------------------------------------------
 // 资源 / 组件
@@ -48,29 +51,38 @@ pub const WAVE2_FALLBACK_DELAY: f32 = 25.0;
 /// 场景资产句柄与生成进度。
 #[derive(Resource, Default)]
 pub struct ArenaAssets {
+    /// 场景配置句柄（Startup 按 [`MapChoice`] 加载）。
+    pub scenario: Option<Handle<ScenarioAsset>>,
+    /// 场景配置内容（资产就绪后拷一份，供波次生成读取）。
+    pub scenario_data: Option<ScenarioAsset>,
     pub voxel: Option<Handle<VoxelAsset>>,
-    pub player: Option<Handle<ScenePatch>>,
-    pub wolf: Option<Handle<ScenePatch>>,
-    pub goblin_archer: Option<Handle<ScenePatch>>,
-    pub shield_guard: Option<Handle<ScenePatch>>,
+    /// 本场景用到的 NPC scene patch：内容 id → 句柄。
+    pub npc_patches: HashMap<String, Handle<ScenePatch>>,
     /// 玩家与第 1 波是否已经生成（体素装好之后才可能为 true）。
     pub player_spawned: bool,
 }
 
+impl ArenaAssets {
+    /// 取 NPC 句柄（未加载返回 `None`）。
+    pub fn npc(&self, id: &str) -> Option<Handle<ScenePatch>> {
+        self.npc_patches.get(id).cloned()
+    }
+}
+
 /// 场景就绪标记：玩家实体的 `Health/TalentList` 已由 NPC loader 补齐、
 /// 天赋实例参数已 apply、体素已装载。
-///
-/// headless 用它判断"场景真的加载出来了"（否则非 0 退出）。
 #[derive(Resource, Debug, Default)]
 pub struct SceneReady {
     pub ready: bool,
 }
 
-/// 波次计时。
+/// 波次推进状态。
 #[derive(Resource, Debug, Default)]
 pub struct WaveTracker {
-    pub wave1_started_at: Option<f32>,
-    pub wave2_spawned: bool,
+    /// 已生成的波数（1 = 第 1 波已放）。
+    pub spawned_waves: usize,
+    /// 当前波开始时刻（秒）。
+    pub wave_started_at: Option<f32>,
 }
 
 /// 敌人标记（app 本地；不代表游戏权威状态，只给清理/统计用）。
@@ -85,15 +97,16 @@ pub struct ArenaPlugin;
 
 impl Plugin for ArenaPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<ArenaAssets>()
+        app.init_resource::<MapChoice>()
+            .init_resource::<ArenaAssets>()
             .init_resource::<SceneReady>()
             .init_resource::<WaveTracker>()
             .init_resource::<ArenaState>()
             .init_resource::<CombatLog>()
-            .add_systems(Startup, load_scene_assets)
             .add_systems(
                 Update,
                 (
+                    install_scenario,
                     spawn_arena.after(install_loaded_voxels),
                     wave_progress,
                     check_scene_ready,
@@ -108,32 +121,70 @@ impl Plugin for ArenaPlugin {
 }
 
 // ---------------------------------------------------------------------------
-// 启动：只发起加载（异步），不等待、不 unwrap
+// 场景装配：加载场景 → 地图 → NPC（异步，不等待、不 unwrap）
 // ---------------------------------------------------------------------------
 
-fn load_scene_assets(
+fn install_scenario(
     asset_server: Res<AssetServer>,
+    choice: Res<MapChoice>,
+    scenarios: Res<Assets<ScenarioAsset>>,
     mut assets: ResMut<ArenaAssets>,
     mut voxel_source: ResMut<VoxelSource>,
 ) {
-    let voxel: Handle<VoxelAsset> = asset_server.load(voxel_path("forest_clearing"));
+    // 1) 发起场景加载。
+    if assets.scenario.is_none() {
+        let handle: Handle<ScenarioAsset> = asset_server.load(scenario_path(choice.id()));
+        assets.scenario = Some(handle);
+        return;
+    }
+    // 2) 场景还没加载出来：下一帧再试。
+    if assets.scenario_data.is_some() {
+        return;
+    }
+    let Some(handle) = assets.scenario.clone() else {
+        return;
+    };
+    let Some(scenario) = scenarios.get(&handle) else {
+        return;
+    };
+    let scenario = scenario.clone();
+
+    // 3) 加载体素地图（本场景指定的那张）。
+    let voxel: Handle<VoxelAsset> = asset_server.load(voxel_path(&scenario.voxel));
     voxel_source.handles.push(voxel.clone());
     assets.voxel = Some(voxel);
 
-    let player: Handle<ScenePatch> = asset_server.load(npc_path("player_pyromancer"));
-    let wolf: Handle<ScenePatch> = asset_server.load(npc_path("wolf"));
-    let goblin: Handle<ScenePatch> = asset_server.load(npc_path("goblin_archer"));
-    let shield: Handle<ScenePatch> = asset_server.load(npc_path("shield_guard"));
+    // 4) 加载本场景需要的 NPC：玩家 + 每波敌人（同 id 只加载一次）。
+    let mut npc_ids: Vec<&str> = vec![scenario.player.npc.as_str()];
+    for wave in &scenario.waves {
+        for spawn in &wave.enemies {
+            npc_ids.push(spawn.npc.as_str());
+        }
+    }
+    for npc_id in npc_ids {
+        assets
+            .npc_patches
+            .entry(npc_id.to_string())
+            .or_insert_with(|| asset_server.load(npc_path(npc_id)));
+    }
 
-    assets.player = Some(player);
-    assets.wolf = Some(wolf);
-    assets.goblin_archer = Some(goblin);
-    assets.shield_guard = Some(shield);
+    assets.scenario_data = Some(scenario);
 }
 
 // ---------------------------------------------------------------------------
 // 生成
 // ---------------------------------------------------------------------------
+
+/// NPC 内容 id → 立绘（未知 id 用训练木桩兜底，不 panic）。
+fn look_for_npc(npc_id: &str) -> UnitLook {
+    match npc_id {
+        "player_pyromancer" => UnitLook::Player,
+        "wolf" => UnitLook::Wolf,
+        "goblin_archer" => UnitLook::GoblinArcher,
+        "shield_guard" => UnitLook::ShieldGuard,
+        _ => UnitLook::TrainingDummy,
+    }
+}
 
 /// 生成单位实体：`ScenePatchInstance` 会在资产（含依赖）就绪后把 NPC 组件补到**根实体**上。
 ///
@@ -141,21 +192,42 @@ fn load_scene_assets(
 fn spawn_unit(
     commands: &mut Commands,
     patch: Handle<ScenePatch>,
-    pos: TilePos,
+    spawn: &SpawnSpec,
     look: UnitLook,
-    name: &'static str,
     enemy: bool,
 ) -> Entity {
+    let pos = TilePos::new(spawn.at[0], spawn.at[1]);
     let mut entity = commands.spawn((
         ScenePatchInstance(patch),
         Footprint::single(pos),
         RenderUnit(look),
-        Name::new(name),
+        // 临时名字：NPC loader 会用内容里的 Name 覆盖它。
+        Name::new(spawn.npc.clone()),
     ));
     if enemy {
         entity.insert(Enemy);
     }
     entity.id()
+}
+
+/// 生成一波敌人（`wave_index` 0 起）。
+fn spawn_wave(commands: &mut Commands, assets: &ArenaAssets, wave_index: usize) -> usize {
+    let Some(scenario) = assets.scenario_data.as_ref() else {
+        return 0;
+    };
+    let Some(wave) = scenario.wave(wave_index) else {
+        return 0;
+    };
+    let mut spawned = 0;
+    for spawn in &wave.enemies {
+        let Some(patch) = assets.npc(&spawn.npc) else {
+            continue;
+        };
+        let look = look_for_npc(&spawn.npc);
+        spawn_unit(commands, patch, spawn, look, true);
+        spawned += 1;
+    }
+    spawned
 }
 
 /// 体素装好后生成玩家 + 第 1 波，并按体素包围盒写入 `ArenaBounds`。
@@ -171,8 +243,14 @@ fn spawn_arena(
     if assets.player_spawned || world.is_empty() {
         return;
     }
+    let Some(scenario) = assets.scenario_data.clone() else {
+        return;
+    };
+    let Some(player_patch) = assets.npc(&scenario.player.npc) else {
+        return;
+    };
 
-    // 可移动边界 = 已装载体素格子的包围盒（数据驱动，不硬编码 24×16）。
+    // 可移动边界 = 已装载体素格子的包围盒（数据驱动，不硬编码地图尺寸）。
     let mut min = TilePos::new(i32::MAX, i32::MAX);
     let mut max = TilePos::new(i32::MIN, i32::MIN);
     for (pos, _) in world.cells() {
@@ -183,44 +261,45 @@ fn spawn_arena(
     }
     commands.insert_resource(ArenaBounds { min, max });
 
-    if let Some(player_patch) = assets.player.clone() {
-        // 玩家也走 NPC 场景 loader（M1 过渡）；关键组件由 loader 补齐。
-        commands.spawn((
-            ScenePatchInstance(player_patch),
-            Footprint::single(PLAYER_SPAWN),
-            Player,
-            RenderUnit(UnitLook::Player),
-            Name::new("余烬法师"),
-        ));
-    }
-    if let Some(wolf_patch) = assets.wolf.clone() {
-        for spawn in WOLF_SPAWNS {
-            spawn_unit(
-                &mut commands,
-                wolf_patch.clone(),
-                spawn,
-                UnitLook::Wolf,
-                "狼",
-                true,
-            );
-        }
-    }
+    // 玩家也走 NPC 场景 loader（M1 过渡）；关键组件由 loader 补齐。
+    let player = spawn_unit(
+        &mut commands,
+        player_patch,
+        &scenario.player,
+        UnitLook::Player,
+        false,
+    );
+    commands.entity(player).insert(Player);
+    spawn_wave(&mut commands, &assets, 0);
 
     assets.player_spawned = true;
+    tracker.spawned_waves = 1;
+    state.total_waves = scenario.wave_count() as u32;
+    tracker.wave_started_at = Some(time.elapsed_secs());
     state.wave = 1;
-    tracker.wave1_started_at = Some(time.elapsed_secs());
     let bounds = format!("({},{})-({},{})", min.x, min.y, max.x, max.y);
+    let name = scenario_display_name(&scenario);
     log.push(
         app_core::LogKind::System,
-        format!("Scene ready: Forest Clearing, bounds {bounds}"),
+        format!("Scene ready: {name}, bounds {bounds}"),
     );
-    log.push(
-        app_core::LogKind::System,
-        "Wave 1: 2 wolves enter the clearing",
-    );
+    if let Some(wave) = scenario.wave(0)
+        && !wave.log.is_empty()
+    {
+        log.push(app_core::LogKind::System, wave.log.clone());
+    }
 }
 
-/// 波次推进：第 1 波清空（或超时）→ 第 2 波；两波清空 → CLEAR。
+/// 场景显示名（name 为空时退回 id）。
+fn scenario_display_name(scenario: &ScenarioAsset) -> String {
+    if scenario.name.trim().is_empty() {
+        scenario.id.clone()
+    } else {
+        scenario.name.clone()
+    }
+}
+
+/// 波次推进：当前波清空（或超时）→ 下一波；最后一波清空 → CLEAR。
 fn wave_progress(
     mut commands: Commands,
     assets: Res<ArenaAssets>,
@@ -230,59 +309,44 @@ fn wave_progress(
     time: Res<Time>,
     mut log: ResMut<CombatLog>,
 ) {
-    if !assets.player_spawned || state.failed {
+    if !assets.player_spawned || state.failed || state.cleared {
         return;
     }
+    let Some(scenario) = assets.scenario_data.as_ref() else {
+        return;
+    };
     let now = time.elapsed_secs();
-    let wave1_elapsed = tracker
-        .wave1_started_at
-        .map_or(0.0, |started| now - started);
+    let elapsed = tracker.wave_started_at.map_or(0.0, |started| now - started);
     let alive = enemies.iter().count();
 
-    if !tracker.wave2_spawned {
-        // 波 1 至少过 0.2s 才允许"清空"判定（防止生成命令尚未生效的极早期帧误判）。
-        if wave1_elapsed < 0.2 {
-            return;
-        }
-        if alive == 0 || wave1_elapsed >= WAVE2_FALLBACK_DELAY {
-            if let (Some(goblin), Some(shield)) =
-                (assets.goblin_archer.clone(), assets.shield_guard.clone())
-            {
-                spawn_unit(
-                    &mut commands,
-                    goblin,
-                    GOBLIN_SPAWN,
-                    UnitLook::GoblinArcher,
-                    "哥布林弓手",
-                    true,
-                );
-                spawn_unit(
-                    &mut commands,
-                    shield,
-                    SHIELD_SPAWN,
-                    UnitLook::ShieldGuard,
-                    "盾卫",
-                    true,
-                );
-            }
-            tracker.wave2_spawned = true;
-            state.wave = 2;
-            log.push(
-                app_core::LogKind::System,
-                "Wave 2: Goblin Archer and Shield Guard join",
-            );
-        }
-        // 第 2 波刚生成时 Commands 还未落地，本帧不判 CLEAR。
+    // 至少过 WAVE_SPAWN_GRACE 才允许"清空"判定；超时兜底防止卡关。
+    if elapsed < WAVE_SPAWN_GRACE {
+        return;
+    }
+    if alive > 0 && elapsed < WAVE_CLEAR_FALLBACK_DELAY {
         return;
     }
 
-    if alive == 0 && !state.cleared {
-        state.cleared = true;
-        log.push(
-            app_core::LogKind::System,
-            "CLEAR! The forest clearing is safe",
-        );
+    if tracker.spawned_waves < scenario.wave_count() {
+        // 还有下一波：生成并推进计数。
+        let next = tracker.spawned_waves;
+        spawn_wave(&mut commands, &assets, next);
+        tracker.spawned_waves += 1;
+        tracker.wave_started_at = Some(now);
+        state.wave = tracker.spawned_waves as u32;
+        if let Some(wave) = scenario.wave(next)
+            && !wave.log.is_empty()
+        {
+            log.push(app_core::LogKind::System, wave.log.clone());
+        }
+        return;
     }
+
+    state.cleared = true;
+    log.push(
+        app_core::LogKind::System,
+        format!("CLEAR! {} is safe", scenario_display_name(scenario)),
+    );
 }
 
 /// 场景就绪：玩家已有非空 `TalentList`，且所有实例的参数组件都已 apply。
@@ -429,7 +493,7 @@ mod tests {
             app.world().resource::<SceneReady>().ready
         });
 
-        // 波 1：2 只狼。
+        // 第 1 波数量来自场景数据（森林：2 只狼）。
         let wave1 = enemy_entities(&mut app);
         assert_eq!(wave1.len(), 2, "第 1 波应生成 2 只狼");
         wait_until_alive(&mut app, &wave1);
@@ -475,5 +539,28 @@ mod tests {
         });
         assert!(!app.world().resource::<ArenaState>().cleared);
         assert!(app.world().entity(player).contains::<Dead>());
+    }
+
+    #[test]
+    fn island_scenario_spawns_player_on_scenario_tile() {
+        let mut app = test_app();
+        app.insert_resource(MapChoice("island_shallow".to_string()));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player_tile = {
+            let mut query = app.world_mut().query_filtered::<&Footprint, With<Player>>();
+            query.iter(app.world()).next().expect("玩家应已生成").origin
+        };
+        assert_eq!(
+            player_tile,
+            TilePos::new(6, 12),
+            "玩家应生成在岛图场景配置的出生格"
+        );
+        assert_eq!(
+            app.world().resource::<ArenaState>().wave,
+            1,
+            "第 1 波应按场景配置生成"
+        );
     }
 }

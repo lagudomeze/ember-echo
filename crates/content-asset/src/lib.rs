@@ -79,6 +79,12 @@ asset_path_helper!(
     "voxel.scn.json"
 );
 asset_path_helper!(
+    /// `scenes/{id}.scene.scn.json`（场景配置：体素 + 出生点 + 波次）
+    scenario_path,
+    "scenes",
+    "scene.scn.json"
+);
+asset_path_helper!(
     /// `variants/{id}.variant.scn.json`
     variant_path,
     "variants",

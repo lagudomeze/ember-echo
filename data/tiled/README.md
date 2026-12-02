@@ -12,6 +12,15 @@
 | `maps/*.tmx` | 生成的示例地图（20×20 等距小岛） |
 | `ember-echo.tiled-project` | Tiled 工程文件 |
 
+## 转成游戏地图（.voxel.scn.json）
+
+```powershell
+python crates/test_tiled/tools/tiled_to_voxel.py
+```
+
+把 `maps/example_02_island_shallow.tmx` 的 Concept（地面）+ Props（树/石）层转成
+`data/voxel/island_shallow.voxel.scn.json`；场景配置见 `data/scenes/island_shallow.scene.scn.json`。
+
 ## 重新生成
 
 ```powershell

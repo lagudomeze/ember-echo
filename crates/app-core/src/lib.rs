@@ -158,6 +158,34 @@ pub fn advance_combo(count: u32, best: u32, remaining: f32, hit: bool, dt: f32) 
     (state.count, state.best, state.remaining)
 }
 
+/// 要加载的场景 id（`data/scenes/{id}.scene.scn.json`）。
+///
+/// `app` 启动时按 `--map <id>` 写入；默认森林空地。`app-sim` 用它装场景，
+/// `app-render` 用它决定渲染哪张体素地图（场景资产里有 `voxel` 字段）。
+#[derive(Resource, Debug, Clone, PartialEq, Eq)]
+pub struct MapChoice(pub String);
+
+impl Default for MapChoice {
+    fn default() -> Self {
+        Self("forest_clearing".to_string())
+    }
+}
+
+impl MapChoice {
+    /// 从命令行 `--map <id>` 构造；缺省 = 默认地图。
+    pub fn from_args(args: &[String]) -> Self {
+        args.iter()
+            .position(|arg| arg == "--map")
+            .and_then(|index| args.get(index + 1))
+            .filter(|id| !id.trim().is_empty())
+            .map_or_else(Self::default, |id| Self(id.clone()))
+    }
+
+    /// 场景 id。
+    pub fn id(&self) -> &str {
+        &self.0
+    }
+}
 /// 战斗日志行的分类（HUD 用它上色/加标记；不影响玩法）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LogKind {

@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "id": "island_shallow"
+  },
+  "scenes": [
+    {
+      "name": "Island Shallows",
+      "voxel": "island_shallow"
+    },
+    {
+      "player": {
+        "npc": "player_pyromancer",
+        "at": [6, 12]
+      }
+    },
+    {
+      "waves": [
+        {
+          "log": "Wave 1: 2 wolves prowl the shallows",
+          "enemies": [
+            { "npc": "wolf", "at": [12, 7] },
+            { "npc": "wolf", "at": [11, 8] }
+          ]
+        },
+        {
+          "log": "Wave 2: Goblin Archer and Shield Guard storm the island",
+          "enemies": [
+            { "npc": "goblin_archer", "at": [12, 11] },
+            { "npc": "shield_guard", "at": [8, 8] }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -37,8 +37,9 @@
 │   ├── app-hud/         # 资源条、技能栏、战斗日志、波次/暂停
 │   ├── app/             # 表现层组合根：插件装配 + main + headless
 │   └── test_config/     # 配置化 BSN 示例（配置 → 私有 enum → ScenePatch）
-├── data/                # 游戏内容：87 个 .scn.json + visuals/ 像素素材 + characters/ HD 角色图集
+├── data/                # 游戏内容：90 个 .scn.json + visuals/ 像素素材 + characters/ HD 角色图集
 │                        #          + tiled/ 地图源文件（Tiled 管线，见 crates/test_tiled）
+│                        #          + scenes/ 场景配置（地图 + 出生点 + 波次）
 ├── docs/                # 设计文档（入口：docs/README.md）
 │   ├── 00-goal.md       #   目标与边界（唯一权威）
 │   ├── ROADMAP.md       #   路线图与验收
@@ -95,7 +96,9 @@ cargo test --workspace --offline -j 2       # 全部测试（-j 2 防本机并�
 cargo clippy --workspace --all-targets -j 2 -- -D warnings
 cargo fmt --all -- --check
 cargo doc --offline --open -p combat        # 单个领域 crate 的文档
-cargo run -p app -- --headless --frames 600  # 连续推进 smoke（默认）
+cargo run -p app -- --headless --frames 600  # 连续推进 smoke（默认森林空地）
+cargo run -p app -- --headless --frames 600 --map island_shallow  # 岛图场景
+cargo run -p app --  # 窗口版（默认森林空地）；--map island_shallow 换岛图
 cargo run -p app -- --headless --frames 600 --stg  # 半即时验收：决策槽暂停 + 施法/命中
 ```
 

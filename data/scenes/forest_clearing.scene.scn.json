@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "id": "forest_clearing"
+  },
+  "scenes": [
+    {
+      "name": "Forest Clearing",
+      "voxel": "forest_clearing"
+    },
+    {
+      "player": {
+        "npc": "player_pyromancer",
+        "at": [3, 12]
+      }
+    },
+    {
+      "waves": [
+        {
+          "log": "Wave 1: 2 wolves enter the clearing",
+          "enemies": [
+            { "npc": "wolf", "at": [18, 3] },
+            { "npc": "wolf", "at": [21, 8] }
+          ]
+        },
+        {
+          "log": "Wave 2: Goblin Archer and Shield Guard join",
+          "enemies": [
+            { "npc": "goblin_archer", "at": [20, 13] },
+            { "npc": "shield_guard", "at": [12, 2] }
+          ]
+        }
+      ]
+    }
+  ]
+}

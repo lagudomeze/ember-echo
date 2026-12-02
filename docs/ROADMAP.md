@@ -40,10 +40,10 @@
 | 判定原语（概率 / 对抗 / 强度 / 衰减） | ✅ | `combat::contest`（原 `contest`）+ `rng` |
 | 天赋 / 状态 / 投射物 / 施法相位 | ✅ | `content/combat/*`（待 P2 拆成 `combat-rules`） |
 | 配置化内容层（9 领域 loader + 私有 enum） | ✅ | `content/loaders/*`、`data/**` |
-| 可玩切片（森林空地 + 4 单位 + 反应窗口 + HUD） | ✅ | `app` + `content` |
+| 可玩切片（森林空地 / 岛图 + 4 单位 + 反应窗口 + HUD） | ✅ | `app` + `content` |
 | 战斗 v0 切片（火球 + 战吼，D14 口径） | ⚠️ **只在 backup 分支** | `backup/combat-v0-slice-b32e0fc` 的 `combat/v0_slice.rs`，main 上没有 |
 | **行动调度（决策槽 → 暂停 → 行动实体）** | ⬜ **未接线** | `prototype::action::DecisionSlot` 只有定义，`content`/`app` 零引用 |
-| 地图生成 | ⬜ | 现在只有一张手写体素场景 |
+| 地图生成 | 🟡 | 场景数据化完成（`data/scenes/`，两张可玩地图：森林空地 + Tiled 岛图）；程序化生成 ⬜ |
 | 存档 / 读档 | ⬜ | |
 | 音效 / 动画帧 / 正式美术 | ⬜ | 静态素材已接入，动画只有 4 个待机 sheet |
 
@@ -256,7 +256,10 @@
       作为玩家角色：按玩法状态切待机/行走/施法，按朝向切 8 方向行，帧内脚底点对齐格子中心
 - [x] **地图/角色资产迁入内容根**：`data/characters/` + `data/tiled/`（Tiled 管线），
       `crates/test_tiled` 改为共用 `data/` 资产根（不再有 crate 内私有素材）
-- [ ] 后续：命中音效、冲锋/位移技能 action 实体、地图场景数据化（岛图作为第二张可玩地图）、D1-D32 其余功能面
+- [x] **场景数据化 + 岛图可玩**：`data/scenes/{id}.scene.scn.json`（地图 + 出生点 + 波次），
+      `ArenaPlugin` 按 `MapChoice` 装场景；Tiled 岛图经 `tools/tiled_to_voxel.py` 转成体素地图；
+      `--map island_shallow` 可在窗口/headless 切换第二张地图
+- [ ] 后续：命中音效、冲锋/位移技能 action 实体、程序化地图生成、D1-D32 其余功能面
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0` ✅
@@ -324,6 +327,7 @@
 | 2026-12-02 | **P1 依赖收口**：表现层直连领域 crate，`content` facade 删除（只剩 `app` 依赖它）；新增技能系统设计草案 |
 | 2026-12-02 | **技能系统 S1**：`combat-rules::skill::Effect` + `settle_effects` 统一结算入口；349 tests 全绿 |
 | 2026-12-02 | **HD 角色**：3wizard 图集接入玩家（三态 + 8 方向）；地图/角色资产迁入 `data/`；352 tests 全绿 |
+| 2026-12-02 | **场景数据化 + 岛图**：`data/scenes/` + `--map`；Tiled 岛图转体素接入；358 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

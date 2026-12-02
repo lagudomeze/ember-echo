@@ -1,7 +1,7 @@
 //! 配置化内容层端到端集成测试：**真实 `data/**` 文件** 走完整的 AssetServer + loader + BSN 场景。
 //!
 //! 覆盖：
-//! - 76 个数据文件全部由各自 loader 加载（含跨领域依赖解析）；
+//! - `data/**` 下全部数据文件由各自 loader 加载（含跨领域依赖解析）；
 //! - 天赋/效果/伤害类型/AI/装备/配方/工作台的字段与交叉引用；
 //! - NPC 场景配置 → `ScenePatch` → `ScenePatchInstance` → 实体组件；
 //! - 体素资产 → `VoxelWorld`。
@@ -23,13 +23,14 @@ use combat_rules::components::{
 use combat_rules::vitals::Health;
 use content::ContentPlugin;
 use content_asset::{
-    ai_path, damage_path, effect_path, object_path, recipe_path, talent_path, variant_path,
-    voxel_path, workbench_path,
+    ai_path, damage_path, effect_path, object_path, recipe_path, scenario_path, talent_path,
+    variant_path, voxel_path, workbench_path,
 };
 use content_data::loaders::ai_loader::AiProfileAsset;
 use content_data::loaders::damage_loader::DamageTypeAsset;
 use content_data::loaders::effect_loader::{EffectAsset, EffectTick};
 use content_data::loaders::object_loader::{ObjectAsset, ObjectKind};
+use content_data::loaders::scenario_loader::ScenarioAsset;
 use content_data::loaders::variant_loader::VariantAsset;
 use crafting::loader::{RecipeAsset, WorkbenchAsset};
 use recompute::Final;
@@ -590,6 +591,67 @@ fn installs_voxel_world_from_real_assets() {
     assert!(world.is_walkable(grass), "草地可走");
 }
 
+// ---------------------------------------------------------------------------
+// 4. 场景配置（地图 + 出生点 + 波次）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn scenarios_reference_walkable_spawn_tiles() {
+    let scenario_ids = ids_in("scenes", ".scene.scn.json");
+    assert!(
+        scenario_ids.len() >= 2,
+        "至少应有森林空地 + 岛图两个场景（得到 {scenario_ids:?}）"
+    );
+
+    for id in scenario_ids {
+        let mut app = build_app();
+        let server = app.world().resource::<AssetServer>().clone();
+        let handle: Handle<ScenarioAsset> = server.load(scenario_path(&id));
+        drive(&mut app, &format!("场景 {id} 装载"), |app| {
+            app.world()
+                .resource::<Assets<ScenarioAsset>>()
+                .get(&handle)
+                .is_some()
+        });
+        let scenario = app
+            .world()
+            .resource::<Assets<ScenarioAsset>>()
+            .get(&handle)
+            .expect("场景资产应已加载")
+            .clone();
+        assert_eq!(scenario.id, id, "场景 id 必须等于文件名");
+        assert!(!scenario.voxel.is_empty());
+
+        // 加载该场景指定的体素地图。
+        let voxel_handle: Handle<VoxelAsset> = server.load(voxel_path(&scenario.voxel));
+        app.world_mut()
+            .resource_mut::<VoxelSource>()
+            .handles
+            .push(voxel_handle);
+        drive(&mut app, &format!("场景 {id} 的体素装载"), |app| {
+            !app.world().resource::<VoxelWorld>().is_empty()
+        });
+        let world = app.world().resource::<VoxelWorld>();
+
+        let mut spawns = vec![scenario.player.clone()];
+        for wave in &scenario.waves {
+            spawns.extend(wave.enemies.iter().cloned());
+        }
+        for spawn in spawns {
+            let pos = TilePos::new(spawn.at[0], spawn.at[1]);
+            assert!(
+                world.voxel_at(pos).is_some(),
+                "{id}: {} 出生格 {pos:?} 没有体素",
+                spawn.npc
+            );
+            assert!(
+                world.is_walkable(pos),
+                "{id}: {} 的出生格 {pos:?} 不可走",
+                spawn.npc
+            );
+        }
+    }
+}
 // 未使用 import 的统一占位（编译期保留类型检查）。
 #[expect(
     dead_code,

@@ -48,6 +48,7 @@ use combat_rules::combat::cast::{CastPhase, CastState};
 use combat_rules::combat::projectile::{Projectile, ProjectileImpact};
 use combat_rules::components::{Facing, Faction};
 use content_asset::voxel_path;
+use content_data::loaders::scenario_loader::{ScenarioAsset, scenario_path};
 use spatial::{Footprint, TilePos};
 use voxel::loader::VoxelAsset;
 
@@ -57,9 +58,6 @@ use app_visuals::{
 };
 
 pub use app_core::{TILE, tile_to_world};
-
-/// 整块空地的格尺寸（与 `data/voxel/forest_clearing` 一致；相机取景用）。
-pub const ARENA_TILES: (u32, u32) = (24, 16);
 
 /// 相机固定垂直世界高度：窗口 720 逻辑像素 → 1 world unit = 1 px。
 const VIEWPORT_HEIGHT: f32 = 720.0;
@@ -76,8 +74,8 @@ const PROJECTILE_Z: f32 = 5.0;
 /// 等外部树/岩素材的最长秒数；超时回退程序化装饰（素材缺失也能跑）。
 const PROP_ART_WAIT_SECS: f32 = 2.0;
 
-/// 森林空地资产的 id（`data/voxel/{id}.voxel.scn.json`）。
-pub const TERRAIN_ID: &str = "forest_clearing";
+/// 首帧相机取景用的占位场景尺寸（真实尺寸在体素资产加载后由 `render_terrain` 重算）。
+const DEFAULT_ARENA_TILES: (u32, u32) = (24, 16);
 
 pub mod cast_fx;
 pub mod danger;
@@ -95,6 +93,7 @@ impl Plugin for RenderPlugin {
             .init_resource::<VisualAssets>()
             .init_resource::<app_core::Selection>()
             .init_resource::<TerrainState>()
+            .init_resource::<app_core::MapChoice>()
             .add_systems(Startup, (setup_camera, app_visuals::setup_visuals).chain())
             .add_systems(
                 Update,
@@ -131,11 +130,11 @@ pub fn layer_z(world_y: f32) -> f32 {
     -world_y * 0.001
 }
 
-/// 相机中心：整块空地正中央。
+/// 初始相机中心（场景加载前；之后由 [`render_terrain`] 按体素尺寸重新取景）。
 pub(crate) fn camera_center() -> Vec2 {
     Vec2::new(
-        ARENA_TILES.0 as f32 * TILE * 0.5,
-        -(ARENA_TILES.1 as f32) * TILE * 0.5,
+        DEFAULT_ARENA_TILES.0 as f32 * TILE * 0.5,
+        -(DEFAULT_ARENA_TILES.1 as f32) * TILE * 0.5,
     )
 }
 
@@ -166,6 +165,8 @@ fn setup_camera(mut commands: Commands) {
 /// 地形渲染的一次性状态（资产句柄 + 是否已渲染 + 外部树/岩素材等待）。
 #[derive(Resource, Default)]
 struct TerrainState {
+    /// 场景配置句柄（场景里有体素 id）。
+    scenario: Option<Handle<ScenarioAsset>>,
     handle: Option<Handle<VoxelAsset>>,
     rendered: bool,
     /// 已等待外部树/岩素材的秒数（超时后回退程序化装饰）。
@@ -190,15 +191,31 @@ fn render_terrain(
     mut visuals: ResMut<VisualAssets>,
     mut state: ResMut<TerrainState>,
     time: Res<Time>,
+    choice: Res<app_core::MapChoice>,
+    scenarios: Res<Assets<ScenarioAsset>>,
     mut cameras: Query<&mut Transform, With<Camera2d>>,
 ) {
     if state.rendered {
         return;
     }
+    // 1) 读场景配置（`data/scenes/{id}.scene.scn.json`）：它决定渲染哪张体素地图。
+    let scenario_handle = match &state.scenario {
+        Some(handle) => handle.clone(),
+        None => {
+            let handle: Handle<ScenarioAsset> = asset_server.load(scenario_path(choice.id()));
+            state.scenario = Some(handle.clone());
+            handle
+        }
+    };
+    let Some(scenario) = scenarios.get(&scenario_handle) else {
+        // 场景配置还没加载完：下一帧再试，不 panic。
+        return;
+    };
+    // 2) 加载场景里指定的体素地图。
     let handle = match &state.handle {
         Some(handle) => handle.clone(),
         None => {
-            let handle = asset_server.load::<VoxelAsset>(voxel_path(TERRAIN_ID));
+            let handle = asset_server.load::<VoxelAsset>(voxel_path(&scenario.voxel));
             state.handle = Some(handle.clone());
             handle
         }
@@ -1720,12 +1737,11 @@ mod tests {
             assert!(texts.iter(world).count() >= 15, "HUD 文本节点应已生成");
         }
 
-        // ---- 单位表现：占位 token → 待机动画（body 用 sheet + 图集，native 1:1 单帧） ----
-        let player_anim = UnitLook::Player.idle_anim().expect("玩家应有待机动画");
+        // ---- 单位表现：占位 token → 待机动画 → HD 8 方向角色（玩家） ----
         let player_sheet = app
             .world()
             .resource::<VisualAssets>()
-            .idle_sheet(UnitLook::Player)
+            .hd_sheet(UnitLook::Player, HdAnimKind::Idle)
             .clone();
         app.update();
         let expected_feet = tile_to_world(TilePos::new(3, 12)) + Vec2::new(0.0, -TILE * 0.5 + 6.0);
@@ -1750,22 +1766,19 @@ mod tests {
                     )
                 })
                 .expect("单位应有 body sprite");
-            assert_eq!(image, player_sheet, "body 应升级为待机动画 sheet");
+            assert_eq!(image, player_sheet, "玩家 body 应升级为 HD 待机 sheet");
             assert_eq!(
                 size,
-                Some(player_anim.cell.as_vec2()),
-                "动画单帧应 native 像素 1:1（43×66）"
+                Some(Vec2::splat(HD_FRAME as f32 * HD_SCALE)),
+                "HD 帧 128px × 0.5 = 64px"
             );
-            let atlas = atlas.expect("动画 body 应带 TextureAtlas");
+            let atlas = atlas.expect("HD body 应带 TextureAtlas");
             let expected_layout = world
                 .resource::<VisualAssets>()
-                .idle_layout(UnitLook::Player)
+                .hd_layout(UnitLook::Player)
                 .clone();
-            assert_eq!(
-                atlas.layout, expected_layout,
-                "图集布局应是该单位的待机动画布局"
-            );
-            assert_eq!(level, UnitArtLevel::Animated, "素材等级应升到 Animated");
+            assert_eq!(atlas.layout, expected_layout, "图集布局应是 HD 角色布局");
+            assert_eq!(level, UnitArtLevel::Hd, "素材等级应升到 Hd");
             let mut transforms = world.query::<&Transform>();
             let near = transforms
                 .iter(world)
@@ -1774,7 +1787,7 @@ mod tests {
             assert!(near >= 2, "表现实体应落在单位格的世界坐标附近");
         }
 
-        // ---- 待机动画推进：改累计时间 → 图集下标按帧循环（含一圈后回 0） ----
+        // ---- HD 动画推进：图集下标 = 方向行 × 15 + 动作列；施法中切 Cast sheet ----
         let body_entity = {
             let world = app.world_mut();
             let mut q = world.query::<(Entity, &UnitVisual)>();
@@ -1783,31 +1796,23 @@ mod tests {
                 .map(|(entity, _)| entity)
                 .expect("应有 body 实体")
         };
-        let set_elapsed = |app: &mut App, elapsed: f32| {
-            app.world_mut()
-                .get_mut::<IdleAnimState>(body_entity)
-                .expect("动画 body 应有 IdleAnimState")
-                .elapsed = elapsed;
-        };
-        let atlas_index = |app: &mut App| {
-            app.world()
-                .get::<Sprite>(body_entity)
-                .and_then(|sprite| sprite.texture_atlas.as_ref())
-                .map(|atlas| atlas.index)
-                .expect("动画 body 应有图集")
-        };
-        // 0.2s → 0.2*1000/143 = 1.39 → 第 1 帧（update 会再加一点点 delta）。
-        set_elapsed(&mut app, 0.2);
+        {
+            let state = app
+                .world()
+                .get::<HdVisualState>(body_entity)
+                .expect("HD body 应有 HdVisualState");
+            assert_eq!(state.row, HD_DEFAULT_ROW, "默认朝南（第 2 行）");
+            let sprite = app.world().get::<Sprite>(body_entity).expect("应带 Sprite");
+            let index = sprite.texture_atlas.as_ref().map_or(0, |atlas| atlas.index);
+            assert_eq!(index / 15, HD_DEFAULT_ROW, "图集下标行优先（15 列）");
+        }
+        // 有攻击/施法 action 时切到 Cast（这里只验证"列号落在 0..15 内"）。
         app.update();
-        assert_eq!(atlas_index(&mut app), 1, "0.2s 应显示第 1 帧");
-        // 一圈（14*143ms=2.002s）→ 回到第 0 帧。
-        set_elapsed(&mut app, player_anim.duration_secs());
-        app.update();
-        assert!(
-            atlas_index(&mut app) < player_anim.frames as usize,
-            "动画帧号应始终落在 0..frames 内"
-        );
-        assert_eq!(atlas_index(&mut app), 0, "一秒循环后应回第 0 帧");
+        {
+            let sprite = app.world().get::<Sprite>(body_entity).expect("应带 Sprite");
+            let atlas = sprite.texture_atlas.as_ref().expect("HD body 应有图集");
+            assert!(atlas.index < 15 * 8, "图集下标不能越出 15×8");
+        }
 
         // ---- 飘字：DamageApplied → Text2d ----
         app.world_mut().write_message(DamageApplied {
