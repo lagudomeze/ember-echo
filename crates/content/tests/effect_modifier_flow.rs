@@ -11,22 +11,22 @@ use std::time::{Duration, Instant};
 use bevy::asset::AssetPlugin;
 use bevy::prelude::*;
 use bevy::scene::ScenePlugin;
-use content::attributes::{self, Armor, AttributesProps, Strength};
-use content::combat::cast::CastRequest;
-use content::combat::systems::{ApplyEffect, build_schedule, build_world, step, step_n};
-use content::combat::talent_instance::spawn_talent_instance;
-use content::components::CombatStats;
-use content::effects::Effects;
-use content::loaders::damage_loader::PowerKind;
-use content::loaders::effect_loader::{
+use combat_rules::attributes::{self, Armor, AttributesProps, Strength};
+use combat_rules::combat::cast::CastRequest;
+use combat_rules::combat::systems::{ApplyEffect, build_schedule, build_world, step, step_n};
+use combat_rules::combat::talent_instance::spawn_talent_instance;
+use combat_rules::components::CombatStats;
+use combat_rules::effects::Effects;
+use content_data::loaders::damage_loader::PowerKind;
+use content_data::loaders::effect_loader::{
     EffectAsset, EffectModifier, EffectTick, ModifierOp, Stacking,
 };
-use content::loaders::talent_loader::{
+use recompute::Final;
+use talent::{
     CooldownFrom, DistanceMetric, EffectApply, InterruptClass, ResourceCost, TalentApplies,
     TalentCooldown, TalentCost, TalentKind, TalentKindComp, TalentTargeting, TalentTiming,
     TargetShape, Targeting, TargetingSpec,
 };
-use recompute::Final;
 use value::Milli;
 
 fn final_int<T: Component>(world: &World, entity: Entity) -> i32 {
@@ -132,7 +132,7 @@ fn data_dir() -> String {
 fn warcry_data_loads() {
     use bevy::asset::{AssetServer, Assets};
     use bevy::scene::ScenePatch;
-    use content::loaders::effect_loader::EffectAsset;
+    use content_data::loaders::effect_loader::EffectAsset;
 
     let mut app = App::new();
     app.add_plugins((
@@ -208,8 +208,8 @@ fn self_cast_warcry_buffs_caster_end_to_end() {
     world.entity_mut(unit).insert((
         Effects::default(),
         Footprint::single(TilePos::new(0, 0)),
-        content::vitals::fixed_mana(100),
-        content::vitals::fixed_stamina(100),
+        combat_rules::vitals::fixed_mana(100),
+        combat_rules::vitals::fixed_stamina(100),
     ));
     step(&mut world, &mut schedule);
     let base_strength = final_int::<Strength>(&world, unit);

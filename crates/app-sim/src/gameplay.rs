@@ -11,14 +11,14 @@
 
 use bevy::prelude::*;
 use combat::Health;
-use content::combat::cast::{CastInterrupted, CastRequest, CastStarted};
-use content::combat::react::{CounterEvent, ReactWindow};
-use content::combat::systems::{ContentSet, DamageApplied};
-use content::combat::talent_instance::{CooldownRemaining, TalentList};
-use content::components::Faction;
-use content::loaders::talent_loader::{TalentParts, Targeting};
+use combat_rules::combat::cast::{CastInterrupted, CastRequest, CastStarted};
+use combat_rules::combat::react::{CounterEvent, ReactWindow};
+use combat_rules::combat::systems::{ContentSet, DamageApplied};
+use combat_rules::combat::talent_instance::{CooldownRemaining, TalentList};
+use combat_rules::components::Faction;
 use resource::{PoolView, PoolViewItem};
 use spatial::{Footprint, TilePos, chebyshev};
+use talent::{TalentParts, Targeting};
 
 use crate::flow::PauseReasons;
 use crate::move_action::{expire_move_actions, spawn_move_actions};

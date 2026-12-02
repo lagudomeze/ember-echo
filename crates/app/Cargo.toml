@@ -13,16 +13,17 @@ path = "src/main.rs"
 
 [dependencies]
 bevy.workspace = true
+combat = { path = "../combat" }
+combat-rules = { path = "../combat-rules" }
 content = { path = "../content" }
+resource = { path = "../resource" }
+spatial = { path = "../spatial" }
+voxel = { path = "../voxel" }
 
 app-core = { path = "../app-core" }
 app-hud = { path = "../app-hud" }
 app-render = { path = "../app-render" }
 app-sim = { path = "../app-sim" }
-combat = { path = "../combat" }
-resource = { path = "../resource" }
-spatial = { path = "../spatial" }
-voxel = { path = "../voxel" }
 
 [lints]
 workspace = true

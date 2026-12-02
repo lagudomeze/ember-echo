@@ -22,15 +22,15 @@ use bevy::asset::{AssetApp, AssetPlugin, AssetServer, Assets, Handle};
 use bevy::prelude::*;
 use bevy::scene::ScenePatch;
 
-use content::loaders::ai_loader::{AiLoader, AiProfileAsset};
-use content::loaders::damage_loader::{DamageLoader, DamageTypeAsset, PowerKind};
-use content::loaders::effect_loader::{
+use content_data::loaders::ai_loader::{AiLoader, AiProfileAsset};
+use content_data::loaders::damage_loader::{DamageLoader, DamageTypeAsset, PowerKind};
+use content_data::loaders::effect_loader::{
     AmountKind, EffectAsset, EffectLoader, EffectTick, ModifierOp, Stacking,
 };
-use content::loaders::object_loader::{
+use content_data::loaders::object_loader::{
     EquipSlot, ObjectAsset, ObjectKind, ObjectLoader, ObjectModifierOp,
 };
-use content::loaders::talent_loader::TalentLoader;
+use talent::TalentLoader;
 
 // =============================================================================
 // 0. 测试基础设施

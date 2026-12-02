@@ -43,10 +43,10 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use bevy::time::Fixed;
 
-use content::action::ActionOf;
-use content::combat::cast::{CastPhase, CastState};
-use content::combat::projectile::{Projectile, ProjectileImpact};
-use content::components::{Facing, Faction};
+use combat_rules::action::ActionOf;
+use combat_rules::combat::cast::{CastPhase, CastState};
+use combat_rules::combat::projectile::{Projectile, ProjectileImpact};
+use combat_rules::components::{Facing, Faction};
 use content_asset::voxel_path;
 use spatial::{Footprint, TilePos};
 use voxel::loader::VoxelAsset;
@@ -1175,9 +1175,9 @@ fn draw_cast_telegraphs(
 mod tests {
     use std::collections::BTreeMap;
 
-    use content::combat::systems::DamageApplied;
-    use content::combat::talent_instance::spawn_talent_instance;
-    use content::loaders::talent_loader::{TalentId, TalentName};
+    use combat_rules::combat::systems::DamageApplied;
+    use combat_rules::combat::talent_instance::spawn_talent_instance;
+    use talent::{TalentId, TalentName};
     use voxel::loader::{
         VoxelCellSpec, VoxelMaterial, VoxelMaterialClass, VoxelShape, VoxelVolumeSpec,
     };
@@ -1754,8 +1754,8 @@ mod tests {
             .world_mut()
             .spawn((
                 app_core::Player,
-                content::vitals::pool_with(30, 60),
-                content::vitals::fixed_mana(44),
+                combat_rules::vitals::pool_with(30, 60),
+                combat_rules::vitals::fixed_mana(44),
             ))
             .id();
         // HUD 按 `TalentList` 取槽位，实例参数用同步组件直接给（不依赖资产加载）。

@@ -6,22 +6,22 @@
 //! - 消息交接只用实例实体，不回到句柄/定义实体。
 
 use bevy::prelude::*;
-use content::combat::cast::{
+use combat_rules::combat::cast::{
     CastActivated, CastFinished, CastInterrupted, CastRequest, CastStarted,
 };
-use content::combat::interrupt::InterruptEvent;
-use content::combat::talent_instance::{
+use combat_rules::combat::interrupt::InterruptEvent;
+use combat_rules::combat::talent_instance::{
     CooldownRemaining, TalentLevel, TalentLevelUp, TalentList, TalentLoadout, TalentSource,
     spawn_talent_instance, synthetic_talent_handle,
 };
-use content::combat::{ContentSet, InterruptClass, build_schedule, build_world, step, step_n};
-use content::components::Faction;
-use content::loaders::talent_loader::{
+use combat_rules::combat::{ContentSet, InterruptClass, build_schedule, build_world, step, step_n};
+use combat_rules::components::Faction;
+use combat_rules::vitals::{fixed_health, fixed_mana, fixed_stamina};
+use spatial::{Footprint, TilePos};
+use talent::{
     CooldownFrom, ResourceCost, ScalingCurve, TalentCooldown, TalentCost, TalentDamage, TalentKind,
     TalentKindComp, TalentLevels, TalentLevelsComp, TalentTargeting, TalentTiming, TargetingSpec,
 };
-use content::vitals::{fixed_health, fixed_mana, fixed_stamina};
-use spatial::{Footprint, TilePos};
 
 // ---------------------------------------------------------------------------
 // 脚手架
@@ -30,7 +30,7 @@ use spatial::{Footprint, TilePos};
 fn spawn_caster(world: &mut World) -> Entity {
     world
         .spawn((
-            content::attributes::Level::default(),
+            combat_rules::attributes::Level::default(),
             fixed_health(100),
             fixed_mana(100),
             fixed_stamina(100),

@@ -5,24 +5,24 @@
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
-use content::action::ActionOf;
-use content::attributes::Level;
-use content::combat::cast::{CastPhase, CastRequest, CastState};
-use content::combat::interrupt::interrupt_event;
-use content::combat::talent_instance::spawn_talent_instance;
-use content::combat::{build_schedule, build_world, step, step_n};
-use content::components::{CombatStats, Faction};
-use content::effects::{EffectInstance, Effects};
-use content::loaders::effect_loader::{AmountKind, EffectAsset, EffectTick, Stacking};
-use content::loaders::talent_loader::{
+use combat_rules::action::ActionOf;
+use combat_rules::attributes::Level;
+use combat_rules::combat::cast::{CastPhase, CastRequest, CastState};
+use combat_rules::combat::interrupt::interrupt_event;
+use combat_rules::combat::talent_instance::spawn_talent_instance;
+use combat_rules::combat::{build_schedule, build_world, step, step_n};
+use combat_rules::components::{CombatStats, Faction};
+use combat_rules::effects::{EffectInstance, Effects};
+use combat_rules::vitals::{Health, fixed_health};
+use content_data::loaders::effect_loader::{AmountKind, EffectAsset, EffectTick, Stacking};
+use content_data::loaders::variant_loader::VariantAsset;
+use resource::Current;
+use spatial::{Footprint, TilePos};
+use talent::{
     CooldownFrom, InterruptClass, ResourceCost, ScalingCurve, TalentCooldown, TalentCost,
     TalentDamage, TalentKind, TalentKindComp, TalentLevels, TalentLevelsComp, TalentTargeting,
     TalentTiming, TalentVariants, TargetingSpec,
 };
-use content::loaders::variant_loader::VariantAsset;
-use content::vitals::{Health, fixed_health};
-use resource::Current;
-use spatial::{Footprint, TilePos};
 
 // ---------------------------------------------------------------------------
 // 脚手架
@@ -77,7 +77,7 @@ fn variant(
             id: id.into(),
             name: id.into(),
             requires: requires.map(|(effect, stacks)| {
-                content::loaders::variant_loader::VariantRequirement { effect, stacks }
+                content_data::loaders::variant_loader::VariantRequirement { effect, stacks }
             }),
             consume,
             damage_mult,
@@ -127,8 +127,8 @@ fn spawn_caster(world: &mut World) -> Entity {
         .spawn((
             Level::default(),
             CombatStats::default(),
-            content::vitals::fixed_mana(100),
-            content::vitals::fixed_stamina(100),
+            combat_rules::vitals::fixed_mana(100),
+            combat_rules::vitals::fixed_stamina(100),
             Faction::Player,
             Footprint::single(TilePos::new(0, 0)),
             Effects::default(),
@@ -173,7 +173,7 @@ fn stacks_of(world: &World, target: Entity, effect: &Handle<EffectAsset>) -> u8 
 fn give_stacks(world: &mut World, target: Entity, effect: Handle<EffectAsset>, stacks: u8) {
     world.spawn((
         EffectInstance { effect, stacks },
-        content::effects::EffectOf(target),
+        combat_rules::effects::EffectOf(target),
     ));
     world.flush();
 }
@@ -289,7 +289,7 @@ fn variant_can_apply_extra_effects() {
         consume: false,
         damage_mult: 1.0,
         radius_bonus: 0,
-        applies: vec![content::loaders::variant_loader::VariantApply {
+        applies: vec![content_data::loaders::variant_loader::VariantApply {
             effect: bleed.clone(),
             stacks: 2,
         }],

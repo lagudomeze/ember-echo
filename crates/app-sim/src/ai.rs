@@ -15,18 +15,20 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use bevy::prelude::*;
 use combat::Health;
-use content::action::ActionOf;
-use content::combat::cast::CastRequest;
-use content::combat::react::{ReactChoice, ReactWindow};
-use content::combat::talent_instance::{CooldownRemaining, ReactReady, TalentList, TalentSource};
-use content::components::ActionGauge;
-use content::components::AiBrain;
-use content::effects::Frozen;
-use content::loaders::ai_loader::AiProfileAsset;
-use content::loaders::talent_loader::TalentParts;
+use combat_rules::action::ActionOf;
+use combat_rules::combat::cast::CastRequest;
+use combat_rules::combat::react::{ReactChoice, ReactWindow};
+use combat_rules::combat::talent_instance::{
+    CooldownRemaining, ReactReady, TalentList, TalentSource,
+};
+use combat_rules::components::ActionGauge;
+use combat_rules::components::AiBrain;
+use combat_rules::effects::Frozen;
+use content_data::loaders::ai_loader::AiProfileAsset;
 use resource::PoolView;
 use rng::{Chance, Random};
 use spatial::{Footprint, TilePos, chebyshev};
+use talent::TalentParts;
 use value::Milli;
 use voxel::query::VoxelWorld;
 
@@ -398,11 +400,11 @@ fn issue_move(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use content::attributes::Level;
-    use content::combat::cast::CastRequest;
-    use content::combat::react::ReactKind;
-    use content::components::Faction;
-    use content::loaders::talent_loader::{
+    use combat_rules::attributes::Level;
+    use combat_rules::combat::cast::CastRequest;
+    use combat_rules::combat::react::ReactKind;
+    use combat_rules::components::Faction;
+    use talent::{
         CooldownFrom, InterruptClass, ReactSpec, ResourceCost, ScalingCurve, TalentCooldown,
         TalentDamage, TalentKind, TalentKindComp, TalentLevels, TalentLevelsComp, TalentReact,
         TalentTargeting, TalentTiming, TargetingSpec,
@@ -421,13 +423,13 @@ mod tests {
         let entity = world
             .spawn((
                 Level::default(),
-                content::vitals::fixed_mana(100),
-                content::vitals::fixed_stamina(100),
+                combat_rules::vitals::fixed_mana(100),
+                combat_rules::vitals::fixed_stamina(100),
                 faction,
                 Footprint::single(TilePos::new(0, 0)),
             ))
             .id();
-        let instance = content::combat::spawn_talent_instance(
+        let instance = combat_rules::combat::spawn_talent_instance(
             world,
             entity,
             id,
@@ -468,10 +470,10 @@ mod tests {
 
     #[test]
     fn monster_with_full_reaction_chance_interrupts_player_cast() {
-        let mut world = content::combat::build_world();
+        let mut world = combat_rules::combat::build_world();
         world.init_resource::<Assets<AiProfileAsset>>();
         world.init_resource::<AiTimers>();
-        let mut content_schedule = content::combat::build_schedule();
+        let mut content_schedule = combat_rules::combat::build_schedule();
 
         // 玩家施法（法术，可被 magical 打断）。
         let (caster, fireball) = spawn_talent_actor(
@@ -528,7 +530,7 @@ mod tests {
             target: Some(reactor),
             target_pos: None,
         });
-        content::combat::step(&mut world, &mut content_schedule);
+        combat_rules::combat::step(&mut world, &mut content_schedule);
         assert!(
             world.get::<ReactWindow>(reactor).is_some(),
             "怪物应获得反应窗口"
@@ -540,7 +542,7 @@ mod tests {
         ai_schedule.run(&mut world);
 
         // content 消费选择并执行打断。
-        content::combat::step(&mut world, &mut content_schedule);
+        combat_rules::combat::step(&mut world, &mut content_schedule);
 
         // 打断 = action 实体被 despawn；角色身上不再有施法状态。
         let mut actions = world.query::<&ActionOf>();

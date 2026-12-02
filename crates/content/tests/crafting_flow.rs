@@ -17,16 +17,16 @@ use std::time::{Duration, Instant};
 use bevy::app::TaskPoolPlugin;
 use bevy::asset::{AssetApp, AssetPlugin, AssetServer, Assets, Handle};
 use bevy::prelude::*;
-use content::attributes::Level;
-use content::crafting::components::{CraftingJob, Inventory, KnownRecipes, Workbench};
-use content::crafting::loader::{IngredientSlot, RecipeByproduct, RecipeLoader, WorkbenchLoader};
-use content::crafting::{
+use combat_rules::attributes::Level;
+use content_asset::{recipe_path, workbench_path};
+use content_data::loaders::object_loader::ObjectAsset;
+use crafting::components::{CraftingJob, Inventory, KnownRecipes, Workbench};
+use crafting::loader::{IngredientSlot, RecipeByproduct, RecipeLoader, WorkbenchLoader};
+use crafting::{
     CraftCompleted, CraftFailReason, CraftFailed, CraftRequest, RecipeAsset, RecipeInput,
     RecipeKind, RecipeOutput, RecipeSkill, RecipeUnlock, WorkbenchAsset, WorkbenchKind,
     add_crafting_systems, init_crafting_messages,
 };
-use content::loaders::object_loader::ObjectAsset;
-use content_asset::{recipe_path, workbench_path};
 use rng::Random;
 
 // =============================================================================

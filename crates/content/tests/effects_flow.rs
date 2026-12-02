@@ -9,17 +9,17 @@ use bevy::asset::Handle;
 use bevy::prelude::*;
 use combat::time::Deadline;
 use combat::time::{Expired, ExpiresAt};
-use content::attributes::{
+use combat_rules::attributes::{
     Accuracy, Armor, Evasion, MindPower, MindSave, PhysicalPower, PhysicalSave, SpellPower,
     SpellSave,
 };
-use content::combat::systems::ApplyEffect;
-use content::combat::{build_schedule, build_world, step, step_n};
-use content::components::Faction;
-use content::effects::{EffectInstance, EffectOf, Effects};
-use content::loaders::damage_loader::{DamageTypeAsset, PowerKind};
-use content::loaders::effect_loader::{AmountKind, EffectAsset, EffectTick, Stacking};
-use content::vitals::{Health, fixed_health};
+use combat_rules::combat::systems::ApplyEffect;
+use combat_rules::combat::{build_schedule, build_world, step, step_n};
+use combat_rules::components::Faction;
+use combat_rules::effects::{EffectInstance, EffectOf, Effects};
+use combat_rules::vitals::{Health, fixed_health};
+use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
+use content_data::loaders::effect_loader::{AmountKind, EffectAsset, EffectTick, Stacking};
 use recompute::Final;
 use resource::Current;
 use spatial::Footprint;

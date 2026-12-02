@@ -25,10 +25,11 @@
     `talent`（天赋 schema + 组件 + loader）、`content-data`（纯 schema + loader）、
     `content-asset`（JSON/组合工具）、`voxel`、`crafting`；
   - 表现层：`app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`；
-  - 组合根：`content`（NPC loader + `ContentPlugin`，约 485 行）、
+  - 组合根：`content`（NPC loader + `ContentPlugin`，约 455 行）、
     `app`（插件装配 + `main` + headless，约 525 行）。
-  - 兼容期路径（`content::combat` / `content::attributes` 等）经 re-export 仍可用；
-    **新代码直接依赖新 crate**，不要再往 `content` 里加模块。
+  - **表现层直接依赖领域 crate**（`combat-rules` / `talent` / `content-data` 等）；
+    `content` 只作为内容组合根（loader 注册 + 系统装配 + NPC loader），仅 `app` 依赖它；
+    迁移期 facade（`content::combat` 等 re-export）已删除，不要再加回。
 - **分支卫生**：PR / 分支合并进 `main` 后**立即删除远端分支**
   （`git push origin --delete <branch>`）、`git fetch --prune` 清 tracking ref，
   并移除对应 worktree；本地只保留 `main`、M2 参考 `backup/combat-v0-slice-b32e0fc`

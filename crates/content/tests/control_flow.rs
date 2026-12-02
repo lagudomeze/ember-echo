@@ -4,22 +4,22 @@
 //! 到期/移除后自动恢复（标记由 `effects::sync_control_effects` 每步重建）。
 
 use bevy::prelude::*;
-use content::action::ActionOf;
-use content::attributes::{self, AttributesProps};
-use content::combat::cast::{CastRequest, CastState};
-use content::combat::systems::ApplyEffect;
-use content::combat::talent_instance::spawn_talent_instance;
-use content::combat::{build_schedule, build_world, step, step_n};
-use content::components::CombatStats;
-use content::effects::{Effects, Frozen};
-use content::loaders::damage_loader::PowerKind;
-use content::loaders::effect_loader::{EffectAsset, EffectTick, Stacking};
-use content::loaders::talent_loader::{
+use combat_rules::action::ActionOf;
+use combat_rules::attributes::{self, AttributesProps};
+use combat_rules::combat::cast::{CastRequest, CastState};
+use combat_rules::combat::systems::ApplyEffect;
+use combat_rules::combat::talent_instance::spawn_talent_instance;
+use combat_rules::combat::{build_schedule, build_world, step, step_n};
+use combat_rules::components::CombatStats;
+use combat_rules::effects::{Effects, Frozen};
+use content_data::loaders::damage_loader::PowerKind;
+use content_data::loaders::effect_loader::{EffectAsset, EffectTick, Stacking};
+use spatial::{Footprint, TilePos};
+use talent::{
     CooldownFrom, DistanceMetric, InterruptClass, ResourceCost, TalentCooldown, TalentCost,
     TalentKind, TalentKindComp, TalentTargeting, TalentTiming, TargetShape, Targeting,
     TargetingSpec,
 };
-use spatial::{Footprint, TilePos};
 use value::Milli;
 
 fn frozen_effect(duration: f32) -> EffectAsset {
@@ -83,8 +83,8 @@ fn frozen_blocks_new_casts_until_expiry() {
     world.entity_mut(unit).insert((
         Effects::default(),
         Footprint::single(TilePos::new(0, 0)),
-        content::vitals::fixed_mana(100),
-        content::vitals::fixed_stamina(100),
+        combat_rules::vitals::fixed_mana(100),
+        combat_rules::vitals::fixed_stamina(100),
     ));
     let talent = simple_talent(&mut world, unit);
     step(&mut world, &mut schedule);

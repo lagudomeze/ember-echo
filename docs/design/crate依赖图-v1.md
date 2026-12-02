@@ -1,8 +1,8 @@
-# crate 依赖图（按层切分）v2
+# crate 依赖图（按层切分）v3
 
-> 状态：**审计快照**（2026-12-01，机制层收口后）。数据来源：各 crate `Cargo.toml` + 全仓库 import 统计。
+> 状态：**审计快照**（2026-12-01，机制层收口 + P1 facade 退役后）。数据来源：各 crate `Cargo.toml` + 全仓库 import 统计。
 > 目的：用**每层一张小图**检查依赖方向（D33：机制层 → 领域层 → 表现层）。
-> 变更：`timeline` / `contest` 已按"战斗基础"口径并入 `combat`（`combat::time` / `combat::contest`）。
+> 变更：① `timeline` / `contest` 并入 `combat`；② 表现层直连领域 crate，`content` 的迁移期 facade 已删除，只有 `app` 依赖 `content`。
 
 ## 0. 跨层总览（每层一个节点）
 
@@ -88,7 +88,7 @@ flowchart LR
 ```
 
 - 职责：资产 loader 注册 + `ContentSet` 系统链装配 + NPC loader。
-- **当前问题**：它同时是迁移期 facade（`content::combat` 等路径），被表现层回头依赖。
+- 迁移期 facade 已删除（`content::combat` 等路径不再存在），**只有 `app` 依赖它**。
 
 ## 4. 表现层（5 个）
 
@@ -100,7 +100,7 @@ flowchart LR
   app-visuals
   app-sim --> app-core
   app-sim --> app-visuals
-  app-sim --> DOMAIN[领域层<br/>combat（含 time）/ content / content-asset / voxel]
+  app-sim --> DOMAIN[领域层<br/>combat（含 time/contest）/ combat-rules / talent / content-data / content-asset / voxel]
   app-sim --> MECH
   app-render --> app-core
   app-render --> app-visuals
@@ -116,12 +116,11 @@ flowchart LR
 |---|---|
 | `app-core` | spatial |
 | `app-visuals` | 无（只有 bevy） |
-| `app-sim` | combat / content / content-asset / voxel；resource / rng / spatial / value |
-| `app-render` | combat / content / content-asset / voxel；spatial |
-| `app-hud` | combat / content；resource / spatial / value |
+| `app-sim` | combat / combat-rules / talent / content-data / content-asset / voxel；resource / rng / spatial / value（`content` 仅 dev-dependency） |
+| `app-render` | combat / combat-rules / talent / content-data / content-asset / voxel；spatial（`content` 仅 dev-dependency） |
+| `app-hud` | combat / combat-rules / talent / content-data；resource / spatial / value |
 
-**问题边**：`app-sim` / `app-render` / `app-hud` 都依赖 `content`（组合根）——只为拿领域类型，
-应改为直连领域 crate（P1）。
+`app-sim` / `app-render` / `app-hud` 已直连领域 crate（P1 完成）；`content` 只出现在测试的 dev-dependency 里。
 
 ## 5. 表现层组合根（1 个）
 

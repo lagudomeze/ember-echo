@@ -6,24 +6,24 @@
 use std::time::Duration;
 
 use bevy::prelude::*;
-use content::action::ActionOf;
-use content::attributes::Level;
-use content::combat::cast::{CastPhase, CastRequest, CastState};
-use content::combat::interrupt::{InterruptClass, InterruptEvent};
-use content::combat::react::{ReactChoice, ReactKind, ReactWindow};
-use content::combat::talent_instance::{
+use combat_rules::action::ActionOf;
+use combat_rules::attributes::Level;
+use combat_rules::combat::cast::{CastPhase, CastRequest, CastState};
+use combat_rules::combat::interrupt::{InterruptClass, InterruptEvent};
+use combat_rules::combat::react::{ReactChoice, ReactKind, ReactWindow};
+use combat_rules::combat::talent_instance::{
     CooldownRemaining, ReactReady, TalentLevel, TalentLevelUp, spawn_talent_instance,
 };
-use content::combat::{build_schedule, build_world, step, step_n};
-use content::components::Faction;
-use content::loaders::talent_loader::{
+use combat_rules::combat::{build_schedule, build_world, step, step_n};
+use combat_rules::components::Faction;
+use combat_rules::vitals::{Health, fixed_health};
+use resource::Current;
+use spatial::Footprint;
+use talent::{
     CooldownFrom, ReactSpec, ResourceCost, ScalingCurve, TalentCooldown, TalentCost, TalentDamage,
     TalentKind, TalentKindComp, TalentLevels, TalentLevelsComp, TalentReact, TalentTargeting,
     TalentTiming, TargetingSpec,
 };
-use content::vitals::{Health, fixed_health};
-use resource::Current;
-use spatial::Footprint;
 
 // ---------------------------------------------------------------------------
 // 测试脚手架
@@ -79,8 +79,8 @@ fn spawn_caster(world: &mut World, faction: Faction) -> Entity {
         .spawn((
             Level::default(),
             fixed_health(100),
-            content::vitals::fixed_mana(100),
-            content::vitals::fixed_stamina(100),
+            combat_rules::vitals::fixed_mana(100),
+            combat_rules::vitals::fixed_stamina(100),
             faction,
             Footprint::single(spatial::TilePos::new(0, 0)),
         ))
@@ -658,7 +658,7 @@ fn long_channel_talent(world: &mut World, actor: Entity) -> Entity {
 }
 
 fn interrupt_with_damage(world: &mut World, schedule: &mut Schedule, target: Entity, amount: i32) {
-    world.write_message(content::combat::systems::DamageEvent {
+    world.write_message(combat_rules::combat::systems::DamageEvent {
         source: None,
         target,
         amount: value::Milli::from_int(amount),

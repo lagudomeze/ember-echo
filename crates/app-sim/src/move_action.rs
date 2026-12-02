@@ -20,9 +20,9 @@ use core::time::Duration;
 
 use bevy::prelude::*;
 use combat::time::Deadline;
-use content::action::ActionOf;
-use content::components::Facing;
-use content::effects::Frozen;
+use combat_rules::action::ActionOf;
+use combat_rules::components::Facing;
+use combat_rules::effects::Frozen;
 use spatial::{Footprint, TilePos};
 use voxel::query::VoxelWorld;
 
@@ -153,8 +153,8 @@ pub fn expire_move_actions(
 mod tests {
     use bevy::prelude::*;
     use combat::time::Deadline;
-    use content::action::ActionOf;
-    use content::effects::Frozen;
+    use combat_rules::action::ActionOf;
+    use combat_rules::effects::Frozen;
     use spatial::{Footprint, TilePos};
 
     use bevy::time::TimeUpdateStrategy;

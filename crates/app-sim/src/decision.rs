@@ -20,12 +20,12 @@
 
 use bevy::prelude::*;
 use combat::time::DecisionSlot;
-use content::action::ActionOf;
+use combat_rules::action::ActionOf;
 
 use crate::flow::collect_slot_pause;
 use crate::gameplay::{AppSet, Dead, MoveRequest, PlayerCastIntent};
 use app_core::{ArenaState, Player};
-use content::components::ActionGauge;
+use combat_rules::components::ActionGauge;
 
 /// 窗口版专用的决策槽插件（见模块文档：不要加进 `LogicPlugin`）。
 pub struct DecisionPausePlugin;
@@ -103,13 +103,13 @@ fn player_decision_slot_system(
 mod tests {
     use bevy::prelude::*;
     use combat::time::DecisionSlot;
-    use content::action::ActionOf;
+    use combat_rules::action::ActionOf;
 
     use super::DecisionPausePlugin;
     use crate::gameplay::{MoveRequest, PlayerCastIntent};
     use crate::scene::SceneReady;
     use app_core::{ArenaState, Player};
-    use content::components::ActionGauge;
+    use combat_rules::components::ActionGauge;
 
     fn test_app() -> App {
         let mut app = App::new();

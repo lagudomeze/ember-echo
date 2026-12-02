@@ -4,30 +4,30 @@
 //! 命中/暴击的掷骰在 `damage_system` 里用种子随机测（同一 seed 可复现）。
 
 use bevy::prelude::*;
-use content::action::ActionOf;
-use content::attributes::{
+use combat_rules::action::ActionOf;
+use combat_rules::attributes::{
     Accuracy, Armor, Evasion, Level, MindPower, MindSave, PhysicalPower, PhysicalSave, SpellPower,
     SpellSave,
 };
-use content::combat::cast::CastRequest;
-use content::combat::projectile::Projectile;
-use content::combat::systems::{
+use combat_rules::combat::cast::CastRequest;
+use combat_rules::combat::projectile::Projectile;
+use combat_rules::combat::systems::{
     AttackProfile, DamageApplied, DamageEvent, DefenseProfile, build_schedule, build_world,
     damage_stages, step, step_n,
 };
-use content::combat::talent_instance::spawn_talent_instance;
-use content::components::{CombatStats, DamageReduction, Faction, Penetrations, Resistances};
-use content::loaders::damage_loader::{DamageTypeAsset, PowerKind};
-use content::loaders::talent_loader::{
+use combat_rules::combat::talent_instance::spawn_talent_instance;
+use combat_rules::components::{CombatStats, DamageReduction, Faction, Penetrations, Resistances};
+use combat_rules::vitals::{Health, fixed_health};
+use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
+use recompute::Final;
+use resource::Current;
+use spatial::{Footprint, TilePos};
+use talent::{
     CooldownFrom, DistanceMetric, InterruptClass, ProjectileBehavior, ProjectileSpec, ResourceCost,
     ScalingCurve, TalentCooldown, TalentCost, TalentDamage, TalentKind, TalentKindComp,
     TalentLevels, TalentLevelsComp, TalentProjectile, TalentTargeting, TalentTiming, TargetShape,
     Targeting, TargetingSpec,
 };
-use content::vitals::{Health, fixed_health};
-use recompute::Final;
-use resource::Current;
-use spatial::{Footprint, TilePos};
 use value::{Factor, Milli};
 
 // ---------------------------------------------------------------------------
@@ -251,7 +251,13 @@ fn collect_applied(mut reader: MessageReader<DamageApplied>, mut log: ResMut<App
 fn damage_system_rolls_hit_and_crit_deterministically() {
     let mut world = build_world();
     let mut schedule = Schedule::default();
-    schedule.add_systems((content::combat::systems::damage_system, collect_applied).chain());
+    schedule.add_systems(
+        (
+            combat_rules::combat::systems::damage_system,
+            collect_applied,
+        )
+            .chain(),
+    );
     world.init_resource::<AppliedLog>();
 
     // 攻方命中 95%（Accuracy 极大），守方闪避 0；暴击 100%。
@@ -377,8 +383,8 @@ fn spawn_caster(world: &mut World) -> Entity {
     world
         .spawn((
             Level::default(),
-            content::vitals::fixed_mana(100),
-            content::vitals::fixed_stamina(100),
+            combat_rules::vitals::fixed_mana(100),
+            combat_rules::vitals::fixed_stamina(100),
             Faction::Player,
             fixed_health(100),
             Footprint::single(TilePos::new(0, 0)),
@@ -705,7 +711,7 @@ fn projectile_aoe_skips_self_and_allies_but_hits_hostile_and_neutral() {
 #[test]
 fn default_rings_fall_off_by_distance() {
     use combat::contest::Falloff;
-    use content::combat::projectile::{DEFAULT_RINGS, Rings};
+    use combat_rules::combat::projectile::{DEFAULT_RINGS, Rings};
 
     // 中心全额，其余 50%，超出表长沿用最后一环。
     assert_eq!(DEFAULT_RINGS.factor(0), Factor::ONE);

@@ -9,13 +9,15 @@ description = "表现层 HUD：生命/资源条、技能栏、战斗日志、波
 
 [dependencies]
 bevy.workspace = true
-content = { path = "../content" }
 
 app-core = { path = "../app-core" }
 app-visuals = { path = "../app-visuals" }
 combat = { path = "../combat" }
+combat-rules = { path = "../combat-rules" }
+content-data = { path = "../content-data" }
 resource = { path = "../resource" }
 spatial = { path = "../spatial" }
+talent = { path = "../talent" }
 value = { path = "../value" }
 
 [lints]

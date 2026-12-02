@@ -13,11 +13,11 @@
 use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance};
 use combat::Health;
-use content::combat::talent_instance::TalentList;
-use content::loaders::talent_loader::TalentParts;
+use combat_rules::combat::talent_instance::TalentList;
 use content_asset::{npc_path, voxel_path};
 use resource::PoolView;
 use spatial::{Footprint, TilePos};
+use talent::TalentParts;
 use voxel::loader::VoxelAsset;
 use voxel::query::VoxelWorld;
 use voxel::systems::{VoxelSource, install_loaded_voxels};

@@ -21,7 +21,7 @@
 //! 多次命中取**最大值**而不是累加：多段伤害同时结算时不会冻成幻灯片。
 
 use bevy::prelude::*;
-use content::combat::systems::DamageApplied;
+use combat_rules::combat::systems::DamageApplied;
 
 /// 普通命中的顿帧时长（秒）。
 pub const HIT_STOP_SECS: f32 = 0.045;
@@ -101,7 +101,7 @@ pub(crate) fn collect_hit_stop_pause(
 mod tests {
     use bevy::prelude::*;
     use bevy::time::TimeUpdateStrategy;
-    use content::combat::systems::{DamageApplied, build_world};
+    use combat_rules::combat::systems::{DamageApplied, build_world};
     use value::Milli;
 
     use super::{CRIT_HIT_STOP_SECS, FeedbackPlugin, HIT_STOP_SECS, HitStop};

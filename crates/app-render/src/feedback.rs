@@ -15,7 +15,7 @@
 //! 可复现，也不会在低帧率时抖动失真；强度按指数衰减，手感"一记重锤后迅速归位"。
 
 use bevy::prelude::*;
-use content::combat::systems::DamageApplied;
+use combat_rules::combat::systems::DamageApplied;
 
 use crate::{UnitVisual, UnitVisualKind};
 

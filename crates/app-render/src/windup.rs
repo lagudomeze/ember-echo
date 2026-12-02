@@ -13,9 +13,9 @@ use core::time::Duration;
 
 use bevy::prelude::*;
 
-use content::action::ActionOf;
-use content::combat::cast::{CastPhase, CastState};
-use content::components::Faction;
+use combat_rules::action::ActionOf;
+use combat_rules::combat::cast::{CastPhase, CastState};
+use combat_rules::components::Faction;
 use spatial::Footprint;
 
 use crate::{TILE, tile_to_world};

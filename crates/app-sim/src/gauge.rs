@@ -9,16 +9,16 @@
 //! ```
 //!
 //! 组件定义在 `combat-rules::action_gauge`（表现层 HUD 也读它，不必依赖本 crate）；
-//! v1：固定 1s 蓄满（[`content::components::ActionGauge`] / `FILL_SECONDS`），
+//! v1：固定 1s 蓄满（[`combat_rules::components::ActionGauge`] / `FILL_SECONDS`），
 //! 速度机制正式接入后改成"按速度计算蓄满时间"。
 //!
 //! 本模块只管**节奏**，不含战斗结算。AI 在 `ai::ai_decide_system` 里按同一规则节流。
 
 use app_core::{PERFECT_WINDOW_SECS, PerfectTiming};
 use bevy::prelude::*;
-use content::action::ActionOf;
-use content::components::{ActionGauge, CombatStats};
-use content::effects::Frozen;
+use combat_rules::action::ActionOf;
+use combat_rules::components::{ActionGauge, CombatStats};
+use combat_rules::effects::Frozen;
 use spatial::Footprint;
 use value::Milli;
 
@@ -85,7 +85,7 @@ fn consume_gauges_on_action(actions: Query<&ActionOf>, mut gauges: Query<&mut Ac
 #[cfg(test)]
 mod tests {
     use bevy::prelude::*;
-    use content::components::ActionGauge;
+    use combat_rules::components::ActionGauge;
     use value::Milli;
 
     use super::GaugePlugin;
@@ -98,7 +98,7 @@ mod tests {
             std::time::Duration::from_secs_f64(1.0 / 60.0),
         ));
         // `detect_perfect` 读这两条消息；无头测试 App 里要显式注册。
-        app.add_message::<content::combat::cast::CastStarted>()
+        app.add_message::<combat_rules::combat::cast::CastStarted>()
             .add_message::<crate::gameplay::MoveRequest>();
         app.add_plugins(GaugePlugin);
         app
@@ -136,7 +136,7 @@ mod tests {
                 },
             ))
             .id();
-        app.world_mut().spawn(content::action::ActionOf(unit));
+        app.world_mut().spawn(combat_rules::action::ActionOf(unit));
         app.update();
         let gauge = app.world().get::<ActionGauge>(unit).expect("gauge");
         assert_eq!(gauge.current, Milli::ZERO, "行动应消耗一整格");
@@ -160,7 +160,7 @@ mod tests {
             .spawn((
                 spatial::Footprint::single(spatial::TilePos::new(0, 0)),
                 ActionGauge::default(),
-                content::effects::Frozen,
+                combat_rules::effects::Frozen,
             ))
             .id();
         for _ in 0..61 {
@@ -233,7 +233,7 @@ fn detect_perfect(
     real: Res<Time<Real>>,
     mut timing: ResMut<GaugeTiming>,
     players: Query<Entity, With<app_core::Player>>,
-    mut started: MessageReader<content::combat::cast::CastStarted>,
+    mut started: MessageReader<combat_rules::combat::cast::CastStarted>,
     mut perfect: MessageWriter<PerfectTiming>,
     mut moves: MessageReader<crate::gameplay::MoveRequest>,
 ) {

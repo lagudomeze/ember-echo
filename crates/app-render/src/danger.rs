@@ -14,13 +14,13 @@
 
 use bevy::prelude::*;
 
-use content::action::ActionOf;
-use content::combat::cast::{CastPhase, CastState};
-use content::combat::projectile::{shape_tiles, targeting_with_radius_bonus};
-use content::components::Faction;
-use content::loaders::talent_loader::TalentParts;
-use content::loaders::variant_loader::VariantAsset;
+use combat_rules::action::ActionOf;
+use combat_rules::combat::cast::{CastPhase, CastState};
+use combat_rules::combat::projectile::{shape_tiles, targeting_with_radius_bonus};
+use combat_rules::components::Faction;
+use content_data::loaders::variant_loader::VariantAsset;
 use spatial::{Footprint, TilePos};
+use talent::TalentParts;
 
 use crate::cast_fx::windup_progress;
 use crate::{TILE, tile_to_world};
