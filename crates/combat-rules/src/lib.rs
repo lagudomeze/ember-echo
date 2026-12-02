@@ -24,5 +24,6 @@ pub mod combat;
 pub mod components;
 pub mod effects;
 pub mod equipment;
+pub mod skill;
 pub mod stat_modifiers;
 pub mod vitals;

@@ -125,6 +125,8 @@ pub enum ContentSet {
     CastTick,
     TalentEffect,
     Projectile,
+    /// 把执行层产出的 `Effect` 统一翻译成伤害/状态消息（必须在 `Status`/`Damage` 之前）。
+    Settle,
     Status,
     Damage,
     ReactChoice,
@@ -485,8 +487,7 @@ pub fn talent_effect_system(
     factions: Query<&Faction>,
     casters: Query<DerivedView>,
     targets: Query<(Entity, PoolView<Health>, Option<&Faction>)>,
-    mut damage: MessageWriter<DamageEvent>,
-    mut apply_effect: MessageWriter<ApplyEffect>,
+    mut effects: MessageWriter<crate::skill::Effect>,
 ) {
     for event in activated.read() {
         // 实例参数未就绪（或已被移除）：本次生效帧没有参数，跳过。
@@ -525,22 +526,26 @@ pub fn talent_effect_system(
         // 自施法（战吼/护盾类）：效果只施加给施法者自己，不参与命中/伤害结算。
         if parts.targeting_spec().mode == Targeting::SelfCast {
             for apply in parts.applies() {
-                apply_effect.write(ApplyEffect {
-                    target: event.actor,
-                    effect: apply.effect.clone(),
-                    stacks: apply.stacks,
-                    power: attack_power,
-                    kind: save_kind,
-                });
+                effects.write(crate::skill::Effect::ApplyStatus(
+                    crate::skill::StatusApply {
+                        target: event.actor,
+                        power: attack_power,
+                        kind: save_kind,
+                        effect: apply.effect.clone(),
+                        stacks: apply.stacks,
+                    },
+                ));
             }
             for apply in variant_asset.map_or(&[][..], |variant| &variant.applies) {
-                apply_effect.write(ApplyEffect {
-                    target: event.actor,
-                    effect: apply.effect.clone(),
-                    stacks: apply.stacks,
-                    power: attack_power,
-                    kind: save_kind,
-                });
+                effects.write(crate::skill::Effect::ApplyStatus(
+                    crate::skill::StatusApply {
+                        target: event.actor,
+                        power: attack_power,
+                        kind: save_kind,
+                        effect: apply.effect.clone(),
+                        stacks: apply.stacks,
+                    },
+                ));
             }
             continue;
         }
@@ -616,33 +621,37 @@ pub fn talent_effect_system(
         for (target, factor) in hits {
             let amount = scale_amount(base, factor);
             if amount > Milli::ZERO {
-                damage.write(DamageEvent {
+                effects.write(crate::skill::Effect::Damage(crate::skill::DamageEffect {
                     source: Some(event.actor),
                     target,
                     amount,
                     damage_type: parts.damage_type().cloned(),
                     is_attack: true,
                     ignores_cover: false,
-                });
+                }));
             }
             for apply in parts.applies() {
-                apply_effect.write(ApplyEffect {
-                    target,
-                    effect: apply.effect.clone(),
-                    stacks: apply.stacks,
-                    power: attack_power,
-                    kind: save_kind,
-                });
+                effects.write(crate::skill::Effect::ApplyStatus(
+                    crate::skill::StatusApply {
+                        target,
+                        power: attack_power,
+                        kind: save_kind,
+                        effect: apply.effect.clone(),
+                        stacks: apply.stacks,
+                    },
+                ));
             }
             // 变体额外施加的效果（例如"处决·烬"额外上流血）。
             for apply in variant_asset.map_or(&[][..], |variant| &variant.applies) {
-                apply_effect.write(ApplyEffect {
-                    target,
-                    effect: apply.effect.clone(),
-                    stacks: apply.stacks,
-                    power: attack_power,
-                    kind: save_kind,
-                });
+                effects.write(crate::skill::Effect::ApplyStatus(
+                    crate::skill::StatusApply {
+                        target,
+                        power: attack_power,
+                        kind: save_kind,
+                        effect: apply.effect.clone(),
+                        stacks: apply.stacks,
+                    },
+                ));
             }
         }
     }
@@ -1295,6 +1304,7 @@ pub fn build_world() -> World {
     bevy::ecs::message::MessageRegistry::register_message::<DamageApplied>(&mut world);
     bevy::ecs::message::MessageRegistry::register_message::<ApplyEffect>(&mut world);
     bevy::ecs::message::MessageRegistry::register_message::<ProjectileImpact>(&mut world);
+    bevy::ecs::message::MessageRegistry::register_message::<crate::skill::Effect>(&mut world);
     world
 }
 
@@ -1315,6 +1325,7 @@ pub fn build_schedule() -> Schedule {
             ContentSet::CastTick,
             ContentSet::TalentEffect,
             ContentSet::Projectile,
+            ContentSet::Settle,
             ContentSet::Status,
             ContentSet::Damage,
             ContentSet::ReactChoice,
@@ -1341,6 +1352,7 @@ pub fn build_schedule() -> Schedule {
     schedule.add_systems(cast_tick_system.in_set(ContentSet::CastTick));
     schedule.add_systems(talent_effect_system.in_set(ContentSet::TalentEffect));
     schedule.add_systems(projectile_system.in_set(ContentSet::Projectile));
+    schedule.add_systems(crate::skill::settle_effects.in_set(ContentSet::Settle));
     schedule.add_systems(
         (
             apply_effects_system,

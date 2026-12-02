@@ -12,7 +12,7 @@ use resource::PoolView;
 use spatial::{Footprint, TilePos, chebyshev};
 use value::{Factor, Milli};
 
-use crate::combat::systems::{ApplyEffect, DamageEvent, scale_amount};
+use crate::combat::systems::scale_amount;
 use crate::combat::talent_instance::TalentLevel;
 use crate::components::Faction;
 use combat::{DerivedView, Health};
@@ -105,8 +105,7 @@ pub fn projectile_system(
     targets: Query<(Entity, &Footprint, PoolView<Health>, Option<&Faction>)>,
     casters: Query<DerivedView>,
     factions: Query<&Faction>,
-    mut damage: MessageWriter<DamageEvent>,
-    mut apply_effect: MessageWriter<ApplyEffect>,
+    mut effects: MessageWriter<crate::skill::Effect>,
     mut impacts: MessageWriter<ProjectileImpact>,
 ) {
     let dt = time.delta_secs();
@@ -172,32 +171,36 @@ pub fn projectile_system(
             let base = parts.damage_with_levels(projectile.caster_level, talent_level);
             let amount = scale_amount(base, damage_mult * factor);
             if amount > Milli::ZERO {
-                damage.write(DamageEvent {
+                effects.write(crate::skill::Effect::Damage(crate::skill::DamageEffect {
                     source: Some(projectile.source),
                     target,
                     amount,
                     damage_type: parts.damage_type().cloned(),
                     is_attack: true,
                     ignores_cover: false,
-                });
+                }));
             }
             for apply in parts.applies() {
-                apply_effect.write(ApplyEffect {
-                    target,
-                    effect: apply.effect.clone(),
-                    stacks: apply.stacks,
-                    power,
-                    kind: save_kind,
-                });
+                effects.write(crate::skill::Effect::ApplyStatus(
+                    crate::skill::StatusApply {
+                        target,
+                        power,
+                        kind: save_kind,
+                        effect: apply.effect.clone(),
+                        stacks: apply.stacks,
+                    },
+                ));
             }
             for apply in variant_asset.map_or(&[][..], |variant| &variant.applies) {
-                apply_effect.write(ApplyEffect {
-                    target,
-                    effect: apply.effect.clone(),
-                    stacks: apply.stacks,
-                    power,
-                    kind: save_kind,
-                });
+                effects.write(crate::skill::Effect::ApplyStatus(
+                    crate::skill::StatusApply {
+                        target,
+                        power,
+                        kind: save_kind,
+                        effect: apply.effect.clone(),
+                        stacks: apply.stacks,
+                    },
+                ));
             }
         }
         impacts.write(ProjectileImpact {
