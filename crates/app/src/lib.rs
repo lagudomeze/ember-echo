@@ -42,8 +42,13 @@ impl Plugin for EmberEchoPlugin {
     }
 }
 
-/// 构建带窗口的完整 App（不 run）。
+/// 构建带窗口的完整 App（默认地图；不 run）。
 pub fn build_windowed_app() -> App {
+    build_windowed_app_with_map("forest_clearing")
+}
+
+/// 构建带窗口的完整 App，并指定要加载的场景 id（`data/scenes/{id}.scene.scn.json`）。
+pub fn build_windowed_app_with_map(map_id: &str) -> App {
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
@@ -65,5 +70,6 @@ pub fn build_windowed_app() -> App {
     // 已经包含它（headless 用 MinimalPlugins 时才需要显式加），这里不能再加一次。
     app.add_plugins(ContentPlugin);
     app.add_plugins(EmberEchoPlugin);
+    app.insert_resource(app_core::MapChoice(map_id.to_string()));
     app
 }

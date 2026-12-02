@@ -78,7 +78,7 @@ pub struct HeadlessReport {
     clippy::print_stderr,
     reason = "无头模式把统计打到 stdout、失败信息打到 stderr，这就是它的产品行为"
 )]
-pub fn run(frames: u32, stg: bool) {
+pub fn run(frames: u32, stg: bool, map_id: &str) {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -92,6 +92,8 @@ pub fn run(frames: u32, stg: bool) {
     app.insert_resource(Time::<Fixed>::from_hz(60.0))
         .insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
     app.add_plugins(crate::EmberLogicPlugin);
+    // 场景选择：默认森林空地；`--map island_shallow` 切岛图。
+    app.insert_resource(app_core::MapChoice(map_id.to_string()));
     if stg {
         // 半即时模式：窗口版同款决策槽暂停（槽空 → 冻结 → 下意图 → 继续）。
         app.add_plugins(app_sim::DecisionPausePlugin);
@@ -425,9 +427,10 @@ fn build_report(app: &mut App, frames: u32) -> Report {
             .as_ref()
             .is_some_and(|handle| server.is_loaded_with_dependencies(handle));
         let player_loaded = assets
-            .player
+            .scenario_data
             .as_ref()
-            .is_some_and(|handle| server.is_loaded_with_dependencies(handle));
+            .and_then(|scenario| assets.npc(&scenario.player.npc))
+            .is_some_and(|handle| server.is_loaded_with_dependencies(&handle));
         format!(
             " voxel_asset_loaded={voxel_loaded} player_patch_loaded={player_loaded} player_spawned={player_spawned}"
         )

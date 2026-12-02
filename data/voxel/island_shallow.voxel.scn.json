@@ -1,0 +1,2912 @@
+{
+  "meta": {
+    "id": "island_shallow"
+  },
+  "scenes": [
+    {
+      "shape": "chunk"
+    },
+    {
+      "origin": [
+        0,
+        0
+      ]
+    },
+    {
+      "size": [
+        20,
+        20
+      ]
+    },
+    {
+      "materials": {
+        "dirt": {
+          "class": "passable",
+          "color": "#6b4f2a",
+          "occluder": false,
+          "cover": 0.0,
+          "structure_hp": 20
+        },
+        "grass": {
+          "class": "passable",
+          "color": "#4a7c3f",
+          "occluder": false,
+          "cover": 0.0,
+          "structure_hp": 10
+        },
+        "water": {
+          "class": "liquid",
+          "color": "#2f6f8f",
+          "occluder": false,
+          "cover": 0.0,
+          "structure_hp": 0
+        },
+        "deep_water": {
+          "class": "liquid",
+          "color": "#1d4f6b",
+          "occluder": false,
+          "cover": 0.0,
+          "structure_hp": 0
+        },
+        "tree": {
+          "class": "solid",
+          "color": "#2f5d2f",
+          "occluder": true,
+          "cover": 0.5,
+          "structure_hp": 120
+        },
+        "rock": {
+          "class": "solid",
+          "color": "#7a7a7a",
+          "occluder": true,
+          "cover": 0.6,
+          "structure_hp": 90
+        }
+      }
+    },
+    {
+      "cells": [
+        {
+          "pos": [
+            0,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            7,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            8,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            9,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            10,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            11,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            12,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            13,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            0
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            7,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            8,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            9,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            10,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            11,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            12,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            13,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            1
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            7,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            8,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            9,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            10,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            11,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            12,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            13,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            2
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            7,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            8,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            9,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            10,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            11,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            12,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            13,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            3
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            7,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            8,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            9,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            10,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            11,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            12,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            13,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            4
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            7,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            8,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            9,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            10,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            11,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            12,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            13,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            5
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            7,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            8,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            9,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            10,
+            6
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            11,
+            6
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            12,
+            6
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            13,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            6
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            7
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            7
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            7
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            7
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            7
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            7
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            7
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            7,
+            7
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            8,
+            7
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            9,
+            7
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            10,
+            7
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            11,
+            7
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            12,
+            7
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            13,
+            7
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            7
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            7
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            7
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            7
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            7
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            7
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            8
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            8
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            8
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            8
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            8
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            8
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            8
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            7,
+            8
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            8,
+            8
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            9,
+            8
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            10,
+            8
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            11,
+            8
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            12,
+            8
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            13,
+            8
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            8
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            8
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            8
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            8
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            8
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            8
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            9
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            9
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            9
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            9
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            9
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            9
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            6,
+            9
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            7,
+            9
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            8,
+            9
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            9,
+            9
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            10,
+            9
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            11,
+            9
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            12,
+            9
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            13,
+            9
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            14,
+            9
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            9
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            9
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            9
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            9
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            9
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            10
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            10
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            10
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            10
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            10
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            10
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            6,
+            10
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            7,
+            10
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            8,
+            10
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            9,
+            10
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            10,
+            10
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            11,
+            10
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            12,
+            10
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            13,
+            10
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            14,
+            10
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            10
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            10
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            10
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            10
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            10
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            11
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            11
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            11
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            11
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            11
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            11
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            11
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            7,
+            11
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            8,
+            11
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            9,
+            11
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            10,
+            11
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            11,
+            11
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            12,
+            11
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            13,
+            11
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            14,
+            11
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            11
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            11
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            11
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            11
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            11
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            12
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            12
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            12
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            12
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            12
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            12
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            12
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            7,
+            12
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            8,
+            12
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            9,
+            12
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            10,
+            12
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            11,
+            12
+          ],
+          "material": "grass"
+        },
+        {
+          "pos": [
+            12,
+            12
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            13,
+            12
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            14,
+            12
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            12
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            12
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            12
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            12
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            12
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            7,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            8,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            9,
+            13
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            10,
+            13
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            11,
+            13
+          ],
+          "material": "dirt"
+        },
+        {
+          "pos": [
+            12,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            13,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            13
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            7,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            8,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            9,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            10,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            11,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            12,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            13,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            14
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            7,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            8,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            9,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            10,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            11,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            12,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            13,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            15
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            7,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            8,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            9,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            10,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            11,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            12,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            13,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            16
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            7,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            8,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            9,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            10,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            11,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            12,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            13,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            17
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            7,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            8,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            9,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            10,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            11,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            12,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            13,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            18
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            0,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            1,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            2,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            3,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            4,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            5,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            6,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            7,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            8,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            9,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            10,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            11,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            12,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            13,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            14,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            15,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            16,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            17,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            18,
+            19
+          ],
+          "material": "water"
+        },
+        {
+          "pos": [
+            19,
+            19
+          ],
+          "material": "water"
+        }
+      ]
+    },
+    {
+      "volumes": [
+        {
+          "origin": [
+            11,
+            9
+          ],
+          "size": [
+            1,
+            1
+          ],
+          "material": "rock",
+          "destructible": null
+        },
+        {
+          "origin": [
+            13,
+            10
+          ],
+          "size": [
+            1,
+            1
+          ],
+          "material": "rock",
+          "destructible": null
+        },
+        {
+          "origin": [
+            10,
+            13
+          ],
+          "size": [
+            1,
+            1
+          ],
+          "material": "tree",
+          "destructible": null
+        }
+      ]
+    }
+  ]
+}
