@@ -15,30 +15,30 @@ use bevy::app::TaskPoolPlugin;
 use bevy::asset::{AssetPlugin, AssetServer, Assets, Handle};
 use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance, ScenePlugin};
-use content::ContentPlugin;
-use content::attributes::{Accuracy, Armor, Evasion, Level};
-use content::combat::talent_instance::{TalentList, TalentLoadout, TalentSource};
-use content::components::{
+use combat_rules::attributes::{Accuracy, Armor, Evasion, Level};
+use combat_rules::combat::talent_instance::{TalentList, TalentLoadout, TalentSource};
+use combat_rules::components::{
     AiBrain, CombatStats, Facing, Faction, Loadout, Penetrations, Resistances,
 };
-use content::crafting::loader::{RecipeAsset, WorkbenchAsset};
-use content::loaders::ai_loader::AiProfileAsset;
-use content::loaders::damage_loader::DamageTypeAsset;
-use content::loaders::effect_loader::{EffectAsset, EffectTick};
-use content::loaders::object_loader::{ObjectAsset, ObjectKind};
-use content::loaders::talent_loader::{
-    TalentApplies, TalentDamage, TalentId, TalentKind, TalentKindComp, TalentLevelsComp,
-    TalentReact, TalentVariants,
-};
-use content::loaders::variant_loader::VariantAsset;
-use content::vitals::Health;
+use combat_rules::vitals::Health;
+use content::ContentPlugin;
 use content_asset::{
     ai_path, damage_path, effect_path, object_path, recipe_path, talent_path, variant_path,
     voxel_path, workbench_path,
 };
+use content_data::loaders::ai_loader::AiProfileAsset;
+use content_data::loaders::damage_loader::DamageTypeAsset;
+use content_data::loaders::effect_loader::{EffectAsset, EffectTick};
+use content_data::loaders::object_loader::{ObjectAsset, ObjectKind};
+use content_data::loaders::variant_loader::VariantAsset;
+use crafting::loader::{RecipeAsset, WorkbenchAsset};
 use recompute::Final;
 use resource::{Current, Max};
 use spatial::TilePos;
+use talent::{
+    TalentApplies, TalentDamage, TalentId, TalentKind, TalentKindComp, TalentLevelsComp,
+    TalentReact, TalentVariants,
+};
 use value::Milli;
 use voxel::loader::{VoxelAsset, VoxelLoader, VoxelMaterialClass};
 use voxel::query::VoxelWorld;
@@ -447,7 +447,11 @@ fn spawns_npcs_from_real_scene_configs() {
         "AiBrain 应指向已加载的 AI 资产"
     );
     assert!(app.world().get::<Loadout>(wolf).is_some());
-    assert!(app.world().get::<content::effects::Effects>(wolf).is_some());
+    assert!(
+        app.world()
+            .get::<combat_rules::effects::Effects>(wolf)
+            .is_some()
+    );
     // 走 `SceneComponent::scene` 的配置指令：派生值在 `Final<...>`，按 key 的条目表在组件。
     assert_eq!(
         final_int::<Accuracy>(app.world(), wolf),
@@ -499,7 +503,7 @@ fn spawns_npcs_from_real_scene_configs() {
     // 法力上限由 MAG/WIL 派生：`50 + 3×MAG + 2×WIL`，玩家 MAG 10 / WIL 12 → 104。
     let mana_max = app
         .world()
-        .get::<Final<Max<content::vitals::Mana>>>(player)
+        .get::<Final<Max<combat_rules::vitals::Mana>>>(player)
         .expect("player 法力上限");
     assert_eq!(mana_max.value().to_int(), 104, "50 + 3×10 + 2×12");
     assert_eq!(

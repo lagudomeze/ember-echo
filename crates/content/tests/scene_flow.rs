@@ -6,24 +6,24 @@
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
-use content::action::ActionOf;
-use content::attributes::Level;
-use content::combat::cast::{CastPhase, CastRequest, CastState};
-use content::combat::talent_instance::{CooldownRemaining, spawn_talent_instance};
-use content::combat::{build_schedule, build_world, step, step_n};
-use content::components::{CombatStats, Faction};
-use content::effects::{EffectInstance, Effects};
-use content::loaders::damage_loader::{DamageTypeAsset, PowerKind};
-use content::loaders::effect_loader::{AmountKind, EffectAsset, EffectTick, Stacking};
-use content::loaders::talent_loader::{
+use combat_rules::action::ActionOf;
+use combat_rules::attributes::Level;
+use combat_rules::combat::cast::{CastPhase, CastRequest, CastState};
+use combat_rules::combat::talent_instance::{CooldownRemaining, spawn_talent_instance};
+use combat_rules::combat::{build_schedule, build_world, step, step_n};
+use combat_rules::components::{CombatStats, Faction};
+use combat_rules::effects::{EffectInstance, Effects};
+use combat_rules::vitals::{Health, fixed_health, fixed_mana, fixed_stamina};
+use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
+use content_data::loaders::effect_loader::{AmountKind, EffectAsset, EffectTick, Stacking};
+use resource::Current;
+use spatial::{Footprint, TilePos};
+use talent::{
     CooldownFrom, EffectApply, InterruptClass, ProjectileBehavior, ProjectileSpec, ResourceCost,
     ResourceKind, ScalingCurve, TalentApplies, TalentCooldown, TalentCost, TalentDamage,
     TalentKind, TalentKindComp, TalentLevels, TalentLevelsComp, TalentProjectile, TalentTargeting,
     TalentTiming, TargetShape, Targeting, TargetingSpec,
 };
-use content::vitals::{Health, fixed_health, fixed_mana, fixed_stamina};
-use resource::Current;
-use spatial::{Footprint, TilePos};
 
 // ---------------------------------------------------------------------------
 // 场景
@@ -199,7 +199,7 @@ fn fireball_channel_projectile_burn_flow() {
     assert_eq!(cast.phase, CastPhase::Windup, "吟唱技能应先进入前摇");
     assert_eq!(
         world
-            .get::<Current<content::vitals::Mana>>(caster)
+            .get::<Current<combat_rules::vitals::Mana>>(caster)
             .unwrap()
             .current()
             .to_int(),
@@ -217,7 +217,7 @@ fn fireball_channel_projectile_burn_flow() {
     // ③ 吟唱结束：发射投射物。
     step_n(&mut world, &mut schedule, 20);
     let projectiles = world
-        .query::<&content::combat::projectile::Projectile>()
+        .query::<&combat_rules::combat::projectile::Projectile>()
         .iter(&world)
         .count();
     assert_eq!(projectiles, 1, "吟唱结束应发射一枚投射物");
@@ -227,7 +227,7 @@ fn fireball_channel_projectile_burn_flow() {
     step_n(&mut world, &mut schedule, 60);
     assert_eq!(
         world
-            .query::<&content::combat::projectile::Projectile>()
+            .query::<&combat_rules::combat::projectile::Projectile>()
             .iter(&world)
             .count(),
         0,
@@ -265,7 +265,7 @@ fn interrupt_during_windup_prevents_the_projectile() {
     step(&mut world, &mut schedule);
 
     // 吟唱中掉 15% 血（> 10% 阈值）→ 伤害打断。
-    world.write_message(content::combat::systems::DamageEvent {
+    world.write_message(combat_rules::combat::systems::DamageEvent {
         source: None,
         target: caster,
         amount: value::Milli::from_int(15),
@@ -285,7 +285,7 @@ fn interrupt_during_windup_prevents_the_projectile() {
     step_n(&mut world, &mut schedule, 60);
     assert_eq!(
         world
-            .query::<&content::combat::projectile::Projectile>()
+            .query::<&combat_rules::combat::projectile::Projectile>()
             .iter(&world)
             .count(),
         0,
@@ -320,7 +320,7 @@ fn busy_caster_rejects_a_second_cast() {
     // 只扣一次蓝：第二次请求被"正在施法"挡掉。
     assert_eq!(
         world
-            .get::<Current<content::vitals::Mana>>(caster)
+            .get::<Current<combat_rules::vitals::Mana>>(caster)
             .unwrap()
             .current()
             .to_int(),

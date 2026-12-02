@@ -5,12 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "配置化内容层：资产目录 + 领域 loader + 私有 enum，把游戏数值搬进 data/*.scn.json"
+description = "配置化内容层组合根：资产 loader 注册 + 系统链装配 + NPC scene loader"
 
-# 依赖方向（D33）：`content` 是**组合根**，只依赖领域 crate；
-# 机制层（adjust/recompute/resource/spatial/value 等）与时间/对抗原语由 `combat` / `combat-rules` 使用，
-# 本 crate 不直接依赖——通过 re-export 暴露 `content::attributes` 等模块路径。
-# 集成测试（crates/content/tests）直接断言的机制层 crate 放在 dev-dependencies。
+# 依赖方向（D33）：`content` 是**内容组合根**，只依赖领域 crate；
+# 机制层（value/adjust/recompute/resource/rng/spatial）与战斗基础（combat::time/contest）
+# 由领域 crate 使用，本 crate 不直接依赖。
 [dependencies]
 bevy.workspace = true
 serde.workspace = true
@@ -26,7 +25,7 @@ rng = { path = "../rng" }
 talent = { path = "../talent" }
 voxel = { path = "../voxel" }
 
-# 集成测试（crates/content/tests）直接用到的机制层 crate。
+# 集成测试（crates/content/tests）直接断言机制层 crate。
 [dev-dependencies]
 resource = { path = "../resource" }
 spatial = { path = "../spatial" }

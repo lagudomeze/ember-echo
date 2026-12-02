@@ -14,7 +14,7 @@
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use content::combat::react::{ReactChoice, ReactWindow};
+use combat_rules::combat::react::{ReactChoice, ReactWindow};
 use spatial::TilePos;
 
 use crate::gameplay::{

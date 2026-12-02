@@ -32,18 +32,18 @@ use bevy::time::Fixed;
 use combat::Health;
 use combat::Mana;
 use combat::time::{DecisionSlot, ExpiresAt};
-use content::action::ActionOf;
-use content::combat::cast::{CastPhase, CastState};
-use content::combat::react::ReactWindow;
-use content::combat::systems::DamageApplied;
-use content::combat::talent_instance::TalentLevel;
-use content::combat::talent_instance::{CooldownRemaining, TalentList};
-use content::components::{ActionGauge, Faction};
-use content::effects::{Effects, Frozen};
-use content::loaders::effect_loader::EffectAsset;
-use content::loaders::talent_loader::TalentParts;
+use combat_rules::action::ActionOf;
+use combat_rules::combat::cast::{CastPhase, CastState};
+use combat_rules::combat::react::ReactWindow;
+use combat_rules::combat::systems::DamageApplied;
+use combat_rules::combat::talent_instance::TalentLevel;
+use combat_rules::combat::talent_instance::{CooldownRemaining, TalentList};
+use combat_rules::components::{ActionGauge, Faction};
+use combat_rules::effects::{Effects, Frozen};
+use content_data::loaders::effect_loader::EffectAsset;
 use resource::PoolView;
 use spatial::{Footprint, chebyshev};
+use talent::TalentParts;
 use value::Milli;
 
 use app_core::tile_to_world;
@@ -985,7 +985,7 @@ pub fn format_status_line(entries: &[(String, u8, f32)]) -> String {
 fn update_status_effects(
     players: Query<(Entity, Option<&Effects>), With<Player>>,
     frozen: Query<(), With<Frozen>>,
-    instances: Query<(&content::effects::EffectInstance, Option<&ExpiresAt>)>,
+    instances: Query<(&combat_rules::effects::EffectInstance, Option<&ExpiresAt>)>,
     effects: Res<Assets<EffectAsset>>,
     time: Res<Time<Fixed>>,
     mut texts: Query<(&mut Text, &mut TextColor), With<HudStatusText>>,

@@ -10,16 +10,20 @@ description = "表现层渲染：相机、体素地面、单位 sprite、y-sort�
 [dependencies]
 bevy.workspace = true
 combat = { path = "../combat" }
-content = { path = "../content" }
+combat-rules = { path = "../combat-rules" }
 content-asset = { path = "../content-asset" }
+content-data = { path = "../content-data" }
 spatial = { path = "../spatial" }
+talent = { path = "../talent" }
 voxel = { path = "../voxel" }
 
 app-core = { path = "../app-core" }
 app-visuals = { path = "../app-visuals" }
 
+# 渲染集成测试要装 `ContentPlugin`（生产路径不需要它）。
 [dev-dependencies]
 app-hud = { path = "../app-hud" }
+content = { path = "../content" }
 value = { path = "../value" }
 
 [lints]

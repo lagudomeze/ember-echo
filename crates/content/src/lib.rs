@@ -13,26 +13,21 @@
 //!
 //! 本 crate 里只剩：
 //! - `loaders/npc_loader.rs`：把 NPC 配置展开成实体 scene（要构造运行时组件）；
-//! - `plugin.rs`：**内容组合根**，把各领域 crate 的 loader/系统装进 `App`；
-//!
-//! 拆到 `combat_rules` 等 crate 的模块在这里 re-export，保持 `content::combat` /
-//! `content::attributes` 等旧路径可用（迁移期兼容，最终路径以新 crate 为准）。
+//! - `plugin.rs`：**内容组合根**，把各领域 crate 的 loader/系统装进 `App`。
 //!
 //! 本 crate 不含渲染/窗口；`ContentPlugin` 只做资产与固定步长系统接线。
 //!
 //! ## 依赖方向（D33）
 //!
-//! `content` 是组合根，只依赖领域 crate：`combat-rules` / `voxel` / `crafting` /
-//! `content-data`。机制层（`adjust` / `contest` / `resource` / `spatial` / `value`）
-//! 由 `combat-rules` 与 `combat` 使用，本 crate **不直接依赖**；下面的 re-export
-//! 只提供模块路径兼容（`content::attributes` 等）。
+//! `content` 是组合根，只依赖领域 crate：`combat` / `combat-rules` / `talent` /
+//! `content-data` / `content-asset` / `crafting` / `voxel`。
+//! 机制层（`value` / `adjust` / `recompute` / `resource` / `rng` / `spatial`）与
+//! 战斗基础（`combat::time` / `combat::contest`）由领域 crate 使用，本 crate 不直接依赖。
+//!
+//! **注意**：迁移期的 facade（`content::combat` 等 re-export）已在 P1 删除；
+//! 新代码直接依赖 `combat_rules` / `talent` / `content_data` 等新 crate。
 
 pub mod loaders;
 pub mod plugin;
-
-/// 战斗规则运行时已拆成独立 crate [`combat_rules`]；这里 re-export 保持旧模块路径。
-pub use combat_rules::{action, attributes, combat, components, effects, equipment, vitals};
-/// 制造领域已拆成独立 crate [`crafting`]；这里 re-export 保持 `content::crafting` 路径。
-pub use crafting;
 
 pub use plugin::ContentPlugin;

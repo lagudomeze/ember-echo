@@ -12,9 +12,9 @@
 
 use bevy::prelude::*;
 
-use content::combat::talent_instance::TalentList;
-use content::loaders::talent_loader::TalentParts;
+use combat_rules::combat::talent_instance::TalentList;
 use spatial::Footprint;
+use talent::TalentParts;
 
 use crate::{TILE, tile_to_world};
 

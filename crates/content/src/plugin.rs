@@ -17,21 +17,6 @@ use bevy::prelude::*;
 use bevy::scene::ScenePlugin;
 use bevy::time::Fixed;
 
-use crate::combat::cast::{CastActivated, CastFinished, CastInterrupted, CastRequest, CastStarted};
-use crate::combat::interrupt::{InterruptEvent, interrupt_system};
-use crate::combat::projectile::{ProjectileImpact, projectile_system};
-use crate::combat::react::{CounterEvent, ReactChoice};
-use crate::combat::systems::{
-    ApplyEffect, ContentSet, DamageApplied, DamageEvent, apply_effects_system, cast_start_system,
-    cast_tick_system, cleanup_expired_effects, cleanup_expired_react_windows,
-    cooldown_start_system, cooldown_tick_system, damage_interrupt_system, damage_system,
-    react_choice_system, react_system, resource_regen_system, talent_effect_system,
-    tick_effects_system,
-};
-use crate::combat::talent_instance::{
-    TalentLevelUp, sync_react_ready_system, sync_talents, talent_level_up_system,
-};
-use crate::crafting::loader::{RecipeAsset, RecipeLoader, WorkbenchAsset, WorkbenchLoader};
 use crate::loaders::ai_loader::{AiLoader, AiProfileAsset};
 use crate::loaders::damage_loader::{DamageLoader, DamageTypeAsset};
 use crate::loaders::effect_loader::{EffectAsset, EffectLoader};
@@ -41,6 +26,23 @@ use crate::loaders::talent_loader::TalentLoader;
 use crate::loaders::variant_loader::{VariantAsset, VariantLoader};
 use combat::time::expire_deadlines;
 use combat::time::{Due, collect_due};
+use combat_rules::combat::cast::{
+    CastActivated, CastFinished, CastInterrupted, CastRequest, CastStarted,
+};
+use combat_rules::combat::interrupt::{InterruptEvent, interrupt_system};
+use combat_rules::combat::projectile::{ProjectileImpact, projectile_system};
+use combat_rules::combat::react::{CounterEvent, ReactChoice};
+use combat_rules::combat::systems::{
+    ApplyEffect, ContentSet, DamageApplied, DamageEvent, apply_effects_system, cast_start_system,
+    cast_tick_system, cleanup_expired_effects, cleanup_expired_react_windows,
+    cooldown_start_system, cooldown_tick_system, damage_interrupt_system, damage_system,
+    react_choice_system, react_system, resource_regen_system, talent_effect_system,
+    tick_effects_system,
+};
+use combat_rules::combat::talent_instance::{
+    TalentLevelUp, sync_react_ready_system, sync_talents, talent_level_up_system,
+};
+use crafting::loader::{RecipeAsset, RecipeLoader, WorkbenchAsset, WorkbenchLoader};
 use rng::Random;
 use voxel::VoxelPlugin;
 
@@ -149,10 +151,11 @@ impl Plugin for ContentPlugin {
         app.add_systems(
             FixedUpdate,
             (
-                (crate::equipment::sync_equipment, sync_talents).in_set(ContentSet::Equipment),
+                (combat_rules::equipment::sync_equipment, sync_talents)
+                    .in_set(ContentSet::Equipment),
                 collect_due.in_set(ContentSet::Due),
-                crate::attributes::recompute_systems().in_set(ContentSet::Recompute),
-                crate::vitals::systems().in_set(ContentSet::Vitals),
+                combat_rules::attributes::recompute_systems().in_set(ContentSet::Recompute),
+                combat_rules::vitals::systems().in_set(ContentSet::Vitals),
                 (talent_level_up_system, sync_react_ready_system)
                     .chain()
                     .in_set(ContentSet::TalentRuntime),
@@ -166,8 +169,8 @@ impl Plugin for ContentPlugin {
                     expire_deadlines,
                     tick_effects_system,
                     cleanup_expired_effects,
-                    crate::effects::sync_effect_modifiers,
-                    crate::effects::sync_control_effects,
+                    combat_rules::effects::sync_effect_modifiers,
+                    combat_rules::effects::sync_control_effects,
                 )
                     .chain()
                     .in_set(ContentSet::Status),

@@ -4,10 +4,10 @@
 //! 属性派生（`attributes::recompute_systems`）与 `Final<...>` 派生值。
 
 use bevy::prelude::*;
-use content::attributes::{self, Accuracy, Armor, AttributesProps, Strength};
-use content::combat::{build_schedule, build_world, step_n};
-use content::components::{CombatStats, Loadout};
-use content::loaders::object_loader::{
+use combat_rules::attributes::{self, Accuracy, Armor, AttributesProps, Strength};
+use combat_rules::combat::{build_schedule, build_world, step_n};
+use combat_rules::components::{CombatStats, Loadout};
+use content_data::loaders::object_loader::{
     EquipSlot, ModifierSpec, ObjectAsset, ObjectKind, ObjectModifierOp,
 };
 use recompute::Final as FinalValue;
