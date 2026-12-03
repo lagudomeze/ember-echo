@@ -67,6 +67,8 @@ pub struct ArenaAssets {
     pub player_spawned: bool,
     /// 奖励「赋能」用的增益效果句柄（场景装配时预加载，结算时直接用）。
     pub reward_empower: Handle<EffectAsset>,
+    /// 奖励「永久成长」用的效果句柄（本局有效）。
+    pub reward_might: Handle<EffectAsset>,
 }
 
 impl ArenaAssets {
@@ -147,6 +149,9 @@ fn install_scenario(
     // 奖励「赋能」效果：提前加载，保证第一次清波奖励时资产已就绪。
     if assets.reward_empower == Handle::default() {
         assets.reward_empower = asset_server.load(content_asset::effect_path("empower"));
+    }
+    if assets.reward_might == Handle::default() {
+        assets.reward_might = asset_server.load(content_asset::effect_path("might"));
     }
     // 程序化地图（`--map gen` / `--map gen:<seed>`）：先于数据场景装配。
     if assets.scenario_data.is_none()
@@ -503,6 +508,22 @@ fn resolve_reward_choice(
                 format!("REWARD: empower (+2 STR/ARMOR, {seconds}s)"),
             );
         }
+        app_core::RewardOption::Growth { strength, armor } => {
+            let Ok((actor, _)) = players.single() else {
+                return;
+            };
+            effects.write(ApplyEffect {
+                target: actor,
+                effect: assets.reward_might.clone(),
+                stacks: 1,
+                power: value::Milli::from_int(500),
+                kind: damage_loader::PowerKind::Spell,
+            });
+            log.push(
+                app_core::LogKind::System,
+                format!("REWARD: growth (+{strength} STR, +{armor} ARMOR)"),
+            );
+        }
         app_core::RewardOption::UpgradeTalent { talent } => {
             let Ok((actor, _)) = players.single() else {
                 return;
@@ -589,6 +610,10 @@ fn wave_progress(
             let mut options = vec![
                 app_core::RewardOption::Heal { amount: 20 },
                 app_core::RewardOption::Empower { seconds: 30 },
+                app_core::RewardOption::Growth {
+                    strength: 2,
+                    armor: 1,
+                },
             ];
             if let Some(talent) = upgrade {
                 options.insert(1, app_core::RewardOption::UpgradeTalent { talent });
@@ -598,7 +623,8 @@ fn wave_progress(
             tracker.rewarded_wave = tracker.spawned_waves;
             log.push(
                 app_core::LogKind::System,
-                "WAVE CLEAR — choose reward: [1] HEAL, [2] UPGRADE, [3] EMPOWER".to_string(),
+                "WAVE CLEAR — choose reward: [1] HEAL, [2] UPGRADE, [3] EMPOWER, [4] GROWTH"
+                    .to_string(),
             );
             return;
         } // 还有下一波：生成并推进计数。
@@ -1083,5 +1109,58 @@ mod tests {
             !app.world().resource::<app_core::UserPaused>().0,
             "再按 Esc 恢复后 HUD 镜像应为 false"
         );
+    }
+
+    #[test]
+    fn choosing_growth_reward_grants_permanent_buff() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            let handle = app.world().resource::<ArenaAssets>().reward_might.clone();
+            app.world()
+                .resource::<Assets<EffectAsset>>()
+                .get(&handle)
+                .is_some()
+        });
+        let wave1 = enemy_entities(&mut app);
+        wait_until_alive(&mut app, &wave1);
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家应已生成")
+        };
+        zero_health(&mut app, &wave1);
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<RewardOffer>().is_active()
+        });
+        let options = app.world().resource::<RewardOffer>().options.clone();
+        let growth_index = options
+            .iter()
+            .position(|option| matches!(option, app_core::RewardOption::Growth { .. }))
+            .expect("奖励里应有永久成长选项");
+        app.world_mut().write_message(RewardChoiceRequest {
+            option: growth_index,
+        });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            !app.world().resource::<RewardOffer>().is_active()
+        });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            let Some(effects) = app.world().get::<combat_rules::effects::Effects>(player) else {
+                return false;
+            };
+            effects.collection().iter().any(|instance| {
+                let Some(instance) = app
+                    .world()
+                    .get::<combat_rules::effects::EffectInstance>(*instance)
+                else {
+                    return false;
+                };
+                app.world()
+                    .resource::<Assets<EffectAsset>>()
+                    .get(&instance.effect)
+                    .is_some_and(|asset| asset.id == "might")
+            })
+        });
     }
 }

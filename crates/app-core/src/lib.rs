@@ -58,6 +58,8 @@ pub enum RewardOption {
     UpgradeTalent { talent: Entity },
     /// 获得限时战斗增益（力量/护甲提升，持续 `seconds` 秒）。
     Empower { seconds: u32 },
+    /// 永久成长（本局有效）：力量/护甲各 +N。
+    Growth { strength: i32, armor: i32 },
 }
 
 /// 当前待选奖励（空 = 没有奖励在进行中）。
