@@ -6,6 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
+use combat::time::ExpiresAt;
 use combat_rules::combat::surface::Surface;
 use content_data::loaders::surface_loader::SurfaceAsset;
 
@@ -24,12 +25,20 @@ struct SurfaceVisuals {
     map: HashMap<Entity, Entity>,
 }
 
+/// 覆盖层自己的淡入/淡出时钟（挂在展示实体上）。
+#[derive(Component, Debug, Clone, Copy)]
+struct SurfaceVisual {
+    surface: Entity,
+    spawned_at: f32,
+}
+
 /// 每帧同步：新增地表铺覆盖层、地表消失回收覆盖层。
 fn sync_surface_visuals(
     mut commands: Commands,
     mut state: ResMut<SurfaceVisuals>,
     surfaces: Query<(Entity, &Surface)>,
     assets: Res<Assets<SurfaceAsset>>,
+    time: Res<Time<Fixed>>,
 ) {
     let mut alive: HashSet<Entity> = HashSet::new();
     for (entity, surface) in &surfaces {
@@ -52,6 +61,10 @@ fn sync_surface_visuals(
                     ..default()
                 },
                 Transform::from_xyz(world.x, world.y, SURFACE_Z),
+                SurfaceVisual {
+                    surface: entity,
+                    spawned_at: time.elapsed_secs(),
+                },
                 Name::new("surface_overlay"),
             ))
             .id();
@@ -71,12 +84,58 @@ fn sync_surface_visuals(
     }
 }
 
+/// 淡入/淡出（纯函数）：出现 0.2s 内渐显；到期前 0.6s 渐隐。
+pub fn surface_fade(age: f32, remaining: Option<f32>) -> f32 {
+    let fade_in = (age / 0.2).clamp(0.0, 1.0);
+    let fade_out = remaining.map_or(1.0, |remaining| (remaining / 0.6).clamp(0.0, 1.0));
+    fade_in * fade_out
+}
+
+/// 每帧推进覆盖层透明度：出现渐显、到期渐隐（与地表生命周期同步）。
+fn update_surface_visuals(
+    time: Res<Time<Fixed>>,
+    surfaces: Query<Option<&ExpiresAt>>,
+    mut overlays: Query<(&SurfaceVisual, &mut Sprite)>,
+) {
+    let extent = time.elapsed();
+    let now = extent.as_secs_f32();
+    for (visual, mut sprite) in &mut overlays {
+        let Ok(expires) = surfaces.get(visual.surface) else {
+            continue;
+        };
+        let age = (now - visual.spawned_at).max(0.0);
+        let remaining = expires.map(|expires| expires.remaining(extent).as_secs_f32());
+        sprite.color = sprite
+            .color
+            .with_alpha(surface_fade(age, remaining) * SURFACE_ALPHA);
+    }
+}
+
 /// 地表渲染插件（只挂窗口版）。
 pub struct SurfaceFxPlugin;
 
 impl Plugin for SurfaceFxPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SurfaceVisuals>()
-            .add_systems(Update, sync_surface_visuals);
+            .add_systems(Update, (sync_surface_visuals, update_surface_visuals));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::surface_fade;
+
+    #[test]
+    fn surface_fades_in_and_out() {
+        assert_eq!(surface_fade(0.0, None), 0.0);
+        assert!(
+            (surface_fade(0.2, None) - 1.0).abs() < 1e-6,
+            "0.2s 后完全显示"
+        );
+        assert!(surface_fade(1.0, Some(0.0)) <= 1e-6, "到期瞬间完全淡出");
+        assert!(
+            (surface_fade(1.0, Some(0.6)) - 1.0).abs() < 1e-6,
+            "剩余 0.6s 仍全亮"
+        );
     }
 }

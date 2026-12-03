@@ -396,6 +396,7 @@ mod tests {
         // 命中（未死亡）。
         world.write_message(DamageApplied {
             source: Some(attacker),
+            damage_type: None,
             target,
             amount: Milli::from_int(3),
             hit: true,
@@ -410,6 +411,7 @@ mod tests {
         // 闪避。
         world.write_message(DamageApplied {
             source: Some(attacker),
+            damage_type: None,
             target,
             amount: Milli::ZERO,
             hit: false,
@@ -430,6 +432,7 @@ mod tests {
         for _ in 0..2 {
             world.write_message(DamageApplied {
                 source: Some(attacker),
+                damage_type: None,
                 target,
                 amount: Milli::from_int(99),
                 hit: true,
