@@ -42,10 +42,10 @@
 | 配置化内容层（9 领域 loader + 私有 enum） | ✅ | `content/loaders/*`、`data/**` |
 | 可玩切片（森林空地 / 岛图 + 4 单位 + 反应窗口 + HUD） | ✅ | `app` + `content` |
 | 战斗 v0 切片（火球 + 战吼，D14 口径） | ⚠️ **只在 backup 分支** | `backup/combat-v0-slice-b32e0fc` 的 `combat/v0_slice.rs`，main 上没有 |
-| **行动调度（决策槽 → 暂停 → 行动实体）** | ⬜ **未接线** | `prototype::action::DecisionSlot` 只有定义，`content`/`app` 零引用 |
-| 地图生成 | 🟡 | 场景数据化完成（`data/scenes/`）；**程序化生成 3 种布局**（`--map gen[:seed]` 按 seed 轮换 Cave/Arena/Rift，同 seed 同地图，BFS 连通区保证可走）+ **岸边水洼地表联动**（贴水可走格自动铺 `water` 地表，可被电击反应）；完整生物群系/关卡流程 ⬜ |
+| **行动调度（决策槽 → 暂停 → 行动实体）** | ✅ | `DecisionSlot` + `AppSet::Move` 行动实体（`ActionOf`）；窗口版槽空暂停、填槽继续，HUD 显示蓄力/WAIT |
+| 地图生成 | 🟡 | 场景数据化完成（`data/scenes/`）；**程序化生成 3 种布局**（`--map gen[:seed]` 按 seed 轮换 Cave/Arena/Rift，同 seed 同地图，BFS 连通区保证可走）+ **岸边水洼地表联动** + **危险地表**（fire hazard 周期伤害）；完整生物群系/关卡流程 ⬜ |
 | 存档 / 读档 | ⬜ | |
-| 音效 / 动画帧 / 正式美术 | ⬜ | 静态素材已接入，动画只有 4 个待机 sheet |
+| 音效 / 动画帧 / 正式美术 | 🟡 | 静态素材 + HD 角色动画已接入；**程序化音效受离线音频解码依赖限制**（需 `bevy/wav` 依赖不在本地缓存） |
 
 ---
 
@@ -57,8 +57,8 @@
 |---|---|---|---|---|
 | M0 | 地基 | 数值/资源/时间/随机/对抗五件套 + 分层规则 + CI | ✅ 2026-11-12 | — |
 | M1 | 可玩切片 | 能开窗口打一场有反应窗口的仗 | ✅ 2026-11-08 | 已完成 |
-| **M2** | **重建战斗** | **在新 crate 里按 D1-D32 重写战斗，跑通"施法→命中→打断→状态"** | ⬜ **待启动**（依赖 §3 选型） | 3-4 周 |
-| M3 | 世界 | 环境连锁 + 地图生成 + 部位 | ⬜ | 3-4 周 |
+| **M2** | **重建战斗** | **在新 crate 里按 D1-D32 重写战斗，跑通"施法→命中→打断→状态"** | ✅ 2026-12-03（新 crate 管线 + 反馈/反应/地表全部落地） | 已完成 |
+| M3 | 世界 | 环境连锁 + 地图生成 + 部位 | 🟡 环境连锁（地表/反应/hazard）+ 程序化 3 布局 ✅；部位 ⬜ | 进行中 |
 | M4 | 单局 | 5 幕 + 商店 + Boss + 存档 + meta | ⬜ | 6-8 周 |
 | M5 | 1.0 | 6 职业 + 平衡 + 本地化 + 性能 | ⬜ | 3-4 月 |
 
@@ -315,7 +315,7 @@
 - [x] **危险地表（周期伤害）**：Surface 新增 `hazard`（伤害/类型/间隔/附带状态）；
       新 `fire` 地表（4 伤 + 燃烧/秒、5s），焚城落地留火场；
       站在火上的单位按 1s 节拍掉血，场内橙色余烬粒子；测试覆盖只烫本格/环境伤害口径
-- [ ] 后续：命中音效、D1-D32 其余功能面
+- [ ] 后续：命中音效（离线音频解码依赖受限）、D1-D32 其余功能面
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0` ✅
@@ -325,10 +325,10 @@
 - 设计规范：[`design/半季时制-技能系统-v1.md`](design/半季时制-技能系统-v1.md)
   （半季时制 + Effect/Process/Trigger 三层 + 组合器 + 五款游戏机制映射 + 10 个技能拆分）
 - 现状映射与落地切片见该文档 §十二：
-  - **S1** 统一 Effect 层（`combat::effect` v0 与 `combat-rules::effect_runtime` 收口）
+  - **S1 ✅** 统一 Effect 层（`combat-rules::skill::Effect` + `settle_effects` 单入口）
   - **S2 ✅** `Process` 生命周期事件（Cast/Move/Projectile 起止 + interrupted）
   - **S3 ✅** `Trigger` + `EventBus`（OnHit/OnMiss/OnKill + DirectOnly / OncePerTarget / 内置 CD）
-  - **S4 ⬜ 下一步** Effect 组合器 + JSON 执行树（火球改造）
+  - **S4 ✅** Effect 组合器 + JSON 执行树（Sequence/Parallel/Conditional/Repeat）
   - **S5 ✅** 冲锋 / 猛踹（`Effect::Displace` + 执行树 Charge/Knockback + 撞墙结算）
   - **S6a ✅** 九命（`LethalSave` 内联拦截 + `LethalSaved` 演出：NINE LIVES + 金火花 + 震动）
   - **S6b ✅** 造水+电击（Surface 地表层 + 元素反应：水洼被电击 → 带电地表 + 濡湿）
