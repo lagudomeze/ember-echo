@@ -198,6 +198,7 @@ pub fn projectile_system(
                     save_kind,
                     target_hp_percent: target_hp,
                     self_hp_percent: self_hp,
+                    target_pos: Some(projectile.to),
                 };
                 for effect in execute_root(tree, &ctx) {
                     effects.write(effect);

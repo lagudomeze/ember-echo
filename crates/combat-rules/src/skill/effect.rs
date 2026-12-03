@@ -18,6 +18,7 @@ use spatial::{Footprint, TilePos};
 use value::Milli;
 
 use crate::components::Facing;
+use content_data::loaders::surface_loader::SurfaceAsset;
 use voxel::query::VoxelWorld;
 
 use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
@@ -93,6 +94,17 @@ pub enum Effect {
     ApplyStatus(StatusApply),
     RemoveStatus(RemoveStatus),
     Displace(DisplaceEffect),
+    /// 在目标格铺地表（造水术等）。
+    CreateSurface(CreateSurfaceEffect),
+}
+
+/// 一次「铺地表」请求。
+#[derive(Debug, Clone)]
+pub struct CreateSurfaceEffect {
+    pub center: TilePos,
+    pub surface: Handle<SurfaceAsset>,
+    /// 切比雪夫半径（0 = 仅中心格）。
+    pub radius: u8,
 }
 
 /// 统一结算：`Effect` → 既有管线消息（伤害/状态各只有一条入口）。
@@ -109,6 +121,9 @@ pub fn settle_effects(
     world: Option<Res<VoxelWorld>>,
     mut footprints: Query<(Entity, &mut Footprint)>,
     mut facings: Query<&mut Facing>,
+    surface_assets: Option<Res<Assets<SurfaceAsset>>>,
+    surfaces: Query<(Entity, &crate::combat::surface::Surface)>,
+    time: Option<Res<Time<Fixed>>>,
 ) {
     for effect in effects.read() {
         match effect {
@@ -138,6 +153,23 @@ pub fn settle_effects(
                         commands.entity(entity).despawn();
                     }
                 }
+            }
+            Effect::CreateSurface(create) => {
+                let (Some(assets), Some(time)) = (surface_assets.as_deref(), time.as_deref())
+                else {
+                    continue;
+                };
+                let existing: Vec<(Entity, &crate::combat::surface::Surface)> =
+                    surfaces.iter().collect();
+                crate::combat::surface::spawn_surfaces(
+                    &mut commands,
+                    assets,
+                    &existing,
+                    time.elapsed(),
+                    &create.surface,
+                    create.center,
+                    create.radius,
+                );
             }
             Effect::Displace(displace) => {
                 settle_displace(

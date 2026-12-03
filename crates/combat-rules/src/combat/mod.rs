@@ -8,6 +8,7 @@ pub mod contest;
 pub mod effect_runtime;
 pub mod interrupt;
 pub mod lethal_save;
+pub mod surface;
 
 pub mod projectile;
 pub mod react;

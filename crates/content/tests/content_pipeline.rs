@@ -180,7 +180,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     let recipe_ids = ids_in("crafting/recipes", ".recipe.scn.json");
     let workbench_ids = ids_in("crafting/workbenches", ".workbench.scn.json");
 
-    assert_eq!(talent_ids.len(), 23, "talents 数量");
+    assert_eq!(talent_ids.len(), 25, "talents 数量");
     assert_eq!(effect_ids.len(), 10, "effects 数量");
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
     assert_eq!(ai_ids.len(), 4, "ai 数量");
@@ -245,7 +245,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         let mut query = world.query::<&TalentId>();
         query.iter(world).count()
     };
-    assert_eq!(talent_id_count, 23, "23 条天赋应各生成一个实例");
+    assert_eq!(talent_id_count, 25, "25 条天赋应各生成一个实例");
 
     let execution = talent_entity(&mut app, "execution_ember");
     let fireball = talent_entity(&mut app, "fireball");
@@ -601,8 +601,8 @@ fn spawns_npcs_from_real_scene_configs() {
             .get::<TalentList>(player)
             .expect("player TalentList")
             .len(),
-        7,
-        "玩家技能书：spark/fireball/ignite/intercept/warcry/charge/trample"
+        9,
+        "玩家技能书：spark/fireball/ignite/intercept/warcry/charge/trample/water_jet/shock"
     );
     assert_eq!(
         final_int::<Accuracy>(app.world(), player),
@@ -748,3 +748,47 @@ fn scenarios_reference_walkable_spawn_tiles() {
     reason = "保留类型检查占位；删掉会丢掉 VoxelLoader 的编译期检查"
 )]
 fn typecheck(_: &VoxelLoader) {}
+
+// ---------------------------------------------------------------------------
+// S6b：地表资产（颜色/元素/反应句柄）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn surfaces_load_with_element_reactions() {
+    use content_data::loaders::surface_loader::{SurfaceAsset, surface_path};
+
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let water: Handle<SurfaceAsset> = server.load(surface_path("water"));
+    let charged: Handle<SurfaceAsset> = server.load(surface_path("charged"));
+    drive(&mut app, "地表资产装载", |app| {
+        let assets = app.world().resource::<Assets<SurfaceAsset>>();
+        assets.get(&water).is_some() && assets.get(&charged).is_some()
+    });
+    let assets = app.world().resource::<Assets<SurfaceAsset>>();
+    let water = assets.get(&water).expect("water");
+    let charged = assets.get(&charged).expect("charged");
+    assert_eq!(water.element, "water");
+    assert!(water.duration > 0.0);
+    let reaction = water.reaction_for("shock").expect("水洼应配置电击反应");
+    let converted = reaction.convert_to.as_ref().expect("应转化为带电地表");
+    assert_eq!(
+        assets.get(converted).map(|asset| asset.id.as_str()),
+        Some("charged"),
+        "转化句柄应指向 charged 地表"
+    );
+    assert_eq!(charged.element, "charged");
+    let wet = reaction.apply_effect.as_ref().expect("应施加濡湿").clone();
+    drive(&mut app, "濡湿效果装载", |app| {
+        app.world()
+            .resource::<Assets<EffectAsset>>()
+            .get(&wet)
+            .is_some()
+    });
+    let wet_id = app
+        .world()
+        .resource::<Assets<EffectAsset>>()
+        .get(&wet)
+        .map(|effect| effect.id.clone());
+    assert_eq!(wet_id.as_deref(), Some("wet"), "濡湿效果应已加载");
+}

@@ -577,6 +577,7 @@ pub fn talent_effect_system(
                     save_kind,
                     target_hp_percent: self_hp,
                     self_hp_percent: self_hp,
+                    target_pos: footprints.get(event.actor).ok().map(|f| f.origin),
                 };
                 for effect in execute_root(tree, &ctx) {
                     effects.write(effect);
@@ -701,6 +702,12 @@ pub fn talent_effect_system(
                     save_kind,
                     target_hp_percent: target_hp,
                     self_hp_percent: self_hp,
+                    target_pos: footprints
+                        .get(target)
+                        .ok()
+                        .map(|f| f.origin)
+                        .or(event.target_pos)
+                        .or(Some(center)),
                 };
                 for effect in execute_root(tree, &ctx) {
                     effects.write(effect);
@@ -1401,6 +1408,7 @@ pub fn build_world() -> World {
     world.init_resource::<Assets<EffectAsset>>();
     world.init_resource::<Assets<DamageTypeAsset>>();
     world.init_resource::<Assets<VariantAsset>>();
+    world.init_resource::<Assets<content_data::loaders::surface_loader::SurfaceAsset>>();
     world.init_resource::<Assets<content_data::loaders::object_loader::ObjectAsset>>();
     // 属性/池重算需要的公式参数资源（没有配置资产时走默认值）。
     crate::attributes::init_assets(&mut world);
@@ -1506,6 +1514,7 @@ pub fn build_schedule() -> Schedule {
         (
             crate::skill::trigger::emit_combat_events,
             crate::skill::trigger::fire_triggers,
+            crate::combat::surface::surface_reaction_system,
         )
             .chain()
             .in_set(ContentSet::Trigger),

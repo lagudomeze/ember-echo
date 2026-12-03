@@ -1,0 +1,47 @@
+{
+  "meta": {
+    "id": "water_jet",
+    "name": "造水术",
+    "class_id": "pyromancer",
+    "branch": "tide"
+  },
+  "scenes": [
+    { "kind": "instant" },
+    {
+      "timing": { "windup": 0.3, "active": 0.0, "recovery": 0.3 }
+    },
+    {
+      "cooldown": {
+        "seconds": 5.0,
+        "from": "windup_start",
+        "interrupt": 2.5,
+        "interrupt_class": "magical"
+      }
+    },
+    {
+      "cost": { "kind": "mana", "base": 12, "per_level": 1.5 }
+    },
+    {
+      "targeting": {
+        "mode": "ground",
+        "shape": { "kind": "circle", "radius": 0 },
+        "range": 6,
+        "metric": "chebyshev"
+      }
+    },
+    {
+      "execution": {
+        "kind": "surface",
+        "surface": "water",
+        "radius": 1
+      }
+    },
+    {
+      "levels": {
+        "max_level": 5,
+        "damage_curve": [1.0, 1.0, 1.0, 1.0, 1.0],
+        "cooldown_curve": [1.0, 0.9, 0.9, 0.9, 0.9]
+      }
+    }
+  ]
+}

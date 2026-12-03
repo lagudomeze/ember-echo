@@ -22,7 +22,10 @@ use bevy::prelude::Entity;
 use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use value::Milli;
 
-use crate::skill::effect::{DamageEffect, DisplaceEffect, DisplaceMode, Effect, StatusApply};
+use crate::skill::effect::{
+    CreateSurfaceEffect, DamageEffect, DisplaceEffect, DisplaceMode, Effect, StatusApply,
+};
+use spatial::TilePos;
 use talent::{ExecutionCondition, ExecutionNode};
 
 /// 一次命中的结算快照（执行树的输入）。
@@ -44,6 +47,8 @@ pub struct ExecutionContext {
     pub target_hp_percent: f32,
     /// 施法者自身生命百分比。
     pub self_hp_percent: f32,
+    /// 本次结算的落点格（铺地表类叶子用；无落点时为 `None`）。
+    pub target_pos: Option<TilePos>,
 }
 
 /// 重复上限：数据写太大也不会把一帧刷爆。
@@ -103,6 +108,15 @@ pub fn execute(node: &ExecutionNode, ctx: &ExecutionContext, out: &mut Vec<Effec
                 effect: effect.clone(),
                 stacks: (*stacks).max(1),
             }));
+        }
+        ExecutionNode::Surface { surface, radius } => {
+            if let Some(center) = ctx.target_pos {
+                out.push(Effect::CreateSurface(CreateSurfaceEffect {
+                    center,
+                    surface: surface.clone(),
+                    radius: *radius,
+                }));
+            }
         }
         ExecutionNode::Charge { max_tiles } => {
             // 冲锋：移动的是施法者自己，方向朝目标；撞墙额外结算由数据决定（当前无）。
@@ -168,6 +182,7 @@ mod tests {
     use crate::skill::Effect;
     use bevy::prelude::Entity;
     use content_data::loaders::damage_loader::PowerKind;
+    use spatial::TilePos;
     use talent::{ExecutionCondition, ExecutionNode};
     use value::Milli;
 
@@ -187,6 +202,7 @@ mod tests {
             save_kind: PowerKind::Spell,
             target_hp_percent: target_hp,
             self_hp_percent: self_hp,
+            target_pos: Some(TilePos::new(3, 4)),
         }
     }
 
@@ -269,6 +285,23 @@ mod tests {
             execute_root(&ExecutionNode::Damage, &zero).is_empty(),
             "0 伤害不应产生结算"
         );
+    }
+
+    #[test]
+    fn surface_leaf_uses_target_tile() {
+        use crate::skill::effect::Effect;
+        use content_data::loaders::surface_loader::SurfaceAsset;
+        use talent::ExecutionNode;
+
+        let tree = ExecutionNode::Surface {
+            surface: bevy::asset::Handle::<SurfaceAsset>::default(),
+            radius: 1,
+        };
+        let effects = execute_root(&tree, &ctx(1.0, 1.0));
+        assert!(matches!(
+            effects.first(),
+            Some(Effect::CreateSurface(create)) if create.radius == 1 && create.center == TilePos::new(3, 4)
+        ));
     }
 
     #[test]

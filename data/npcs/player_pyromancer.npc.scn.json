@@ -30,7 +30,9 @@
           "intercept",
           "warcry",
           "charge",
-          "trample"
+          "trample",
+          "water_jet",
+          "shock"
         ]
       }
     },

@@ -105,8 +105,8 @@ const SLOT_BORDER: Color = Color::srgba(0.62, 0.50, 0.22, 0.85);
 
 /// 战斗日志 HUD 显示的行数。
 const LOG_LINES: usize = 6;
-/// 技能栏格子数（数字键 1..=7）。
-const SKILL_SLOTS: usize = 7;
+/// 技能栏格子数（数字键 1..=9）。
+const SKILL_SLOTS: usize = 9;
 
 // ---------------------------------------------------------------------------
 // 标记组件（HUD 内部）
@@ -412,7 +412,7 @@ fn spawn_status_panel(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
-/// 底部中央：7 个技能格（数字键 / 真图标 / 冷却；图标缺失时回退技能名文字）。
+/// 底部中央：9 个技能格（数字键 / 真图标 / 冷却；图标缺失时回退技能名文字）。
 fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn(Node {
         position_type: PositionType::Absolute,
