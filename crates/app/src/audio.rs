@@ -1,0 +1,174 @@
+//! 程序化音效（窗口版）：用 rodio 直接合成正弦音，不依赖音频素材/解码格式。
+//!
+//! 背景：工作区 Bevy 默认只启用 Vorbis 解码，离线环境没有 WAV 解码依赖；
+//! 但 `bevy_audio` 已经把 `rodio`（playback）带进依赖图，所以这里**直接**用
+//! rodio 的 `Player` + `SineWave` 合成短音——零素材、零新增解码器。
+//!
+//! | 事件 | 音色 |
+//! |---|---|
+//! | 普通命中 | 220Hz 45ms |
+//! | 暴击 | 620Hz 90ms |
+//! | 玩家受击 | 140Hz 70ms |
+//! | 施法起手（玩家） | 540Hz 35ms |
+//! | COUNTER（反应） | 700Hz 70ms |
+//! | 九命 | 160+640Hz 和弦 260ms |
+//! | 完美时机 | 880Hz 120ms |
+//! | 地表元素反应 | 1100Hz 60ms |
+//!
+//! 约束：无音频设备时**静默降级**（`Sfx(None)`），不 panic；每帧最多播 6 个音，
+//! 避免群伤时声音叠成一团。
+
+use core::time::Duration;
+
+use bevy::prelude::*;
+use combat_rules::combat::cast::CastStarted;
+use combat_rules::combat::lethal_save::LethalSaved;
+use combat_rules::combat::react::CounterEvent;
+use combat_rules::combat::surface::SurfaceReacted;
+use combat_rules::combat::systems::DamageApplied;
+use combat_rules::components::Faction;
+use rodio::source::SineWave;
+use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player, Source};
+
+/// 每帧最多播放的音效数（防群伤叠音）。
+pub const SFX_BUDGET_PER_FRAME: u32 = 6;
+
+/// 音效输出设备（`None` = 无设备/打开失败，静默降级）。
+#[derive(Resource, Default)]
+struct Sfx(Option<SfxDevice>);
+
+struct SfxDevice {
+    /// 必须保活：drop 会停止输出。
+    _sink: MixerDeviceSink,
+    player: Player,
+}
+
+/// 窗口版音频插件（只挂在窗口 App；headless 不安装）。
+pub struct AudioPlugin;
+
+impl Plugin for AudioPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Sfx>()
+            .add_systems(Startup, init_sfx)
+            .add_systems(Update, feed_sfx);
+    }
+}
+
+/// 打开默认输出设备；失败只警告一次（容器/无声卡环境很常见）。
+fn init_sfx(mut sfx: ResMut<Sfx>) {
+    if sfx.0.is_some() {
+        return;
+    }
+    match DeviceSinkBuilder::open_default_sink() {
+        Ok(sink) => {
+            let player = Player::connect_new(sink.mixer());
+            sfx.0 = Some(SfxDevice {
+                _sink: sink,
+                player,
+            });
+        }
+        Err(error) => {
+            warn!("audio: 无法打开默认音频设备，音效静默（{error}）");
+        }
+    }
+}
+
+/// 一个短正弦音。
+fn play_tone(device: &SfxDevice, frequency: f32, millis: u64, volume: f32) {
+    let source = SineWave::new(frequency)
+        .take_duration(Duration::from_millis(millis))
+        .amplify(volume);
+    device.player.append(source);
+}
+
+/// 事件 → 音效（每帧有预算）。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "音效系统要同时接多个战斗事件消息，显式展开便于核对事件-音色映射"
+)]
+fn feed_sfx(
+    sfx: Option<Res<Sfx>>,
+    mut applied: MessageReader<DamageApplied>,
+    mut started: MessageReader<CastStarted>,
+    mut counters: MessageReader<CounterEvent>,
+    mut saved: MessageReader<LethalSaved>,
+    mut perfect: MessageReader<app_core::PerfectTiming>,
+    mut reacted: MessageReader<SurfaceReacted>,
+    factions: Query<&Faction>,
+) {
+    let Some(device) = sfx.as_deref().and_then(|sfx| sfx.0.as_ref()) else {
+        // 静默吞掉消息，避免积压。
+        applied.clear();
+        started.clear();
+        counters.clear();
+        saved.clear();
+        perfect.clear();
+        reacted.clear();
+        return;
+    };
+    let mut budget = SFX_BUDGET_PER_FRAME;
+    let take = |budget: &mut u32| -> bool {
+        if *budget == 0 {
+            return false;
+        }
+        *budget -= 1;
+        true
+    };
+
+    for event in applied.read() {
+        if !event.hit {
+            continue;
+        }
+        if !take(&mut budget) {
+            break;
+        }
+        let target_is_player = factions
+            .get(event.target)
+            .is_ok_and(|faction| *faction == Faction::Player);
+        if event.crit {
+            play_tone(device, 620.0, 90, 0.28);
+        } else if target_is_player {
+            play_tone(device, 140.0, 70, 0.24);
+        } else {
+            play_tone(device, 220.0, 45, 0.20);
+        }
+    }
+    for event in started.read() {
+        let is_player = factions
+            .get(event.actor)
+            .is_ok_and(|faction| *faction == Faction::Player);
+        if !is_player || !take(&mut budget) {
+            continue;
+        }
+        play_tone(device, 540.0, 35, 0.12);
+    }
+    for _ in counters.read() {
+        if !take(&mut budget) {
+            break;
+        }
+        play_tone(device, 700.0, 70, 0.22);
+    }
+    for _ in saved.read() {
+        if !take(&mut budget) {
+            break;
+        }
+        // 九命：低频 + 高音的和弦，"捡回一条命"的强调。
+        let chord = SineWave::new(160.0)
+            .mix(SineWave::new(640.0))
+            .take_duration(Duration::from_millis(260))
+            .amplify(0.26);
+        device.player.append(chord);
+    }
+    for _ in perfect.read() {
+        if !take(&mut budget) {
+            break;
+        }
+        play_tone(device, 880.0, 120, 0.22);
+    }
+    for _ in reacted.read() {
+        if !take(&mut budget) {
+            break;
+        }
+        play_tone(device, 1100.0, 60, 0.18);
+    }
+}

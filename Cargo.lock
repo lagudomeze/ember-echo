@@ -272,6 +272,7 @@ dependencies = [
  "combat-rules",
  "content",
  "resource",
+ "rodio",
  "spatial",
  "voxel",
 ]
