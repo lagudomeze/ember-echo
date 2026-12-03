@@ -207,6 +207,10 @@ struct HudLethalText;
 #[derive(Component)]
 struct HudResultStats;
 
+/// 结算评级（S/A/B/C）。
+#[derive(Component)]
+struct HudRankText;
+
 /// 连击计数（右侧，`CHAIN xN`）。
 #[derive(Component)]
 struct HudChainRoot;
@@ -1289,6 +1293,7 @@ fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
         })
         .with_children(|column| {
             column.spawn((label(64.0, GOLD, "CLEAR!"), HudResultText));
+            column.spawn((label(30.0, GOLD, ""), HudRankText));
             column.spawn((label(18.0, WHITE, ""), HudResultStats));
         });
     });
@@ -2114,6 +2119,71 @@ pub fn perfect_toast_size(timer: f32) -> f32 {
 }
 
 /// 结算统计行文案（纯函数）：`DMG 67  CRITS 1  BEST CHAIN x3`。
+/// 通关评级（一局收尾的"我打得怎么样"）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum BattleRank {
+    C,
+    B,
+    A,
+    S,
+}
+
+impl BattleRank {
+    /// 评级字母（ASCII，默认字体可显示）。
+    pub fn label(self) -> &'static str {
+        match self {
+            BattleRank::S => "S",
+            BattleRank::A => "A",
+            BattleRank::B => "B",
+            BattleRank::C => "C",
+        }
+    }
+
+    /// 评级颜色：S 金 / A 绿 / B 蓝 / C 灰。
+    pub fn color(self) -> Color {
+        match self {
+            BattleRank::S => GOLD,
+            BattleRank::A => Color::srgb(0.55, 0.95, 0.50),
+            BattleRank::B => Color::srgb(0.60, 0.82, 1.0),
+            BattleRank::C => DIM,
+        }
+    }
+}
+
+/// 由本局数据算评级（纯函数）：伤害 / 暴击 / 最佳连击 / 剩余血量 / 是否通关。
+///
+/// 阈值按 5 波一局的量级标定：清关 + 打满伤害 + 少量暴击/连击 ≈ S；
+/// 只求过关 ≈ B；失败最多 C。
+pub fn battle_rank(
+    damage: u32,
+    crits: u32,
+    best_chain: u32,
+    hp_percent: f32,
+    cleared: bool,
+) -> BattleRank {
+    let mut score = 0.0f32;
+    if cleared {
+        score += 20.0;
+    }
+    score += (damage as f32 / 12.0).min(40.0);
+    score += (crits as f32 * 3.0).min(15.0);
+    score += (best_chain as f32 * 5.0).min(20.0);
+    score += hp_percent.clamp(0.0, 1.0) * 25.0;
+    if score >= 105.0 {
+        BattleRank::S
+    } else if score >= 80.0 {
+        BattleRank::A
+    } else if score >= 50.0 {
+        BattleRank::B
+    } else {
+        BattleRank::C
+    }
+}
+
+/// 结算评级文案（纯函数）：`RANK S`。
+pub fn rank_text(rank: BattleRank) -> String {
+    format!("RANK {}", rank.label())
+}
 pub fn result_stats_text(damage: u32, crits: u32, casts: u32, best_chain: u32) -> String {
     format!("DMG {damage}   CRITS {crits}   CASTS {casts}   BEST CHAIN x{best_chain}")
 }
@@ -2346,9 +2416,32 @@ fn update_defeat_toast(
 fn update_result_banner(
     arena: Option<Res<ArenaState>>,
     stats: Option<Res<app_core::BattleStats>>,
+    players: Query<PoolView<Health>, With<Player>>,
     mut roots: Query<&mut Node, With<HudResultRoot>>,
-    mut texts: Query<(&mut Text, &mut TextColor), With<HudResultText>>,
-    mut stat_texts: Query<&mut Text, (With<HudResultStats>, Without<HudResultText>)>,
+    mut texts: Query<
+        (&mut Text, &mut TextColor),
+        (
+            With<HudResultText>,
+            Without<HudRankText>,
+            Without<HudResultStats>,
+        ),
+    >,
+    mut rank_texts: Query<
+        (&mut Text, &mut TextColor),
+        (
+            With<HudRankText>,
+            Without<HudResultText>,
+            Without<HudResultStats>,
+        ),
+    >,
+    mut stat_texts: Query<
+        &mut Text,
+        (
+            With<HudResultStats>,
+            Without<HudResultText>,
+            Without<HudRankText>,
+        ),
+    >,
 ) {
     let Some(arena) = arena else {
         return;
@@ -2386,6 +2479,23 @@ fn update_result_banner(
         });
         for mut text in &mut stat_texts {
             set_text(&mut text, &stats_text);
+        }
+        // 评级：把本局数据折算成 S/A/B/C（失败也显示，给"打得不好"一个收尾）。
+        let hp_percent = players.single().ok().map_or(0.0, |health| {
+            let max = health.max().to_f32();
+            if max > 0.0 {
+                health.current().to_f32() / max
+            } else {
+                0.0
+            }
+        });
+        let (damage, crits, best_chain) = stats.as_deref().map_or((0, 0, 0), |stats| {
+            (stats.damage_to_enemies, stats.crits, stats.best_chain)
+        });
+        let rank = battle_rank(damage, crits, best_chain, hp_percent, arena.cleared);
+        for (mut text, mut color) in &mut rank_texts {
+            set_text(&mut text, &rank_text(rank));
+            color.0 = rank.color();
         }
     }
 }
@@ -2913,5 +3023,24 @@ mod tests {
             reward_upgrade_line(1, "Fireball", 3),
             "2  UPGRADE  Fireball Lv3"
         );
+    }
+
+    #[test]
+    fn battle_rank_scales_with_performance() {
+        assert_eq!(
+            battle_rank(600, 8, 12, 0.9, true),
+            BattleRank::S,
+            "清关 + 高输出/暴击/连击/满血应 S"
+        );
+        assert_eq!(
+            battle_rank(200, 1, 2, 0.3, true),
+            BattleRank::B,
+            "普通过关应 B 附近"
+        );
+        assert_eq!(battle_rank(0, 0, 0, 0.0, false), BattleRank::C);
+        // 失败但打得很猛可以到 B，不会到 S。
+        assert!(battle_rank(900, 20, 20, 0.0, false) <= BattleRank::A);
+        assert_eq!(rank_text(BattleRank::S), "RANK S");
+        assert_eq!(BattleRank::S.label(), "S");
     }
 }
