@@ -722,7 +722,7 @@ pub fn rock_image() -> Image {
 // ---------------------------------------------------------------------------
 
 /// 走程序化图标的技能 id（真素材只有前 4 个技能的 PixelForge 图标）。
-pub const PROCEDURAL_ICON_IDS: [&str; 8] = [
+pub const PROCEDURAL_ICON_IDS: [&str; 10] = [
     "warcry",
     "charge",
     "trample",
@@ -731,6 +731,8 @@ pub const PROCEDURAL_ICON_IDS: [&str; 8] = [
     "detonate",
     "scorch",
     "fire_seed",
+    "conflagration",
+    "fire_wall",
 ];
 
 /// 生成技能图标（16×16 透明底）：新技能不再只有文字名，HUD 有统一视觉语言。
@@ -745,6 +747,8 @@ pub fn skill_icon_image(id: &str) -> Image {
         "detonate" => draw_icon_detonate(&mut canvas),
         "scorch" => draw_icon_scorch(&mut canvas),
         "fire_seed" => draw_icon_fire_seed(&mut canvas),
+        "conflagration" => draw_icon_conflagration(&mut canvas),
+        "fire_wall" => draw_icon_fire_wall(&mut canvas),
         // 未知 id：画一个问号占位（不 panic；调用方一般只传上面的 id）。
         _ => draw_icon_unknown(&mut canvas),
     }
@@ -892,6 +896,46 @@ fn draw_icon_fire_seed(canvas: &mut Canvas) {
         canvas.set(x, y, spark);
     }
     canvas.set(9, 8, spark);
+}
+/// 焚城：大范围火环 + 中心火焰（AoE 语义）。
+fn draw_icon_conflagration(canvas: &mut Canvas) {
+    let ring = Color::srgb(0.92, 0.35, 0.14);
+    let hot = Color::srgb(1.0, 0.72, 0.24);
+    let pale = Color::srgb(1.0, 0.95, 0.66);
+    for step in 0..28 {
+        let angle = step as f32 / 28.0 * std::f32::consts::TAU;
+        let x = 8 + (angle.cos() * 6.0) as i32;
+        let y = 8 + (angle.sin() * 6.0) as i32;
+        canvas.set(x, y, ring);
+    }
+    // 中心火焰
+    canvas.circle(8, 9, 3, hot);
+    for y in 3..=8 {
+        let half = (9 - y) / 3;
+        for dx in -half..=half {
+            canvas.set(8 + dx, y, pale);
+        }
+    }
+    canvas.set(6, 10, pale);
+    canvas.set(10, 10, pale);
+}
+
+/// 火墙：三根火舌连成一堵墙。
+fn draw_icon_fire_wall(canvas: &mut Canvas) {
+    let deep = Color::srgb(0.88, 0.28, 0.10);
+    let hot = Color::srgb(1.0, 0.66, 0.20);
+    let pale = Color::srgb(1.0, 0.94, 0.60);
+    for cx in [4i32, 8, 12] {
+        let height = if cx == 8 { 13 } else { 10 };
+        for y in (16 - height)..15 {
+            let half = ((y - (16 - height)) / 3).max(0);
+            for dx in -half..=half {
+                canvas.set(cx + dx, y, if y > 12 { pale } else { hot });
+            }
+        }
+        canvas.set(cx, 16 - height, deep);
+    }
+    canvas.rect(2, 15, 13, 1, deep);
 }
 /// 未知技能：问号占位。
 fn draw_icon_unknown(canvas: &mut Canvas) {
