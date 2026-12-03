@@ -429,7 +429,6 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_cast_bar(root);
             spawn_reaction_prompt(root);
             spawn_combat_log(root);
-            spawn_controls(root);
             spawn_wave_banner(root);
             spawn_boss_bar(root);
             spawn_result_banner(root);
@@ -723,32 +722,6 @@ fn spawn_combat_log(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
-/// 左下：操作说明。
-fn spawn_controls(root: &mut ChildSpawnerCommands<'_>) {
-    root.spawn(Node {
-        position_type: PositionType::Absolute,
-        left: Val::Px(16.0),
-        bottom: Val::Px(14.0),
-        flex_direction: FlexDirection::Column,
-        row_gap: Val::Px(1.0),
-        ..default()
-    })
-    .with_children(|panel| {
-        for line in [
-            "WASD  move",
-            "1-9/0/Q/E/R/T/Y/U/I  cast",
-            "Tab  target",
-            "Space  react",
-            "Esc  pause",
-            "Hover  skill info",
-            "F  potion",
-            "F5  save    F9  load",
-        ] {
-            panel.spawn(label(12.0, Color::srgba(0.84, 0.84, 0.80, 0.82), line));
-        }
-    });
-}
-
 /// 开局操作引导总时长（秒）。
 pub const ONBOARDING_SECS: f32 = 14.0;
 
@@ -861,7 +834,12 @@ fn spawn_pause_overlay(root: &mut ChildSpawnerCommands<'_>) {
             panel.spawn(label(
                 13.0,
                 Color::srgba(0.82, 0.82, 0.78, 0.85),
-                "WASD MOVE   1-9/0 Q E R T Y SKILLS   TAB LOCK   SPACE REACT",
+                "WASD MOVE  1-9/0/Q/E/R/T/Y/U/I SKILLS  TAB LOCK  SPACE REACT",
+            ));
+            panel.spawn(label(
+                13.0,
+                Color::srgba(0.82, 0.82, 0.78, 0.85),
+                "F POTION   F5 SAVE   F9 LOAD   ESC RESUME",
             ));
         });
     });
@@ -884,12 +862,12 @@ fn update_pause_overlay(
         }
     }
 }
-/// 右上角（meta 下方）：药水库存。
+/// 左侧（meta 下方）：药水库存。
 fn spawn_potion_counter(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn(Node {
         position_type: PositionType::Absolute,
-        right: Val::Px(16.0),
-        top: Val::Px(52.0),
+        left: Val::Px(16.0),
+        top: Val::Px(204.0),
         ..default()
     })
     .with_children(|wrap| {
@@ -927,12 +905,12 @@ pub fn gear_line(weapon: Option<&str>, armor: Option<&str>, accessory: Option<&s
     )
 }
 
-/// 右上角（药水下方）：已装备物品。
+/// 左侧（药水下方）：已装备物品。
 fn spawn_gear_counter(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn(Node {
         position_type: PositionType::Absolute,
-        right: Val::Px(16.0),
-        top: Val::Px(70.0),
+        left: Val::Px(16.0),
+        top: Val::Px(222.0),
         ..default()
     })
     .with_children(|wrap| {
@@ -981,12 +959,12 @@ pub fn meta_line(profile: &app_core::MetaProfile) -> String {
     )
 }
 
-/// 右上角（金币下方）：跨局 meta 进度。
+/// 左侧（金币下方）：跨局 meta 进度。
 fn spawn_meta_counter(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn(Node {
         position_type: PositionType::Absolute,
-        right: Val::Px(16.0),
-        top: Val::Px(34.0),
+        left: Val::Px(16.0),
+        top: Val::Px(186.0),
         ..default()
     })
     .with_children(|wrap| {
@@ -1227,12 +1205,12 @@ fn spawn_shop_panel(root: &mut ChildSpawnerCommands<'_>) {
 fn spawn_gold_counter(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn(Node {
         position_type: PositionType::Absolute,
-        right: Val::Px(16.0),
-        top: Val::Px(14.0),
+        left: Val::Px(16.0),
+        top: Val::Px(168.0),
         ..default()
     })
     .with_children(|wrap| {
-        wrap.spawn((label(15.0, GOLD, "GOLD 0"), HudGoldText));
+        wrap.spawn((label(14.0, GOLD, "GOLD 0"), HudGoldText));
     });
 }
 
@@ -2058,10 +2036,10 @@ pub fn format_status_line(entries: &[(String, u8, f32)]) -> String {
         .iter()
         .take(MAX_SHOWN)
         .map(|(name, stacks, secs)| {
-            let left = if secs.is_finite() {
-                format!("{secs:.1}s")
+            let left = if !secs.is_finite() || *secs > 600.0 {
+                "PERMANENT".to_string()
             } else {
-                "--".to_string()
+                format!("{secs:.1}s")
             };
             if *stacks > 1 {
                 format!("{name} x{stacks} {left}")

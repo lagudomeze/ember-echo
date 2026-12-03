@@ -5,7 +5,10 @@
 //! - 无头半即时（决策槽暂停）：`cargo run -p app -- --headless --frames 600 --stg`
 //! - 指定地图：`cargo run -p app -- --headless --frames 600 --map island_shallow`
 
+mod screenshot;
+
 use app::{build_windowed_app_with_map, headless};
+use screenshot::ScreenshotPlugin;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -21,15 +24,26 @@ fn main() {
             app_core::RunPlan::default_acts()
         };
         headless::run(frames, stg, map_id.id(), plan, difficulty);
-    } else if explicit_map {
-        let mut app = build_windowed_app_with_map(map_id.id());
-        app.insert_resource(difficulty);
-        app.run();
     } else {
-        let mut app = app::build_windowed_app();
+        let screenshot_path = parse_screenshot_path(&args);
+        let mut app = if explicit_map {
+            build_windowed_app_with_map(map_id.id())
+        } else {
+            app::build_windowed_app()
+        };
         app.insert_resource(difficulty);
+        if let Some(path) = screenshot_path {
+            app.add_plugins(ScreenshotPlugin::new(path));
+        }
         app.run();
     }
+}
+
+/// `--screenshot <path>`：窗口版截图自检。
+fn parse_screenshot_path(args: &[String]) -> Option<String> {
+    args.iter()
+        .position(|arg| arg == "--screenshot")
+        .and_then(|index| args.get(index + 1).cloned())
 }
 
 fn parse_frames(args: &[String]) -> u32 {

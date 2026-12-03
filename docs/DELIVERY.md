@@ -67,7 +67,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **437 passed / 0 failed / 2 ignored**（2026-12-03 复测）\n- 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动（25 秒无 panic）
+- `test --workspace` ✅ **437 passed / 0 failed / 2 ignored**（2026-12-03 复测）\n- 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动（25 秒无 panic）\n- **截图自检**：`cargo run -p app -- --screenshot target/shots/game.png` 自动截屏；已用截图核对 HUD 布局（左侧状态/金币/meta/药水/装备、右上战斗日志、底部 17 技能栏、玩家 HD 立绘），并修复统计信息与战斗日志重叠、永久 buff 显示、玩家出生点被树墙遮挡等问题
 - headless 默认 / --stg / 岛图 / 岛图+--stg / `gen:0`~`gen:5`（覆盖 Cave/Arena/Rift 三种布局）✅ 共 10 次运行全部退出码 0
 
 ## 5. 已知限制
