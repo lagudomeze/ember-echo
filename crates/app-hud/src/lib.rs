@@ -111,8 +111,8 @@ const SLOT_BORDER: Color = Color::srgba(0.62, 0.50, 0.22, 0.85);
 
 /// 战斗日志 HUD 显示的行数。
 const LOG_LINES: usize = 6;
-/// 技能栏格子数（数字键 1..=9）。
-const SKILL_SLOTS: usize = 9;
+/// 技能栏格子数（1..9 / 0 / Q / E）。
+const SKILL_SLOTS: usize = 12;
 
 // ---------------------------------------------------------------------------
 // 标记组件（HUD 内部）
@@ -442,7 +442,7 @@ fn spawn_status_panel(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
-/// 底部中央：9 个技能格（数字键 / 真图标 / 冷却；图标缺失时回退技能名文字）。
+/// 底部中央：12 个技能格（1..9/0/Q/E / 真图标 / 冷却；图标缺失时回退技能名文字）。
 fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn(Node {
         position_type: PositionType::Absolute,
@@ -456,8 +456,8 @@ fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
         for slot in 0..SKILL_SLOTS {
             bar.spawn((
                 Node {
-                    width: Val::Px(112.0),
-                    height: Val::Px(92.0),
+                    width: Val::Px(96.0),
+                    height: Val::Px(86.0),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
@@ -473,7 +473,7 @@ fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
             ))
             .with_children(|cell| {
                 cell.spawn((
-                    label(12.0, GOLD, format!("[{}]", slot + 1)),
+                    label(12.0, GOLD, format!("[{}]", skill_key_label(slot))),
                     HudSkillPart {
                         slot,
                         part: SkillPart::Key,
@@ -632,7 +632,7 @@ fn spawn_controls(root: &mut ChildSpawnerCommands<'_>) {
     .with_children(|panel| {
         for line in [
             "WASD  move",
-            "1-9  cast",
+            "1-9/0/Q/E  cast",
             "Tab  target",
             "Space  react",
             "Esc  pause",
@@ -987,6 +987,17 @@ fn spawn_skill_tooltip(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
+/// 技能槽 → 按键标签（1..9 / 0 / Q / E）。
+pub fn skill_key_label(slot: usize) -> String {
+    match slot {
+        0..=8 => (slot + 1).to_string(),
+        9 => "0".to_string(),
+        10 => "Q".to_string(),
+        11 => "E".to_string(),
+        _ => "-".to_string(),
+    }
+}
+
 /// 技能说明文案（纯函数）：`[4] 火焰喷发   14 Mana   CD 5.0s (2.3s)   RANGE 8`。
 pub fn skill_tooltip_text(
     name: &str,
@@ -997,7 +1008,7 @@ pub fn skill_tooltip_text(
     remaining: f32,
     range: i32,
 ) -> String {
-    let mut text = format!("[{}] {name}", key + 1);
+    let mut text = format!("[{}] {name}", skill_key_label(key));
     if cost > 0 {
         text.push_str(&format!("   {cost} {resource}"));
     }
@@ -2754,5 +2765,15 @@ mod tests {
         assert!((onboarding_alpha(0.75) - 0.5).abs() < 1e-6);
         assert_eq!(onboarding_alpha(ONBOARDING_SECS), 1.0);
         assert_eq!(onboarding_alpha(50.0), 1.0);
+    }
+
+    #[test]
+    fn key_labels_cover_digits_and_letters() {
+        assert_eq!(skill_key_label(0), "1");
+        assert_eq!(skill_key_label(8), "9");
+        assert_eq!(skill_key_label(9), "0");
+        assert_eq!(skill_key_label(10), "Q");
+        assert_eq!(skill_key_label(11), "E");
+        assert_eq!(skill_key_label(12), "-");
     }
 }

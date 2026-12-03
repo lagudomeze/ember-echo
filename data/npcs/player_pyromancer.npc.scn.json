@@ -32,7 +32,10 @@
           "charge",
           "trample",
           "water_jet",
-          "shock"
+          "shock",
+          "detonate",
+          "scorch",
+          "fire_seed"
         ]
       }
     },

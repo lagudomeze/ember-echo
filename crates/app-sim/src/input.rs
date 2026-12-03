@@ -3,7 +3,7 @@
 //! | 输入 | 意图 |
 //! |---|---|
 //! | WASD 按住 | `MoveRequest`（每 0.15s 一格，首按立即） |
-//! | 数字键 1..9 | `PlayerCastIntent{slot}`（按 `TalentList` 顺序） |
+//! | 数字键 1..9 / 0 / Q / E | `PlayerCastIntent{slot}`（按 `TalentList` 顺序） |
 //! | 鼠标左键 / 右键 | `PlayerCastIntent{slot 1 / slot 0, at: 光标格}` |
 //! | Tab | `SelectNearest` |
 //! | 空格（反应窗口内） | content `ReactChoice` + `PlayerReactIntent`（解除暂停） |
@@ -52,8 +52,8 @@ impl Plugin for InputPlugin {
     }
 }
 
-/// 数字键顺序 → `TalentList` 下标（数据顺序：spark/fireball/ignite/intercept/warcry/charge/trample/water_jet/shock）。
-fn digit_keys() -> [KeyCode; 9] {
+/// 技能键顺序 → `TalentList` 下标（spark/fireball/ignite/intercept/warcry/charge/trample/water_jet/shock/detonate/scorch/fire_seed）。
+fn skill_keys() -> [KeyCode; 12] {
     [
         KeyCode::Digit1,
         KeyCode::Digit2,
@@ -64,6 +64,9 @@ fn digit_keys() -> [KeyCode; 9] {
         KeyCode::Digit7,
         KeyCode::Digit8,
         KeyCode::Digit9,
+        KeyCode::Digit0,
+        KeyCode::KeyQ,
+        KeyCode::KeyE,
     ]
 }
 
@@ -115,7 +118,7 @@ fn keyboard_intent_system(
         select_nearest.write(SelectNearest);
     }
 
-    for (slot, key) in digit_keys().into_iter().enumerate() {
+    for (slot, key) in skill_keys().into_iter().enumerate() {
         if keys.just_pressed(key) {
             casts.write(PlayerCastIntent { slot, at: cursor.0 });
         }
