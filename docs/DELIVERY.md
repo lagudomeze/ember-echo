@@ -67,7 +67,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
 - `test --workspace` ✅ **419 passed / 0 failed / 2 ignored**（2026-12-03 复测）
-- headless 默认 / --stg / 岛图 / 程序化地图 ✅ 全部退出码 0
+- headless 默认 / --stg / 岛图 / 岛图+--stg / `gen:0`~`gen:5`（覆盖 Cave/Arena/Rift 三种布局）✅ 共 10 次运行全部退出码 0
 
 ## 5. 已知限制
 
