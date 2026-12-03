@@ -26,12 +26,12 @@ use voxel::query::VoxelWorld;
 
 use crate::ai::next_path_step;
 use crate::gameplay::{
-    AppSet, ArenaBounds, Dead, MetaShopChoice, MoveRequest, PlayerCastIntent, PlayerReactIntent,
-    RewardChoiceRequest, SelectNearest, ShopChoice, direction_toward,
+    AppSet, ArenaBounds, Dead, EventChoice, MetaShopChoice, MoveRequest, PlayerCastIntent,
+    PlayerReactIntent, RewardChoiceRequest, SelectNearest, ShopChoice, direction_toward,
 };
 use crate::scene::{ArenaAssets, Enemy, SceneReady};
 use crate::{ArenaState, CombatLog, Player};
-use app_core::{Gold, MetaShopOffer, RewardOffer, ShopOffer};
+use app_core::{EventOffer, Gold, MetaShopOffer, RewardOffer, ShopOffer};
 
 /// 场景加载超时（帧）。数据正常时 2-3 帧就绪；超时说明资产/loader 出问题。
 pub const SCENE_READY_TIMEOUT_FRAMES: u32 = 240;
@@ -176,6 +176,15 @@ pub fn run(
         };
         if let Some(choice) = meta_shop_choice {
             app.world_mut().write_message(choice);
+        }
+        // 幕间随机事件：选第一项。
+        let event_active = app
+            .world()
+            .get_resource::<EventOffer>()
+            .is_some_and(EventOffer::is_active);
+        if event_active {
+            app.world_mut()
+                .write_message(EventChoice { choose: Some(0) });
         }
     }
 

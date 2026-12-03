@@ -345,6 +345,62 @@ pub fn elite_affix_for(seed: u32) -> EliteAffix {
         _ => EliteAffix::Rallying,
     }
 }
+/// 幕间随机事件（确定性：按下一幕索引挑选）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventKind {
+    /// 余烬神龛：祷告换力量 / 献金换金币。
+    Shrine,
+    /// 遗落宝库：金币 / 遗物（力量）。
+    Treasure,
+}
+
+impl EventKind {
+    /// 标题（ASCII）。
+    pub fn title(self) -> &'static str {
+        match self {
+            EventKind::Shrine => "SHRINE",
+            EventKind::Treasure => "TREASURE",
+        }
+    }
+}
+
+/// 事件两个选项的文案（纯函数，ASCII）。
+pub fn event_option_line(kind: EventKind, index: usize) -> String {
+    match (kind, index) {
+        (EventKind::Shrine, 0) => "1  PRAY  — gain 30s empower".to_string(),
+        (EventKind::Shrine, _) => "2  TRIBUTE — +20 GOLD".to_string(),
+        (EventKind::Treasure, 0) => "1  TAKE COINS — +25 GOLD".to_string(),
+        (EventKind::Treasure, _) => "2  TAKE RELIC — gain 30s empower".to_string(),
+    }
+}
+
+/// 下一幕索引（0 起）→ 幕间事件（确定性；某些幕没有事件）。
+pub fn event_for(next_act: usize) -> Option<EventKind> {
+    match next_act {
+        1 => Some(EventKind::Shrine),
+        2 => Some(EventKind::Treasure),
+        3 => Some(EventKind::Shrine),
+        _ => None,
+    }
+}
+
+/// 幕间事件面板（`app-sim` 生成与结算，HUD 只读展示）。
+#[derive(Resource, Debug, Default, Clone)]
+pub struct EventOffer {
+    pub event: Option<EventKind>,
+    pub active: bool,
+}
+
+impl EventOffer {
+    pub fn is_active(&self) -> bool {
+        self.active
+    }
+
+    pub fn clear(&mut self) {
+        self.active = false;
+        self.event = None;
+    }
+}
 /// 本局金币（击杀获得；波间商店消费）。
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Gold(pub u32);
@@ -768,5 +824,21 @@ mod tests {
         assert_eq!(super::elite_affix_for(0), super::EliteAffix::Empowered);
         assert_eq!(super::elite_affix_for(1), super::EliteAffix::Rallying);
         assert_eq!(super::EliteAffix::Empowered.label(), "EMPOWERED");
+        assert_eq!(
+            super::event_for(1),
+            Some(super::EventKind::Shrine),
+            "第 2 幕前应有神龛事件"
+        );
+        assert_eq!(super::event_for(2), Some(super::EventKind::Treasure));
+        assert_eq!(super::event_for(0), None);
+        assert_eq!(super::event_for(9), None);
+        assert_eq!(
+            super::event_option_line(super::EventKind::Shrine, 0),
+            "1  PRAY  — gain 30s empower"
+        );
+        assert_eq!(
+            super::event_option_line(super::EventKind::Treasure, 1),
+            "2  TAKE RELIC — gain 30s empower"
+        );
     }
 }

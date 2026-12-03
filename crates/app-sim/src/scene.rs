@@ -40,13 +40,15 @@ use voxel::query::VoxelWorld;
 use voxel::systems::{VoxelSource, install_loaded_voxels};
 
 use crate::gameplay::{
-    AppSet, ArenaBounds, LoadRequest, MetaShopChoice, RewardChoiceRequest, SaveRequest, ShopChoice,
+    AppSet, ArenaBounds, EventChoice, LoadRequest, MetaShopChoice, RewardChoiceRequest,
+    SaveRequest, ShopChoice,
 };
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, Boss, BossPhase, CombatLog, Difficulty, Elite, EliteAffix, Gold, MapChoice,
-    MetaProfile, MetaShopItem, MetaShopOffer, MetaState, Player, RewardOffer, RewardOption,
-    RunPlan, RunSave, ShopItem, ShopOffer, act_enemy_power_stacks, elite_affix_for, meta_bonuses,
+    ArenaState, Boss, BossPhase, CombatLog, Difficulty, Elite, EliteAffix, EventKind, EventOffer,
+    Gold, MapChoice, MetaProfile, MetaShopItem, MetaShopOffer, MetaState, Player, RewardOffer,
+    RewardOption, RunPlan, RunSave, ShopItem, ShopOffer, act_enemy_power_stacks, elite_affix_for,
+    event_for, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -113,6 +115,7 @@ struct ActResources<'w> {
     plan: Res<'w, RunPlan>,
     meta: ResMut<'w, MetaState>,
     meta_shop: ResMut<'w, MetaShopOffer>,
+    event: ResMut<'w, EventOffer>,
     pending_act: ResMut<'w, PendingAct>,
 }
 /// 存档文件路径（默认 `target/save/run.json`；测试可覆盖）。
@@ -165,6 +168,8 @@ pub struct WaveTracker {
     pub rewarded_wave: usize,
     /// 已开过商店的波数（防止同一波重复弹商店）。
     pub shop_wave: usize,
+    /// 已触发过幕间事件的幕（防止同幕重复）。
+    pub event_act: usize,
 }
 
 /// 敌人标记（app 本地；不代表游戏权威状态，只给清理/统计用）。
@@ -190,6 +195,7 @@ impl Plugin for ArenaPlugin {
             .init_resource::<PendingLoad>()
             .init_resource::<MetaState>()
             .init_resource::<MetaShopOffer>()
+            .init_resource::<EventOffer>()
             .init_resource::<Difficulty>()
             .init_resource::<ProfilePath>()
             .init_resource::<PendingAct>()
@@ -204,6 +210,7 @@ impl Plugin for ArenaPlugin {
                     apply_meta_start,
                     resolve_reward_choice,
                     resolve_shop_choice,
+                    resolve_event,
                     wave_progress,
                     check_scene_ready,
                     apply_pending_load,
@@ -849,6 +856,68 @@ fn shop_items_for(gold: u32) -> Vec<ShopItem> {
     items
 }
 
+/// 结算幕间随机事件：选择一项（金币 / 30 秒 empower），或跳过。
+fn resolve_event(
+    mut choices: MessageReader<EventChoice>,
+    mut event: ResMut<EventOffer>,
+    mut gold: ResMut<Gold>,
+    assets: Res<ArenaAssets>,
+    players: Query<Entity, With<Player>>,
+    mut effects: MessageWriter<ApplyEffect>,
+    mut log: ResMut<CombatLog>,
+) {
+    if !event.is_active() {
+        return;
+    }
+    let Some(choice) = choices.read().last() else {
+        return;
+    };
+    let Some(kind) = event.event else {
+        event.clear();
+        return;
+    };
+    let Some(index) = choice.choose else {
+        log.push(app_core::LogKind::System, "EVENT: skipped".to_string());
+        event.clear();
+        return;
+    };
+    let empower = |effects: &mut MessageWriter<ApplyEffect>, log: &mut CombatLog| {
+        let Ok(player) = players.single() else {
+            return;
+        };
+        effects.write(ApplyEffect {
+            target: player,
+            effect: assets.reward_empower.clone(),
+            stacks: 1,
+            power: value::Milli::from_int(500),
+            kind: damage_loader::PowerKind::Spell,
+        });
+        log.push(
+            app_core::LogKind::System,
+            "EVENT: gain 30s empower".to_string(),
+        );
+    };
+    match (kind, index) {
+        (EventKind::Shrine, 0) => empower(&mut effects, &mut log),
+        (EventKind::Shrine, 1) => {
+            gold.0 = gold.0.saturating_add(20);
+            log.push(
+                app_core::LogKind::System,
+                format!("EVENT: +20 GOLD (now {})", gold.0),
+            );
+        }
+        (EventKind::Treasure, 0) => {
+            gold.0 = gold.0.saturating_add(25);
+            log.push(
+                app_core::LogKind::System,
+                format!("EVENT: +25 GOLD (now {})", gold.0),
+            );
+        }
+        (EventKind::Treasure, 1) => empower(&mut effects, &mut log),
+        _ => return,
+    }
+    event.clear();
+}
 /// 结算商店操作：购买（扣金币 + 应用效果）或跳过，然后关闭商店。
 #[expect(
     clippy::too_many_arguments,
@@ -1486,6 +1555,10 @@ fn wave_progress(
     if act.meta_shop.is_active() {
         return;
     }
+    // 正在幕间随机事件：先不进入下一幕（resolve_event 结算后清空）。
+    if act.event.is_active() {
+        return;
+    }
 
     if tracker.spawned_waves < scenario.wave_count() {
         // 清完一波：弹出二选一奖励（回血 / 指定技能升级），玩家按键后再刷下一波。
@@ -1559,8 +1632,21 @@ fn wave_progress(
         return;
     }
 
-    // 本幕最后一波清空：还有下一幕 → 先开 meta 商店（有可买项时）；否则整局通关。
+    // 本幕最后一波清空：还有下一幕 → 先触发幕间事件，再开 meta 商店；否则整局通关。
     if assets.act_index + 1 < act.plan.acts.len() {
+        let next_act = assets.act_index + 1;
+        if tracker.event_act <= assets.act_index
+            && let Some(kind) = event_for(next_act)
+        {
+            tracker.event_act = assets.act_index + 1;
+            act.event.event = Some(kind);
+            act.event.active = true;
+            log.push(
+                app_core::LogKind::System,
+                format!("EVENT — {}  [1]/[2] choose, SPACE skip", kind.title()),
+            );
+            return;
+        }
         let items = meta_shop_items(&act.meta.profile);
         if !items.is_empty() {
             act.meta_shop.items = items;
@@ -1664,8 +1750,8 @@ mod tests {
     use value::Milli;
 
     use super::*;
-    use crate::gameplay::{Dead, MetaShopChoice, ShopChoice};
-    use app_core::{Gold, RewardOffer, ShopOffer};
+    use crate::gameplay::{Dead, EventChoice, MetaShopChoice, ShopChoice};
+    use app_core::{EventKind, EventOffer, Gold, RewardOffer, ShopOffer};
 
     fn test_app() -> App {
         let mut app = App::new();
@@ -1724,6 +1810,21 @@ mod tests {
             app.world_mut().write_message(ShopChoice { buy: None });
             drive_until(app, Duration::from_secs(5), |app| {
                 !app.world().resource::<ShopOffer>().is_active()
+            });
+        }
+    }
+
+    /// 若幕间随机事件出现则选第一项。
+    fn resolve_event_if_active(app: &mut App) {
+        let active = app
+            .world()
+            .get_resource::<EventOffer>()
+            .is_some_and(EventOffer::is_active);
+        if active {
+            app.world_mut()
+                .write_message(EventChoice { choose: Some(0) });
+            drive_until(app, Duration::from_secs(5), |app| {
+                !app.world().resource::<EventOffer>().is_active()
             });
         }
     }
@@ -2347,6 +2448,7 @@ mod tests {
             drive_until(&mut app, Duration::from_secs(5), |app| {
                 let arena = app.world().resource::<ArenaState>();
                 app.world().resource::<RewardOffer>().is_active()
+                    || app.world().resource::<EventOffer>().is_active()
                     || arena.act > 1
                     || arena.cleared
                     || arena.wave > seen_wave
@@ -2359,12 +2461,14 @@ mod tests {
                 });
             }
             skip_shop(&mut app);
+            resolve_event_if_active(&mut app);
+            drive_until(&mut app, Duration::from_secs(5), |app| {
+                let arena = app.world().resource::<ArenaState>();
+                arena.act > 1 || arena.cleared || arena.wave > seen_wave
+            });
             if app.world().resource::<ArenaState>().act > 1 {
                 break;
             }
-            drive_until(&mut app, Duration::from_secs(5), |app| {
-                app.world().resource::<ArenaState>().wave > seen_wave
-            });
             seen_wave = app.world().resource::<ArenaState>().wave;
         }
 
@@ -2593,6 +2697,7 @@ mod tests {
             drive_until(&mut app, Duration::from_secs(5), |app| {
                 let arena = app.world().resource::<ArenaState>();
                 app.world().resource::<RewardOffer>().is_active()
+                    || app.world().resource::<EventOffer>().is_active()
                     || app.world().resource::<MetaShopOffer>().is_active()
                     || arena.act > 1
                     || arena.cleared
@@ -2606,6 +2711,7 @@ mod tests {
                 });
             }
             skip_shop(&mut app);
+            resolve_event_if_active(&mut app);
             if app.world().resource::<MetaShopOffer>().is_active() {
                 app.world_mut()
                     .write_message(MetaShopChoice { buy: Some(0) });
@@ -2714,5 +2820,29 @@ mod tests {
         });
         let _ = std::fs::remove_file(&locked_path);
         let _ = std::fs::remove_file(&unlocked_path);
+    }
+
+    #[test]
+    fn treasure_event_choice_grants_gold() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let gold_before = app.world().resource::<Gold>().0;
+        {
+            let mut event = app.world_mut().resource_mut::<EventOffer>();
+            event.event = Some(EventKind::Treasure);
+            event.active = true;
+        }
+        app.world_mut()
+            .write_message(EventChoice { choose: Some(0) });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            !app.world().resource::<EventOffer>().is_active()
+        });
+        assert_eq!(
+            app.world().resource::<Gold>().0,
+            gold_before + 25,
+            "宝库选金币应 +25"
+        );
     }
 }

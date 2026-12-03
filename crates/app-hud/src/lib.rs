@@ -51,8 +51,9 @@ use value::Milli;
 
 use app_core::tile_to_world;
 use app_core::{
-    ArenaState, Boss, BossPhase, CombatLog, Gold, LogKind, MetaShopItem, MetaShopOffer, MetaState,
-    Player, RewardOffer, RewardOption, ShopItem, ShopOffer, UserPaused,
+    ArenaState, Boss, BossPhase, CombatLog, EventOffer, Gold, LogKind, MetaShopItem, MetaShopOffer,
+    MetaState, Player, RewardOffer, RewardOption, ShopItem, ShopOffer, UserPaused,
+    event_option_line,
 };
 use app_visuals::VisualAssets;
 
@@ -103,6 +104,7 @@ impl Plugin for HudPlugin {
                     update_gold_text,
                     update_meta_text,
                     update_meta_shop_panel,
+                    update_event_panel,
                 ),
             );
     }
@@ -217,6 +219,16 @@ struct HudGoldText;
 /// 跨局 meta 进度（右上，金币下方）。
 #[derive(Component)]
 struct HudMetaText;
+
+/// 幕间随机事件（默认隐藏）。
+#[derive(Component)]
+struct HudEventRoot;
+
+#[derive(Component)]
+struct HudEventTitle;
+
+#[derive(Component, Debug, Clone, Copy)]
+struct HudEventLine(usize);
 
 /// 幕间 meta 商店（默认隐藏）。
 #[derive(Component)]
@@ -399,6 +411,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_gold_counter(root);
             spawn_meta_counter(root);
             spawn_meta_shop_panel(root);
+            spawn_event_panel(root);
             spawn_cast_bar(root);
             spawn_reaction_prompt(root);
             spawn_combat_log(root);
@@ -909,6 +922,74 @@ pub fn meta_shop_line(index: usize, item: MetaShopItem) -> String {
     }
 }
 
+/// 屏幕中央：幕间随机事件面板（默认隐藏）。
+fn spawn_event_panel(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(32.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            display: Display::None,
+            ..default()
+        },
+        HudEventRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(3.0),
+                padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)),
+                border: UiRect::all(Val::Px(2.0)),
+                ..default()
+            },
+            BackgroundColor(HUD_PANEL),
+            BorderColor::all(Color::srgb(0.55, 0.85, 0.95)),
+        ))
+        .with_children(|panel| {
+            panel.spawn((label(18.0, GOLD, ""), HudEventTitle));
+            panel.spawn((label(15.0, WHITE, ""), HudEventLine(0)));
+            panel.spawn((label(15.0, WHITE, ""), HudEventLine(1)));
+            panel.spawn(label(
+                12.0,
+                Color::srgba(0.82, 0.82, 0.78, 0.82),
+                "1/2 CHOOSE    SPACE SKIP",
+            ));
+        });
+    });
+}
+
+/// 事件面板刷新。
+fn update_event_panel(
+    event: Option<Res<EventOffer>>,
+    mut roots: Query<&mut Node, With<HudEventRoot>>,
+    mut titles: Query<&mut Text, (With<HudEventTitle>, Without<HudEventLine>)>,
+    mut lines: Query<(&HudEventLine, &mut Text), Without<HudEventTitle>>,
+) {
+    let active = event.as_deref().is_some_and(|event| event.is_active());
+    for mut root in &mut roots {
+        let display = if active { Display::Flex } else { Display::None };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    if !active {
+        return;
+    }
+    let Some(kind) = event.as_deref().and_then(|event| event.event) else {
+        return;
+    };
+    let title = format!("EVENT — {}", kind.title());
+    for mut text in &mut titles {
+        set_text(&mut text, &title);
+    }
+    for (line, mut text) in &mut lines {
+        let value = event_option_line(kind, line.0);
+        set_text(&mut text, &value);
+    }
+}
 /// 屏幕中央：幕间 meta 商店面板（默认隐藏）。
 fn spawn_meta_shop_panel(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn((
