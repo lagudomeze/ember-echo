@@ -18,9 +18,10 @@ use combat_rules::combat::react::{ReactChoice, ReactWindow};
 use spatial::TilePos;
 
 use crate::gameplay::{
-    AppSet, Dead, MoveRequest, PlayerCastIntent, PlayerReactIntent, SelectNearest, TogglePause,
+    AppSet, Dead, MoveRequest, PlayerCastIntent, PlayerReactIntent, RewardChoiceRequest,
+    SelectNearest, TogglePause,
 };
-use app_core::Player;
+use app_core::{Player, RewardOffer};
 
 // 鼠标瞄准只在窗口模式下有意义；世界格尺寸复用渲染层的唯一常量。
 use app_core::TILE;
@@ -91,6 +92,8 @@ fn keyboard_intent_system(
     mut choices: MessageWriter<ReactChoice>,
     mut select_nearest: MessageWriter<SelectNearest>,
     mut toggle_pause: MessageWriter<TogglePause>,
+    reward: Res<RewardOffer>,
+    mut reward_choices: MessageWriter<RewardChoiceRequest>,
 ) {
     let Some(keys) = keys else {
         return;
@@ -101,6 +104,17 @@ fn keyboard_intent_system(
 
     if keys.just_pressed(KeyCode::Escape) {
         toggle_pause.write(TogglePause);
+    }
+
+    // 清波奖励：数字键 1/2 选择；奖励期间不移动/施法（避免误触）。
+    if reward.is_active() {
+        if keys.just_pressed(KeyCode::Digit1) {
+            reward_choices.write(RewardChoiceRequest { option: 0 });
+        }
+        if keys.just_pressed(KeyCode::Digit2) {
+            reward_choices.write(RewardChoiceRequest { option: 1 });
+        }
+        return;
     }
 
     // 反应窗口：空格提交 content 的 ReactChoice（暂停解除由 gameplay 统一处理）。

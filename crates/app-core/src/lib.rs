@@ -45,6 +45,37 @@ pub struct Selection {
     pub selected: Option<Entity>,
 }
 
+/// 清波奖励选项（`app-sim` 生成与结算，HUD 只读展示）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RewardOption {
+    /// 立刻回复生命。
+    Heal { amount: i32 },
+    /// 指定技能 +1 级。
+    UpgradeTalent { talent: Entity },
+}
+
+/// 当前待选奖励（空 = 没有奖励在进行中）。
+///
+/// `app-sim` 在清波后写入，玩家用数字键 1/2 选择；`app-hud` 只读渲染。
+#[derive(Resource, Debug, Default, Clone)]
+pub struct RewardOffer {
+    /// 两个候选（最多 2 个；空 = 无奖励）。
+    pub options: Vec<RewardOption>,
+    /// 奖励对应的是第几波清空（日志/调试用）。
+    pub cleared_wave: u32,
+}
+
+impl RewardOffer {
+    /// 是否有待选奖励。
+    pub fn is_active(&self) -> bool {
+        !self.options.is_empty()
+    }
+
+    /// 清空（结算后调用）。
+    pub fn clear(&mut self) {
+        self.options.clear();
+    }
+}
 /// 单位阵亡（表现层播死亡特效/提示；权威死亡状态仍由 `Health`/`Dead` 表达）。
 ///
 /// 由 `app-sim` 在 despawn 前发出：渲染层拿它播爆散/震动，HUD 拿它播"击倒"提示。
