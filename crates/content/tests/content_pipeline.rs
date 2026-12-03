@@ -16,6 +16,7 @@ use bevy::asset::{AssetId, AssetPlugin, AssetServer, Assets, Handle};
 use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance, ScenePlugin};
 use combat_rules::attributes::{Accuracy, Armor, Evasion, Level};
+use combat_rules::combat::lethal_save::LethalSave;
 use combat_rules::combat::talent_instance::{TalentList, TalentLoadout, TalentSource};
 use combat_rules::components::{
     AiBrain, CombatStats, Facing, Faction, Loadout, Penetrations, Resistances,
@@ -556,6 +557,11 @@ fn spawns_npcs_from_real_scene_configs() {
 
     // 牌手：faction/资源/技能书/火抗/战斗数值/朝向（NPC loader 自动补 Facing）。
     assert_eq!(app.world().get::<Faction>(player), Some(&Faction::Player));
+    // S6a：玩家配了九命（致命伤害拦截一次）。
+    assert!(
+        app.world().get::<LethalSave>(player).is_some(),
+        "玩家 NPC 应带九命配置"
+    );
     // 被动触发（S3）：玩家 NPC 配置了"未命中 → 专注 / 命中 → 移除专注"。
     let triggers = app
         .world()

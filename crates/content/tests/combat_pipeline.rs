@@ -10,6 +10,7 @@ use combat_rules::attributes::{
     SpellSave,
 };
 use combat_rules::combat::cast::CastRequest;
+use combat_rules::combat::lethal_save::{LethalSave, LethalSaved};
 use combat_rules::combat::projectile::Projectile;
 use combat_rules::combat::systems::{
     AttackProfile, DamageApplied, DamageEvent, DefenseProfile, build_schedule, build_world,
@@ -752,4 +753,63 @@ fn default_rings_fall_off_by_distance() {
     assert_eq!(empty.factor(3), Factor::ONE);
     let none: Option<&Rings> = None;
     assert_eq!(none.factor(3), Factor::ONE);
+}
+
+// ---------------------------------------------------------------------------
+// S6a：九命（致命伤害拦截）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn lethal_save_intercepts_a_deadly_hit_once() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let target = world.spawn((fixed_health(5), LethalSave::new(1, 4))).id();
+    let deadly = |world: &mut World| {
+        world.write_message(DamageEvent {
+            source: None,
+            target,
+            amount: Milli::from_int(50),
+            damage_type: None,
+            is_attack: true,
+            ignores_cover: true,
+        });
+    };
+
+    deadly(&mut world);
+    step(&mut world, &mut schedule);
+    let hp = world
+        .get::<Current<Health>>(target)
+        .expect("Health")
+        .current()
+        .to_int();
+    assert!((1..=4).contains(&hp), "九命应留 1..=4 血，实际 {hp}");
+    let saved = drain::<LethalSaved>(&mut world);
+    assert_eq!(saved.len(), 1, "应广播一次 LethalSaved");
+    assert_eq!(saved[0].unit, target);
+    assert_eq!(saved[0].remaining_hp.to_int(), hp);
+    let applied = drain::<DamageApplied>(&mut world);
+    assert!(
+        applied
+            .iter()
+            .any(|event| event.target == target && event.amount.to_int() == 5 - hp),
+        "落地伤害应为 5 - 剩余血量"
+    );
+    assert!(
+        world.get::<LethalSave>(target).expect("LethalSave").used,
+        "九命应标记已用"
+    );
+
+    // 第二次致命伤害：不再拦截。
+    deadly(&mut world);
+    step(&mut world, &mut schedule);
+    assert_eq!(
+        world
+            .get::<Current<Health>>(target)
+            .expect("Health")
+            .current()
+            .to_int(),
+        0,
+        "九命只能挡一次"
+    );
+    assert!(drain::<LethalSaved>(&mut world).is_empty());
 }

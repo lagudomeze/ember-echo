@@ -15,7 +15,9 @@
 //! 可复现，也不会在低帧率时抖动失真；强度按指数衰减，手感"一记重锤后迅速归位"。
 
 use bevy::prelude::*;
+use combat_rules::combat::lethal_save::LethalSaved;
 use combat_rules::combat::systems::DamageApplied;
+use spatial::Footprint;
 
 use crate::{UnitVisual, UnitVisualKind};
 
@@ -305,8 +307,45 @@ impl Plugin for FeedbackPlugin {
                     update_hit_sparks,
                     feed_death_burst,
                     update_death_fragments,
+                    feed_lethal_saved,
                 ),
             );
+    }
+}
+
+/// `LethalSaved`（九命）→ 金色爆闪 + 强震动：这一下"本来该死"。
+fn feed_lethal_saved(
+    mut commands: Commands,
+    mut saved: MessageReader<LethalSaved>,
+    mut shake: ResMut<ScreenShake>,
+    units: Query<&Footprint>,
+    mut seed: Local<u32>,
+) {
+    for event in saved.read() {
+        *seed = seed.wrapping_add(1);
+        shake.add(2.0);
+        let Some(footprint) = units.get(event.unit).ok() else {
+            continue;
+        };
+        let origin = crate::tile_to_world(footprint.origin) + Vec2::new(0.0, 6.0);
+        // 金色火花环：NINE LIVES 的"擦身而过"演出。
+        for index in 0..14 {
+            let velocity = death_fragment_velocity(index, *seed, 14) * 0.7;
+            commands.spawn((
+                HitSpark {
+                    velocity,
+                    age: 0.0,
+                    ttl: SPARK_TTL_SECS * 2.0,
+                    color: Color::srgb(1.0, 0.88, 0.35),
+                },
+                Sprite {
+                    color: Color::srgb(1.0, 0.88, 0.35),
+                    custom_size: Some(Vec2::splat(3.0)),
+                    ..default()
+                },
+                Transform::from_xyz(origin.x, origin.y, crate::layer_z(origin.y) + 1.0),
+            ));
+        }
     }
 }
 

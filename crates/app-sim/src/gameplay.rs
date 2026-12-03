@@ -119,6 +119,7 @@ impl Plugin for GameplayPlugin {
             .init_resource::<ComboState>()
             .init_resource::<BattleStats>()
             .add_message::<UnitDefeated>()
+            .add_message::<combat_rules::combat::lethal_save::LethalSaved>()
             .add_message::<MoveRequest>()
             .add_message::<PlayerCastIntent>()
             .add_message::<PlayerReactIntent>()
@@ -358,6 +359,7 @@ fn combat_log_system(
     mut interrupted: MessageReader<CastInterrupted>,
     mut started: MessageReader<CastStarted>,
     mut counters: MessageReader<CounterEvent>,
+    mut lethal: MessageReader<combat_rules::combat::lethal_save::LethalSaved>,
     names: Query<&Name>,
     factions: Query<&Faction>,
     talents: Query<TalentParts>,
@@ -415,6 +417,16 @@ fn combat_log_system(
         log.push(
             app_core::LogKind::Interrupt,
             format!("{} counterattacked", name_of(event.actor)),
+        );
+    }
+    for event in lethal.read() {
+        log.push(
+            app_core::LogKind::Kill,
+            format!(
+                "{} survives a lethal blow with {} HP",
+                name_of(event.unit),
+                event.remaining_hp.to_int()
+            ),
         );
     }
 }

@@ -40,6 +40,7 @@ use crate::combat::cast::{
 use crate::combat::contest::{Accuracy, Evasion};
 use crate::combat::effect_runtime;
 use crate::combat::interrupt::{InterruptEvent, interrupt_system};
+use crate::combat::lethal_save::{LethalSave, LethalSaved};
 use crate::combat::projectile::{
     DEFAULT_RINGS, HitCandidate, ProjectileImpact, projectile_system, resolve_target_hits,
     spawn_projectile,
@@ -886,6 +887,8 @@ pub fn damage_system(
     voxel: Option<Res<voxel::query::VoxelWorld>>,
     mut random: Option<ResMut<Random>>,
     mut applied: MessageWriter<DamageApplied>,
+    mut saves: Query<&mut LethalSave>,
+    mut saved: MessageWriter<LethalSaved>,
 ) {
     for event in events.read() {
         let damage_type = event
@@ -973,8 +976,30 @@ pub fn damage_system(
         let landed = match healths.get_mut(event.target) {
             Ok(mut health) => {
                 let before = health.current();
-                health.take(outcome.amount);
-                before - health.current()
+                // 九命（S6a）：致命伤害先拦截，改写为守 1..=max 血。
+                if outcome.hit
+                    && let Ok(mut save) = saves.get_mut(event.target)
+                    && let Some(remaining) = save.try_save(before, outcome.amount, &mut random)
+                {
+                    health.set_current(remaining);
+                    let landed = before - remaining;
+                    saved.write(LethalSaved {
+                        unit: event.target,
+                        remaining_hp: remaining,
+                    });
+                    applied.write(DamageApplied {
+                        source: event.source,
+                        target: event.target,
+                        amount: landed,
+                        hit: true,
+                        crit: outcome.crit,
+                        direct: event.is_attack,
+                    });
+                    before - health.current()
+                } else {
+                    health.take(outcome.amount);
+                    before - health.current()
+                }
             }
             Err(_) => Milli::ZERO,
         };
@@ -1410,6 +1435,7 @@ pub fn build_world() -> World {
     bevy::ecs::message::MessageRegistry::register_message::<crate::skill::ProcessFinished>(
         &mut world,
     );
+    bevy::ecs::message::MessageRegistry::register_message::<LethalSaved>(&mut world);
     world
 }
 

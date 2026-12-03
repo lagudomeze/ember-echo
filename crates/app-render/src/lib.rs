@@ -1623,7 +1623,13 @@ mod tests {
                 .into_iter()
                 .all(|look| app_visuals::loaded_size(images, visuals.idle_sheet(look)).is_some())
             };
-            if sprite_count >= 384 && idle_sheets_ready {
+            // 玩家要升到 HD 角色：等三张 3wizard sheet 全部就绪再断言（异步加载顺序不保证）。
+            let hd_ready = {
+                let visuals = app.world().resource::<VisualAssets>();
+                let images = app.world().resource::<Assets<Image>>();
+                visuals.hd_ready(images, UnitLook::Player)
+            };
+            if sprite_count >= 384 && idle_sheets_ready && hd_ready {
                 rendered = true;
                 break;
             }

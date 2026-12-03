@@ -58,6 +58,7 @@ impl Plugin for HudPlugin {
         app.init_resource::<HudAnim>()
             .add_message::<app_core::UnitDefeated>()
             .add_message::<app_core::PerfectTiming>()
+            .add_message::<combat_rules::combat::lethal_save::LethalSaved>()
             .add_systems(Startup, setup_hud)
             .add_systems(
                 Update,
@@ -76,6 +77,7 @@ impl Plugin for HudPlugin {
                     update_enemy_casting,
                     update_chain,
                     update_perfect_toast,
+                    update_lethal_toast,
                     update_your_turn,
                     update_result_banner,
                     spawn_damage_texts,
@@ -160,6 +162,13 @@ struct HudYourTurnText;
 #[derive(Component)]
 struct HudPerfectText;
 
+/// 九命触发提示（`NINE LIVES`，金色爆闪）。
+#[derive(Component)]
+struct HudLethalRoot;
+
+#[derive(Component)]
+struct HudLethalText;
+
 /// 结算统计行（CLEAR/DEFEATED 下方）。
 #[derive(Component)]
 struct HudResultStats;
@@ -197,6 +206,8 @@ pub struct HudAnim {
     pub chain_pulse: f32,
     /// 完美时机提示剩余时间（秒）。
     pub perfect_timer: f32,
+    /// 九命触发提示剩余时间（秒）。
+    pub lethal_timer: f32,
 }
 
 #[derive(Component)]
@@ -293,6 +304,7 @@ fn setup_hud(mut commands: Commands) {
             spawn_enemy_casting(root);
             spawn_chain(root);
             spawn_perfect_toast(root);
+            spawn_lethal_toast(root);
             spawn_your_turn(root);
         });
 }
@@ -815,6 +827,23 @@ fn spawn_perfect_toast(root: &mut ChildSpawnerCommands<'_>) {
     ))
     .with_children(|wrap| {
         wrap.spawn((label(40.0, GOLD, "PERFECT"), HudPerfectText));
+    });
+}
+/// 屏幕中央偏上：九命触发（`NINE LIVES 3 HP`，金色爆闪后淡出）。
+fn spawn_lethal_toast(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(22.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            display: Display::None,
+            ..default()
+        },
+        HudLethalRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((label(44.0, GOLD, "NINE LIVES"), HudLethalText));
     });
 }
 /// 右侧中段：连击计数（`CHAIN x3`，无连击时隐藏）。
@@ -1718,6 +1747,62 @@ fn update_perfect_toast(
     let size = perfect_toast_size(anim.perfect_timer);
     for (_, mut color, mut font) in &mut texts {
         color.0 = Color::srgba(1.0, 0.90, 0.42, alpha);
+        font.font_size = FontSize::Px(size);
+    }
+}
+
+/// 九命触发提示总时长（秒）。
+pub const LETHAL_TOAST_SECS: f32 = 1.5;
+
+/// 九命提示透明度（纯函数）：前段不透明，后段淡出。
+pub fn lethal_toast_alpha(timer: f32) -> f32 {
+    let t = (timer / LETHAL_TOAST_SECS).clamp(0.0, 1.0);
+    if t > 0.3 { 1.0 } else { t / 0.3 }
+}
+
+/// 九命提示字号（纯函数）：弹出瞬间放大，再回落。
+pub fn lethal_toast_size(timer: f32) -> f32 {
+    let pop = (timer / LETHAL_TOAST_SECS).clamp(0.0, 1.0);
+    44.0 + 26.0 * pop
+}
+
+/// 九命触发：`NINE LIVES 3 HP` 金色爆闪，提示"这一下本来该死"。
+fn update_lethal_toast(
+    real: Res<Time<Real>>,
+    mut anim: ResMut<HudAnim>,
+    mut saved: MessageReader<combat_rules::combat::lethal_save::LethalSaved>,
+    mut roots: Query<&mut Node, With<HudLethalRoot>>,
+    mut texts: Query<(&mut Text, &mut TextColor, &mut TextFont), With<HudLethalText>>,
+) {
+    for event in saved.read() {
+        anim.lethal_timer = LETHAL_TOAST_SECS;
+        for (mut text, _, _) in &mut texts {
+            set_text(
+                &mut text,
+                &format!("NINE LIVES  {} HP", event.remaining_hp.to_int()),
+            );
+        }
+    }
+    anim.lethal_timer = (anim.lethal_timer - real.delta_secs()).max(0.0);
+    let visible = anim.lethal_timer > 0.0;
+    for mut root in &mut roots {
+        let display = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    if !visible {
+        return;
+    }
+    let alpha = lethal_toast_alpha(anim.lethal_timer);
+    let size = lethal_toast_size(anim.lethal_timer);
+    for (_, mut color, mut font) in &mut texts {
+        // 金色偏白，爆闪感更强。
+        color.0 = Color::srgba(1.0, 0.92, 0.55, alpha);
         font.font_size = FontSize::Px(size);
     }
 }

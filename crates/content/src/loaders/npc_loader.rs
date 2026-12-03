@@ -24,6 +24,7 @@ use serde::Deserialize;
 use crate::loaders::ai_loader::AiProfileAsset;
 use crate::loaders::object_loader::ObjectAsset;
 use combat_rules::attributes::{self, AttributesProps};
+use combat_rules::combat::lethal_save::LethalSave;
 use combat_rules::combat::talent_instance::TalentLoadout;
 use combat_rules::components::{
     AiBrain, CombatStats, CombatStatsProps, DamageReduction, Faction, Loadout, Penetrations,
@@ -59,10 +60,29 @@ enum NpcComp {
     Resistances(Vec<ResistEntry>),
     /// 被动触发（`on`: hit/miss/kill；`effect` 施加 / `remove` 移除）。
     Triggers(Vec<TriggerProps>),
+    /// 九命：致命伤害拦截一次（`{ "min_hp": 1, "max_hp": 4 }`）。
+    LethalSave(LethalSaveProps),
     /// `[{ "key": "fire", "percent": 0.1 }]`
     Penetrations(Vec<ResistEntry>),
     /// `[{ "key": "physical", "value": 2 }]`
     DamageReduction(Vec<ReductionEntry>),
+}
+
+/// 九命配置（缺省 1..=4）。
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+struct LethalSaveProps {
+    #[serde(default = "default_save_min")]
+    min_hp: i32,
+    #[serde(default = "default_save_max")]
+    max_hp: i32,
+}
+
+fn default_save_min() -> i32 {
+    1
+}
+
+fn default_save_max() -> i32 {
+    4
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -153,6 +173,10 @@ impl Scene for NpcComp {
                 bsn! { faction }.resolve(context, scene)
             }
 
+            NpcComp::LethalSave(props) => {
+                insert_component(scene, LethalSave::new(props.min_hp, props.max_hp));
+                Ok(())
+            }
             NpcComp::Triggers(props) => {
                 let mut specs = Vec::with_capacity(props.len());
                 for trigger in &props {
@@ -269,7 +293,8 @@ impl Scene for NpcComp {
             | NpcComp::CombatStats(_)
             | NpcComp::Resistances(_)
             | NpcComp::Penetrations(_)
-            | NpcComp::DamageReduction(_) => {}
+            | NpcComp::DamageReduction(_)
+            | NpcComp::LethalSave(_) => {}
         }
     }
 }
