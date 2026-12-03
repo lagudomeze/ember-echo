@@ -333,6 +333,10 @@
       1~2 格（撞墙/占位停止，`move_step_path` 纯函数），先结算方向命中再位移；
       玩家技能书 16 → 17（按键 1-9/0/Q/E/R/T/Y/U/I，槽宽 66），新程序化图标；
       纯函数单测 + 施放后玩家确实前移的集成测试
+- [x] **跨局 meta 进度**：`MetaProfile`（局数/通关/击杀/金币/最深幕波）持久化到
+      `target/save/profile.json`；解锁起始金币 +5/+10、余烬传承 +1/+2（击杀 50/150）；
+      HUD 右上显示 `RUNS / CLEARS / BEST`；新增 `inheritance` 效果资产（effects 12 → 13）
+- [x] **幕间奖励**：清幕额外 +15 金币（日志 `+15 GOLD`）
 - [ ] 后续：正式美术音频素材 / 平衡与本地化（M4/M5 范围）
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
@@ -438,6 +442,7 @@
 | 2026-12-03 | **存档/读档**：RunSave JSON + F5/F9，读档重打当前波；423 tests 全绿 |
 | 2026-12-03 | **5 幕流程**：RunPlan 多地图切换 + 幕间回血 + HUD 幕/波显示；424 tests 全绿 |
 | 2026-12-03 | **熔岩步**：Targeting::Move 运行时 + 17 技能；426 tests 全绿 |
+| 2026-12-03 | **meta 进度**：跨局档案/解锁起始加成/HUD 展示 + 幕间金币；429 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

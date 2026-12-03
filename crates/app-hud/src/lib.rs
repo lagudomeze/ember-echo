@@ -51,8 +51,8 @@ use value::Milli;
 
 use app_core::tile_to_world;
 use app_core::{
-    ArenaState, Boss, CombatLog, Gold, LogKind, Player, RewardOffer, RewardOption, ShopItem,
-    ShopOffer, UserPaused,
+    ArenaState, Boss, CombatLog, Gold, LogKind, MetaState, Player, RewardOffer, RewardOption,
+    ShopItem, ShopOffer, UserPaused,
 };
 use app_visuals::VisualAssets;
 
@@ -96,7 +96,10 @@ impl Plugin for HudPlugin {
             .add_systems(Update, update_reward_panel)
             .add_systems(Update, update_pause_overlay)
             .add_systems(Update, update_boss_bar)
-            .add_systems(Update, (update_shop_panel, update_gold_text));
+            .add_systems(
+                Update,
+                (update_shop_panel, update_gold_text, update_meta_text),
+            );
     }
 }
 
@@ -205,6 +208,10 @@ struct HudShopLine(usize);
 /// 金币显示（右上）。
 #[derive(Component)]
 struct HudGoldText;
+
+/// 跨局 meta 进度（右上，金币下方）。
+#[derive(Component)]
+struct HudMetaText;
 
 /// Boss 血条（顶部中央；无 Boss 时隐藏）。
 #[derive(Component)]
@@ -375,6 +382,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_pause_overlay(root);
             spawn_shop_panel(root);
             spawn_gold_counter(root);
+            spawn_meta_counter(root);
             spawn_cast_bar(root);
             spawn_reaction_prompt(root);
             spawn_combat_log(root);
@@ -830,6 +838,40 @@ fn update_pause_overlay(
         if root.display != display {
             root.display = display;
         }
+    }
+}
+/// 跨局 meta 文案（纯函数）：`RUNS 3  CLEARS 1  BEST A2-W6`。
+pub fn meta_line(profile: &app_core::MetaProfile) -> String {
+    format!(
+        "RUNS {}  CLEARS {}  BEST A{}-W{}",
+        profile.runs_started, profile.runs_cleared, profile.best_act, profile.best_wave
+    )
+}
+
+/// 右上角（金币下方）：跨局 meta 进度。
+fn spawn_meta_counter(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        right: Val::Px(16.0),
+        top: Val::Px(34.0),
+        ..default()
+    })
+    .with_children(|wrap| {
+        wrap.spawn((
+            label(12.0, Color::srgba(0.72, 0.70, 0.62, 0.85), ""),
+            HudMetaText,
+        ));
+    });
+}
+
+/// meta 进度刷新。
+fn update_meta_text(meta: Option<Res<MetaState>>, mut texts: Query<&mut Text, With<HudMetaText>>) {
+    let value = meta
+        .as_deref()
+        .map(|meta| meta_line(&meta.profile))
+        .unwrap_or_default();
+    for mut text in &mut texts {
+        set_text(&mut text, &value);
     }
 }
 /// 商店条目文案（纯函数）：`1  HEAL +20 HP   (5 G)`。
@@ -3382,6 +3424,19 @@ mod tests {
         assert_eq!(skill_key_label(15), "U");
         assert_eq!(skill_key_label(16), "I");
         assert_eq!(skill_key_label(17), "-");
+    }
+
+    #[test]
+    fn meta_line_shows_progress() {
+        let profile = app_core::MetaProfile {
+            runs_started: 3,
+            runs_cleared: 1,
+            kills: 12,
+            gold_earned: 40,
+            best_act: 2,
+            best_wave: 6,
+        };
+        assert_eq!(meta_line(&profile), "RUNS 3  CLEARS 1  BEST A2-W6");
     }
 
     #[test]

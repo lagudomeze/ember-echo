@@ -25,6 +25,7 @@ use combat_rules::combat::cast::CastState;
 use combat_rules::combat::surface::Surface;
 use combat_rules::combat::systems::ApplyEffect;
 use combat_rules::combat::talent_instance::{TalentLevel, TalentLevelUp, TalentList};
+use combat_rules::effects::Effects;
 use content_asset::{npc_path, voxel_path};
 use content_data::loaders::damage_loader;
 use content_data::loaders::effect_loader::EffectAsset;
@@ -42,8 +43,8 @@ use crate::gameplay::{
 };
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, Boss, CombatLog, Gold, MapChoice, Player, RewardOffer, RewardOption, RunPlan,
-    RunSave, ShopItem, ShopOffer,
+    ArenaState, Boss, CombatLog, Gold, MapChoice, MetaProfile, MetaState, Player, RewardOffer,
+    RewardOption, RunPlan, RunSave, ShopItem, ShopOffer, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -76,6 +77,8 @@ pub struct ArenaAssets {
     pub reward_empower: Handle<EffectAsset>,
     /// 奖励「永久成长」用的效果句柄（本局有效）。
     pub reward_might: Handle<EffectAsset>,
+    /// meta「余烬传承」效果句柄（跨局解锁的起始力量/护甲）。
+    pub reward_inheritance: Handle<EffectAsset>,
     /// 当前幕要加载的地图 id（由 `RunPlan` 决定；切换幕时更新）。
     pub map_id: Option<String>,
     /// 当前幕下标（0 起）。
@@ -114,6 +117,16 @@ impl Default for SavePath {
 #[derive(Resource, Debug, Default)]
 pub struct PendingLoad(pub Option<RunSave>);
 
+/// 跨局 meta 档案路径（默认 `target/save/profile.json`；测试可覆盖）。
+#[derive(Resource, Debug, Clone)]
+pub struct ProfilePath(pub std::path::PathBuf);
+
+impl Default for ProfilePath {
+    fn default() -> Self {
+        Self(std::path::PathBuf::from("target/save/profile.json"))
+    }
+}
+
 /// 波次推进状态。
 #[derive(Resource, Debug, Default)]
 pub struct WaveTracker {
@@ -148,6 +161,8 @@ impl Plugin for ArenaPlugin {
             .init_resource::<ShopOffer>()
             .init_resource::<SavePath>()
             .init_resource::<PendingLoad>()
+            .init_resource::<MetaState>()
+            .init_resource::<ProfilePath>()
             .init_resource::<PendingAct>()
             .init_resource::<ArenaState>()
             .init_resource::<CombatLog>()
@@ -157,6 +172,8 @@ impl Plugin for ArenaPlugin {
                     advance_act,
                     install_scenario,
                     spawn_arena.after(install_loaded_voxels),
+                    apply_meta_start,
+                    apply_pending_inheritance,
                     resolve_reward_choice,
                     resolve_shop_choice,
                     wave_progress,
@@ -165,7 +182,15 @@ impl Plugin for ArenaPlugin {
                 )
                     .chain(),
             )
-            .add_systems(Update, (handle_save_request, handle_load_request))
+            .add_systems(Startup, load_meta_profile)
+            .add_systems(
+                Update,
+                (
+                    handle_save_request,
+                    handle_load_request,
+                    track_meta_progress,
+                ),
+            )
             .add_systems(
                 FixedUpdate,
                 despawn_defeated_enemies.in_set(AppSet::Observe),
@@ -189,6 +214,7 @@ fn advance_act(
     mut state: ResMut<ArenaState>,
     mut reward: ResMut<RewardOffer>,
     mut shop: ResMut<ShopOffer>,
+    mut gold: ResMut<Gold>,
     mut world: ResMut<VoxelWorld>,
     mut source: ResMut<VoxelSource>,
     mut commands: Commands,
@@ -247,10 +273,11 @@ fn advance_act(
     state.failed = false;
     reward.clear();
     shop.clear();
+    gold.0 = gold.0.saturating_add(15);
     log.push(
         app_core::LogKind::System,
         format!(
-            "ACT {}/{} — entering {}",
+            "ACT {}/{} — entering {} (+15 GOLD)",
             next + 1,
             plan.acts.len(),
             next_map
@@ -276,6 +303,9 @@ fn install_scenario(
     }
     if assets.reward_might == Handle::default() {
         assets.reward_might = asset_server.load(content_asset::effect_path("might"));
+    }
+    if assets.reward_inheritance == Handle::default() {
+        assets.reward_inheritance = asset_server.load(content_asset::effect_path("inheritance"));
     }
     // 首次装配：从 RunPlan 取本幕地图 id。
     if assets.map_id.is_none() {
@@ -806,6 +836,150 @@ fn resolve_reward_choice(
     }
     reward.clear();
 }
+/// 启动时读取跨局 meta 档案（不存在 = 全 0 的新档案）。
+fn load_meta_profile(
+    path: Res<ProfilePath>,
+    mut meta: ResMut<MetaState>,
+    mut log: ResMut<CombatLog>,
+) {
+    if meta.loaded {
+        return;
+    }
+    match std::fs::read_to_string(&path.0) {
+        Ok(text) => match serde_json::from_str::<MetaProfile>(&text) {
+            Ok(profile) => {
+                log.push(
+                    app_core::LogKind::System,
+                    format!(
+                        "META: runs {} / cleared {} / kills {}",
+                        profile.runs_started, profile.runs_cleared, profile.kills
+                    ),
+                );
+                meta.profile = profile;
+            }
+            Err(error) => {
+                log.push(
+                    app_core::LogKind::Info,
+                    format!("META: profile parse failed: {error}"),
+                );
+            }
+        },
+        Err(_) => {
+            // 首次运行：没有档案是正常状态，不打扰玩家。
+        }
+    }
+    meta.loaded = true;
+}
+
+/// 新局起始：按 meta 解锁给起始金币 / 余烬传承，并把 runs_started +1 落盘。
+fn apply_meta_start(
+    path: Res<ProfilePath>,
+    mut meta: ResMut<MetaState>,
+    mut gold: ResMut<Gold>,
+    arena: Res<ArenaState>,
+    mut log: ResMut<CombatLog>,
+) {
+    if !meta.loaded || meta.applied || arena.cleared || arena.failed {
+        return;
+    }
+    let bonuses = meta_bonuses(&meta.profile);
+    meta.profile.runs_started = meta.profile.runs_started.saturating_add(1);
+    gold.0 = gold.0.saturating_add(bonuses.start_gold);
+    meta.inheritance_pending = bonuses.inheritance;
+    meta.applied = true;
+    meta.dirty = true;
+    if let Err(error) = write_meta_profile(&path.0, &meta.profile) {
+        log.push(
+            app_core::LogKind::Info,
+            format!("META: save failed: {error}"),
+        );
+    }
+    log.push(
+        app_core::LogKind::System,
+        format!(
+            "META: run #{} — +{} gold, inheritance +{}",
+            meta.profile.runs_started, bonuses.start_gold, bonuses.inheritance
+        ),
+    );
+}
+
+/// 余烬传承：等 `inheritance` 效果资产就绪后补写 ApplyEffect（避免资产未加载时消息丢失）。
+fn apply_pending_inheritance(
+    mut meta: ResMut<MetaState>,
+    assets: Res<ArenaAssets>,
+    effects_assets: Res<Assets<EffectAsset>>,
+    players: Query<Entity, (With<Player>, With<Effects>)>,
+    mut effects: MessageWriter<ApplyEffect>,
+) {
+    if meta.inheritance_pending == 0 {
+        return;
+    }
+    if effects_assets.get(&assets.reward_inheritance).is_none() {
+        return;
+    }
+    let Ok(player) = players.single() else {
+        return;
+    };
+    effects.write(ApplyEffect {
+        target: player,
+        effect: assets.reward_inheritance.clone(),
+        stacks: meta.inheritance_pending.min(u32::from(u8::MAX)) as u8,
+        power: value::Milli::from_int(500),
+        kind: damage_loader::PowerKind::Spell,
+    });
+    meta.inheritance_pending = 0;
+}
+/// 跨局进度追踪：最深幕/波、通关计数；有变化就落盘。
+fn track_meta_progress(
+    path: Res<ProfilePath>,
+    mut meta: ResMut<MetaState>,
+    arena: Res<ArenaState>,
+    mut log: ResMut<CombatLog>,
+) {
+    if !meta.loaded {
+        return;
+    }
+    if arena.act > meta.profile.best_act {
+        meta.profile.best_act = arena.act;
+        meta.dirty = true;
+    }
+    if arena.wave > meta.profile.best_wave {
+        meta.profile.best_wave = arena.wave;
+        meta.dirty = true;
+    }
+    if arena.cleared && !meta.clear_counted {
+        meta.profile.runs_cleared = meta.profile.runs_cleared.saturating_add(1);
+        meta.clear_counted = true;
+        meta.dirty = true;
+        log.push(
+            app_core::LogKind::System,
+            format!(
+                "META: clear #{} (runs {})",
+                meta.profile.runs_cleared, meta.profile.runs_started
+            ),
+        );
+    }
+    if !meta.dirty {
+        return;
+    }
+    if let Err(error) = write_meta_profile(&path.0, &meta.profile) {
+        log.push(
+            app_core::LogKind::Info,
+            format!("META: save failed: {error}"),
+        );
+        return;
+    }
+    meta.dirty = false;
+}
+
+/// meta 档案序列化到磁盘（自动建父目录）。
+fn write_meta_profile(path: &std::path::Path, profile: &MetaProfile) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let json = serde_json::to_string_pretty(profile).map_err(|error| error.to_string())?;
+    std::fs::write(path, json).map_err(|error| error.to_string())
+}
 /// 写存档：只允许波间安全点（无敌人、无奖励/商店待选、未结算）。
 #[expect(
     clippy::too_many_arguments,
@@ -1226,6 +1400,15 @@ mod tests {
             .insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
         app.add_plugins(crate::LogicPlugin);
         app.insert_resource(RunPlan::single("forest_clearing"));
+        // 测试隔离：每个 App 用独立 meta 档案路径，避免并行测试互相读写。
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let profile_path =
+            std::path::PathBuf::from(format!("target/save/test-profile-{unique}.json"));
+        let _ = std::fs::remove_file(&profile_path);
+        app.insert_resource(ProfilePath(profile_path));
         app.finish();
         app.cleanup();
         app
@@ -1584,7 +1767,7 @@ mod tests {
         });
         // 等 ApplyEffect 被 settle 成 EffectInstance。
         drive_until(&mut app, Duration::from_secs(5), |app| {
-            let Some(effects) = app.world().get::<combat_rules::effects::Effects>(player) else {
+            let Some(effects) = app.world().get::<Effects>(player) else {
                 return false;
             };
             effects.collection().iter().any(|instance| {
@@ -1655,7 +1838,7 @@ mod tests {
             !app.world().resource::<RewardOffer>().is_active()
         });
         drive_until(&mut app, Duration::from_secs(5), |app| {
-            let Some(effects) = app.world().get::<combat_rules::effects::Effects>(player) else {
+            let Some(effects) = app.world().get::<Effects>(player) else {
                 return false;
             };
             effects.collection().iter().any(|instance| {
@@ -1745,7 +1928,11 @@ mod tests {
     fn save_and_load_restores_progress() {
         use crate::gameplay::{LoadRequest, SaveRequest};
 
-        let path = std::path::PathBuf::from("target/save/test-save-load.json");
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let path = std::env::temp_dir().join(format!("ember-echo-test-save-{unique}.json"));
         let _ = std::fs::remove_file(&path);
         let mut app = test_app();
         app.insert_resource(SavePath(path.clone()));
@@ -1979,5 +2166,73 @@ mod tests {
             (1..=2).contains(&distance),
             "熔岩步应前进 1~2 格（起点 {start:?} 实际 {moved:?}）"
         );
+    }
+
+    #[test]
+    fn meta_profile_unlocks_starting_bonuses() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let profile_path = std::env::temp_dir().join(format!("ember-echo-test-meta-{unique}.json"));
+        let _ = std::fs::remove_file(&profile_path);
+        let profile = MetaProfile {
+            runs_started: 2,
+            runs_cleared: 3,
+            kills: 60,
+            gold_earned: 500,
+            best_act: 2,
+            best_wave: 6,
+        };
+        std::fs::write(
+            &profile_path,
+            serde_json::to_string(&profile).expect("序列化"),
+        )
+        .expect("写测试档案");
+
+        let mut app = test_app();
+        app.insert_resource(ProfilePath(profile_path.clone()));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<MetaState>().applied
+        });
+
+        // runs_cleared=3 → 起始金币 10；runs_started 2 → 3。
+        assert_eq!(app.world().resource::<Gold>().0, 10, "解锁起始金币 +10");
+        assert_eq!(app.world().resource::<MetaState>().profile.runs_started, 3);
+
+        // kills=60 → 余烬传承 1 层（力量/护甲 +1）。
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            let Some(effects) = app.world().get::<Effects>(player) else {
+                return false;
+            };
+            effects.collection().iter().any(|instance| {
+                let Some(instance) = app
+                    .world()
+                    .get::<combat_rules::effects::EffectInstance>(*instance)
+                else {
+                    return false;
+                };
+                app.world()
+                    .resource::<Assets<EffectAsset>>()
+                    .get(&instance.effect)
+                    .is_some_and(|asset| asset.id == "inheritance")
+            })
+        });
+
+        // 击杀要累计到 meta 档案。
+        let wave1 = enemy_entities(&mut app);
+        wait_until_alive(&mut app, &wave1);
+        zero_health(&mut app, &wave1);
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<MetaState>().profile.kills >= 62
+        });
+        let _ = std::fs::remove_file(&profile_path);
     }
 }

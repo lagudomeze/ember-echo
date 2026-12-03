@@ -26,8 +26,8 @@ use crate::flow::PauseReasons;
 use crate::move_action::{expire_move_actions, spawn_move_actions};
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, BattleStats, CombatLog, ComboState, Gold, PerfectTiming, Player, ShopOffer,
-    UnitDefeated, UserPaused,
+    ArenaState, BattleStats, CombatLog, ComboState, Gold, MetaState, PerfectTiming, Player,
+    ShopOffer, UnitDefeated, UserPaused,
 };
 
 // ---------------------------------------------------------------------------
@@ -626,7 +626,11 @@ fn track_combo(
 }
 
 /// 击杀掉金币：普通 +3 / 精英 +8 / Boss +25（按 `UnitDefeated` 的显示名判断）。
-fn grant_kill_gold(mut gold: ResMut<Gold>, mut defeated: MessageReader<UnitDefeated>) {
+fn grant_kill_gold(
+    mut gold: ResMut<Gold>,
+    mut meta: ResMut<MetaState>,
+    mut defeated: MessageReader<UnitDefeated>,
+) {
     for event in defeated.read() {
         if !event.hostile {
             continue;
@@ -639,6 +643,9 @@ fn grant_kill_gold(mut gold: ResMut<Gold>, mut defeated: MessageReader<UnitDefea
             3
         };
         gold.0 = gold.0.saturating_add(reward);
+        meta.profile.kills = meta.profile.kills.saturating_add(1);
+        meta.profile.gold_earned = meta.profile.gold_earned.saturating_add(reward);
+        meta.dirty = true;
     }
 }
 /// 本局战斗统计（结算面板用）：伤害/暴击/施法/连击/九命/完美时机。
