@@ -72,23 +72,24 @@ pub fn register_voxel_systems(app: &mut App) -> &mut App {
         .add_systems(Update, (install_loaded_voxels, apply_voxel_damage).chain())
 }
 
-/// 资产 → 世界：所有待安装 handle 都加载完成后一次性 `install` 并清空 `VoxelSource`。
+/// 资产 → 世界：所有待安装 handle 在 `Assets` 里就绪后一次性 `install` 并清空 `VoxelSource`。
 ///
 /// 一次性语义：先 `mem::take` 再 install，所以同一批 handle 不会被装第二遍；
 /// 资产加载失败（永远不 ready）时系统只是每帧空转检查，不 panic、不重复装。
 pub fn install_loaded_voxels(
     mut source: ResMut<VoxelSource>,
     assets: Res<Assets<VoxelAsset>>,
-    asset_server: Res<AssetServer>,
     mut world: ResMut<VoxelWorld>,
 ) {
     if source.handles.is_empty() {
         return;
     }
+    // 只看 `Assets` 里有没有：数据加载的资产加载完成才出现；程序化地图直接 `add` 进
+    // `Assets`，不经过 `AssetServer`（也不能要求它"已加载"）。
     if !source
         .handles
         .iter()
-        .all(|handle| asset_server.is_loaded_with_dependencies(handle))
+        .all(|handle| assets.get(handle).is_some())
     {
         return;
     }

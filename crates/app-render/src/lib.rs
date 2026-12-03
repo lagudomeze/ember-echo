@@ -51,6 +51,7 @@ use content_asset::voxel_path;
 use content_data::loaders::scenario_loader::{ScenarioAsset, scenario_path};
 use spatial::{Footprint, TilePos};
 use voxel::loader::VoxelAsset;
+use voxel::systems::VoxelSource;
 
 use app_visuals::{
     self, FALLBACK_GRAY, HD_FRAME, HD_SCALE, HdAnimKind, IdleAnim, MaterialLook, RenderUnit,
@@ -203,32 +204,39 @@ fn render_terrain(
     time: Res<Time>,
     choice: Res<app_core::MapChoice>,
     scenarios: Res<Assets<ScenarioAsset>>,
+    voxel_source: Option<Res<VoxelSource>>,
     mut cameras: Query<&mut Transform, With<Camera2d>>,
 ) {
     if state.rendered {
         return;
     }
-    // 1) 读场景配置（`data/scenes/{id}.scene.scn.json`）：它决定渲染哪张体素地图。
-    let scenario_handle = match &state.scenario {
-        Some(handle) => handle.clone(),
-        None => {
-            let handle: Handle<ScenarioAsset> = asset_server.load(scenario_path(choice.id()));
-            state.scenario = Some(handle.clone());
-            handle
-        }
-    };
-    let Some(scenario) = scenarios.get(&scenario_handle) else {
-        // 场景配置还没加载完：下一帧再试，不 panic。
+    // 0) 装配层（app-sim）已经把本局体素 handle 放进 `VoxelSource`：数据场景与程序化
+    //    场景都走这条；直接用，避免渲染层自己再猜路径（程序化地图没有文件）。
+    if state.handle.is_none()
+        && let Some(source) = voxel_source.as_deref()
+        && let Some(handle) = source.handles.last()
+    {
+        state.handle = Some(handle.clone());
+    }
+    // 1) 兜底（没有装配层，例如渲染 smoke 测试）：按场景配置加载体素地图。
+    if state.handle.is_none() {
+        let scenario_handle = match &state.scenario {
+            Some(handle) => handle.clone(),
+            None => {
+                let handle: Handle<ScenarioAsset> = asset_server.load(scenario_path(choice.id()));
+                state.scenario = Some(handle.clone());
+                handle
+            }
+        };
+        let Some(scenario) = scenarios.get(&scenario_handle) else {
+            // 场景配置还没加载完：下一帧再试，不 panic。
+            return;
+        };
+        let handle = asset_server.load::<VoxelAsset>(voxel_path(&scenario.voxel));
+        state.handle = Some(handle);
+    }
+    let Some(handle) = state.handle.clone() else {
         return;
-    };
-    // 2) 加载场景里指定的体素地图。
-    let handle = match &state.handle {
-        Some(handle) => handle.clone(),
-        None => {
-            let handle = asset_server.load::<VoxelAsset>(voxel_path(&scenario.voxel));
-            state.handle = Some(handle.clone());
-            handle
-        }
     };
     let Some(asset) = voxel_assets.get(&handle) else {
         // 资产还没加载完 / 加载失败：下一帧再试，不 panic。
