@@ -130,6 +130,27 @@ pub struct ObjectAsset {
 // loader
 // ---------------------------------------------------------------------------
 
+impl ObjectAsset {
+    /// 是否武器（表现/装备层用布尔接口，避免跨 crate match 领域 enum）。
+    pub fn is_weapon(&self) -> bool {
+        matches!(self.kind, ObjectKind::Weapon)
+    }
+
+    /// 是否护甲。
+    pub fn is_armor(&self) -> bool {
+        matches!(self.kind, ObjectKind::Armor)
+    }
+
+    /// 是否饰品。
+    pub fn is_accessory(&self) -> bool {
+        matches!(self.kind, ObjectKind::Accessory)
+    }
+
+    /// 是否可装备（武器/护甲/饰品）。
+    pub fn is_equipment(&self) -> bool {
+        self.is_weapon() || self.is_armor() || self.is_accessory()
+    }
+}
 /// `data/objects/{id}.object.scn.json` 的 loader（复合扩展名精确匹配）。
 /// `meta` 里的字段。
 #[derive(Debug, Default, Deserialize)]

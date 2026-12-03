@@ -26,10 +26,12 @@ use combat_rules::combat::cast::CastState;
 use combat_rules::combat::surface::Surface;
 use combat_rules::combat::systems::ApplyEffect;
 use combat_rules::combat::talent_instance::{TalentLevel, TalentLevelUp, TalentList};
+use combat_rules::components::Loadout;
 use combat_rules::effects::Effects;
 use content_asset::{npc_path, voxel_path};
 use content_data::loaders::damage_loader;
 use content_data::loaders::effect_loader::EffectAsset;
+use content_data::loaders::object_loader::ObjectAsset;
 use content_data::loaders::scenario_loader::{ScenarioAsset, SpawnSpec, WaveSpec, scenario_path};
 use content_data::loaders::surface_loader::SurfaceAsset;
 use resource::{Current, PoolView};
@@ -47,8 +49,8 @@ use app_core::display::{display_name, display_talent};
 use app_core::{
     ArenaState, Boss, BossPhase, CombatLog, Difficulty, Elite, EliteAffix, EventKind, EventOffer,
     Gold, MapChoice, MetaProfile, MetaShopItem, MetaShopOffer, MetaState, Player, RewardOffer,
-    RewardOption, RunPlan, RunSave, ShopItem, ShopOffer, act_enemy_power_stacks, elite_affix_for,
-    event_for, meta_bonuses,
+    RewardOption, RunPlan, RunSave, ShopItem, ShopOffer, UnitDefeated, act_enemy_power_stacks,
+    elite_affix_for, event_for, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -85,6 +87,8 @@ pub struct ArenaAssets {
     pub reward_inheritance: Handle<EffectAsset>,
     /// Boss 阶段增益效果句柄（二阶段怒吼 rally）。
     pub boss_buff: Handle<EffectAsset>,
+    /// Boss 掉落装备池（按幕序取用）。
+    pub loot_pool: Vec<Handle<ObjectAsset>>,
     /// 当前幕要加载的地图 id（由 `RunPlan` 决定；切换幕时更新）。
     pub map_id: Option<String>,
     /// 当前幕下标（0 起）。
@@ -233,6 +237,7 @@ impl Plugin for ArenaPlugin {
                     boss_phase_system,
                     act_enemy_scaling,
                     apply_elite_affixes,
+                    grant_boss_loot,
                 )
                     .in_set(AppSet::Observe),
             );
@@ -363,6 +368,19 @@ fn install_scenario(
     }
     if assets.boss_buff == Handle::default() {
         assets.boss_buff = asset_server.load(content_asset::effect_path("rally"));
+    }
+    if assets.loot_pool.is_empty() {
+        const LOOT_IDS: [&str; 5] = [
+            "ember_ring",
+            "leather_armor",
+            "iron_helmet",
+            "iron_sword",
+            "ember_heart",
+        ];
+        assets.loot_pool = LOOT_IDS
+            .iter()
+            .map(|id| asset_server.load(content_asset::object_path(id)))
+            .collect();
     }
     // 首次装配：从 RunPlan 取本幕地图 id。
     if assets.map_id.is_none() {
@@ -1714,7 +1732,7 @@ fn despawn_defeated_enemies(
     enemies: DefeatedEnemies,
     footprints: Query<&Footprint>,
     mut log: ResMut<CombatLog>,
-    mut defeated: MessageWriter<app_core::UnitDefeated>,
+    mut defeated: MessageWriter<UnitDefeated>,
 ) {
     for (entity, health, name) in &enemies {
         if !health.is_empty() {
@@ -1724,7 +1742,7 @@ fn despawn_defeated_enemies(
         log.push(app_core::LogKind::Kill, format!("{name} defeated"));
         // despawn 之前广播：渲染层要位置播死亡爆散，HUD 要播"击倒"提示。
         if let Ok(footprint) = footprints.get(entity) {
-            defeated.write(app_core::UnitDefeated {
+            defeated.write(UnitDefeated {
                 unit: entity,
                 pos: footprint.origin,
                 hostile: true,
@@ -1735,6 +1753,49 @@ fn despawn_defeated_enemies(
     }
 }
 
+/// Boss 击杀掉落：按当前幕从装备池取一件，按大类装进玩家对应槽位。
+fn grant_boss_loot(
+    mut defeated: MessageReader<UnitDefeated>,
+    mut players: Query<&mut Loadout, With<Player>>,
+    assets: Res<ArenaAssets>,
+    objects: Res<Assets<ObjectAsset>>,
+    arena: Res<ArenaState>,
+    mut log: ResMut<CombatLog>,
+) {
+    for event in defeated.read() {
+        if event.name != "Ember Warlord" {
+            continue;
+        }
+        if assets.loot_pool.is_empty() {
+            continue;
+        }
+        let index = (arena.act.saturating_sub(1) as usize) % assets.loot_pool.len();
+        let handle = assets.loot_pool[index].clone();
+        let Some(object) = objects.get(&handle) else {
+            log.push(
+                app_core::LogKind::Info,
+                "LOOT: equipment asset not loaded".to_string(),
+            );
+            continue;
+        };
+        let Ok(mut loadout) = players.single_mut() else {
+            continue;
+        };
+        if object.is_weapon() {
+            loadout.weapon = Some(handle.clone());
+        } else if object.is_armor() {
+            loadout.armor = Some(handle.clone());
+        } else if object.is_accessory() {
+            loadout.accessory = Some(handle.clone());
+        } else {
+            continue;
+        }
+        log.push(
+            app_core::LogKind::Kill,
+            format!("LOOT: equipped {}", object.id),
+        );
+    }
+}
 // ---------------------------------------------------------------------------
 // 测试：波次状态机（headless 600 帧打不完 4 只怪，这里直接操控 Health 验证状态迁移）
 // ---------------------------------------------------------------------------
@@ -1904,6 +1965,32 @@ mod tests {
             }
             wait_until_alive(&mut app, &enemies);
             zero_health(&mut app, &enemies);
+            if seen_wave == 6 {
+                // Boss 击杀掉一件装备（第 1 幕 → 装备池第 1 件，饰品槽）。
+                drive_until(&mut app, Duration::from_secs(5), |app| {
+                    let loadout = {
+                        let mut query = app.world_mut().query_filtered::<&Loadout, With<Player>>();
+                        query.iter(app.world()).next().cloned()
+                    };
+                    loadout.is_some_and(|loadout| {
+                        loadout.weapon.is_some()
+                            || loadout.armor.is_some()
+                            || loadout.accessory.is_some()
+                    })
+                });
+                let log_text = app
+                    .world()
+                    .resource::<CombatLog>()
+                    .lines
+                    .iter()
+                    .map(|line| line.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" | ");
+                assert!(
+                    log_text.contains("LOOT:"),
+                    "Boss 击杀应有战利品日志：{log_text}"
+                );
+            }
 
             // 清波后要么弹奖励（选回血），要么直接进入下一波/通关。
             drive_until(&mut app, Duration::from_secs(5), |app| {
