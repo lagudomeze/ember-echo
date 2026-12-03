@@ -50,7 +50,7 @@ use talent::TalentParts;
 use value::Milli;
 
 use app_core::tile_to_world;
-use app_core::{ArenaState, CombatLog, LogKind, Player, RewardOffer, RewardOption};
+use app_core::{ArenaState, CombatLog, LogKind, Player, RewardOffer, RewardOption, UserPaused};
 use app_visuals::VisualAssets;
 
 /// HUD 插件（窗口版 App 才挂；headless 不加载 UI）。
@@ -90,7 +90,8 @@ impl Plugin for HudPlugin {
             )
             .add_systems(Update, update_skill_reaction_highlight)
             .add_systems(Update, update_onboarding)
-            .add_systems(Update, update_reward_panel);
+            .add_systems(Update, update_reward_panel)
+            .add_systems(Update, update_pause_overlay);
     }
 }
 
@@ -180,6 +181,10 @@ struct HudOnboardingRoot;
 /// 引导文本（淡出用）。
 #[derive(Component)]
 struct HudOnboardingText;
+
+/// 玩家手动暂停覆盖层（Esc，默认隐藏）。
+#[derive(Component)]
+struct HudPauseRoot;
 
 /// 清波奖励面板（默认隐藏）。
 #[derive(Component)]
@@ -337,6 +342,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_skill_tooltip(root);
             spawn_onboarding(root);
             spawn_reward_panel(root);
+            spawn_pause_overlay(root);
             spawn_cast_bar(root);
             spawn_reaction_prompt(root);
             spawn_combat_log(root);
@@ -733,6 +739,63 @@ fn update_onboarding(
     }
     for mut color in &mut texts {
         color.0 = color.0.with_alpha(alpha * 0.95);
+    }
+}
+/// 屏幕中央：玩家手动暂停覆盖层（`PAUSED`，Esc 恢复）。
+fn spawn_pause_overlay(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(36.0),
+            width: Val::Percent(100.0),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(6.0),
+            display: Display::None,
+            ..default()
+        },
+        HudPauseRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(4.0),
+                padding: UiRect::axes(Val::Px(26.0), Val::Px(10.0)),
+                border: UiRect::all(Val::Px(2.0)),
+                ..default()
+            },
+            BackgroundColor(HUD_PANEL),
+            BorderColor::all(GOLD),
+        ))
+        .with_children(|panel| {
+            panel.spawn(label(46.0, GOLD, "PAUSED"));
+            panel.spawn(label(15.0, WHITE, "ESC  RESUME"));
+            panel.spawn(label(
+                13.0,
+                Color::srgba(0.82, 0.82, 0.78, 0.85),
+                "WASD MOVE   1-9/0 Q E R T Y SKILLS   TAB LOCK   SPACE REACT",
+            ));
+        });
+    });
+}
+
+/// 玩家手动暂停 → 显示 `PAUSED` 覆盖层（顿帧/决策暂停不显示，避免闪烁）。
+fn update_pause_overlay(
+    paused: Option<Res<UserPaused>>,
+    mut roots: Query<&mut Node, With<HudPauseRoot>>,
+) {
+    let visible = paused.as_deref().is_some_and(|paused| paused.0);
+    for mut root in &mut roots {
+        let display = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if root.display != display {
+            root.display = display;
+        }
     }
 }
 /// 奖励选项文案：回血（纯函数）。

@@ -24,7 +24,7 @@ use crate::flow::PauseReasons;
 use crate::move_action::{expire_move_actions, spawn_move_actions};
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, BattleStats, CombatLog, ComboState, PerfectTiming, Player, UnitDefeated,
+    ArenaState, BattleStats, CombatLog, ComboState, PerfectTiming, Player, UnitDefeated, UserPaused,
 };
 
 // ---------------------------------------------------------------------------
@@ -126,6 +126,7 @@ impl Plugin for GameplayPlugin {
         app.init_resource::<Selection>()
             .init_resource::<ComboState>()
             .init_resource::<BattleStats>()
+            .init_resource::<UserPaused>()
             .add_message::<UnitDefeated>()
             .add_message::<combat_rules::combat::lethal_save::LethalSaved>()
             .add_message::<MoveRequest>()
@@ -331,6 +332,7 @@ fn player_cast_intent_system(
 )]
 pub(crate) fn collect_pause_reasons(
     mut reasons: ResMut<PauseReasons>,
+    mut user_paused: ResMut<UserPaused>,
     mut toggles: MessageReader<TogglePause>,
     mut react_intents: MessageReader<PlayerReactIntent>,
     players: Query<Entity, With<Player>>,
@@ -342,6 +344,8 @@ pub(crate) fn collect_pause_reasons(
     for _ in toggles.read() {
         reasons.user = !reasons.user;
     }
+    // HUD 只读镜像：玩家手动暂停（区别于顿帧/决策暂停）。
+    user_paused.0 = reasons.user;
 
     let Ok(actor) = players.single() else {
         reasons.threat = false;

@@ -1066,4 +1066,22 @@ mod tests {
             })
         });
     }
+
+    #[test]
+    fn toggle_pause_updates_user_paused_mirror() {
+        let mut app = test_app();
+        app.update();
+        app.world_mut().write_message(crate::gameplay::TogglePause);
+        app.update();
+        assert!(
+            app.world().resource::<app_core::UserPaused>().0,
+            "Esc 暂停后 HUD 镜像应为 true"
+        );
+        app.world_mut().write_message(crate::gameplay::TogglePause);
+        app.update();
+        assert!(
+            !app.world().resource::<app_core::UserPaused>().0,
+            "再按 Esc 恢复后 HUD 镜像应为 false"
+        );
+    }
 }
