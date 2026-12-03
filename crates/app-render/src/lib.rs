@@ -1658,6 +1658,22 @@ mod tests {
             "森林空地应渲染出 >=384 个 sprite（含 PixelForge 树/岩素材）"
         );
 
+        // HD 素材就绪后玩家表现实体应原地升级为 Hd 级（不是停在兜底 token）。
+        {
+            let world = app.world_mut();
+            let mut visuals = world.query::<&UnitVisual>();
+            let levels: Vec<UnitArtLevel> = visuals
+                .iter(world)
+                .filter(|visual| visual.kind == UnitVisualKind::Body)
+                .map(|visual| visual.level)
+                .collect();
+            assert_eq!(
+                levels,
+                vec![UnitArtLevel::Hd],
+                "玩家 body 应升级为 HD 角色（实际 {levels:?}）"
+            );
+        }
+
         // ---- PixelForge 真素材全部加载，尺寸与 manifest 一致 ----
         {
             let visuals = app.world().resource::<VisualAssets>();

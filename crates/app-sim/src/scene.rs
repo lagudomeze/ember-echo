@@ -616,14 +616,16 @@ fn act_enemy_scaling(
     arena: Res<ArenaState>,
     difficulty: Res<Difficulty>,
     assets: Res<ArenaAssets>,
+    effect_assets: Res<Assets<EffectAsset>>,
     mut effects: MessageWriter<ApplyEffect>,
-    added: Query<Entity, (With<Enemy>, Added<Enemy>)>,
+    mut commands: Commands,
+    pending: Query<Entity, (With<Enemy>, Without<ActScaled>)>,
 ) {
     let stacks = act_enemy_power_stacks(arena.act).saturating_add(difficulty.enemy_stacks_bonus());
-    if stacks == 0 || assets.reward_empower == Handle::default() {
+    if stacks == 0 || effect_assets.get(&assets.reward_empower).is_none() {
         return;
     }
-    for enemy in &added {
+    for enemy in &pending {
         effects.write(ApplyEffect {
             target: enemy,
             effect: assets.reward_empower.clone(),
@@ -631,22 +633,29 @@ fn act_enemy_scaling(
             power: value::Milli::from_int(500),
             kind: damage_loader::PowerKind::Spell,
         });
+        commands.entity(enemy).insert(ActScaled);
     }
 }
 /// 精英词缀：新生成的精英按实体种子获得一个增益（确定性，回放一致）。
 fn apply_elite_affixes(
     assets: Res<ArenaAssets>,
+    effect_assets: Res<Assets<EffectAsset>>,
     mut effects: MessageWriter<ApplyEffect>,
-    added: Query<(Entity, &Name), (With<Elite>, Added<Elite>)>,
+    mut commands: Commands,
+    pending: Query<(Entity, &Name), (With<Elite>, Without<Affixed>)>,
     mut log: ResMut<CombatLog>,
 ) {
-    for (entity, name) in &added {
+    for (entity, name) in &pending {
         let seed = entity.to_bits() as u32;
         let affix = elite_affix_for(seed);
         let effect = match affix {
             EliteAffix::Empowered => assets.reward_empower.clone(),
             EliteAffix::Rallying => assets.boss_buff.clone(),
         };
+        if effect_assets.get(&effect).is_none() {
+            continue;
+        }
+        commands.entity(entity).insert(Affixed);
         effects.write(ApplyEffect {
             target: entity,
             effect,
@@ -664,6 +673,14 @@ fn apply_elite_affixes(
         );
     }
 }
+/// 已应用幕数缩放的敌人（避免 `Added<Enemy>` 因资产未就绪而漏标）。
+#[derive(Component)]
+struct ActScaled;
+
+/// 已应用精英词缀的敌人。
+#[derive(Component)]
+struct Affixed;
+
 /// Boss 阶段机制：血量跌破 66% / 33% 时触发一次（召唤援军 / 狂暴）。
 fn boss_phase_system(
     mut commands: Commands,
@@ -833,12 +850,7 @@ fn spawn_arena(
     state.act_count = plan.acts.len() as u32;
     tracker.wave_started_at = Some(time.elapsed_secs());
     state.wave = 1;
-    let bounds = format!("({},{})-({},{})", min.x, min.y, max.x, max.y);
-    let name = scenario_display_name(&scenario);
-    log.push(
-        app_core::LogKind::System,
-        format!("Scene ready: {name}, bounds {bounds}"),
-    );
+
     if let Some(wave) = scenario.wave(0)
         && !wave.log.is_empty()
     {
@@ -1143,13 +1155,6 @@ fn load_meta_profile(
     match std::fs::read_to_string(&path.0) {
         Ok(text) => match serde_json::from_str::<MetaProfile>(&text) {
             Ok(profile) => {
-                log.push(
-                    app_core::LogKind::System,
-                    format!(
-                        "META: runs {} / cleared {} / kills {}",
-                        profile.runs_started, profile.runs_cleared, profile.kills
-                    ),
-                );
                 meta.profile = profile;
             }
             Err(error) => {
@@ -1207,13 +1212,6 @@ fn apply_meta_start(
                 format!("META: save failed: {error}"),
             );
         }
-        log.push(
-            app_core::LogKind::System,
-            format!(
-                "META: run #{} — +{} gold, inheritance +{}",
-                meta.profile.runs_started, bonuses.start_gold, bonuses.inheritance
-            ),
-        );
     }
     // ② 余烬传承：等资产与玩家 `Effects` 组件就绪后补写 ApplyEffect（避免丢消息）。
     if meta.inheritance_pending == 0 || effect_assets.get(&assets.reward_inheritance).is_none() {
@@ -1711,7 +1709,6 @@ fn check_scene_ready(
     players: Query<(PoolView<Health>, &TalentList), With<Player>>,
     talents: Query<TalentParts>,
     mut ready: ResMut<SceneReady>,
-    mut log: ResMut<CombatLog>,
 ) {
     if ready.ready || !assets.player_spawned || world.is_empty() {
         return;
@@ -1725,7 +1722,6 @@ fn check_scene_ready(
     });
     if player_loaded {
         ready.ready = true;
-        log.push(app_core::LogKind::System, "Character and talents loaded");
     }
 }
 
@@ -2075,7 +2071,7 @@ mod tests {
         };
         assert_eq!(
             player_tile,
-            TilePos::new(6, 12),
+            TilePos::new(9, 10),
             "玩家应生成在岛图场景配置的出生格"
         );
         assert_eq!(

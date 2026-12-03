@@ -364,6 +364,11 @@
 - [x] **装备 HUD + 价格回归锁**：右上角 `GEAR 武器/护甲/饰品` 实时显示；
       `economy_prices_are_locked` 锁定商店三件价格/门槛与 meta 商店三件价格；
       窗口版在 Vulkan 上启动冒烟通过（25s 无 panic）
+- [x] **窗口版视觉验证/修整**：新增 `--screenshot` 自检模式（等 300 帧截屏后退出）；
+      截图核对并修复：左侧状态列不再与右上战斗日志重叠、永久 buff 显示 `PERMANENT`、
+      玩家出生点移到场地中央（原出生点被底部树墙遮挡）、HD 立绘缩放 0.5→0.7、
+      移除左下常驻操作说明（并入暂停覆盖层）、清掉场景/ meta 开发日志噪声；
+      幕数缩放/精英词缀改为"资产未就绪则重试"（去掉对 `Added` 时序的依赖）
 - [ ] 后续：正式美术音频素材 / 平衡与本地化（M4/M5 范围）
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
@@ -478,6 +483,7 @@
 | 2026-12-03 | **Boss 战利品**：按幕掉落装备并自动装备 + 装备 helper；434 tests 全绿 |
 | 2026-12-03 | **治疗药水**：商店购买/库存/F 键饮用 + HUD 计数；435 tests 全绿 |
 | 2026-12-03 | **装备 HUD + 价格锁**：GEAR 行、经济回归测试；437 tests 全绿 |
+| 2026-12-03 | **窗口截图验证**：--screenshot 自检 + HUD 布局/HD 立绘/出生点修整；437 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |
