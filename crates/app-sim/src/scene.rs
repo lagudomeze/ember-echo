@@ -209,17 +209,16 @@ fn install_generated_scene(
         let index = ((walkable.len().saturating_sub(1)) as f32 * fraction) as usize;
         walkable[index.min(walkable.len().saturating_sub(1))]
     };
-    let wolf_a = pick(0.55);
-    let wolf_b = pick(0.68);
-    let archer = pick(0.85);
-    let guard = pick(0.97);
     let at = |pos: TilePos| [pos.x, pos.y];
+    let spawn = |npc: &str, fraction: f32| SpawnSpec {
+        npc: npc.to_string(),
+        at: at(pick(fraction)),
+    };
 
-    // 岸边水洼：贴着液体格的可走格自动铺「water」地表，让程序化地形带上元素玩法
-    // （电击命中水洼 → 带电地表 + 濡湿）。上限 16 处，避免满屏覆盖层。
+    // 岸边水洼：贴着液体格的可走格自动铺「water」地表（上限 16 处），
+    // 让程序化地形带上元素玩法（电击命中水洼 → 带电地表 + 濡湿）。
     let water = arena.water_tiles.iter().copied().collect::<HashSet<_>>();
-    let puddles = arena
-        .walkable
+    let puddles = walkable
         .iter()
         .copied()
         .filter(|pos| {
@@ -236,11 +235,11 @@ fn install_generated_scene(
             pos,
         });
     }
-
     let handle = voxel_assets.add(arena.asset);
     voxel_source.handles.push(handle.clone());
     assets.voxel = Some(handle);
 
+    // 5 波递增难度：狼群 → 弓手/盾卫 → 混合，最后一波 4 个敌人。
     let scenario = ScenarioAsset {
         id: format!("gen:{seed}"),
         name: format!("Procedural {} (seed {seed})", style.label()),
@@ -251,29 +250,36 @@ fn install_generated_scene(
         },
         waves: vec![
             WaveSpec {
-                log: "Wave 1: something stirs in the cave".to_string(),
+                log: "Wave 1: 2 wolves enter the dark".to_string(),
+                enemies: vec![spawn("wolf", 0.50), spawn("wolf", 0.62)],
+            },
+            WaveSpec {
+                log: "Wave 2: Goblin Archer and Shield Guard emerge".to_string(),
+                enemies: vec![spawn("goblin_archer", 0.72), spawn("shield_guard", 0.85)],
+            },
+            WaveSpec {
+                log: "Wave 3: the pack circles — 3 wolves".to_string(),
                 enemies: vec![
-                    SpawnSpec {
-                        npc: "wolf".to_string(),
-                        at: at(wolf_a),
-                    },
-                    SpawnSpec {
-                        npc: "wolf".to_string(),
-                        at: at(wolf_b),
-                    },
+                    spawn("wolf", 0.90),
+                    spawn("wolf", 0.95),
+                    spawn("wolf", 0.99),
                 ],
             },
             WaveSpec {
-                log: "Wave 2: Goblin Archer and Shield Guard emerge from the dark".to_string(),
+                log: "Wave 4: two archers pin you down".to_string(),
                 enemies: vec![
-                    SpawnSpec {
-                        npc: "goblin_archer".to_string(),
-                        at: at(archer),
-                    },
-                    SpawnSpec {
-                        npc: "shield_guard".to_string(),
-                        at: at(guard),
-                    },
+                    spawn("goblin_archer", 0.55),
+                    spawn("goblin_archer", 0.80),
+                    spawn("shield_guard", 0.93),
+                ],
+            },
+            WaveSpec {
+                log: "Wave 5: final guard — hold the line".to_string(),
+                enemies: vec![
+                    spawn("shield_guard", 0.60),
+                    spawn("goblin_archer", 0.75),
+                    spawn("wolf", 0.88),
+                    spawn("wolf", 0.97),
                 ],
             },
         ],
@@ -725,42 +731,56 @@ mod tests {
     }
 
     #[test]
-    fn waves_advance_to_wave2_and_clear() {
+    fn waves_advance_through_all_five_and_clear() {
         let mut app = test_app();
         drive_until(&mut app, Duration::from_secs(10), |app| {
             app.world().resource::<SceneReady>().ready
         });
+        assert_eq!(app.world().resource::<ArenaState>().total_waves, 5);
 
-        // 第 1 波数量来自场景数据（森林：2 只狼）。
-        let wave1 = enemy_entities(&mut app);
-        assert_eq!(wave1.len(), 2, "第 1 波应生成 2 只狼");
-        wait_until_alive(&mut app, &wave1);
-        zero_health(&mut app, &wave1);
-        // 清波会先弹出奖励：替玩家选回血，再等下一波。
-        drive_until(&mut app, Duration::from_secs(5), |app| {
-            app.world().resource::<RewardOffer>().is_active()
-        });
-        app.world_mut()
-            .write_message(RewardChoiceRequest { option: 0 });
+        let mut seen_wave = 1u32;
+        let mut guard = 0;
+        loop {
+            guard += 1;
+            assert!(guard < 32, "波次推进循环失控");
+            let enemies = enemy_entities(&mut app);
+            assert!(!enemies.is_empty(), "第 {seen_wave} 波应有敌人");
+            wait_until_alive(&mut app, &enemies);
+            zero_health(&mut app, &enemies);
 
-        drive_until(&mut app, Duration::from_secs(5), |app| {
-            app.world().resource::<ArenaState>().wave == 2
-        });
-        let wave2 = enemy_entities(&mut app);
-        assert_eq!(wave2.len(), 2, "第 2 波应生成哥布林弓手 + 盾卫");
+            // 清波后要么弹奖励（选回血），要么直接进入下一波/通关。
+            drive_until(&mut app, Duration::from_secs(5), |app| {
+                app.world().resource::<RewardOffer>().is_active()
+                    || app.world().resource::<ArenaState>().cleared
+                    || app.world().resource::<ArenaState>().wave > seen_wave
+            });
+            if app.world().resource::<RewardOffer>().is_active() {
+                app.world_mut()
+                    .write_message(RewardChoiceRequest { option: 0 });
+                drive_until(&mut app, Duration::from_secs(5), |app| {
+                    !app.world().resource::<RewardOffer>().is_active()
+                });
+            }
+            if app.world().resource::<ArenaState>().cleared {
+                break;
+            }
+            drive_until(&mut app, Duration::from_secs(5), |app| {
+                app.world().resource::<ArenaState>().wave > seen_wave
+            });
+            seen_wave = app.world().resource::<ArenaState>().wave;
+            assert!(seen_wave <= 5, "波次不应超过总波数（实际 {seen_wave}）");
+        }
 
-        wait_until_alive(&mut app, &wave2);
-        zero_health(&mut app, &wave2);
-        drive_until(&mut app, Duration::from_secs(5), |app| {
-            app.world().resource::<ArenaState>().cleared
-        });
+        assert!(
+            app.world().resource::<ArenaState>().cleared,
+            "五波清空应通关"
+        );
         assert!(
             enemy_entities(&mut app).is_empty(),
-            "清空后敌人应已 despawn"
+            "通关后敌人应已 despawn"
         );
         assert!(!app.world().resource::<ArenaState>().failed);
     }
-
     #[test]
     fn player_death_marks_failed() {
         let mut app = test_app();
