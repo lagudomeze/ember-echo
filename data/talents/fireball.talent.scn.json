@@ -63,6 +63,15 @@
       ]
     },
     {
+      "execution": {
+        "kind": "sequence",
+        "nodes": [
+          { "kind": "damage" },
+          { "kind": "apply", "effect": "burning", "stacks": 2 }
+        ]
+      }
+    },
+    {
       "levels": {
         "max_level": 5,
         "damage_curve": [

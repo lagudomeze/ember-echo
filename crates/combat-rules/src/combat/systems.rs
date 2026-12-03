@@ -52,6 +52,7 @@ use crate::combat::talent_instance::{
 use crate::components::{CombatStats, DamageReduction, Faction, Penetrations, Resistances};
 use crate::components::{RegenKind, ResourceRegen};
 use crate::effects::{EffectInstance, EffectOf, Effects, Frozen};
+use crate::skill::execution::{ExecutionContext, execute_root, hp_percent};
 use combat::{DerivedView, Health, Mana, Stamina};
 use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content_data::loaders::effect_loader::EffectAsset;
@@ -559,6 +560,27 @@ pub fn talent_effect_system(
 
         // 自施法（战吼/护盾类）：效果只施加给施法者自己，不参与命中/伤害结算。
         if parts.targeting_spec().mode == Targeting::SelfCast {
+            // 执行树（S4）：自施法只结算树，不落伤害（Damage 叶子 hit_damage=0 自动跳过）。
+            if let Some(tree) = parts.execution() {
+                let self_hp = targets.get(event.actor).map_or(1.0, |(_, health, _)| {
+                    hp_percent(health.current().to_int(), health.max().to_int())
+                });
+                let ctx = ExecutionContext {
+                    target: event.actor,
+                    hit_damage: Milli::ZERO,
+                    damage_type: parts.damage_type().cloned(),
+                    is_attack: false,
+                    ignores_cover: true,
+                    power: attack_power,
+                    save_kind,
+                    target_hp_percent: self_hp,
+                    self_hp_percent: self_hp,
+                };
+                for effect in execute_root(tree, &ctx) {
+                    effects.write(effect);
+                }
+                continue;
+            }
             for apply in parts.applies() {
                 effects.write(crate::skill::Effect::ApplyStatus(
                     crate::skill::StatusApply {
@@ -658,6 +680,30 @@ pub fn talent_effect_system(
         );
         for (target, factor) in hits {
             let amount = scale_amount(base, factor);
+            // 执行树（S4）：树存在时由它解释伤害/施加（`applies` 视为旧字段不再重复结算）。
+            if let Some(tree) = parts.execution() {
+                let target_hp = targets.get(target).map_or(1.0, |(_, health, _)| {
+                    hp_percent(health.current().to_int(), health.max().to_int())
+                });
+                let self_hp = targets.get(event.actor).map_or(1.0, |(_, health, _)| {
+                    hp_percent(health.current().to_int(), health.max().to_int())
+                });
+                let ctx = ExecutionContext {
+                    target,
+                    hit_damage: amount,
+                    damage_type: parts.damage_type().cloned(),
+                    is_attack: true,
+                    ignores_cover: false,
+                    power: attack_power,
+                    save_kind,
+                    target_hp_percent: target_hp,
+                    self_hp_percent: self_hp,
+                };
+                for effect in execute_root(tree, &ctx) {
+                    effects.write(effect);
+                }
+                continue;
+            }
             if amount > Milli::ZERO {
                 effects.write(crate::skill::Effect::Damage(crate::skill::DamageEffect {
                     source: Some(event.actor),

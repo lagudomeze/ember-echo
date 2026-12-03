@@ -38,8 +38,8 @@ use recompute::Final;
 use resource::{Current, Max};
 use spatial::TilePos;
 use talent::{
-    TalentApplies, TalentDamage, TalentId, TalentKind, TalentKindComp, TalentLevelsComp,
-    TalentReact, TalentVariants,
+    ExecutionNode, TalentApplies, TalentDamage, TalentExecution, TalentId, TalentKind,
+    TalentKindComp, TalentLevelsComp, TalentReact, TalentVariants,
 };
 use value::Milli;
 use voxel::loader::{VoxelAsset, VoxelLoader, VoxelMaterialClass};
@@ -248,6 +248,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
 
     let execution = talent_entity(&mut app, "execution_ember");
     let fireball = talent_entity(&mut app, "fireball");
+    let spark = talent_entity(&mut app, "spark");
     let block = talent_entity(&mut app, "block");
 
     let world = app.world();
@@ -309,10 +310,35 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         effect_assets.get(&applies.0[0].effect).is_some(),
         "火球的 applied effect 应解析到 EffectAsset"
     );
+    // S4：执行树（火球 = damage + apply burning 2，与旧字段等价但由树解释）。
+    let fireball_execution = world
+        .get::<TalentExecution>(fireball)
+        .expect("fireball 执行树");
+    match &fireball_execution.0 {
+        ExecutionNode::Sequence(nodes) => {
+            assert_eq!(nodes.len(), 2);
+            assert!(matches!(nodes[0], ExecutionNode::Damage));
+            assert!(
+                matches!(nodes[1], ExecutionNode::ApplyStatus { stacks: 2, .. }),
+                "火球执行树应施加 2 层燃烧"
+            );
+            if let ExecutionNode::ApplyStatus { effect, .. } = &nodes[1] {
+                assert!(effect_assets.get(effect).is_some());
+            }
+        }
+        other => panic!("火球执行树应为 Sequence，实际 {other:?}"),
+    }
     let fire = damage_assets
         .get(fireball_damage.damage_type.as_ref().unwrap())
         .expect("fire damage type");
     assert_eq!(fire.id, "fire");
+
+    // S4：条件执行树（火花：目标低血时燃烧层数 2，否则 1）。
+    let spark_execution = world.get::<TalentExecution>(spark).expect("spark 执行树");
+    assert!(
+        matches!(&spark_execution.0, ExecutionNode::Sequence(nodes) if nodes.iter().any(|node| matches!(node, ExecutionNode::Conditional { .. }))),
+        "火花执行树应包含条件分支"
+    );
 
     let block_kind = world.get::<TalentKindComp>(block).expect("block 的 kind");
     assert_eq!(block_kind.0, TalentKind::Reaction);

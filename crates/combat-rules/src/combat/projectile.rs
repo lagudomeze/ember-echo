@@ -15,6 +15,7 @@ use value::{Factor, Milli};
 use crate::combat::systems::scale_amount;
 use crate::combat::talent_instance::TalentLevel;
 use crate::components::Faction;
+use crate::skill::execution::{ExecutionContext, execute_root, hp_percent};
 use combat::{DerivedView, Health};
 use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content_data::loaders::variant_loader::VariantAsset;
@@ -176,6 +177,32 @@ pub fn projectile_system(
         for (target, factor) in hits {
             let base = parts.damage_with_levels(projectile.caster_level, talent_level);
             let amount = scale_amount(base, damage_mult * factor);
+            // 执行树（S4）：树存在时由它解释伤害/施加（旧 `applies` 不再重复结算）。
+            if let Some(tree) = parts.execution() {
+                let target_hp = targets.get(target).map_or(1.0, |(_, _, health, _)| {
+                    hp_percent(health.current().to_int(), health.max().to_int())
+                });
+                let self_hp = targets
+                    .get(projectile.source)
+                    .map_or(1.0, |(_, _, health, _)| {
+                        hp_percent(health.current().to_int(), health.max().to_int())
+                    });
+                let ctx = ExecutionContext {
+                    target,
+                    hit_damage: amount,
+                    damage_type: parts.damage_type().cloned(),
+                    is_attack: true,
+                    ignores_cover: false,
+                    power,
+                    save_kind,
+                    target_hp_percent: target_hp,
+                    self_hp_percent: self_hp,
+                };
+                for effect in execute_root(tree, &ctx) {
+                    effects.write(effect);
+                }
+                continue;
+            }
             if amount > Milli::ZERO {
                 effects.write(crate::skill::Effect::Damage(crate::skill::DamageEffect {
                     source: Some(projectile.source),
