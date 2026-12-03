@@ -51,8 +51,8 @@ use value::Milli;
 
 use app_core::tile_to_world;
 use app_core::{
-    ArenaState, Boss, CombatLog, Gold, LogKind, MetaState, Player, RewardOffer, RewardOption,
-    ShopItem, ShopOffer, UserPaused,
+    ArenaState, Boss, CombatLog, Gold, LogKind, MetaShopItem, MetaShopOffer, MetaState, Player,
+    RewardOffer, RewardOption, ShopItem, ShopOffer, UserPaused,
 };
 use app_visuals::VisualAssets;
 
@@ -98,7 +98,12 @@ impl Plugin for HudPlugin {
             .add_systems(Update, update_boss_bar)
             .add_systems(
                 Update,
-                (update_shop_panel, update_gold_text, update_meta_text),
+                (
+                    update_shop_panel,
+                    update_gold_text,
+                    update_meta_text,
+                    update_meta_shop_panel,
+                ),
             );
     }
 }
@@ -212,6 +217,16 @@ struct HudGoldText;
 /// 跨局 meta 进度（右上，金币下方）。
 #[derive(Component)]
 struct HudMetaText;
+
+/// 幕间 meta 商店（默认隐藏）。
+#[derive(Component)]
+struct HudMetaShopRoot;
+
+#[derive(Component)]
+struct HudMetaShopTitle;
+
+#[derive(Component, Debug, Clone, Copy)]
+struct HudMetaShopLine(usize);
 
 /// Boss 血条（顶部中央；无 Boss 时隐藏）。
 #[derive(Component)]
@@ -383,6 +398,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_shop_panel(root);
             spawn_gold_counter(root);
             spawn_meta_counter(root);
+            spawn_meta_shop_panel(root);
             spawn_cast_bar(root);
             spawn_reaction_prompt(root);
             spawn_combat_log(root);
@@ -843,8 +859,12 @@ fn update_pause_overlay(
 /// 跨局 meta 文案（纯函数）：`RUNS 3  CLEARS 1  BEST A2-W6`。
 pub fn meta_line(profile: &app_core::MetaProfile) -> String {
     format!(
-        "RUNS {}  CLEARS {}  BEST A{}-W{}",
-        profile.runs_started, profile.runs_cleared, profile.best_act, profile.best_wave
+        "RUNS {}  CLEARS {}  EMBERS {}  BEST A{}-W{}",
+        profile.runs_started,
+        profile.runs_cleared,
+        profile.embers,
+        profile.best_act,
+        profile.best_wave
     )
 }
 
@@ -871,6 +891,95 @@ fn update_meta_text(meta: Option<Res<MetaState>>, mut texts: Query<&mut Text, Wi
         .map(|meta| meta_line(&meta.profile))
         .unwrap_or_default();
     for mut text in &mut texts {
+        set_text(&mut text, &value);
+    }
+}
+/// meta 商店条目文案（纯函数）：`1  EMBER HEART  +1 inheritance   (40 E)`。
+pub fn meta_shop_line(index: usize, item: MetaShopItem) -> String {
+    match item {
+        MetaShopItem::EmberHeart { cost } => {
+            format!("{}  EMBER HEART  +1 inheritance   ({cost} E)", index + 1)
+        }
+        MetaShopItem::WarChest { cost } => {
+            format!("{}  WAR CHEST  +5 start gold   ({cost} E)", index + 1)
+        }
+        MetaShopItem::Vigor { cost } => {
+            format!("{}  VIGOR SIGIL  +10 act heal   ({cost} E)", index + 1)
+        }
+    }
+}
+
+/// 屏幕中央：幕间 meta 商店面板（默认隐藏）。
+fn spawn_meta_shop_panel(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(32.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            display: Display::None,
+            ..default()
+        },
+        HudMetaShopRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(3.0),
+                padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)),
+                border: UiRect::all(Val::Px(2.0)),
+                ..default()
+            },
+            BackgroundColor(HUD_PANEL),
+            BorderColor::all(Color::srgb(0.85, 0.55, 0.95)),
+        ))
+        .with_children(|panel| {
+            panel.spawn((label(17.0, GOLD, ""), HudMetaShopTitle));
+            panel.spawn((label(15.0, WHITE, ""), HudMetaShopLine(0)));
+            panel.spawn((label(15.0, WHITE, ""), HudMetaShopLine(1)));
+            panel.spawn((label(15.0, WHITE, ""), HudMetaShopLine(2)));
+            panel.spawn(label(
+                12.0,
+                Color::srgba(0.82, 0.82, 0.78, 0.82),
+                "1-3 BUY    SPACE CONTINUE",
+            ));
+        });
+    });
+}
+
+/// meta 商店面板刷新。
+fn update_meta_shop_panel(
+    shop: Option<Res<MetaShopOffer>>,
+    meta: Option<Res<MetaState>>,
+    mut roots: Query<&mut Node, With<HudMetaShopRoot>>,
+    mut titles: Query<&mut Text, (With<HudMetaShopTitle>, Without<HudMetaShopLine>)>,
+    mut lines: Query<(&HudMetaShopLine, &mut Text), Without<HudMetaShopTitle>>,
+) {
+    let active = shop.as_deref().is_some_and(|shop| shop.is_active());
+    for mut root in &mut roots {
+        let display = if active { Display::Flex } else { Display::None };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    if !active {
+        return;
+    }
+    let Some(shop) = shop.as_deref() else {
+        return;
+    };
+    let embers = meta.as_deref().map_or(0, |meta| meta.profile.embers);
+    let title = format!("META SHOP — EMBERS {embers}");
+    for mut text in &mut titles {
+        set_text(&mut text, &title);
+    }
+    for (line, mut text) in &mut lines {
+        let value = shop
+            .items
+            .get(line.0)
+            .map_or_else(String::new, |item| meta_shop_line(line.0, *item));
         set_text(&mut text, &value);
     }
 }
@@ -3435,8 +3544,21 @@ mod tests {
             gold_earned: 40,
             best_act: 2,
             best_wave: 6,
+            embers: 0,
+            upgrades: Vec::new(),
         };
-        assert_eq!(meta_line(&profile), "RUNS 3  CLEARS 1  BEST A2-W6");
+        assert_eq!(
+            meta_line(&profile),
+            "RUNS 3  CLEARS 1  EMBERS 0  BEST A2-W6"
+        );
+        assert_eq!(
+            meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),
+            "1  EMBER HEART  +1 inheritance   (40 E)"
+        );
+        assert_eq!(
+            meta_shop_line(1, MetaShopItem::Vigor { cost: 45 }),
+            "2  VIGOR SIGIL  +10 act heal   (45 E)"
+        );
     }
 
     #[test]

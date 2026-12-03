@@ -83,6 +83,12 @@ pub struct ShopChoice {
     pub buy: Option<usize>,
 }
 
+/// 玩家在幕间 meta 商店的操作：`buy: Some(i)` 购买第 i 件；`None` = 跳过进入下一幕。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct MetaShopChoice {
+    pub buy: Option<usize>,
+}
+
 /// 请求存档（只在波间安全点生效）。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct SaveRequest;
@@ -155,6 +161,7 @@ impl Plugin for GameplayPlugin {
             .add_message::<TogglePause>()
             .add_message::<RewardChoiceRequest>()
             .add_message::<ShopChoice>()
+            .add_message::<MetaShopChoice>()
             .add_message::<SaveRequest>()
             .add_message::<LoadRequest>()
             .configure_sets(Update, (AppSet::Input, AppSet::Pause).chain())

@@ -17,6 +17,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance};
 use combat::Health;
@@ -39,12 +40,13 @@ use voxel::query::VoxelWorld;
 use voxel::systems::{VoxelSource, install_loaded_voxels};
 
 use crate::gameplay::{
-    AppSet, ArenaBounds, LoadRequest, RewardChoiceRequest, SaveRequest, ShopChoice,
+    AppSet, ArenaBounds, LoadRequest, MetaShopChoice, RewardChoiceRequest, SaveRequest, ShopChoice,
 };
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, Boss, CombatLog, Gold, MapChoice, MetaProfile, MetaState, Player, RewardOffer,
-    RewardOption, RunPlan, RunSave, ShopItem, ShopOffer, meta_bonuses,
+    ArenaState, Boss, CombatLog, Gold, MapChoice, MetaProfile, MetaShopItem, MetaShopOffer,
+    MetaState, Player, RewardOffer, RewardOption, RunPlan, RunSave, ShopItem, ShopOffer,
+    meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -103,7 +105,30 @@ pub struct SceneReady {
     pub ready: bool,
 }
 
+/// 幕/ meta 相关的读写资源打包（`wave_progress` 参数超 Bevy 16 上限）。
+#[derive(SystemParam)]
+struct ActResources<'w> {
+    plan: Res<'w, RunPlan>,
+    meta: ResMut<'w, MetaState>,
+    meta_shop: ResMut<'w, MetaShopOffer>,
+    pending_act: ResMut<'w, PendingAct>,
+}
 /// 存档文件路径（默认 `target/save/run.json`；测试可覆盖）。
+/// 幕切换要重置的一批资源（`advance_act` 参数超 Bevy 16 上限）。
+#[derive(SystemParam)]
+struct ActReset<'w> {
+    plan: Res<'w, RunPlan>,
+    assets: ResMut<'w, ArenaAssets>,
+    tracker: ResMut<'w, WaveTracker>,
+    state: ResMut<'w, ArenaState>,
+    reward: ResMut<'w, RewardOffer>,
+    shop: ResMut<'w, ShopOffer>,
+    gold: ResMut<'w, Gold>,
+    meta: Res<'w, MetaState>,
+    world: ResMut<'w, VoxelWorld>,
+    source: ResMut<'w, VoxelSource>,
+}
+
 #[derive(Resource, Debug, Clone)]
 pub struct SavePath(pub std::path::PathBuf);
 
@@ -162,6 +187,7 @@ impl Plugin for ArenaPlugin {
             .init_resource::<SavePath>()
             .init_resource::<PendingLoad>()
             .init_resource::<MetaState>()
+            .init_resource::<MetaShopOffer>()
             .init_resource::<ProfilePath>()
             .init_resource::<PendingAct>()
             .init_resource::<ArenaState>()
@@ -173,7 +199,6 @@ impl Plugin for ArenaPlugin {
                     install_scenario,
                     spawn_arena.after(install_loaded_voxels),
                     apply_meta_start,
-                    apply_pending_inheritance,
                     resolve_reward_choice,
                     resolve_shop_choice,
                     wave_progress,
@@ -198,6 +223,21 @@ impl Plugin for ArenaPlugin {
     }
 }
 
+/// 根据档案生成 meta 商店货架（未拥有且买得起的升级，最多 3 件）。
+pub fn meta_shop_items(profile: &MetaProfile) -> Vec<MetaShopItem> {
+    let owned = |id: &str| profile.upgrades.iter().any(|upgrade| upgrade == id);
+    let candidates = [
+        MetaShopItem::EmberHeart { cost: 40 },
+        MetaShopItem::WarChest { cost: 30 },
+        MetaShopItem::Vigor { cost: 45 },
+    ];
+    candidates
+        .into_iter()
+        .filter(|item| !owned(item.upgrade_id()) && profile.embers >= item.cost())
+        .take(3)
+        .collect()
+}
+
 // ---------------------------------------------------------------------------
 // 幕切换：清场 → 清体素 → 装载下一幕地图；玩家实体保留（血量/金币/等级延续）
 // ---------------------------------------------------------------------------
@@ -208,15 +248,7 @@ impl Plugin for ArenaPlugin {
 )]
 fn advance_act(
     mut pending: ResMut<PendingAct>,
-    plan: Res<RunPlan>,
-    mut assets: ResMut<ArenaAssets>,
-    mut tracker: ResMut<WaveTracker>,
-    mut state: ResMut<ArenaState>,
-    mut reward: ResMut<RewardOffer>,
-    mut shop: ResMut<ShopOffer>,
-    mut gold: ResMut<Gold>,
-    mut world: ResMut<VoxelWorld>,
-    mut source: ResMut<VoxelSource>,
+    mut reset: ActReset,
     mut commands: Commands,
     enemies: Query<Entity, With<Enemy>>,
     actions: Query<Entity, With<ActionOf>>,
@@ -230,7 +262,7 @@ fn advance_act(
     let Some(next) = pending.0.take() else {
         return;
     };
-    let Some(next_map) = plan.acts.get(next).cloned() else {
+    let Some(next_map) = reset.plan.acts.get(next).cloned() else {
         return;
     };
     for entity in &enemies {
@@ -242,44 +274,50 @@ fn advance_act(
     for entity in &surfaces {
         commands.entity(entity).despawn();
     }
-    // 幕间恢复：+30 HP（不超过上限），作为跨幕喘息。
+    // 幕间恢复：+30 HP（买了「活力刻印」再 +10），不超过上限。
+    let vigor_bonus = if reset.meta.profile.upgrades.iter().any(|id| id == "vigor") {
+        10
+    } else {
+        0
+    };
+    let heal = 30 + vigor_bonus;
     let max_hp = healths.p0().single().ok().map(|view| view.max());
     if let Ok(mut current) = healths.p1().single_mut() {
         let healed = match max_hp {
-            Some(max_hp) => (current.current() + value::Milli::from_int(30)).min(max_hp),
-            None => current.current() + value::Milli::from_int(30),
+            Some(max_hp) => (current.current() + value::Milli::from_int(heal)).min(max_hp),
+            None => current.current() + value::Milli::from_int(heal),
         };
         *current.mut_current() = healed;
     }
     // 清空装配状态，下一帧 install_scenario 重新加载新地图。
-    assets.scenario = None;
-    assets.scenario_data = None;
-    assets.voxel = None;
-    assets.npc_patches.clear();
-    assets.player_spawned = false;
-    assets.act_index = next;
-    assets.map_id = Some(next_map.clone());
-    world.clear();
-    source.handles.clear();
-    tracker.spawned_waves = 0;
-    tracker.wave_started_at = None;
-    tracker.rewarded_wave = 0;
-    tracker.shop_wave = 0;
-    state.wave = 0;
-    state.total_waves = 0;
-    state.act = (next + 1) as u32;
-    state.act_count = plan.acts.len() as u32;
-    state.cleared = false;
-    state.failed = false;
-    reward.clear();
-    shop.clear();
-    gold.0 = gold.0.saturating_add(15);
+    reset.assets.scenario = None;
+    reset.assets.scenario_data = None;
+    reset.assets.voxel = None;
+    reset.assets.npc_patches.clear();
+    reset.assets.player_spawned = false;
+    reset.assets.act_index = next;
+    reset.assets.map_id = Some(next_map.clone());
+    reset.world.clear();
+    reset.source.handles.clear();
+    reset.tracker.spawned_waves = 0;
+    reset.tracker.wave_started_at = None;
+    reset.tracker.rewarded_wave = 0;
+    reset.tracker.shop_wave = 0;
+    reset.state.wave = 0;
+    reset.state.total_waves = 0;
+    reset.state.act = (next + 1) as u32;
+    reset.state.act_count = reset.plan.acts.len() as u32;
+    reset.state.cleared = false;
+    reset.state.failed = false;
+    reset.reward.clear();
+    reset.shop.clear();
+    reset.gold.0 = reset.gold.0.saturating_add(15);
     log.push(
         app_core::LogKind::System,
         format!(
             "ACT {}/{} — entering {} (+15 GOLD)",
             next + 1,
-            plan.acts.len(),
+            reset.plan.acts.len(),
             next_map
         ),
     );
@@ -872,49 +910,48 @@ fn load_meta_profile(
 }
 
 /// 新局起始：按 meta 解锁给起始金币 / 余烬传承，并把 runs_started +1 落盘。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "起始加成 + 延迟传承一体：要同时读档案/金币/资产/玩家，显式展开便于核对"
+)]
 fn apply_meta_start(
     path: Res<ProfilePath>,
     mut meta: ResMut<MetaState>,
     mut gold: ResMut<Gold>,
-    arena: Res<ArenaState>,
-    mut log: ResMut<CombatLog>,
-) {
-    if !meta.loaded || meta.applied || arena.cleared || arena.failed {
-        return;
-    }
-    let bonuses = meta_bonuses(&meta.profile);
-    meta.profile.runs_started = meta.profile.runs_started.saturating_add(1);
-    gold.0 = gold.0.saturating_add(bonuses.start_gold);
-    meta.inheritance_pending = bonuses.inheritance;
-    meta.applied = true;
-    meta.dirty = true;
-    if let Err(error) = write_meta_profile(&path.0, &meta.profile) {
-        log.push(
-            app_core::LogKind::Info,
-            format!("META: save failed: {error}"),
-        );
-    }
-    log.push(
-        app_core::LogKind::System,
-        format!(
-            "META: run #{} — +{} gold, inheritance +{}",
-            meta.profile.runs_started, bonuses.start_gold, bonuses.inheritance
-        ),
-    );
-}
-
-/// 余烬传承：等 `inheritance` 效果资产就绪后补写 ApplyEffect（避免资产未加载时消息丢失）。
-fn apply_pending_inheritance(
-    mut meta: ResMut<MetaState>,
     assets: Res<ArenaAssets>,
-    effects_assets: Res<Assets<EffectAsset>>,
+    effect_assets: Res<Assets<EffectAsset>>,
+    arena: Res<ArenaState>,
     players: Query<Entity, (With<Player>, With<Effects>)>,
     mut effects: MessageWriter<ApplyEffect>,
+    mut log: ResMut<CombatLog>,
 ) {
-    if meta.inheritance_pending == 0 {
+    if !meta.loaded || arena.cleared || arena.failed {
         return;
     }
-    if effects_assets.get(&assets.reward_inheritance).is_none() {
+    // ① 本局第一帧：应用起始金币并计数（只做一次）。
+    if !meta.applied {
+        let bonuses = meta_bonuses(&meta.profile);
+        meta.profile.runs_started = meta.profile.runs_started.saturating_add(1);
+        gold.0 = gold.0.saturating_add(bonuses.start_gold);
+        meta.inheritance_pending = bonuses.inheritance;
+        meta.applied = true;
+        meta.dirty = true;
+        if let Err(error) = write_meta_profile(&path.0, &meta.profile) {
+            log.push(
+                app_core::LogKind::Info,
+                format!("META: save failed: {error}"),
+            );
+        }
+        log.push(
+            app_core::LogKind::System,
+            format!(
+                "META: run #{} — +{} gold, inheritance +{}",
+                meta.profile.runs_started, bonuses.start_gold, bonuses.inheritance
+            ),
+        );
+    }
+    // ② 余烬传承：等资产与玩家 `Effects` 组件就绪后补写 ApplyEffect（避免丢消息）。
+    if meta.inheritance_pending == 0 || effect_assets.get(&assets.reward_inheritance).is_none() {
         return;
     }
     let Ok(player) = players.single() else {
@@ -929,6 +966,7 @@ fn apply_pending_inheritance(
     });
     meta.inheritance_pending = 0;
 }
+
 /// 跨局进度追踪：最深幕/波、通关计数；有变化就落盘。
 fn track_meta_progress(
     path: Res<ProfilePath>,
@@ -957,6 +995,17 @@ fn track_meta_progress(
                 "META: clear #{} (runs {})",
                 meta.profile.runs_cleared, meta.profile.runs_started
             ),
+        );
+    }
+    // 一局结束（通关或阵亡）：金币收入折算成余烬，并只结算一次。
+    if (arena.cleared || arena.failed) && !meta.run_finished {
+        let earned = app_core::embers_earned(meta.profile.gold_earned);
+        meta.profile.embers = meta.profile.embers.saturating_add(earned);
+        meta.run_finished = true;
+        meta.dirty = true;
+        log.push(
+            app_core::LogKind::System,
+            format!("META: +{earned} embers (total {})", meta.profile.embers),
         );
     }
     if !meta.dirty {
@@ -1188,10 +1237,58 @@ fn wave_progress(
     mut reward: ResMut<RewardOffer>,
     gold: Res<Gold>,
     mut shop: ResMut<ShopOffer>,
-    plan: Res<RunPlan>,
-    mut pending_act: ResMut<PendingAct>,
+    mut meta_choices: MessageReader<MetaShopChoice>,
+    path: Res<ProfilePath>,
+    mut act: ActResources,
     mut log: ResMut<CombatLog>,
 ) {
+    // 幕间 meta 商店结算（放在最前：等玩家买/跳过后才允许 advance_act 进入下一幕）。
+    if act.meta_shop.is_active() {
+        if let Some(choice) = meta_choices.read().last() {
+            let next_act = act.meta_shop.next_act;
+            match choice.buy {
+                Some(index) => {
+                    if let Some(item) = act.meta_shop.items.get(index).copied() {
+                        let cost = item.cost();
+                        if act.meta.profile.embers >= cost {
+                            act.meta.profile.embers -= cost;
+                            act.meta
+                                .profile
+                                .upgrades
+                                .push(item.upgrade_id().to_string());
+                            act.meta.dirty = true;
+                            log.push(
+                                app_core::LogKind::System,
+                                format!(
+                                    "META: bought {} (embers {})",
+                                    item.upgrade_id(),
+                                    act.meta.profile.embers
+                                ),
+                            );
+                        } else {
+                            log.push(
+                                app_core::LogKind::Info,
+                                "META SHOP: not enough embers".to_string(),
+                            );
+                        }
+                    }
+                }
+                None => {
+                    log.push(app_core::LogKind::System, "META SHOP: continue".to_string());
+                }
+            }
+            act.meta_shop.clear();
+            act.pending_act.0 = Some(next_act);
+            if let Err(error) = write_meta_profile(&path.0, &act.meta.profile) {
+                log.push(
+                    app_core::LogKind::Info,
+                    format!("META: save failed: {error}"),
+                );
+            }
+        }
+        return;
+    }
+
     if !assets.player_spawned || state.failed || state.cleared {
         return;
     }
@@ -1216,6 +1313,10 @@ fn wave_progress(
     }
     // 正在逛商店：先不刷下一波（resolve_shop_choice 结算后清空）。
     if shop.is_active() {
+        return;
+    }
+    // 正在逛跨局 meta 商店：先不进入下一幕（resolve_meta_shop 结算后清空）。
+    if act.meta_shop.is_active() {
         return;
     }
 
@@ -1291,9 +1392,23 @@ fn wave_progress(
         return;
     }
 
-    // 本幕最后一波清空：还有下一幕 → 预约切换；否则整局通关。
-    if assets.act_index + 1 < plan.acts.len() {
-        pending_act.0 = Some(assets.act_index + 1);
+    // 本幕最后一波清空：还有下一幕 → 先开 meta 商店（有可买项时）；否则整局通关。
+    if assets.act_index + 1 < act.plan.acts.len() {
+        let items = meta_shop_items(&act.meta.profile);
+        if !items.is_empty() {
+            act.meta_shop.items = items;
+            act.meta_shop.next_act = assets.act_index + 1;
+            act.meta_shop.active = true;
+            log.push(
+                app_core::LogKind::System,
+                format!(
+                    "META SHOP — EMBERS {}  [1-3] buy, SPACE continue",
+                    act.meta.profile.embers
+                ),
+            );
+            return;
+        }
+        act.pending_act.0 = Some(assets.act_index + 1);
         log.push(
             app_core::LogKind::System,
             format!("ACT CLEAR! {} secured", scenario_display_name(scenario)),
@@ -1382,7 +1497,7 @@ mod tests {
     use value::Milli;
 
     use super::*;
-    use crate::gameplay::{Dead, ShopChoice};
+    use crate::gameplay::{Dead, MetaShopChoice, ShopChoice};
     use app_core::{Gold, RewardOffer, ShopOffer};
 
     fn test_app() -> App {
@@ -2183,6 +2298,8 @@ mod tests {
             gold_earned: 500,
             best_act: 2,
             best_wave: 6,
+            embers: 100,
+            upgrades: Vec::new(),
         };
         std::fs::write(
             &profile_path,
@@ -2232,6 +2349,98 @@ mod tests {
         zero_health(&mut app, &wave1);
         drive_until(&mut app, Duration::from_secs(5), |app| {
             app.world().resource::<MetaState>().profile.kills >= 62
+        });
+        let _ = std::fs::remove_file(&profile_path);
+    }
+
+    #[test]
+    fn meta_shop_sells_permanent_upgrade_between_acts() {
+        use app_core::{MetaProfile, MetaShopOffer};
+
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let profile_path =
+            std::env::temp_dir().join(format!("ember-echo-test-metashop-{unique}.json"));
+        let _ = std::fs::remove_file(&profile_path);
+        let seed_profile = MetaProfile {
+            embers: 100,
+            ..Default::default()
+        };
+        std::fs::write(
+            &profile_path,
+            serde_json::to_string(&seed_profile).expect("序列化"),
+        )
+        .expect("写测试档案");
+
+        let mut app = test_app();
+        app.insert_resource(ProfilePath(profile_path.clone()));
+        app.insert_resource(RunPlan {
+            acts: vec!["forest_clearing".to_string(), "island_shallow".to_string()],
+        });
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+
+        let mut seen_wave = 1u32;
+        let mut guard = 0;
+        loop {
+            guard += 1;
+            assert!(guard < 80, "幕内推进循环失控");
+            if app.world().resource::<ArenaState>().act > 1 {
+                break;
+            }
+            let enemies = enemy_entities(&mut app);
+            assert!(!enemies.is_empty());
+            wait_until_alive(&mut app, &enemies);
+            zero_health(&mut app, &enemies);
+
+            drive_until(&mut app, Duration::from_secs(5), |app| {
+                let arena = app.world().resource::<ArenaState>();
+                app.world().resource::<RewardOffer>().is_active()
+                    || app.world().resource::<MetaShopOffer>().is_active()
+                    || arena.act > 1
+                    || arena.cleared
+                    || arena.wave > seen_wave
+            });
+            if app.world().resource::<RewardOffer>().is_active() {
+                app.world_mut()
+                    .write_message(RewardChoiceRequest { option: 0 });
+                drive_until(&mut app, Duration::from_secs(5), |app| {
+                    !app.world().resource::<RewardOffer>().is_active()
+                });
+            }
+            skip_shop(&mut app);
+            if app.world().resource::<MetaShopOffer>().is_active() {
+                app.world_mut()
+                    .write_message(MetaShopChoice { buy: Some(0) });
+                drive_until(&mut app, Duration::from_secs(5), |app| {
+                    !app.world().resource::<MetaShopOffer>().is_active()
+                });
+                drive_until(&mut app, Duration::from_secs(15), |app| {
+                    app.world().resource::<ArenaState>().act > 1
+                });
+                break;
+            }
+            if app.world().resource::<ArenaState>().act > 1 {
+                break;
+            }
+            drive_until(&mut app, Duration::from_secs(5), |app| {
+                app.world().resource::<ArenaState>().wave > seen_wave
+            });
+            seen_wave = app.world().resource::<ArenaState>().wave;
+        }
+
+        let meta = app.world().resource::<MetaState>();
+        assert!(
+            meta.profile.upgrades.iter().any(|id| id == "ember_heart"),
+            "应买到余烬之心（实际 {:?}）",
+            meta.profile.upgrades
+        );
+        assert_eq!(meta.profile.embers, 60, "购买应扣 40 余烬");
+        drive_until(&mut app, Duration::from_secs(15), |app| {
+            app.world().resource::<ArenaState>().act == 2 && !enemy_entities(app).is_empty()
         });
         let _ = std::fs::remove_file(&profile_path);
     }
