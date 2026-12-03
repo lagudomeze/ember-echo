@@ -7,6 +7,10 @@
 
 **先看文档**：[目标与边界](docs/00-goal.md)｜[路线图与当前进度](docs/ROADMAP.md)｜[文档索引](docs/README.md)。
 
+## 交付与验收
+
+当前可玩版本的内容、操作、验收命令与已知限制见 [docs/DELIVERY.md](docs/DELIVERY.md)。
+
 ## 仓库结构
 
 ```

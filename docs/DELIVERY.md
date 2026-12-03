@@ -1,0 +1,93 @@
+# 交付说明 · ember-echo
+
+> 本文记录**当前可玩版本**的内容、操作、验收方式与已知限制。目标口径：
+> "漂亮、交互友好、有动感的 Roguelike 战斗——不是实时，但交互感极强"。
+
+## 1. 一局玩什么
+
+```
+进入地图（手写森林/岛图，或程序化 Cave/Arena/Rift）
+  ↓
+5 波递增敌人（普通狼/弓手/盾卫 → 第 4/5 波精英）
+  ↓ 每波清场 → 三/四选一奖励（回血 / 技能升级 / 30s 赋能 / 永久成长）
+   ↓
+半即时节奏：行动槽蓄满 → 决策 → 排行动；敌人前摇时开反应窗口（SPACE）
+  ↓
+击杀全部敌人 → 结算：RANK S/A/B/C + 高光统计（伤害/暴击/连击/九命/完美时机）
+```
+
+## 2. 操作
+
+| 输入 | 作用 |
+|---|---|
+| WASD | 移动（按住连发） |
+| 1-9 / 0 / Q / E / R / T / Y | 15 个技能（按技能书顺序，HUD 有悬停说明） |
+| 鼠标左/右键 | 锁定目标技能 / 地面点技能（光标格） |
+| TAB | 锁定最近敌人 |
+| SPACE | 反应窗口内提交反制/闪避/反射 |
+| 1-4（奖励期间） | 选择清波奖励 |
+| ESC | 暂停（显示 `PAUSED` 遮罩） |
+
+## 3. 核心系统
+
+| 系统 | 内容 |
+|---|---|
+| 战斗管线 | `CastStart → React → CastTick → TalentEffect → Projectile → Settle → Status → Damage → Trigger → Interact`，固定 60Hz |
+| 技能组合 | JSON 执行树：Sequence / Parallel / Conditional / Repeat / Damage / ApplyStatus / Charge / Knockback / Surface |
+| 15 个玩家技能 | 火花、火球、引燃、拦截（反制）、战吼、冲锋、猛踹、造水术、电击、引爆、灼烧、火种、焚城、火墙、陨石（需 CHAIN x3） |
+| 状态/元素 | 燃烧、冻结、濡湿、专注、破甲、虚弱、标记、硬直、流血、赋能、永久成长；水洼↔电击→带电地表；火焰地表周期伤害 |
+| 敌人 | 6 种 NPC（含 3 精英）；AI 会走位、施法、按档案概率格挡/闪避/反射（COUNTER! 演出） |
+| 地图 | 手写 2 张 + 程序化 3 种布局（`--map gen[:seed]`，同 seed 同地图，BFS 连通区保证可走） |
+| 反馈 | 顿帧、屏幕震动、受击闪白、HP 残影、伤害数字（元素配色/暴击）、状态色点、氛围粒子、技能名弹出、位移残影、地表反应电光、COUNTER 文字、RANK 评级 |
+
+## 4. 运行与验收
+
+```powershell
+# 窗口版（需要图形环境）
+cargo run -p app --offline
+
+# 指定地图
+cargo run -p app --offline -- --map island_shallow
+cargo run -p app --offline -- --map gen:42
+
+# 无头验收（CI 口径，退出码 0 为通过）
+cargo run -p app --offline -- --headless --frames 900
+cargo run -p app --offline -- --headless --frames 900 --stg
+cargo run -p app --offline -- --headless --frames 900 --map island_shallow
+cargo run -p app --offline -- --headless --frames 900 --map gen:1
+
+# 质量门禁
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --offline -j 2 -- -D warnings
+cargo test --workspace --offline -j 2 --no-fail-fast
+```
+
+最近一次全量结果（2026-12-03）：
+
+- `fmt --check` ✅
+- `clippy -D warnings` ✅ 0 warning
+- `test --workspace` ✅ **419 passed / 0 failed / 2 ignored**（2026-12-03 复测）
+- headless 默认 / --stg / 岛图 / 程序化地图 ✅ 全部退出码 0
+
+## 5. 已知限制
+
+| 限制 | 说明 |
+|---|---|
+| 音效缺失 | 工作区 Bevy 默认只启用 Vorbis 解码；程序化 WAV 需要 `bevy/wav`（hound/symphonia-wav 不在本地离线缓存），需联网拉依赖后补 |
+| 窗口视觉未在 CI 验证 | 无头环境只能验证系统不 panic / 资源加载 / 逻辑链路；画面构图依赖窗口版人工验收 |
+| 未接入天赋 | `execution_ember` / `magma_step`（`mode=move`）/ 部分敌方专属天赋未接入运行时 |
+| 存档 / meta 进度 | 单局循环完整，无跨局存档、商店、Boss、6 职业（M4/M5 范围） |
+| 平衡 | 数值已数据化，但尚未做系统化平衡；焚城火场等组合偏强 |
+
+## 6. 代码地图（22 crates）
+
+| 层 | crates |
+|---|---|
+| 机制层 | `value` / `adjust` / `recompute` / `resource` / `rng` / `spatial` |
+| 领域层 | `combat` / `combat-rules` / `talent` / `content-data` / `content-asset` / `voxel` / `crafting` |
+| 表现层 | `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud` |
+| 组合根 | `content`（loader 注册 + `ContentPlugin`）、`app`（装配 + main + headless） |
+| 验证性 | `test_config` / `test_tiled` |
+
+架构约束见 [`design/工程约束-v1.md`](design/工程约束-v1.md)，
+分层由 `crates/content/tests/layering.rs` 强制。
