@@ -1002,13 +1002,18 @@ pub fn skill_key_label(slot: usize) -> String {
 pub fn skill_tooltip_text(
     name: &str,
     key: usize,
+    level: u8,
     cost: i32,
     resource: &str,
     cooldown: f32,
     remaining: f32,
     range: i32,
 ) -> String {
-    let mut text = format!("[{}] {name}", skill_key_label(key));
+    let mut text = if level > 1 {
+        format!("[{}] {name} Lv{level}", skill_key_label(key))
+    } else {
+        format!("[{}] {name}", skill_key_label(key))
+    };
     if cost > 0 {
         text.push_str(&format!("   {cost} {resource}"));
     }
@@ -1053,6 +1058,7 @@ fn update_skill_tooltip(
         line = Some(skill_tooltip_text(
             &safe_label(parts.name(), parts.id()),
             slot,
+            level,
             cost.amount(level),
             &resource,
             parts.cooldown_with_level(level),
@@ -2716,16 +2722,19 @@ mod tests {
 
     #[test]
     fn tooltip_shows_cost_cooldown_and_range() {
-        let line = skill_tooltip_text("Spark", 3, 6, "Mana", 5.0, 2.3, 6);
+        let line = skill_tooltip_text("Spark", 3, 1, 6, "Mana", 5.0, 2.3, 6);
         assert!(line.contains("[4] Spark"), "{line}");
         assert!(line.contains("6 Mana"), "{line}");
         assert!(line.contains("CD 5.0s (2.3s)"), "{line}");
         assert!(line.contains("RANGE 6"), "{line}");
         // 0 消耗/0 冷却/射程 0（自施法）不显示冗余段。
         assert_eq!(
-            skill_tooltip_text("Warcry", 4, 0, "Stamina", 0.0, 0.0, 0),
+            skill_tooltip_text("Warcry", 4, 1, 0, "Stamina", 0.0, 0.0, 0),
             "[5] Warcry"
         );
+        // 升级后的技能在说明里显示等级。
+        let leveled = skill_tooltip_text("Spark", 3, 3, 6, "Mana", 5.0, 0.0, 6);
+        assert!(leveled.contains("Spark Lv3"), "{leveled}");
     }
 
     #[test]
