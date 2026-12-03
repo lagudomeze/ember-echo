@@ -52,6 +52,8 @@ pub enum RewardOption {
     Heal { amount: i32 },
     /// 指定技能 +1 级。
     UpgradeTalent { talent: Entity },
+    /// 获得限时战斗增益（力量/护甲提升，持续 `seconds` 秒）。
+    Empower { seconds: u32 },
 }
 
 /// 当前待选奖励（空 = 没有奖励在进行中）。

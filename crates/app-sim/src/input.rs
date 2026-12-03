@@ -114,6 +114,9 @@ fn keyboard_intent_system(
         if keys.just_pressed(KeyCode::Digit2) {
             reward_choices.write(RewardChoiceRequest { option: 1 });
         }
+        if keys.just_pressed(KeyCode::Digit3) {
+            reward_choices.write(RewardChoiceRequest { option: 2 });
+        }
         return;
     }
 

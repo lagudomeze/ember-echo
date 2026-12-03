@@ -21,8 +21,11 @@ use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance};
 use combat::Health;
 use combat_rules::combat::surface::Surface;
+use combat_rules::combat::systems::ApplyEffect;
 use combat_rules::combat::talent_instance::{TalentLevel, TalentLevelUp, TalentList};
 use content_asset::{npc_path, voxel_path};
+use content_data::loaders::damage_loader;
+use content_data::loaders::effect_loader::EffectAsset;
 use content_data::loaders::scenario_loader::{ScenarioAsset, SpawnSpec, WaveSpec, scenario_path};
 use content_data::loaders::surface_loader::SurfaceAsset;
 use resource::{Current, PoolView};
@@ -62,6 +65,8 @@ pub struct ArenaAssets {
     pub npc_patches: HashMap<String, Handle<ScenePatch>>,
     /// 玩家与第 1 波是否已经生成（体素装好之后才可能为 true）。
     pub player_spawned: bool,
+    /// 奖励「赋能」用的增益效果句柄（场景装配时预加载，结算时直接用）。
+    pub reward_empower: Handle<EffectAsset>,
 }
 
 impl ArenaAssets {
@@ -139,6 +144,10 @@ fn install_scenario(
     mut assets: ResMut<ArenaAssets>,
     mut voxel_source: ResMut<VoxelSource>,
 ) {
+    // 奖励「赋能」效果：提前加载，保证第一次清波奖励时资产已就绪。
+    if assets.reward_empower == Handle::default() {
+        assets.reward_empower = asset_server.load(content_asset::effect_path("empower"));
+    }
     // 程序化地图（`--map gen` / `--map gen:<seed>`）：先于数据场景装配。
     if assets.scenario_data.is_none()
         && let Some(seed) = generated_seed(choice.id())
@@ -440,7 +449,9 @@ fn scenario_display_name(scenario: &ScenarioAsset) -> String {
 fn resolve_reward_choice(
     mut choices: MessageReader<RewardChoiceRequest>,
     mut reward: ResMut<app_core::RewardOffer>,
+    assets: Res<ArenaAssets>,
     players: Query<(Entity, &TalentList), With<Player>>,
+    mut effects: MessageWriter<ApplyEffect>,
     mut healths: ParamSet<(
         Query<PoolView<Health>, With<Player>>,
         Query<&mut Current<Health>, With<Player>>,
@@ -475,6 +486,22 @@ fn resolve_reward_choice(
                     format!("REWARD: healed {amount} HP"),
                 );
             }
+        }
+        app_core::RewardOption::Empower { seconds } => {
+            let Ok((actor, _)) = players.single() else {
+                return;
+            };
+            effects.write(ApplyEffect {
+                target: actor,
+                effect: assets.reward_empower.clone(),
+                stacks: 1,
+                power: value::Milli::from_int(500),
+                kind: damage_loader::PowerKind::Spell,
+            });
+            log.push(
+                app_core::LogKind::System,
+                format!("REWARD: empower (+2 STR/ARMOR, {seconds}s)"),
+            );
         }
         app_core::RewardOption::UpgradeTalent { talent } => {
             let Ok((actor, _)) = players.single() else {
@@ -559,16 +586,19 @@ fn wave_progress(
                     }
                 }
             }
-            let mut options = vec![app_core::RewardOption::Heal { amount: 20 }];
+            let mut options = vec![
+                app_core::RewardOption::Heal { amount: 20 },
+                app_core::RewardOption::Empower { seconds: 30 },
+            ];
             if let Some(talent) = upgrade {
-                options.push(app_core::RewardOption::UpgradeTalent { talent });
+                options.insert(1, app_core::RewardOption::UpgradeTalent { talent });
             }
             reward.options = options;
             reward.cleared_wave = tracker.spawned_waves as u32;
             tracker.rewarded_wave = tracker.spawned_waves;
             log.push(
                 app_core::LogKind::System,
-                "WAVE CLEAR — choose reward: [1] HEAL +20, [2] UPGRADE".to_string(),
+                "WAVE CLEAR — choose reward: [1] HEAL, [2] UPGRADE, [3] EMPOWER".to_string(),
             );
             return;
         } // 还有下一波：生成并推进计数。
@@ -980,5 +1010,60 @@ mod tests {
             "选回血应恢复生命（当前 {}）",
             health.current()
         );
+    }
+
+    #[test]
+    fn choosing_empower_reward_applies_temporary_buff() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        // 等「赋能」效果资产就绪（场景装配时预加载）。
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            let handle = app.world().resource::<ArenaAssets>().reward_empower.clone();
+            app.world()
+                .resource::<Assets<EffectAsset>>()
+                .get(&handle)
+                .is_some()
+        });
+        let wave1 = enemy_entities(&mut app);
+        wait_until_alive(&mut app, &wave1);
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家应已生成")
+        };
+        zero_health(&mut app, &wave1);
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<RewardOffer>().is_active()
+        });
+        let options = app.world().resource::<RewardOffer>().options.clone();
+        let empower_index = options
+            .iter()
+            .position(|option| matches!(option, app_core::RewardOption::Empower { .. }))
+            .expect("奖励里应有赋能选项");
+        app.world_mut().write_message(RewardChoiceRequest {
+            option: empower_index,
+        });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            !app.world().resource::<RewardOffer>().is_active()
+        });
+        // 等 ApplyEffect 被 settle 成 EffectInstance。
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            let Some(effects) = app.world().get::<combat_rules::effects::Effects>(player) else {
+                return false;
+            };
+            effects.collection().iter().any(|instance| {
+                let Some(instance) = app
+                    .world()
+                    .get::<combat_rules::effects::EffectInstance>(*instance)
+                else {
+                    return false;
+                };
+                app.world()
+                    .resource::<Assets<EffectAsset>>()
+                    .get(&instance.effect)
+                    .is_some_and(|asset| asset.id == "empower")
+            })
+        });
     }
 }

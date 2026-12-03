@@ -119,12 +119,13 @@ pub fn run(frames: u32, stg: bool, map_id: &str) {
     for _ in 0..frames {
         app.update();
         // 清波奖励：无头脚本替玩家做选择（奇偶轮换 heal/upgrade），避免卡在选奖励。
-        let reward_active = app
+        let reward_options = app
             .world()
             .get_resource::<RewardOffer>()
-            .is_some_and(RewardOffer::is_active);
-        if reward_active {
-            let option = reward_picks % 2;
+            .map(|reward| reward.options.len())
+            .unwrap_or(0);
+        if reward_options > 0 {
+            let option = reward_picks % reward_options;
             reward_picks += 1;
             app.world_mut()
                 .write_message(RewardChoiceRequest { option });
