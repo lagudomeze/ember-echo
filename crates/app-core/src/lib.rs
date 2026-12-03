@@ -45,6 +45,10 @@ pub struct Selection {
     pub selected: Option<Entity>,
 }
 
+/// 玩家手动暂停状态（Esc）——HUD 显示 `PAUSED` 覆盖层用；只读镜像。
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct UserPaused(pub bool);
+
 /// 清波奖励选项（`app-sim` 生成与结算，HUD 只读展示）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RewardOption {
