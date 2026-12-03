@@ -25,7 +25,8 @@
     {
       "talent_book": {
         "talents": [
-          "goblin_shot"
+          "goblin_shot",
+          "dodge"
         ]
       }
     },

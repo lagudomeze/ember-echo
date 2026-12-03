@@ -4,7 +4,7 @@
     { "include": { "type": "npc", "id": "fragments/hostile" } },
     { "name": "精英哥布林弓手" },
     { "attributes": { "level": 3, "strength": 10, "dexterity": 18, "constitution": 8, "willpower": 8 } },
-    { "talent_book": { "talents": ["goblin_shot"] } },
+    { "talent_book": { "talents": ["goblin_shot", "dodge"] } },
     { "ai_brain": { "profile": "ranged" } },
     { "loadout": { "weapon": "hunter_bow", "armor": null, "accessory": null } },
     {

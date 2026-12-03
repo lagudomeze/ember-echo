@@ -31,7 +31,8 @@
     {
       "talent_book": {
         "talents": [
-          "beast_bite"
+          "beast_bite",
+          "dodge"
         ]
       }
     },

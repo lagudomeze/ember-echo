@@ -494,7 +494,7 @@ fn spawns_npcs_from_real_scene_configs() {
         .world()
         .get::<TalentList>(wolf)
         .expect("wolf TalentList");
-    assert_eq!(talents.len(), 1);
+    assert_eq!(talents.len(), 2, "狼：撕咬 + 闪避（反应技）");
     let ai = app.world().get::<AiBrain>(wolf).expect("wolf AiBrain");
     assert!(
         app.world()
@@ -791,4 +791,90 @@ fn surfaces_load_with_element_reactions() {
         .get(&wet)
         .map(|effect| effect.id.clone());
     assert_eq!(wet_id.as_deref(), Some("wet"), "濡湿效果应已加载");
+}
+
+// ---------------------------------------------------------------------------
+// 敌人反应：NPC 技能书里带 reaction 天赋（配合 AI profile 的 reaction_talents）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn enemy_npcs_carry_reaction_talents() {
+    use bevy::scene::ScenePatchInstance;
+    use combat_rules::combat::talent_instance::TalentOf;
+    use talent::TalentId;
+
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let wolf: Handle<ScenePatch> = server.load(content_asset::npc_path("wolf"));
+    let archer: Handle<ScenePatch> = server.load(content_asset::npc_path("goblin_archer"));
+    let guard: Handle<ScenePatch> = server.load(content_asset::npc_path("shield_guard"));
+    drive(&mut app, "敌人 NPC ScenePatch 解析", |app| {
+        let server = app.world().resource::<AssetServer>();
+        let patches = app.world().resource::<Assets<ScenePatch>>();
+        [&wolf, &archer, &guard].into_iter().all(|handle| {
+            server.is_loaded_with_dependencies(handle)
+                && patches
+                    .get(handle)
+                    .is_some_and(|patch| patch.resolved.is_some())
+        })
+    });
+    let wolf_entity = app.world_mut().spawn(ScenePatchInstance(wolf)).id();
+    let archer_entity = app.world_mut().spawn(ScenePatchInstance(archer)).id();
+    let guard_entity = app.world_mut().spawn(ScenePatchInstance(guard)).id();
+    drive(&mut app, "敌人天赋实例就绪", |app| {
+        [wolf_entity, archer_entity, guard_entity]
+            .into_iter()
+            .all(|entity| instances_ready(app, entity))
+    });
+
+    let talent_ids_of = |app: &mut App, owner: Entity| -> Vec<String> {
+        let mut query = app.world_mut().query::<(&TalentOf, &TalentId)>();
+        query
+            .iter(app.world())
+            .filter(|(talent_of, _)| talent_of.0 == owner)
+            .map(|(_, id)| id.0.clone())
+            .collect()
+    };
+    let wolf_talents = talent_ids_of(&mut app, wolf_entity);
+    assert!(
+        wolf_talents.iter().any(|id| id == "dodge"),
+        "狼应带闪避反应技（实际 {wolf_talents:?}）"
+    );
+    let archer_talents = talent_ids_of(&mut app, archer_entity);
+    assert!(
+        archer_talents.iter().any(|id| id == "dodge"),
+        "弓手应带闪避（实际 {archer_talents:?}）"
+    );
+    let guard_talents = talent_ids_of(&mut app, guard_entity);
+    assert!(
+        guard_talents.iter().any(|id| id == "block")
+            && guard_talents.iter().any(|id| id == "reflect"),
+        "盾卫应带格挡/反射（实际 {guard_talents:?}）"
+    );
+
+    // 数据一致性：AI 档案里登记的反应技必须真的在这只敌人的技能书里，
+    // 否则 `ai_react_system` 会静默跳过（回合永远等不到反应）。
+    for (entity, talents) in [
+        (wolf_entity, &wolf_talents),
+        (archer_entity, &archer_talents),
+        (guard_entity, &guard_talents),
+    ] {
+        let brain = app.world().get::<AiBrain>(entity).expect("敌人 AiBrain");
+        let profiles = app.world().resource::<Assets<AiProfileAsset>>();
+        let profile = profiles.get(&brain.profile).expect("AI 档案");
+        let wired = profile.reaction_talents.iter().any(|handle| {
+            let Some(path) = handle.path() else {
+                return false;
+            };
+            let path = path.path().to_string_lossy();
+            talents
+                .iter()
+                .any(|id| path.contains(&format!("talents/{id}.")))
+        });
+        assert!(
+            wired,
+            "AI 档案 {} 的反应技列表与本实体技能书不匹配（技能书 {talents:?}）",
+            profile.id
+        );
+    }
 }
