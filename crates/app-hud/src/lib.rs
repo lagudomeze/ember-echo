@@ -88,7 +88,8 @@ impl Plugin for HudPlugin {
                     update_floating_texts,
                 ),
             )
-            .add_systems(Update, update_skill_reaction_highlight);
+            .add_systems(Update, update_skill_reaction_highlight)
+            .add_systems(Update, update_onboarding);
     }
 }
 
@@ -171,6 +172,14 @@ struct HudPerfectText;
 #[derive(Component)]
 struct HudLethalRoot;
 
+/// 开局操作引导（中央，几秒后淡出）。
+#[derive(Component)]
+struct HudOnboardingRoot;
+
+/// 引导文本（淡出用）。
+#[derive(Component)]
+struct HudOnboardingText;
+
 /// 技能格命中区（鼠标悬停显示说明）。
 #[derive(Component, Debug, Clone, Copy)]
 struct HudSkillSlot(usize);
@@ -224,6 +233,8 @@ pub struct HudAnim {
     pub perfect_timer: f32,
     /// 九命触发提示剩余时间（秒）。
     pub lethal_timer: f32,
+    /// 开局操作引导剩余时间（秒）。
+    pub onboarding_timer: f32,
 }
 
 #[derive(Component)]
@@ -296,7 +307,8 @@ fn label(size: f32, color: Color, content: impl Into<String>) -> impl Bundle {
     )
 }
 
-fn setup_hud(mut commands: Commands) {
+fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
+    anim.onboarding_timer = ONBOARDING_SECS;
     commands
         .spawn((
             Node {
@@ -310,6 +322,7 @@ fn setup_hud(mut commands: Commands) {
             spawn_status_panel(root);
             spawn_skill_bar(root);
             spawn_skill_tooltip(root);
+            spawn_onboarding(root);
             spawn_cast_bar(root);
             spawn_reaction_prompt(root);
             spawn_combat_log(root);
@@ -619,16 +632,95 @@ fn spawn_controls(root: &mut ChildSpawnerCommands<'_>) {
     .with_children(|panel| {
         for line in [
             "WASD  move",
-            "1-5  cast",
+            "1-9  cast",
             "Tab  target",
             "Space  react",
             "Esc  pause",
+            "Hover  skill info",
         ] {
             panel.spawn(label(12.0, Color::srgba(0.84, 0.84, 0.80, 0.82), line));
         }
     });
 }
 
+/// 开局操作引导总时长（秒）。
+pub const ONBOARDING_SECS: f32 = 14.0;
+
+/// 引导透明度（纯函数）：前段全亮，最后 1.5s 淡出。
+pub fn onboarding_alpha(timer: f32) -> f32 {
+    (timer / 1.5).clamp(0.0, 1.0)
+}
+
+/// 屏幕中央偏下：开局操作引导（几秒后淡出；玩家施放第一个技能后提前收起）。
+fn spawn_onboarding(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(38.0),
+            width: Val::Percent(100.0),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(3.0),
+            ..default()
+        },
+        HudOnboardingRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((
+            label(
+                18.0,
+                Color::srgba(1.0, 0.90, 0.55, 0.95),
+                "WASD MOVE   1-9 SKILLS   TAB LOCK",
+            ),
+            HudOnboardingText,
+        ));
+        wrap.spawn((
+            label(
+                14.0,
+                Color::srgba(0.90, 0.90, 0.86, 0.85),
+                "SPACE REACT   ESC PAUSE   HOVER SKILL = DETAILS",
+            ),
+            HudOnboardingText,
+        ));
+        wrap.spawn((
+            label(
+                13.0,
+                Color::srgba(0.62, 0.86, 1.0, 0.80),
+                "survive two waves in the clearing",
+            ),
+            HudOnboardingText,
+        ));
+    });
+}
+
+/// 引导计时：默认 14s；玩家第一次施法后 2s 内收起（不打断战斗）。
+fn update_onboarding(
+    real: Res<Time<Real>>,
+    mut anim: ResMut<HudAnim>,
+    mut cast: MessageReader<combat_rules::combat::cast::CastStarted>,
+    mut roots: Query<&mut Node, With<HudOnboardingRoot>>,
+    mut texts: Query<&mut TextColor, With<HudOnboardingText>>,
+) {
+    if cast.read().next().is_some() {
+        anim.onboarding_timer = anim.onboarding_timer.min(2.0);
+    }
+    anim.onboarding_timer = (anim.onboarding_timer - real.delta_secs()).max(0.0);
+    let timer = anim.onboarding_timer;
+    let alpha = onboarding_alpha(timer);
+    for mut root in &mut roots {
+        let display = if timer > 0.0 {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    for mut color in &mut texts {
+        color.0 = color.0.with_alpha(alpha * 0.95);
+    }
+}
 /// 顶部中央：波次指示。
 fn spawn_wave_banner(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn(Node {
@@ -2654,5 +2746,13 @@ mod tests {
             reaction_slot_glow(-1.0).to_srgba().alpha,
             dim.to_srgba().alpha
         );
+    }
+
+    #[test]
+    fn onboarding_fades_at_the_end() {
+        assert_eq!(onboarding_alpha(0.0), 0.0);
+        assert!((onboarding_alpha(0.75) - 0.5).abs() < 1e-6);
+        assert_eq!(onboarding_alpha(ONBOARDING_SECS), 1.0);
+        assert_eq!(onboarding_alpha(50.0), 1.0);
     }
 }

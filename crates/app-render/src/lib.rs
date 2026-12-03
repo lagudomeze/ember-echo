@@ -81,6 +81,7 @@ pub mod cast_fx;
 pub mod danger;
 pub mod feedback;
 pub mod skill_fx;
+pub mod status_glyphs;
 pub mod surface_fx;
 pub mod targeting;
 pub mod windup;
@@ -94,6 +95,7 @@ impl Plugin for RenderPlugin {
             .add_plugins((
                 feedback::FeedbackPlugin,
                 skill_fx::SkillFxPlugin,
+                status_glyphs::StatusGlyphsPlugin,
                 surface_fx::SurfaceFxPlugin,
             ))
             .init_resource::<VisualAssets>()
