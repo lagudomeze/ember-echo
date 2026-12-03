@@ -566,6 +566,7 @@ pub fn talent_effect_system(
                     hp_percent(health.current().to_int(), health.max().to_int())
                 });
                 let ctx = ExecutionContext {
+                    actor: event.actor,
                     target: event.actor,
                     hit_damage: Milli::ZERO,
                     damage_type: parts.damage_type().cloned(),
@@ -689,6 +690,7 @@ pub fn talent_effect_system(
                     hp_percent(health.current().to_int(), health.max().to_int())
                 });
                 let ctx = ExecutionContext {
+                    actor: event.actor,
                     target,
                     hit_damage: amount,
                     damage_type: parts.damage_type().cloned(),

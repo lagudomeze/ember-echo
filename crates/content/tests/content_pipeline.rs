@@ -179,7 +179,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     let recipe_ids = ids_in("crafting/recipes", ".recipe.scn.json");
     let workbench_ids = ids_in("crafting/workbenches", ".workbench.scn.json");
 
-    assert_eq!(talent_ids.len(), 21, "talents 数量");
+    assert_eq!(talent_ids.len(), 23, "talents 数量");
     assert_eq!(effect_ids.len(), 10, "effects 数量");
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
     assert_eq!(ai_ids.len(), 4, "ai 数量");
@@ -244,11 +244,13 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         let mut query = world.query::<&TalentId>();
         query.iter(world).count()
     };
-    assert_eq!(talent_id_count, 21, "21 条天赋应各生成一个实例");
+    assert_eq!(talent_id_count, 23, "23 条天赋应各生成一个实例");
 
     let execution = talent_entity(&mut app, "execution_ember");
     let fireball = talent_entity(&mut app, "fireball");
     let spark = talent_entity(&mut app, "spark");
+    let charge = talent_entity(&mut app, "charge");
+    let trample = talent_entity(&mut app, "trample");
     let block = talent_entity(&mut app, "block");
 
     let world = app.world();
@@ -338,6 +340,32 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     assert!(
         matches!(&spark_execution.0, ExecutionNode::Sequence(nodes) if nodes.iter().any(|node| matches!(node, ExecutionNode::Conditional { .. }))),
         "火花执行树应包含条件分支"
+    );
+
+    // S5：冲锋/猛踹执行树（位移 + 撞墙参数解析）。
+    let charge_execution = world.get::<TalentExecution>(charge).expect("charge 执行树");
+    assert!(
+        matches!(&charge_execution.0, ExecutionNode::Sequence(nodes) if nodes.iter().any(|node| matches!(node, ExecutionNode::Charge { max_tiles: 4 }))),
+        "冲锋执行树应包含 Charge(max_tiles=4)"
+    );
+    let trample_execution = world
+        .get::<TalentExecution>(trample)
+        .expect("trample 执行树");
+    let knockback = match &trample_execution.0 {
+        ExecutionNode::Sequence(nodes) => nodes.iter().find_map(|node| match node {
+            ExecutionNode::Knockback {
+                tiles,
+                collision_damage,
+                ..
+            } => Some((*tiles, *collision_damage)),
+            _ => None,
+        }),
+        _ => None,
+    };
+    assert_eq!(
+        knockback,
+        Some((2, Some(8))),
+        "猛踹应带 Knockback(2 格, 撞墙 8 伤害)"
     );
 
     let block_kind = world.get::<TalentKindComp>(block).expect("block 的 kind");
@@ -567,7 +595,8 @@ fn spawns_npcs_from_real_scene_configs() {
             .get::<TalentList>(player)
             .expect("player TalentList")
             .len(),
-        5
+        7,
+        "玩家技能书：spark/fireball/ignite/intercept/warcry/charge/trample"
     );
     assert_eq!(
         final_int::<Accuracy>(app.world(), player),

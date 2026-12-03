@@ -22,12 +22,14 @@ use bevy::prelude::Entity;
 use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use value::Milli;
 
-use crate::skill::effect::{DamageEffect, Effect, StatusApply};
+use crate::skill::effect::{DamageEffect, DisplaceEffect, DisplaceMode, Effect, StatusApply};
 use talent::{ExecutionCondition, ExecutionNode};
 
 /// 一次命中的结算快照（执行树的输入）。
 #[derive(Debug, Clone)]
 pub struct ExecutionContext {
+    /// 施法者/归属单位（冲锋位移的移动对象、撞墙伤害的来源）。
+    pub actor: Entity,
     /// 本次结算的目标。
     pub target: Entity,
     /// 本天赋伤害：已含等级曲线/变体倍率/形状衰减（`Damage` 叶子直接用）。
@@ -102,6 +104,40 @@ pub fn execute(node: &ExecutionNode, ctx: &ExecutionContext, out: &mut Vec<Effec
                 stacks: (*stacks).max(1),
             }));
         }
+        ExecutionNode::Charge { max_tiles } => {
+            // 冲锋：移动的是施法者自己，方向朝目标；撞墙额外结算由数据决定（当前无）。
+            out.push(Effect::Displace(DisplaceEffect {
+                actor: ctx.actor,
+                target: ctx.actor,
+                anchor: ctx.target,
+                max_tiles: *max_tiles,
+                mode: DisplaceMode::ChargeToward,
+                collision_damage: None,
+                collision_damage_type: None,
+                collision_effect: None,
+            }));
+        }
+        ExecutionNode::Knockback {
+            tiles,
+            collision_damage,
+            collision_damage_type,
+            collision_effect,
+            collision_stacks,
+        } => {
+            // 击退：把目标从施法者方向推开；撞墙结算额外伤害/状态。
+            out.push(Effect::Displace(DisplaceEffect {
+                actor: ctx.actor,
+                target: ctx.target,
+                anchor: ctx.actor,
+                max_tiles: *tiles,
+                mode: DisplaceMode::PushAway,
+                collision_damage: collision_damage.map(Milli::from_int),
+                collision_damage_type: collision_damage_type.clone(),
+                collision_effect: collision_effect
+                    .clone()
+                    .map(|handle| (handle, (*collision_stacks).max(1))),
+            }));
+        }
     }
 }
 
@@ -141,6 +177,7 @@ mod tests {
 
     fn ctx(target_hp: f32, self_hp: f32) -> ExecutionContext {
         ExecutionContext {
+            actor: Entity::PLACEHOLDER,
             target: Entity::PLACEHOLDER,
             hit_damage: Milli::from_int(10),
             damage_type: None,
@@ -232,6 +269,36 @@ mod tests {
             execute_root(&ExecutionNode::Damage, &zero).is_empty(),
             "0 伤害不应产生结算"
         );
+    }
+
+    #[test]
+    fn charge_and_knockback_emit_displace_effects() {
+        use crate::skill::effect::{DisplaceMode, Effect};
+        use talent::ExecutionNode;
+
+        let charge = ExecutionNode::Charge { max_tiles: 3 };
+        let effects = execute_root(&charge, &ctx(1.0, 1.0));
+        assert!(matches!(
+            effects.first(),
+            Some(Effect::Displace(displace)) if displace.mode == DisplaceMode::ChargeToward && displace.max_tiles == 3
+        ));
+
+        let kick = ExecutionNode::Knockback {
+            tiles: 2,
+            collision_damage: Some(5),
+            collision_damage_type: None,
+            collision_effect: Some(handle()),
+            collision_stacks: 1,
+        };
+        let effects = execute_root(&kick, &ctx(1.0, 1.0));
+        assert!(matches!(
+            effects.first(),
+            Some(Effect::Displace(displace))
+                if displace.mode == DisplaceMode::PushAway
+                    && displace.max_tiles == 2
+                    && displace.collision_damage == Some(Milli::from_int(5))
+                    && displace.collision_effect.is_some()
+        ));
     }
 
     #[test]
