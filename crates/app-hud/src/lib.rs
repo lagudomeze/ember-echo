@@ -51,7 +51,8 @@ use value::Milli;
 
 use app_core::tile_to_world;
 use app_core::{
-    ArenaState, Boss, CombatLog, LogKind, Player, RewardOffer, RewardOption, UserPaused,
+    ArenaState, Boss, CombatLog, Gold, LogKind, Player, RewardOffer, RewardOption, ShopItem,
+    ShopOffer, UserPaused,
 };
 use app_visuals::VisualAssets;
 
@@ -94,7 +95,8 @@ impl Plugin for HudPlugin {
             .add_systems(Update, update_onboarding)
             .add_systems(Update, update_reward_panel)
             .add_systems(Update, update_pause_overlay)
-            .add_systems(Update, update_boss_bar);
+            .add_systems(Update, update_boss_bar)
+            .add_systems(Update, (update_shop_panel, update_gold_text));
     }
 }
 
@@ -188,6 +190,21 @@ struct HudOnboardingText;
 /// 玩家手动暂停覆盖层（Esc，默认隐藏）。
 #[derive(Component)]
 struct HudPauseRoot;
+
+/// 波间商店面板（默认隐藏）。
+#[derive(Component)]
+struct HudShopRoot;
+
+#[derive(Component)]
+struct HudShopTitle;
+
+/// 商店选项行（0/1）。
+#[derive(Component, Debug, Clone, Copy)]
+struct HudShopLine(usize);
+
+/// 金币显示（右上）。
+#[derive(Component)]
+struct HudGoldText;
 
 /// Boss 血条（顶部中央；无 Boss 时隐藏）。
 #[derive(Component)]
@@ -356,6 +373,8 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_onboarding(root);
             spawn_reward_panel(root);
             spawn_pause_overlay(root);
+            spawn_shop_panel(root);
+            spawn_gold_counter(root);
             spawn_cast_bar(root);
             spawn_reaction_prompt(root);
             spawn_combat_log(root);
@@ -810,6 +829,116 @@ fn update_pause_overlay(
         if root.display != display {
             root.display = display;
         }
+    }
+}
+/// 商店条目文案（纯函数）：`1  HEAL +20 HP   (5 G)`。
+pub fn shop_item_line(index: usize, item: ShopItem) -> String {
+    match item {
+        ShopItem::Heal { amount, cost } => {
+            format!("{}  HEAL +{amount} HP   ({cost} G)", index + 1)
+        }
+        ShopItem::Might {
+            strength,
+            armor,
+            cost,
+        } => format!(
+            "{}  MIGHT +{strength} STR/+{armor} ARMOR   ({cost} G)",
+            index + 1
+        ),
+    }
+}
+
+/// 屏幕中央：波间商店面板（默认隐藏）。
+fn spawn_shop_panel(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(34.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            display: Display::None,
+            ..default()
+        },
+        HudShopRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(3.0),
+                padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)),
+                border: UiRect::all(Val::Px(2.0)),
+                ..default()
+            },
+            BackgroundColor(HUD_PANEL),
+            BorderColor::all(Color::srgb(0.95, 0.78, 0.32)),
+        ))
+        .with_children(|panel| {
+            panel.spawn((label(17.0, GOLD, ""), HudShopTitle));
+            panel.spawn((label(15.0, WHITE, ""), HudShopLine(0)));
+            panel.spawn((label(15.0, WHITE, ""), HudShopLine(1)));
+            panel.spawn(label(
+                12.0,
+                Color::srgba(0.82, 0.82, 0.78, 0.82),
+                "1/2 BUY    SPACE CONTINUE",
+            ));
+        });
+    });
+}
+
+/// 右上角：金币计数。
+fn spawn_gold_counter(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        right: Val::Px(16.0),
+        top: Val::Px(14.0),
+        ..default()
+    })
+    .with_children(|wrap| {
+        wrap.spawn((label(15.0, GOLD, "GOLD 0"), HudGoldText));
+    });
+}
+
+/// 商店面板刷新：标题金币数 + 两行货品。
+fn update_shop_panel(
+    shop: Option<Res<ShopOffer>>,
+    gold: Option<Res<Gold>>,
+    mut roots: Query<&mut Node, With<HudShopRoot>>,
+    mut titles: Query<&mut Text, (With<HudShopTitle>, Without<HudShopLine>)>,
+    mut lines: Query<(&HudShopLine, &mut Text), Without<HudShopTitle>>,
+) {
+    let active = shop.as_deref().is_some_and(ShopOffer::is_active);
+    for mut root in &mut roots {
+        let display = if active { Display::Flex } else { Display::None };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    if !active {
+        return;
+    }
+    let Some(shop) = shop.as_deref() else {
+        return;
+    };
+    let gold_text = format!("SHOP — GOLD {}", gold.as_deref().map_or(0, |gold| gold.0));
+    for mut title in &mut titles {
+        set_text(&mut title, &gold_text);
+    }
+    for (line, mut text) in &mut lines {
+        let value = shop
+            .items
+            .get(line.0)
+            .map_or_else(String::new, |item| shop_item_line(line.0, *item));
+        set_text(&mut text, &value);
+    }
+}
+
+/// 金币计数刷新（右上角常驻）。
+fn update_gold_text(gold: Option<Res<Gold>>, mut texts: Query<&mut Text, With<HudGoldText>>) {
+    let value = format!("GOLD {}", gold.as_deref().map_or(0, |gold| gold.0));
+    for mut text in &mut texts {
+        set_text(&mut text, &value);
     }
 }
 /// 奖励选项文案：回血（纯函数）。
@@ -3245,6 +3374,31 @@ mod tests {
         assert_eq!(skill_key_label(14), "Y");
         assert_eq!(skill_key_label(15), "U");
         assert_eq!(skill_key_label(16), "-");
+    }
+
+    #[test]
+    fn shop_lines_are_clear() {
+        assert_eq!(
+            shop_item_line(
+                0,
+                ShopItem::Heal {
+                    amount: 20,
+                    cost: 5
+                }
+            ),
+            "1  HEAL +20 HP   (5 G)"
+        );
+        assert_eq!(
+            shop_item_line(
+                1,
+                ShopItem::Might {
+                    strength: 2,
+                    armor: 1,
+                    cost: 12
+                }
+            ),
+            "2  MIGHT +2 STR/+1 ARMOR   (12 G)"
+        );
     }
 
     #[test]

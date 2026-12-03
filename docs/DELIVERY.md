@@ -36,9 +36,9 @@
 | 技能组合 | JSON 执行树：Sequence / Parallel / Conditional / Repeat / Damage / ApplyStatus / Charge / Knockback / Surface |
 | 16 个玩家技能 | 火花、火球、引燃、拦截（反制）、战吼、冲锋、猛踹、造水术、电击、引爆、灼烧、火种、焚城、火墙、陨石（CHAIN x3）、处决·烬（CHAIN x3） |
 | 状态/元素 | 燃烧、冻结、濡湿、专注、破甲、虚弱、标记、硬直、流血、赋能、永久成长；水洼↔电击→带电地表；火焰地表周期伤害 |
-| 敌人 | 7 种 NPC（3 普通 + 3 精英 + **Boss「余烬领主」**）；AI 会走位、施法、按档案概率格挡/闪避/反射（COUNTER! 演出）；Boss 波 HUD 顶部显示专属血条 |
+| 敌人 | 7 种 NPC（3 普通 + 3 精英 + **Boss「余烬领主」**）；击杀掉金币（普通 3 / 精英 8 / Boss 25），波间商店消费；AI 会走位、施法、按档案概率格挡/闪避/反射（COUNTER! 演出）；Boss 波 HUD 顶部显示专属血条 |
 | 地图 | 手写 2 张 + 程序化 3 种布局（`--map gen[:seed]`，同 seed 同地图，BFS 连通区保证可走） |
-| 反馈 | 顿帧、屏幕震动、受击闪白、HP 残影、伤害数字（元素配色/暴击）、状态色点、氛围粒子、技能名弹出、位移残影、地表反应电光、COUNTER 文字、RANK 评级 |
+| 经济/商店 | 击杀金币 + 波间商店（Heal +20 HP 5G / Might +2 STR+1 ARMOR 12G）；HUD 右上金币计数 + 商店面板 |\n| 反馈 | 顿帧、屏幕震动、受击闪白、HP 残影、伤害数字（元素配色/暴击）、状态色点、氛围粒子、技能名弹出、位移残影、地表反应电光、COUNTER 文字、RANK 评级 |
 
 ## 4. 运行与验收
 
@@ -66,7 +66,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **420 passed / 0 failed / 2 ignored**（2026-12-03 复测）
+- `test --workspace` ✅ **422 passed / 0 failed / 2 ignored**（2026-12-03 复测）
 - headless 默认 / --stg / 岛图 / 岛图+--stg / `gen:0`~`gen:5`（覆盖 Cave/Arena/Rift 三种布局）✅ 共 10 次运行全部退出码 0
 
 ## 5. 已知限制
