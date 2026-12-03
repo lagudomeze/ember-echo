@@ -401,6 +401,13 @@ impl EventOffer {
         self.event = None;
     }
 }
+/// 治疗药水库存（酒馆购买；F 键饮用）。
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Potions(pub u32);
+
+/// 药水库存上限。
+pub const POTION_CAP: u32 = 3;
+
 /// 本局金币（击杀获得；波间商店消费）。
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Gold(pub u32);
@@ -416,8 +423,20 @@ pub enum ShopItem {
         armor: i32,
         cost: u32,
     },
+    /// 购买治疗药水（库存，最多 [`POTION_CAP`] 瓶）。
+    Potion { count: u32, cost: u32 },
 }
 
+impl ShopItem {
+    /// 价格。
+    pub fn cost(&self) -> u32 {
+        match self {
+            ShopItem::Heal { cost, .. }
+            | ShopItem::Might { cost, .. }
+            | ShopItem::Potion { cost, .. } => *cost,
+        }
+    }
+}
 /// 波间商店（`app-sim` 生成与结算，HUD 只读展示）。
 #[derive(Resource, Debug, Default, Clone)]
 pub struct ShopOffer {

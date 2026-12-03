@@ -39,7 +39,7 @@
 | 状态/元素 | 燃烧、冻结、濡湿、专注、破甲、虚弱、标记、硬直、流血、赋能、永久成长；水洼↔电击→带电地表；火焰地表周期伤害 |
 | 敌人 | 7 种 NPC（3 普通 + 3 精英 + **Boss「余烬领主」**）；击杀掉金币（普通 3 / 精英 8 / Boss 25），波间商店消费；AI 会走位、施法、按档案概率格挡/闪避/反射（COUNTER! 演出）；Boss 波 HUD 顶部显示专属血条 |
 | 地图 | 手写 2 张 + 程序化 3 种布局（`--map gen[:seed]`，同 seed 同地图，BFS 连通区保证可走）；**默认 5 幕**（森林→岛→gen:101/202/303），`--map` 指定则单幕 |
-| 经济/商店 | 击杀金币 + 波间商店（Heal +20 HP 5G / Might +2 STR+1 ARMOR 12G）；HUD 右上金币计数 + 商店面板 |\n| 战利品/装备 | Boss 击杀按幕掉落装备（余烬之戒/皮甲/铁盔/铁剑/余烬之心）并自动装备到对应槽位（复用 `Loadout` → 装备属性链），日志 `LOOT: equipped ...` |\n| 存档/读档 | `RunSave`（地图/幕/当前波/金币/血量/技能等级）JSON 落盘；F5 存、F9 读；读档重打当前波（跨幕读档暂限制为同幕） |\n| 跨局 meta | `MetaProfile`（局数/通关/击杀/金币/最深幕波/余烬/已购升级）持久化到 `target/save/profile.json`；解锁起始金币与「余烬传承」；每局结束金币收入 ÷4 折算「余烬」，**幕间 meta 商店**可买永久升级（余烬之心 +1 传承 40E / 战争钱箱 起始金 +5 30E / 活力刻印 幕间回血 +10 45E）；HUD 右上显示 `RUNS/CLEARS/EMBERS/BEST` |\n| 反馈 | 顿帧、屏幕震动、受击闪白、HP 残影、伤害数字（元素配色/暴击）、状态色点、氛围粒子、技能名弹出、位移残影、地表反应电光、COUNTER 文字、RANK 评级 |
+| 经济/商店 | 击杀金币 + 波间商店（Heal +20 HP 5G / Might +2 STR+1 ARMOR 12G / Potion +1 库存 8G，上限 3）；HUD 右上金币计数 + 商店面板 |\n| 战利品/装备 | Boss 击杀按幕掉落装备（余烬之戒/皮甲/铁盔/铁剑/余烬之心）并自动装备到对应槽位（复用 `Loadout` → 装备属性链），日志 `LOOT: equipped ...` |\n| 存档/读档 | `RunSave`（地图/幕/当前波/金币/血量/技能等级）JSON 落盘；F5 存、F9 读；读档重打当前波（跨幕读档暂限制为同幕） |\n| 跨局 meta | `MetaProfile`（局数/通关/击杀/金币/最深幕波/余烬/已购升级）持久化到 `target/save/profile.json`；解锁起始金币与「余烬传承」；每局结束金币收入 ÷4 折算「余烬」，**幕间 meta 商店**可买永久升级（余烬之心 +1 传承 40E / 战争钱箱 起始金 +5 30E / 活力刻印 幕间回血 +10 45E）；HUD 右上显示 `RUNS/CLEARS/EMBERS/BEST` |\n| 反馈 | 顿帧、屏幕震动、受击闪白、HP 残影、伤害数字（元素配色/暴击）、状态色点、氛围粒子、技能名弹出、位移残影、地表反应电光、COUNTER 文字、RANK 评级 |
 
 ## 4. 运行与验收
 
@@ -67,7 +67,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **434 passed / 0 failed / 2 ignored**（2026-12-03 复测）
+- `test --workspace` ✅ **435 passed / 0 failed / 2 ignored**（2026-12-03 复测）
 - headless 默认 / --stg / 岛图 / 岛图+--stg / `gen:0`~`gen:5`（覆盖 Cave/Arena/Rift 三种布局）✅ 共 10 次运行全部退出码 0
 
 ## 5. 已知限制

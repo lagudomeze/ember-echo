@@ -17,7 +17,7 @@ use combat_rules::combat::react::{CounterEvent, ReactWindow};
 use combat_rules::combat::systems::{ContentSet, DamageApplied};
 use combat_rules::combat::talent_instance::{CooldownRemaining, TalentList};
 use combat_rules::components::{Facing, Faction};
-use resource::{PoolView, PoolViewItem};
+use resource::{Current, PoolView, PoolViewItem};
 use spatial::{Footprint, TilePos, chebyshev};
 use talent::{TalentParts, Targeting};
 use voxel::query::VoxelWorld;
@@ -27,7 +27,7 @@ use crate::move_action::{expire_move_actions, spawn_move_actions};
 use app_core::display::{display_name, display_talent};
 use app_core::{
     ArenaState, BattleStats, CombatLog, ComboState, Gold, MetaState, PerfectTiming, Player,
-    ShopOffer, UnitDefeated, UserPaused,
+    Potions, ShopOffer, UnitDefeated, UserPaused,
 };
 
 // ---------------------------------------------------------------------------
@@ -94,6 +94,10 @@ pub struct EventChoice {
 pub struct MetaShopChoice {
     pub buy: Option<usize>,
 }
+
+/// 玩家请求饮用药水（F 键）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct UsePotion;
 
 /// 请求存档（只在波间安全点生效）。
 #[derive(Message, Debug, Clone, Copy)]
@@ -169,6 +173,7 @@ impl Plugin for GameplayPlugin {
             .add_message::<ShopChoice>()
             .add_message::<EventChoice>()
             .add_message::<MetaShopChoice>()
+            .add_message::<UsePotion>()
             .add_message::<SaveRequest>()
             .add_message::<LoadRequest>()
             .configure_sets(Update, (AppSet::Input, AppSet::Pause).chain())
@@ -203,6 +208,7 @@ impl Plugin for GameplayPlugin {
                     track_battle_stats,
                     grant_kill_gold,
                     apply_move_mode_step,
+                    drink_potion,
                 )
                     .in_set(AppSet::Observe),
             );
@@ -639,6 +645,36 @@ fn track_combo(
     }
 }
 
+/// 饮用药水：消耗 1 瓶，回复 30 HP（不超过上限）。
+fn drink_potion(
+    mut requests: MessageReader<UsePotion>,
+    mut potions: ResMut<Potions>,
+    mut healths: ParamSet<(
+        Query<PoolView<Health>, With<Player>>,
+        Query<&mut Current<Health>, With<Player>>,
+    )>,
+    mut log: ResMut<CombatLog>,
+) {
+    for _ in requests.read() {
+        if potions.0 == 0 {
+            log.push(app_core::LogKind::Info, "POTION: none left".to_string());
+            continue;
+        }
+        let max_hp = healths.p0().single().ok().map(|view| view.max());
+        if let Ok(mut current) = healths.p1().single_mut() {
+            let healed = match max_hp {
+                Some(max_hp) => (current.current() + value::Milli::from_int(30)).min(max_hp),
+                None => current.current() + value::Milli::from_int(30),
+            };
+            *current.mut_current() = healed;
+        }
+        potions.0 -= 1;
+        log.push(
+            app_core::LogKind::System,
+            format!("POTION: +30 HP ({} left)", potions.0),
+        );
+    }
+}
 /// 击杀掉金币：普通 +3 / 精英 +8 / Boss +25（按 `UnitDefeated` 的显示名判断）。
 fn grant_kill_gold(
     mut gold: ResMut<Gold>,
