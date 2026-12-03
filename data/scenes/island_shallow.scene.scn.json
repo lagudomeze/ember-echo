@@ -38,19 +38,19 @@
           ]
         },
         {
-          "log": "Wave 4: archers take the high ground",
+          "log": "Wave 4: elite archers take the high ground",
           "enemies": [
-            { "npc": "goblin_archer", "at": [13, 12] },
+            { "npc": "goblin_archer_elite", "at": [13, 12] },
             { "npc": "goblin_archer", "at": [7, 9] },
-            { "npc": "shield_guard", "at": [11, 10] }
+            { "npc": "shield_guard_elite", "at": [11, 10] }
           ]
         },
         {
-          "log": "Wave 5: final guard — hold the shore",
+          "log": "Wave 5: final guard — elites hold the shore",
           "enemies": [
-            { "npc": "shield_guard", "at": [8, 10] },
+            { "npc": "shield_guard_elite", "at": [8, 10] },
             { "npc": "goblin_archer", "at": [12, 10] },
-            { "npc": "wolf", "at": [10, 11] },
+            { "npc": "wolf_elite", "at": [10, 11] },
             { "npc": "wolf", "at": [11, 13] }
           ]
         }

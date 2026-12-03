@@ -1,0 +1,21 @@
+{
+  "meta": { "id": "wolf_elite", "name": "精英狼" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "include": { "type": "npc", "id": "fragments/melee_ai" } },
+    { "name": "精英狼" },
+    { "attributes": { "level": 3, "strength": 18, "dexterity": 14, "constitution": 10, "willpower": 8 } },
+    { "talent_book": { "talents": ["beast_bite"] } },
+    { "loadout": { "weapon": null, "armor": null, "accessory": null } },
+    {
+      "combat_stats": {
+        "hardiness": 0.4,
+        "crit_chance": 0.1,
+        "crit_mult": 1.7,
+        "speed": 1.25,
+        "armor_pen": 0
+      }
+    },
+    { "penetrations": [{ "key": "physical", "percent": 0.2 }] }
+  ]
+}
