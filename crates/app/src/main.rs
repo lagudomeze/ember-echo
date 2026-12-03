@@ -10,12 +10,20 @@ use app::{build_windowed_app_with_map, headless};
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let map_id = app_core::MapChoice::from_args(&args);
+    let explicit_map = args.iter().any(|arg| arg == "--map");
     if args.iter().any(|arg| arg == "--headless") {
         let frames = parse_frames(&args);
         let stg = args.iter().any(|arg| arg == "--stg");
-        headless::run(frames, stg, map_id.id());
-    } else {
+        let plan = if explicit_map {
+            app_core::RunPlan::single(map_id.id())
+        } else {
+            app_core::RunPlan::default_acts()
+        };
+        headless::run(frames, stg, map_id.id(), plan);
+    } else if explicit_map {
         build_windowed_app_with_map(map_id.id()).run();
+    } else {
+        app::build_windowed_app().run();
     }
 }
 

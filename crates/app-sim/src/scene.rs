@@ -20,6 +20,8 @@ use std::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance};
 use combat::Health;
+use combat_rules::action::ActionOf;
+use combat_rules::combat::cast::CastState;
 use combat_rules::combat::surface::Surface;
 use combat_rules::combat::systems::ApplyEffect;
 use combat_rules::combat::talent_instance::{TalentLevel, TalentLevelUp, TalentList};
@@ -40,8 +42,8 @@ use crate::gameplay::{
 };
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, Boss, CombatLog, Gold, MapChoice, Player, RewardOffer, RewardOption, RunSave,
-    ShopItem, ShopOffer,
+    ArenaState, Boss, CombatLog, Gold, MapChoice, Player, RewardOffer, RewardOption, RunPlan,
+    RunSave, ShopItem, ShopOffer,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -74,7 +76,15 @@ pub struct ArenaAssets {
     pub reward_empower: Handle<EffectAsset>,
     /// 奖励「永久成长」用的效果句柄（本局有效）。
     pub reward_might: Handle<EffectAsset>,
+    /// 当前幕要加载的地图 id（由 `RunPlan` 决定；切换幕时更新）。
+    pub map_id: Option<String>,
+    /// 当前幕下标（0 起）。
+    pub act_index: usize,
 }
+
+/// 待切换到下一幕（由 `wave_progress` 写下，`advance_act` 消费）。
+#[derive(Resource, Debug, Default)]
+pub struct PendingAct(pub Option<usize>);
 
 impl ArenaAssets {
     /// 取 NPC 句柄（未加载返回 `None`）。
@@ -138,11 +148,13 @@ impl Plugin for ArenaPlugin {
             .init_resource::<ShopOffer>()
             .init_resource::<SavePath>()
             .init_resource::<PendingLoad>()
+            .init_resource::<PendingAct>()
             .init_resource::<ArenaState>()
             .init_resource::<CombatLog>()
             .add_systems(
                 Update,
                 (
+                    advance_act,
                     install_scenario,
                     spawn_arena.after(install_loaded_voxels),
                     resolve_reward_choice,
@@ -162,13 +174,97 @@ impl Plugin for ArenaPlugin {
 }
 
 // ---------------------------------------------------------------------------
+// 幕切换：清场 → 清体素 → 装载下一幕地图；玩家实体保留（血量/金币/等级延续）
+// ---------------------------------------------------------------------------
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "幕切换要重置多份场景状态（敌人/行动/地表/体素/波次/奖励），显式展开便于核对"
+)]
+fn advance_act(
+    mut pending: ResMut<PendingAct>,
+    plan: Res<RunPlan>,
+    mut assets: ResMut<ArenaAssets>,
+    mut tracker: ResMut<WaveTracker>,
+    mut state: ResMut<ArenaState>,
+    mut reward: ResMut<RewardOffer>,
+    mut shop: ResMut<ShopOffer>,
+    mut world: ResMut<VoxelWorld>,
+    mut source: ResMut<VoxelSource>,
+    mut commands: Commands,
+    enemies: Query<Entity, With<Enemy>>,
+    actions: Query<Entity, With<ActionOf>>,
+    surfaces: Query<Entity, With<Surface>>,
+    mut healths: ParamSet<(
+        Query<PoolView<Health>, With<Player>>,
+        Query<&mut Current<Health>, With<Player>>,
+    )>,
+    mut log: ResMut<CombatLog>,
+) {
+    let Some(next) = pending.0.take() else {
+        return;
+    };
+    let Some(next_map) = plan.acts.get(next).cloned() else {
+        return;
+    };
+    for entity in &enemies {
+        commands.entity(entity).despawn();
+    }
+    for entity in &actions {
+        commands.entity(entity).despawn();
+    }
+    for entity in &surfaces {
+        commands.entity(entity).despawn();
+    }
+    // 幕间恢复：+30 HP（不超过上限），作为跨幕喘息。
+    let max_hp = healths.p0().single().ok().map(|view| view.max());
+    if let Ok(mut current) = healths.p1().single_mut() {
+        let healed = match max_hp {
+            Some(max_hp) => (current.current() + value::Milli::from_int(30)).min(max_hp),
+            None => current.current() + value::Milli::from_int(30),
+        };
+        *current.mut_current() = healed;
+    }
+    // 清空装配状态，下一帧 install_scenario 重新加载新地图。
+    assets.scenario = None;
+    assets.scenario_data = None;
+    assets.voxel = None;
+    assets.npc_patches.clear();
+    assets.player_spawned = false;
+    assets.act_index = next;
+    assets.map_id = Some(next_map.clone());
+    world.clear();
+    source.handles.clear();
+    tracker.spawned_waves = 0;
+    tracker.wave_started_at = None;
+    tracker.rewarded_wave = 0;
+    tracker.shop_wave = 0;
+    state.wave = 0;
+    state.total_waves = 0;
+    state.act = (next + 1) as u32;
+    state.act_count = plan.acts.len() as u32;
+    state.cleared = false;
+    state.failed = false;
+    reward.clear();
+    shop.clear();
+    log.push(
+        app_core::LogKind::System,
+        format!(
+            "ACT {}/{} — entering {}",
+            next + 1,
+            plan.acts.len(),
+            next_map
+        ),
+    );
+}
+// ---------------------------------------------------------------------------
 // 场景装配：加载场景 → 地图 → NPC（异步，不等待、不 unwrap）
 // ---------------------------------------------------------------------------
 
 fn install_scenario(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
-    choice: Res<MapChoice>,
+    plan: Res<RunPlan>,
     scenarios: Res<Assets<ScenarioAsset>>,
     mut voxel_assets: ResMut<Assets<VoxelAsset>>,
     mut assets: ResMut<ArenaAssets>,
@@ -181,9 +277,17 @@ fn install_scenario(
     if assets.reward_might == Handle::default() {
         assets.reward_might = asset_server.load(content_asset::effect_path("might"));
     }
+    // 首次装配：从 RunPlan 取本幕地图 id。
+    if assets.map_id.is_none() {
+        assets.map_id = plan.acts.get(assets.act_index).cloned();
+    }
+    let Some(map_id) = assets.map_id.clone() else {
+        return;
+    };
+
     // 程序化地图（`--map gen` / `--map gen:<seed>`）：先于数据场景装配。
     if assets.scenario_data.is_none()
-        && let Some(seed) = generated_seed(choice.id())
+        && let Some(seed) = generated_seed(&map_id)
     {
         install_generated_scene(
             &mut commands,
@@ -197,7 +301,7 @@ fn install_scenario(
     }
     // 1) 发起场景加载。
     if assets.scenario.is_none() {
-        let handle: Handle<ScenarioAsset> = asset_server.load(scenario_path(choice.id()));
+        let handle: Handle<ScenarioAsset> = asset_server.load(scenario_path(&map_id));
         assets.scenario = Some(handle);
         return;
     }
@@ -421,9 +525,11 @@ fn spawn_wave(commands: &mut Commands, assets: &ArenaAssets, wave_index: usize) 
 fn spawn_arena(
     mut commands: Commands,
     mut assets: ResMut<ArenaAssets>,
+    plan: Res<RunPlan>,
     world: Res<VoxelWorld>,
     mut state: ResMut<ArenaState>,
     mut tracker: ResMut<WaveTracker>,
+    mut players: Query<(Entity, &mut Footprint), With<Player>>,
     mut log: ResMut<CombatLog>,
     time: Res<Time>,
 ) {
@@ -449,19 +555,28 @@ fn spawn_arena(
     commands.insert_resource(ArenaBounds { min, max });
 
     // 玩家也走 NPC 场景 loader（M1 过渡）；关键组件由 loader 补齐。
-    let player = spawn_unit(
-        &mut commands,
-        player_patch,
-        &scenario.player,
-        UnitLook::Player,
-        false,
-    );
-    commands.entity(player).insert(Player);
+    // 幕切换时玩家实体已存在：只把它传送到新地图出生点（不重复生成，避免两个 Player）。
+    let player_at = TilePos::new(scenario.player.at[0], scenario.player.at[1]);
+    if let Ok((player, mut footprint)) = players.single_mut() {
+        footprint.origin = player_at;
+        commands.entity(player).remove::<CastState>();
+    } else {
+        let player = spawn_unit(
+            &mut commands,
+            player_patch,
+            &scenario.player,
+            UnitLook::Player,
+            false,
+        );
+        commands.entity(player).insert(Player);
+    }
     spawn_wave(&mut commands, &assets, 0);
 
     assets.player_spawned = true;
     tracker.spawned_waves = 1;
     state.total_waves = scenario.wave_count() as u32;
+    state.act = (assets.act_index + 1) as u32;
+    state.act_count = plan.acts.len() as u32;
     tracker.wave_started_at = Some(time.elapsed_secs());
     state.wave = 1;
     let bounds = format!("({},{})-({},{})", min.x, min.y, max.x, max.y);
@@ -699,7 +814,8 @@ fn resolve_reward_choice(
 fn handle_save_request(
     mut requests: MessageReader<SaveRequest>,
     path: Res<SavePath>,
-    choice: Res<MapChoice>,
+    assets: Res<ArenaAssets>,
+    plan: Res<RunPlan>,
     ready: Res<SceneReady>,
     arena: Res<ArenaState>,
     tracker: Res<WaveTracker>,
@@ -727,7 +843,11 @@ fn handle_save_request(
             continue;
         };
         let save = RunSave {
-            map_id: choice.id().to_string(),
+            map_id: assets
+                .map_id
+                .clone()
+                .unwrap_or_else(|| plan.acts.first().cloned().unwrap_or_default()),
+            act: arena.act.max(1),
             wave: (tracker.spawned_waves as u32).max(1),
             gold: gold.0,
             player_hp: health.current().to_int(),
@@ -752,14 +872,15 @@ fn handle_save_request(
 fn handle_load_request(
     mut requests: MessageReader<LoadRequest>,
     path: Res<SavePath>,
-    choice: Res<MapChoice>,
+    assets: Res<ArenaAssets>,
     mut pending: ResMut<PendingLoad>,
     mut log: ResMut<CombatLog>,
 ) {
     for _ in requests.read() {
         match read_save(&path.0) {
             Ok(save) => {
-                if save.map_id != choice.id() {
+                let current_map = assets.map_id.clone().unwrap_or_default();
+                if save.map_id != current_map {
                     log.push(
                         app_core::LogKind::Info,
                         format!("LOAD: save is for map '{}'", save.map_id),
@@ -781,7 +902,7 @@ fn handle_load_request(
 )]
 fn apply_pending_load(
     mut pending: ResMut<PendingLoad>,
-    choice: Res<MapChoice>,
+    assets_map: Res<ArenaAssets>,
     ready: Res<SceneReady>,
     assets: Res<ArenaAssets>,
     mut gold: ResMut<Gold>,
@@ -805,9 +926,17 @@ fn apply_pending_load(
     let Some(save) = pending.0.take() else {
         return;
     };
-    if save.map_id != choice.id() {
+    if Some(save.map_id.clone()) != assets_map.map_id {
         return;
     }
+    if save.act != arena.act {
+        log.push(
+            app_core::LogKind::Info,
+            "LOAD: cross-act load is not supported".to_string(),
+        );
+        return;
+    }
+    arena.act = save.act.max(1);
     // 清掉当前波已生成的敌人，重开存档的下一波。
     for entity in &enemies {
         commands.entity(entity).despawn();
@@ -885,6 +1014,8 @@ fn wave_progress(
     mut reward: ResMut<RewardOffer>,
     gold: Res<Gold>,
     mut shop: ResMut<ShopOffer>,
+    plan: Res<RunPlan>,
+    mut pending_act: ResMut<PendingAct>,
     mut log: ResMut<CombatLog>,
 ) {
     if !assets.player_spawned || state.failed || state.cleared {
@@ -986,6 +1117,15 @@ fn wave_progress(
         return;
     }
 
+    // 本幕最后一波清空：还有下一幕 → 预约切换；否则整局通关。
+    if assets.act_index + 1 < plan.acts.len() {
+        pending_act.0 = Some(assets.act_index + 1);
+        log.push(
+            app_core::LogKind::System,
+            format!("ACT CLEAR! {} secured", scenario_display_name(scenario)),
+        );
+        return;
+    }
     state.cleared = true;
     log.push(
         app_core::LogKind::System,
@@ -1085,6 +1225,7 @@ mod tests {
         app.insert_resource(Time::<Fixed>::from_hz(60.0))
             .insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
         app.add_plugins(crate::LogicPlugin);
+        app.insert_resource(RunPlan::single("forest_clearing"));
         app.finish();
         app.cleanup();
         app
@@ -1233,6 +1374,7 @@ mod tests {
     fn island_scenario_spawns_player_on_scenario_tile() {
         let mut app = test_app();
         app.insert_resource(MapChoice("island_shallow".to_string()));
+        app.insert_resource(RunPlan::single("island_shallow"));
         drive_until(&mut app, Duration::from_secs(10), |app| {
             app.world().resource::<SceneReady>().ready
         });
@@ -1256,6 +1398,7 @@ mod tests {
     fn generated_map_spawns_player_and_enemies_on_walkable_ground() {
         let mut app = test_app();
         app.insert_resource(MapChoice("gen:11".to_string()));
+        app.insert_resource(RunPlan::single("gen:11"));
         drive_until(&mut app, Duration::from_secs(10), |app| {
             app.world().resource::<SceneReady>().ready
         });
@@ -1678,5 +1821,91 @@ mod tests {
         assert_eq!(level2, 3);
         assert_eq!(enemy_entities(&mut app2).len(), 2, "读档应重开第 1 波");
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn act_clear_transitions_to_next_map() {
+        let mut app = test_app();
+        app.insert_resource(RunPlan {
+            acts: vec!["forest_clearing".to_string(), "island_shallow".to_string()],
+        });
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        assert_eq!(app.world().resource::<ArenaState>().act, 1);
+        assert_eq!(app.world().resource::<ArenaState>().act_count, 2);
+
+        let mut seen_wave = 1u32;
+        let mut guard = 0;
+        loop {
+            guard += 1;
+            assert!(guard < 80, "幕内波次推进循环失控");
+            if app.world().resource::<ArenaState>().act > 1 {
+                break;
+            }
+            let enemies = enemy_entities(&mut app);
+            assert!(!enemies.is_empty(), "第 {seen_wave} 波应有敌人");
+            wait_until_alive(&mut app, &enemies);
+            zero_health(&mut app, &enemies);
+
+            drive_until(&mut app, Duration::from_secs(5), |app| {
+                let arena = app.world().resource::<ArenaState>();
+                app.world().resource::<RewardOffer>().is_active()
+                    || arena.act > 1
+                    || arena.cleared
+                    || arena.wave > seen_wave
+            });
+            if app.world().resource::<RewardOffer>().is_active() {
+                app.world_mut()
+                    .write_message(RewardChoiceRequest { option: 0 });
+                drive_until(&mut app, Duration::from_secs(5), |app| {
+                    !app.world().resource::<RewardOffer>().is_active()
+                });
+            }
+            skip_shop(&mut app);
+            if app.world().resource::<ArenaState>().act > 1 {
+                break;
+            }
+            drive_until(&mut app, Duration::from_secs(5), |app| {
+                app.world().resource::<ArenaState>().wave > seen_wave
+            });
+            seen_wave = app.world().resource::<ArenaState>().wave;
+        }
+
+        // 第 2 幕：岛图场景就绪 + 玩家被传送到岛图可走格 + 第 1 波已生成。
+        drive_until(&mut app, Duration::from_secs(15), |app| {
+            app.world()
+                .resource::<ArenaAssets>()
+                .scenario_data
+                .as_ref()
+                .is_some_and(|scenario| scenario.id == "island_shallow")
+        });
+        drive_until(&mut app, Duration::from_secs(15), |app| {
+            !enemy_entities(app).is_empty() && app.world().resource::<ArenaState>().act == 2
+        });
+        let arena = app.world().resource::<ArenaState>();
+        assert_eq!(arena.act, 2, "应进入第 2 幕");
+        assert_eq!(arena.wave, 1, "新幕从第 1 波开始");
+        let player_tile = {
+            let mut query = app.world_mut().query_filtered::<&Footprint, With<Player>>();
+            query.iter(app.world()).next().expect("玩家").origin
+        };
+        let world = app.world().resource::<VoxelWorld>();
+        assert!(
+            world.is_walkable(player_tile),
+            "玩家应被传送到新地图可走格（实际 {player_tile:?}）"
+        );
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(
+            log_text.contains("ACT 2/2"),
+            "日志应记录进入第 2 幕：{log_text}"
+        );
     }
 }

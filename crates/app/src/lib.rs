@@ -45,13 +45,18 @@ impl Plugin for EmberEchoPlugin {
     }
 }
 
-/// 构建带窗口的完整 App（默认地图；不 run）。
+/// 构建带窗口的完整 App（默认五幕流程；不 run）。
 pub fn build_windowed_app() -> App {
-    build_windowed_app_with_map("forest_clearing")
+    build_windowed_app_with_plan("forest_clearing", app_core::RunPlan::default_acts())
 }
 
-/// 构建带窗口的完整 App，并指定要加载的场景 id（`data/scenes/{id}.scene.scn.json`）。
+/// 构建带窗口的完整 App，并指定单幕地图 id（调试/测试用；`data/scenes/{id}...` 或 `gen:seed`）。
 pub fn build_windowed_app_with_map(map_id: &str) -> App {
+    build_windowed_app_with_plan(map_id, app_core::RunPlan::single(map_id))
+}
+
+/// 构建带窗口的完整 App，指定起始地图与整局幕规划。
+pub fn build_windowed_app_with_plan(map_id: &str, plan: app_core::RunPlan) -> App {
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
@@ -74,5 +79,6 @@ pub fn build_windowed_app_with_map(map_id: &str) -> App {
     app.add_plugins(ContentPlugin);
     app.add_plugins(EmberEchoPlugin);
     app.insert_resource(app_core::MapChoice(map_id.to_string()));
+    app.insert_resource(plan);
     app
 }
