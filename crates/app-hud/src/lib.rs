@@ -690,6 +690,7 @@ fn spawn_controls(root: &mut ChildSpawnerCommands<'_>) {
             "Space  react",
             "Esc  pause",
             "Hover  skill info",
+            "F5  save    F9  load",
         ] {
             panel.spawn(label(12.0, Color::srgba(0.84, 0.84, 0.80, 0.82), line));
         }

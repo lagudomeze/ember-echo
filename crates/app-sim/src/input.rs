@@ -12,14 +12,15 @@
 //! 输入插件在**无头模式不会运行**（没有 `ButtonInput` 资源，系统参数用 `Option<Res<..>>`
 //! 守卫），headless 的按键脚本在 `headless::run` 里直接写同样的意图消息。
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use combat_rules::combat::react::{ReactChoice, ReactWindow};
 use spatial::TilePos;
 
 use crate::gameplay::{
-    AppSet, Dead, MoveRequest, PlayerCastIntent, PlayerReactIntent, RewardChoiceRequest,
-    SelectNearest, ShopChoice, TogglePause,
+    AppSet, Dead, LoadRequest, MoveRequest, PlayerCastIntent, PlayerReactIntent,
+    RewardChoiceRequest, SaveRequest, SelectNearest, ShopChoice, TogglePause,
 };
 use app_core::{Player, RewardOffer, ShopOffer};
 
@@ -38,6 +39,21 @@ pub struct CursorTile(pub Option<TilePos>);
 pub struct MoveRepeat {
     pub dir: TilePos,
     pub timer: f32,
+}
+
+/// 键盘意图输出通道（Bevy 单系统 16 参数上限，打包成一个 SystemParam）。
+#[derive(SystemParam)]
+struct IntentWriters<'w> {
+    moves: MessageWriter<'w, MoveRequest>,
+    casts: MessageWriter<'w, PlayerCastIntent>,
+    reacts: MessageWriter<'w, PlayerReactIntent>,
+    react_choices: MessageWriter<'w, ReactChoice>,
+    select: MessageWriter<'w, SelectNearest>,
+    toggle_pause: MessageWriter<'w, TogglePause>,
+    reward_choices: MessageWriter<'w, RewardChoiceRequest>,
+    shop_choices: MessageWriter<'w, ShopChoice>,
+    saves: MessageWriter<'w, SaveRequest>,
+    loads: MessageWriter<'w, LoadRequest>,
 }
 
 pub struct InputPlugin;
@@ -80,26 +96,15 @@ type PlayerWindows<'w, 's> =
     Query<'w, 's, (Entity, Option<&'static ReactWindow>), (With<Player>, Without<Dead>)>;
 
 /// 键盘：移动 / 施法 / 选敌 / 反应 / 暂停。
-#[expect(
-    clippy::too_many_arguments,
-    reason = "键盘意图系统要同时接多个消息通道，参数显式展开便于核对输入映射"
-)]
 fn keyboard_intent_system(
     keys: Option<Res<ButtonInput<KeyCode>>>,
     time: Res<Time>,
     players: PlayerWindows,
     cursor: Res<CursorTile>,
     mut repeat: ResMut<MoveRepeat>,
-    mut moves: MessageWriter<MoveRequest>,
-    mut casts: MessageWriter<PlayerCastIntent>,
-    mut reacts: MessageWriter<PlayerReactIntent>,
-    mut choices: MessageWriter<ReactChoice>,
-    mut select_nearest: MessageWriter<SelectNearest>,
-    mut toggle_pause: MessageWriter<TogglePause>,
     reward: Res<RewardOffer>,
     shop: Res<ShopOffer>,
-    mut reward_choices: MessageWriter<RewardChoiceRequest>,
-    mut shop_choices: MessageWriter<ShopChoice>,
+    mut out: IntentWriters,
 ) {
     let Some(keys) = keys else {
         return;
@@ -109,22 +114,30 @@ fn keyboard_intent_system(
     };
 
     if keys.just_pressed(KeyCode::Escape) {
-        toggle_pause.write(TogglePause);
+        out.toggle_pause.write(TogglePause);
+    }
+
+    // F5 存档 / F9 读档（奖励/商店期间由存档系统拒绝并提示）。
+    if keys.just_pressed(KeyCode::F5) {
+        out.saves.write(SaveRequest);
+    }
+    if keys.just_pressed(KeyCode::F9) {
+        out.loads.write(LoadRequest);
     }
 
     // 清波奖励：数字键 1/2 选择；奖励期间不移动/施法（避免误触）。
     if reward.is_active() {
         if keys.just_pressed(KeyCode::Digit1) {
-            reward_choices.write(RewardChoiceRequest { option: 0 });
+            out.reward_choices.write(RewardChoiceRequest { option: 0 });
         }
         if keys.just_pressed(KeyCode::Digit2) {
-            reward_choices.write(RewardChoiceRequest { option: 1 });
+            out.reward_choices.write(RewardChoiceRequest { option: 1 });
         }
         if keys.just_pressed(KeyCode::Digit3) {
-            reward_choices.write(RewardChoiceRequest { option: 2 });
+            out.reward_choices.write(RewardChoiceRequest { option: 2 });
         }
         if keys.just_pressed(KeyCode::Digit4) {
-            reward_choices.write(RewardChoiceRequest { option: 3 });
+            out.reward_choices.write(RewardChoiceRequest { option: 3 });
         }
         return;
     }
@@ -132,13 +145,13 @@ fn keyboard_intent_system(
     // 波间商店：1/2 购买，SPACE 跳过；期间不移动/施法。
     if shop.is_active() {
         if keys.just_pressed(KeyCode::Digit1) {
-            shop_choices.write(ShopChoice { buy: Some(0) });
+            out.shop_choices.write(ShopChoice { buy: Some(0) });
         }
         if keys.just_pressed(KeyCode::Digit2) {
-            shop_choices.write(ShopChoice { buy: Some(1) });
+            out.shop_choices.write(ShopChoice { buy: Some(1) });
         }
         if keys.just_pressed(KeyCode::Space) {
-            shop_choices.write(ShopChoice { buy: None });
+            out.shop_choices.write(ShopChoice { buy: None });
         }
         return;
     }
@@ -147,20 +160,20 @@ fn keyboard_intent_system(
     if keys.just_pressed(KeyCode::Space)
         && let Some(window) = react_window
     {
-        choices.write(ReactChoice {
+        out.react_choices.write(ReactChoice {
             actor,
             kind: window.allowed,
         });
-        reacts.write(PlayerReactIntent { actor });
+        out.reacts.write(PlayerReactIntent { actor });
     }
 
     if keys.just_pressed(KeyCode::Tab) {
-        select_nearest.write(SelectNearest);
+        out.select.write(SelectNearest);
     }
 
     for (slot, key) in skill_keys().into_iter().enumerate() {
         if keys.just_pressed(key) {
-            casts.write(PlayerCastIntent { slot, at: cursor.0 });
+            out.casts.write(PlayerCastIntent { slot, at: cursor.0 });
         }
     }
 
@@ -188,12 +201,12 @@ fn keyboard_intent_system(
     if pressed_now || repeat.dir != dir {
         repeat.dir = dir;
         repeat.timer = 0.0;
-        moves.write(MoveRequest { actor, dir });
+        out.moves.write(MoveRequest { actor, dir });
     } else {
         repeat.timer += time.delta_secs();
         if repeat.timer >= MOVE_REPEAT_INTERVAL {
             repeat.timer = 0.0;
-            moves.write(MoveRequest { actor, dir });
+            out.moves.write(MoveRequest { actor, dir });
         }
     }
 }

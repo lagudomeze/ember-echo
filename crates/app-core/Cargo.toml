@@ -9,6 +9,7 @@ description = "表现层共享底座：玩家/波次/日志状态、调度 Set�
 
 [dependencies]
 bevy.workspace = true
+serde = { workspace = true }
 spatial = { path = "../spatial" }
 
 [lints]
