@@ -120,6 +120,9 @@ fn keyboard_intent_system(
         if keys.just_pressed(KeyCode::Digit3) {
             reward_choices.write(RewardChoiceRequest { option: 2 });
         }
+        if keys.just_pressed(KeyCode::Digit4) {
+            reward_choices.write(RewardChoiceRequest { option: 3 });
+        }
         return;
     }
 

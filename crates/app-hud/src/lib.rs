@@ -813,6 +813,11 @@ pub fn reward_empower_line(index: usize, seconds: u32) -> String {
     format!("{}  EMPOWER  +2 STR/ARMOR {seconds}s", index + 1)
 }
 
+/// 奖励选项文案：永久成长（纯函数）。
+pub fn reward_growth_line(index: usize, strength: i32, armor: i32) -> String {
+    format!("{}  GROWTH  +{strength} STR / +{armor} ARMOR", index + 1)
+}
+
 /// 屏幕中央偏下：清波奖励二选一面板（默认隐藏）。
 fn spawn_reward_panel(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn((
@@ -844,6 +849,7 @@ fn spawn_reward_panel(root: &mut ChildSpawnerCommands<'_>) {
             panel.spawn((label(15.0, WHITE, ""), HudRewardLine(0)));
             panel.spawn((label(15.0, WHITE, ""), HudRewardLine(1)));
             panel.spawn((label(15.0, WHITE, ""), HudRewardLine(2)));
+            panel.spawn((label(15.0, WHITE, ""), HudRewardLine(3)));
         });
     });
 }
@@ -863,19 +869,22 @@ fn update_reward_panel(
             root.display = display;
         }
     }
-    let mut texts: [String; 3] = [String::new(), String::new(), String::new()];
+    let mut texts: [String; 4] = [String::new(), String::new(), String::new(), String::new()];
     for (index, option) in reward
         .as_deref()
         .map(|reward| reward.options.as_slice())
         .unwrap_or_default()
         .iter()
-        .take(3)
+        .take(4)
         .enumerate()
     {
         match option {
             RewardOption::Heal { amount } => texts[index] = reward_heal_line(*amount),
             RewardOption::Empower { seconds } => {
                 texts[index] = reward_empower_line(index, *seconds);
+            }
+            RewardOption::Growth { strength, armor } => {
+                texts[index] = reward_growth_line(index, *strength, *armor);
             }
             RewardOption::UpgradeTalent { talent } => {
                 let name = talents.get(*talent).map_or_else(
@@ -897,7 +906,8 @@ fn update_reward_panel(
         let tint = match line.0 {
             0 => GREEN,
             1 => GOLD,
-            _ => Color::srgba(0.62, 0.86, 1.0, 0.95),
+            2 => Color::srgba(0.62, 0.86, 1.0, 0.95),
+            _ => Color::srgba(0.95, 0.55, 0.95, 0.95),
         };
         if color.0 != tint {
             color.0 = tint;

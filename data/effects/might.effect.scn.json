@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "id": "might",
+    "name": "余烬之力"
+  },
+  "scenes": [
+    { "timing": { "duration": 600.0 } },
+    { "stacking": { "rule": "refresh", "max": 1 } },
+    { "tick": { "kind": "none" } },
+    {
+      "modifiers": [
+        { "stat": "strength", "op": "add", "value": 2 },
+        { "stat": "armor", "op": "add", "value": 1 }
+      ]
+    }
+  ]
+}
