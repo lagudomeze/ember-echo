@@ -25,6 +25,8 @@
 //!   文案全部用英文；技能名优先显示 ASCII 原文，否则回退到技能 id（`safe_label`）。
 //!   `CombatLog` 里的中文由玩法写入，这里原样显示（M1 接受方块风险）。
 
+use bevy::picking::Pickable;
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::text::FontSize;
 use bevy::time::Fixed;
@@ -65,6 +67,7 @@ impl Plugin for HudPlugin {
                 (
                     update_vitals,
                     update_skill_bar,
+                    update_skill_tooltip,
                     update_cast_bar,
                     update_action_gauge,
                     update_status_effects,
@@ -165,6 +168,17 @@ struct HudPerfectText;
 /// 九命触发提示（`NINE LIVES`，金色爆闪）。
 #[derive(Component)]
 struct HudLethalRoot;
+
+/// 技能格命中区（鼠标悬停显示说明）。
+#[derive(Component, Debug, Clone, Copy)]
+struct HudSkillSlot(usize);
+
+/// 技能说明面板（底部技能栏上方）。
+#[derive(Component)]
+struct HudTooltipRoot;
+
+#[derive(Component)]
+struct HudTooltipText;
 
 #[derive(Component)]
 struct HudLethalText;
@@ -293,6 +307,7 @@ fn setup_hud(mut commands: Commands) {
         .with_children(|root| {
             spawn_status_panel(root);
             spawn_skill_bar(root);
+            spawn_skill_tooltip(root);
             spawn_cast_bar(root);
             spawn_reaction_prompt(root);
             spawn_combat_log(root);
@@ -437,6 +452,9 @@ fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
                 },
                 BackgroundColor(HUD_PANEL),
                 BorderColor::all(SLOT_BORDER),
+                Hovered::default(),
+                Pickable::default(),
+                HudSkillSlot(slot),
             ))
             .with_children(|cell| {
                 cell.spawn((
@@ -845,6 +863,114 @@ fn spawn_lethal_toast(root: &mut ChildSpawnerCommands<'_>) {
     .with_children(|wrap| {
         wrap.spawn((label(44.0, GOLD, "NINE LIVES"), HudLethalText));
     });
+}
+/// 技能说明面板：底部技能栏上方，悬停技能格时显示。
+fn spawn_skill_tooltip(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: Val::Px(116.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            display: Display::None,
+            ..default()
+        },
+        HudTooltipRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((
+            Node {
+                padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
+                border: UiRect::all(Val::Px(1.0)),
+                ..default()
+            },
+            BackgroundColor(HUD_PANEL),
+            BorderColor::all(SLOT_BORDER),
+        ))
+        .with_children(|panel| {
+            panel.spawn((label(13.0, WHITE, ""), HudTooltipText));
+        });
+    });
+}
+
+/// 技能说明文案（纯函数）：`[4] 火焰喷发   14 Mana   CD 5.0s (2.3s)   RANGE 8`。
+pub fn skill_tooltip_text(
+    name: &str,
+    key: usize,
+    cost: i32,
+    resource: &str,
+    cooldown: f32,
+    remaining: f32,
+    range: i32,
+) -> String {
+    let mut text = format!("[{}] {name}", key + 1);
+    if cost > 0 {
+        text.push_str(&format!("   {cost} {resource}"));
+    }
+    if cooldown > 0.0 {
+        if remaining > 0.05 {
+            text.push_str(&format!("   CD {cooldown:.1}s ({remaining:.1}s)"));
+        } else {
+            text.push_str(&format!("   CD {cooldown:.1}s"));
+        }
+    }
+    if range > 0 {
+        text.push_str(&format!("   RANGE {range}"));
+    }
+    text
+}
+
+/// 技能说明：悬停技能格 → 显示技能名/消耗/冷却/射程；移开隐藏。
+///
+/// 只读玩法数据（天赋实例/冷却），不写任何状态；面板本身在 `spawn_skill_tooltip` 里建好。
+fn update_skill_tooltip(
+    slots: Query<(&Hovered, &HudSkillSlot)>,
+    player: Query<&TalentList, With<Player>>,
+    talents: Query<TalentParts>,
+    levels: Query<&TalentLevel>,
+    cooldowns: Query<&CooldownRemaining>,
+    mut roots: Query<&mut Node, With<HudTooltipRoot>>,
+    mut texts: Query<&mut Text, With<HudTooltipText>>,
+) {
+    let hovered = slots
+        .iter()
+        .find(|(hovered, _)| hovered.get())
+        .map(|(_, slot)| slot.0);
+
+    let mut line: Option<String> = None;
+    if let (Some(slot), Ok(list)) = (hovered, player.single())
+        && let Some(&instance) = list.collection().get(slot)
+        && let Ok(parts) = talents.get(instance)
+    {
+        let level = levels.get(instance).map_or(1, |level| level.0);
+        let cost = parts.cost();
+        let resource = format!("{:?}", cost.kind);
+        line = Some(skill_tooltip_text(
+            &safe_label(parts.name(), parts.id()),
+            slot,
+            cost.amount(level),
+            &resource,
+            parts.cooldown_with_level(level),
+            cooldowns.get(instance).map_or(0.0, |cooldown| cooldown.0),
+            parts.targeting_spec().range as i32,
+        ));
+    }
+    let visible = line.is_some();
+    for mut root in &mut roots {
+        let display = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    if let Some(line) = line {
+        for mut text in &mut texts {
+            set_text(&mut text, &line);
+        }
+    }
 }
 /// 右侧中段：连击计数（`CHAIN x3`，无连击时隐藏）。
 fn spawn_chain(root: &mut ChildSpawnerCommands<'_>) {
@@ -2402,5 +2528,19 @@ mod tests {
         assert_ne!(log_color(LogKind::Damage), log_color(LogKind::Kill));
         assert_ne!(log_color(LogKind::Interrupt), log_color(LogKind::System));
         assert_eq!(log_prefix(LogKind::Info).len(), 2, "信息行保持缩进对齐");
+    }
+
+    #[test]
+    fn tooltip_shows_cost_cooldown_and_range() {
+        let line = skill_tooltip_text("Spark", 3, 6, "Mana", 5.0, 2.3, 6);
+        assert!(line.contains("[4] Spark"), "{line}");
+        assert!(line.contains("6 Mana"), "{line}");
+        assert!(line.contains("CD 5.0s (2.3s)"), "{line}");
+        assert!(line.contains("RANGE 6"), "{line}");
+        // 0 消耗/0 冷却/射程 0（自施法）不显示冗余段。
+        assert_eq!(
+            skill_tooltip_text("Warcry", 4, 0, "Stamina", 0.0, 0.0, 0),
+            "[5] Warcry"
+        );
     }
 }
