@@ -35,7 +35,7 @@ use voxel::loader::VoxelAsset;
 use voxel::query::VoxelWorld;
 use voxel::systems::{VoxelSource, install_loaded_voxels};
 
-use crate::gameplay::{AppSet, ArenaBounds, RewardChoiceRequest};
+use crate::gameplay::{AppSet, ArenaBounds, RewardChoiceRequest, ShopChoice};
 use app_core::display::{display_name, display_talent};
 use app_core::{ArenaState, CombatLog, MapChoice, Player};
 use app_visuals::{RenderUnit, UnitLook};
@@ -94,6 +94,8 @@ pub struct WaveTracker {
     pub wave_started_at: Option<f32>,
     /// 已发过奖励的波数（防止同一波重复弹奖励）。
     pub rewarded_wave: usize,
+    /// 已开过商店的波数（防止同一波重复弹商店）。
+    pub shop_wave: usize,
 }
 
 /// 敌人标记（app 本地；不代表游戏权威状态，只给清理/统计用）。
@@ -113,6 +115,8 @@ impl Plugin for ArenaPlugin {
             .init_resource::<SceneReady>()
             .init_resource::<WaveTracker>()
             .init_resource::<app_core::RewardOffer>()
+            .init_resource::<app_core::Gold>()
+            .init_resource::<app_core::ShopOffer>()
             .init_resource::<ArenaState>()
             .init_resource::<CombatLog>()
             .add_systems(
@@ -121,6 +125,7 @@ impl Plugin for ArenaPlugin {
                     install_scenario,
                     spawn_arena.after(install_loaded_voxels),
                     resolve_reward_choice,
+                    resolve_shop_choice,
                     wave_progress,
                     check_scene_ready,
                 )
@@ -460,6 +465,110 @@ fn scenario_display_name(scenario: &ScenarioAsset) -> String {
 
 /// 波次推进：当前波清空（或超时）→ 下一波；最后一波清空 → CLEAR。
 /// 结算玩家选择的清波奖励：回血或给指定技能 +1 级，然后清空奖励（下一帧恢复刷波）。
+/// 按当前金币生成商店货架（买得起才上架；空 = 不开店）。
+fn shop_items_for(gold: u32) -> Vec<app_core::ShopItem> {
+    let mut items = Vec::new();
+    if gold >= 5 {
+        items.push(app_core::ShopItem::Heal {
+            amount: 20,
+            cost: 5,
+        });
+    }
+    if gold >= 12 {
+        items.push(app_core::ShopItem::Might {
+            strength: 2,
+            armor: 1,
+            cost: 12,
+        });
+    }
+    items
+}
+
+/// 结算商店操作：购买（扣金币 + 应用效果）或跳过，然后关闭商店。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "商店结算要同时扣金币/改生命/写效果消息/写日志，显式展开便于核对"
+)]
+fn resolve_shop_choice(
+    mut choices: MessageReader<ShopChoice>,
+    mut shop: ResMut<app_core::ShopOffer>,
+    mut gold: ResMut<app_core::Gold>,
+    assets: Res<ArenaAssets>,
+    players_q: Query<Entity, With<Player>>,
+    mut healths: ParamSet<(
+        Query<PoolView<Health>, With<Player>>,
+        Query<&mut Current<Health>, With<Player>>,
+    )>,
+    mut effects: MessageWriter<ApplyEffect>,
+    mut log: ResMut<CombatLog>,
+) {
+    if !shop.is_active() {
+        return;
+    }
+    let Some(choice) = choices.read().last() else {
+        return;
+    };
+    let Some(buy) = choice.buy else {
+        log.push(app_core::LogKind::System, "SHOP: continue".to_string());
+        shop.clear();
+        return;
+    };
+    let Some(item) = shop.items.get(buy).copied() else {
+        return;
+    };
+    let cost = match item {
+        app_core::ShopItem::Heal { cost, .. } | app_core::ShopItem::Might { cost, .. } => cost,
+    };
+    if gold.0 < cost {
+        log.push(
+            app_core::LogKind::System,
+            "SHOP: not enough gold".to_string(),
+        );
+        return;
+    }
+    gold.0 -= cost;
+    let Ok(actor) = players_q.single() else {
+        return;
+    };
+    match item {
+        app_core::ShopItem::Heal { amount, .. } => {
+            let max_hp = healths.p0().single().ok().map(|view| view.max());
+            if let Ok(mut current) = healths.p1().single_mut() {
+                let healed = match max_hp {
+                    Some(max_hp) => {
+                        (current.current() + value::Milli::from_int(amount)).min(max_hp)
+                    }
+                    None => current.current() + value::Milli::from_int(amount),
+                };
+                *current.mut_current() = healed;
+            }
+            log.push(
+                app_core::LogKind::System,
+                format!("BOUGHT: heal +{amount} (gold {})", gold.0),
+            );
+        }
+        app_core::ShopItem::Might {
+            strength, armor, ..
+        } => {
+            effects.write(ApplyEffect {
+                target: actor,
+                effect: assets.reward_might.clone(),
+                stacks: 1,
+                power: value::Milli::from_int(500),
+                kind: damage_loader::PowerKind::Spell,
+            });
+            log.push(
+                app_core::LogKind::System,
+                format!(
+                    "BOUGHT: might +{strength} STR/+{armor} ARMOR (gold {})",
+                    gold.0
+                ),
+            );
+        }
+    }
+    shop.clear();
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "奖励结算要同时改生命/写升级消息/写日志，显式展开便于核对结算路径"
@@ -574,6 +683,8 @@ fn wave_progress(
     levels: Query<&TalentLevel>,
     players: Query<(Entity, &TalentList), With<Player>>,
     mut reward: ResMut<app_core::RewardOffer>,
+    gold: Res<app_core::Gold>,
+    mut shop: ResMut<app_core::ShopOffer>,
     mut log: ResMut<CombatLog>,
 ) {
     if !assets.player_spawned || state.failed || state.cleared {
@@ -596,6 +707,10 @@ fn wave_progress(
 
     // 正在选奖励：先不刷下一波（resolve_reward_choice 结算后清空）。
     if reward.is_active() {
+        return;
+    }
+    // 正在逛商店：先不刷下一波（resolve_shop_choice 结算后清空）。
+    if shop.is_active() {
         return;
     }
 
@@ -640,7 +755,24 @@ fn wave_progress(
                     .to_string(),
             );
             return;
-        } // 还有下一波：生成并推进计数。
+        }
+
+        // 清完一波且奖励已领：按金币开波间商店（买得起才有）。
+        if tracker.spawned_waves >= 1 && tracker.shop_wave < tracker.spawned_waves {
+            let items = shop_items_for(gold.0);
+            if !items.is_empty() {
+                shop.items = items;
+                shop.cleared_wave = tracker.spawned_waves as u32;
+                tracker.shop_wave = tracker.spawned_waves;
+                log.push(
+                    app_core::LogKind::System,
+                    format!("SHOP — GOLD {}  [1]/[2] buy, SPACE continue", gold.0),
+                );
+                return;
+            }
+        }
+
+        // 还有下一波：生成并推进计数。
         let next = tracker.spawned_waves;
         spawn_wave(&mut commands, &assets, next);
         tracker.spawned_waves += 1;
@@ -736,8 +868,8 @@ mod tests {
     use value::Milli;
 
     use super::*;
-    use crate::gameplay::Dead;
-    use app_core::RewardOffer;
+    use crate::gameplay::{Dead, ShopChoice};
+    use app_core::{Gold, RewardOffer, ShopOffer};
 
     fn test_app() -> App {
         let mut app = App::new();
@@ -774,6 +906,20 @@ mod tests {
     fn enemy_entities(app: &mut App) -> Vec<Entity> {
         let mut query = app.world_mut().query_filtered::<Entity, With<Enemy>>();
         query.iter(app.world()).collect()
+    }
+
+    /// 若波间商店出现则跳过（测试里不关心购买；卡在商店会阻止下一波）。
+    fn skip_shop(app: &mut App) {
+        let active = app
+            .world()
+            .get_resource::<ShopOffer>()
+            .is_some_and(ShopOffer::is_active);
+        if active {
+            app.world_mut().write_message(ShopChoice { buy: None });
+            drive_until(app, Duration::from_secs(5), |app| {
+                !app.world().resource::<ShopOffer>().is_active()
+            });
+        }
     }
 
     /// 等这些单位的生命池初始化完成（生成后的第一个固定步会填满）。
@@ -840,6 +986,7 @@ mod tests {
                     !app.world().resource::<RewardOffer>().is_active()
                 });
             }
+            skip_shop(&mut app);
             if app.world().resource::<ArenaState>().cleared {
                 break;
             }
@@ -1002,6 +1149,7 @@ mod tests {
         for _ in 0..5 {
             app.update();
         }
+        skip_shop(&mut app);
         drive_until(&mut app, Duration::from_secs(5), |app| {
             app.world().resource::<ArenaState>().wave == 2
         });
@@ -1184,6 +1332,74 @@ mod tests {
                     .get(&instance.effect)
                     .is_some_and(|asset| asset.id == "might")
             })
+        });
+    }
+
+    #[test]
+    fn kills_grant_gold_and_shop_purchase_spends_it() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let wave1 = enemy_entities(&mut app);
+        wait_until_alive(&mut app, &wave1);
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家应已生成")
+        };
+        // 给一点启动金币，保证商店有货可看（击杀金币另测）。
+        app.world_mut().resource_mut::<Gold>().0 = 6;
+        {
+            let mut health = app
+                .world_mut()
+                .get_mut::<Current<Health>>(player)
+                .expect("玩家 Health");
+            *health.mut_current() = Milli::from_int(20);
+        }
+        zero_health(&mut app, &wave1);
+
+        // 奖励：选“升级”（不治疗），把治疗留给商店。
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<RewardOffer>().is_active()
+        });
+        let options = app.world().resource::<RewardOffer>().options.clone();
+        let upgrade_index = options
+            .iter()
+            .position(|option| matches!(option, app_core::RewardOption::UpgradeTalent { .. }))
+            .unwrap_or(0);
+        app.world_mut().write_message(RewardChoiceRequest {
+            option: upgrade_index,
+        });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            !app.world().resource::<RewardOffer>().is_active()
+        });
+
+        // 商店出现：金币 >= 6（启动 6 + 击杀 2×3）。
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<ShopOffer>().is_active()
+        });
+        let gold_before = app.world().resource::<Gold>().0;
+        assert!(gold_before >= 6, "击杀应掉金币（实际 {gold_before}）");
+        let items = app.world().resource::<ShopOffer>().items.clone();
+        assert!(matches!(items[0], app_core::ShopItem::Heal { cost: 5, .. }));
+
+        app.world_mut().write_message(ShopChoice { buy: Some(0) });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            !app.world().resource::<ShopOffer>().is_active()
+        });
+        assert_eq!(
+            app.world().resource::<Gold>().0,
+            gold_before - 5,
+            "购买应扣 5 金币"
+        );
+        let health = app.world().get::<Current<Health>>(player).expect("Health");
+        assert!(
+            health.current() > Milli::from_int(20),
+            "药水应回血（当前 {}）",
+            health.current()
+        );
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<ArenaState>().wave == 2
         });
     }
 }

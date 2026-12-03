@@ -49,6 +49,40 @@ pub struct Selection {
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct Boss;
 
+/// 本局金币（击杀获得；波间商店消费）。
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Gold(pub u32);
+
+/// 商店可购买项。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShopItem {
+    /// 回复生命。
+    Heal { amount: i32, cost: u32 },
+    /// 永久成长（本局）。
+    Might {
+        strength: i32,
+        armor: i32,
+        cost: u32,
+    },
+}
+
+/// 波间商店（`app-sim` 生成与结算，HUD 只读展示）。
+#[derive(Resource, Debug, Default, Clone)]
+pub struct ShopOffer {
+    pub items: Vec<ShopItem>,
+    pub cleared_wave: u32,
+}
+
+impl ShopOffer {
+    pub fn is_active(&self) -> bool {
+        !self.items.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.items.clear();
+    }
+}
+
 /// 玩家手动暂停状态（Esc）——HUD 显示 `PAUSED` 覆盖层用；只读镜像。
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct UserPaused(pub bool);

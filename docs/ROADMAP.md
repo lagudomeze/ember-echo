@@ -319,7 +319,10 @@
       COUNTER/九命和弦/完美/地表反应），零素材；每帧限 6 个；无设备静默降级
 - [x] **Boss 波**：新增 `ember_warlord`（Lv5、40 体质、处决·烬/格挡/盾击），第 6 波 Boss + 精英护卫；
       HUD 顶部 Boss 名字 + 专属血条；16 技能（处决·烬进玩家书，CHAIN x3）
-- [ ] 后续：商店 / 存档读档 / 5 幕流程 / 正式美术音频素材（M4 范围）
+- [x] **金币 + 波间商店**：击杀掉金币（普通/精英/Boss 3/8/25）；清波奖励后开商店
+      （Heal +20 HP 5G / Might +2 STR+1 ARMOR 12G），1/2 购买、SPACE 跳过；
+      HUD 右上金币计数 + 商店面板；headless 自动买第一件避免卡流程
+- [ ] 后续：存档读档 / 5 幕流程 / 正式美术音频素材（M4 范围）
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0` ✅
@@ -420,6 +423,7 @@
 | 2026-12-03 | **奖励四选一**：回血/升级/赋能/永久成长；418 tests 全绿 |
 | 2026-12-03 | **危险地表**：fire 地表周期伤害 + 焚城留火场；419 tests 全绿 |
 | 2026-12-03 | **Boss 波**：余烬领主 + 6 波 + Boss 血条 + 处决·烬；420 tests 全绿 |
+| 2026-12-03 | **金币 + 商店**：击杀掉金币、波间商店买卖、HUD 金币/商店面板；422 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

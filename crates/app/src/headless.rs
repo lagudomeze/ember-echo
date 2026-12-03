@@ -27,11 +27,11 @@ use voxel::query::VoxelWorld;
 use crate::ai::next_path_step;
 use crate::gameplay::{
     AppSet, ArenaBounds, Dead, MoveRequest, PlayerCastIntent, PlayerReactIntent,
-    RewardChoiceRequest, SelectNearest, direction_toward,
+    RewardChoiceRequest, SelectNearest, ShopChoice, direction_toward,
 };
 use crate::scene::{ArenaAssets, Enemy, SceneReady};
 use crate::{ArenaState, CombatLog, Player};
-use app_core::RewardOffer;
+use app_core::{Gold, RewardOffer, ShopOffer};
 
 /// 场景加载超时（帧）。数据正常时 2-3 帧就绪；超时说明资产/loader 出问题。
 pub const SCENE_READY_TIMEOUT_FRAMES: u32 = 240;
@@ -129,6 +129,26 @@ pub fn run(frames: u32, stg: bool, map_id: &str) {
             reward_picks += 1;
             app.world_mut()
                 .write_message(RewardChoiceRequest { option });
+        }
+        // 波间商店：能买第一件就买，否则跳过（避免卡在商店阶段）。
+        let shop_choice = {
+            let shop = app.world().get_resource::<ShopOffer>();
+            let gold = app.world().get_resource::<Gold>().map_or(0, |gold| gold.0);
+            shop.filter(|shop| shop.is_active()).and_then(|shop| {
+                let first = shop.items.first()?;
+                let cost = match first {
+                    app_core::ShopItem::Heal { cost, .. }
+                    | app_core::ShopItem::Might { cost, .. } => *cost,
+                };
+                Some(if gold >= cost {
+                    ShopChoice { buy: Some(0) }
+                } else {
+                    ShopChoice { buy: None }
+                })
+            })
+        };
+        if let Some(choice) = shop_choice {
+            app.world_mut().write_message(choice);
         }
     }
 

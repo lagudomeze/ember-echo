@@ -24,7 +24,8 @@ use crate::flow::PauseReasons;
 use crate::move_action::{expire_move_actions, spawn_move_actions};
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, BattleStats, CombatLog, ComboState, PerfectTiming, Player, UnitDefeated, UserPaused,
+    ArenaState, BattleStats, CombatLog, ComboState, Gold, PerfectTiming, Player, ShopOffer,
+    UnitDefeated, UserPaused,
 };
 
 // ---------------------------------------------------------------------------
@@ -72,6 +73,12 @@ pub struct PlayerCastIntent {
 #[derive(Message, Debug, Clone, Copy)]
 pub struct RewardChoiceRequest {
     pub option: usize,
+}
+
+/// 玩家在波间商店里的操作：`buy: Some(i)` 购买第 i 件；`None` = 跳过继续。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct ShopChoice {
+    pub buy: Option<usize>,
 }
 
 /// 玩家在反应窗口内提交了选择（本文件据此解除暂停）。
@@ -126,6 +133,8 @@ impl Plugin for GameplayPlugin {
         app.init_resource::<Selection>()
             .init_resource::<ComboState>()
             .init_resource::<BattleStats>()
+            .init_resource::<Gold>()
+            .init_resource::<ShopOffer>()
             .init_resource::<UserPaused>()
             .add_message::<UnitDefeated>()
             .add_message::<combat_rules::combat::lethal_save::LethalSaved>()
@@ -135,6 +144,7 @@ impl Plugin for GameplayPlugin {
             .add_message::<SelectNearest>()
             .add_message::<TogglePause>()
             .add_message::<RewardChoiceRequest>()
+            .add_message::<ShopChoice>()
             .configure_sets(Update, (AppSet::Input, AppSet::Pause).chain())
             .configure_sets(
                 FixedUpdate,
@@ -165,6 +175,7 @@ impl Plugin for GameplayPlugin {
                     handle_player_death,
                     track_combo,
                     track_battle_stats,
+                    grant_kill_gold,
                 )
                     .in_set(AppSet::Observe),
             );
@@ -515,6 +526,22 @@ fn track_combo(
     }
 }
 
+/// 击杀掉金币：普通 +3 / 精英 +8 / Boss +25（按 `UnitDefeated` 的显示名判断）。
+fn grant_kill_gold(mut gold: ResMut<Gold>, mut defeated: MessageReader<UnitDefeated>) {
+    for event in defeated.read() {
+        if !event.hostile {
+            continue;
+        }
+        let reward = if event.name == "Ember Warlord" {
+            25
+        } else if event.name.starts_with("Elite") {
+            8
+        } else {
+            3
+        };
+        gold.0 = gold.0.saturating_add(reward);
+    }
+}
 /// 本局战斗统计（结算面板用）：伤害/暴击/施法/连击/九命/完美时机。
 fn track_battle_stats(
     mut stats: ResMut<BattleStats>,

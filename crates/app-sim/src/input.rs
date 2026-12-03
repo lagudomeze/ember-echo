@@ -19,9 +19,9 @@ use spatial::TilePos;
 
 use crate::gameplay::{
     AppSet, Dead, MoveRequest, PlayerCastIntent, PlayerReactIntent, RewardChoiceRequest,
-    SelectNearest, TogglePause,
+    SelectNearest, ShopChoice, TogglePause,
 };
-use app_core::{Player, RewardOffer};
+use app_core::{Player, RewardOffer, ShopOffer};
 
 // 鼠标瞄准只在窗口模式下有意义；世界格尺寸复用渲染层的唯一常量。
 use app_core::TILE;
@@ -97,7 +97,9 @@ fn keyboard_intent_system(
     mut select_nearest: MessageWriter<SelectNearest>,
     mut toggle_pause: MessageWriter<TogglePause>,
     reward: Res<RewardOffer>,
+    shop: Res<ShopOffer>,
     mut reward_choices: MessageWriter<RewardChoiceRequest>,
+    mut shop_choices: MessageWriter<ShopChoice>,
 ) {
     let Some(keys) = keys else {
         return;
@@ -123,6 +125,20 @@ fn keyboard_intent_system(
         }
         if keys.just_pressed(KeyCode::Digit4) {
             reward_choices.write(RewardChoiceRequest { option: 3 });
+        }
+        return;
+    }
+
+    // 波间商店：1/2 购买，SPACE 跳过；期间不移动/施法。
+    if shop.is_active() {
+        if keys.just_pressed(KeyCode::Digit1) {
+            shop_choices.write(ShopChoice { buy: Some(0) });
+        }
+        if keys.just_pressed(KeyCode::Digit2) {
+            shop_choices.write(ShopChoice { buy: Some(1) });
+        }
+        if keys.just_pressed(KeyCode::Space) {
+            shop_choices.write(ShopChoice { buy: None });
         }
         return;
     }
