@@ -796,19 +796,31 @@ fn surfaces_load_with_element_reactions() {
     assert_eq!(wet_id.as_deref(), Some("wet"), "濡湿效果应已加载");
 
     // 危险地表：fire 有周期伤害配置（伤害类型句柄 + 间隔 + 附带燃烧）。
-    let fire_asset = app
-        .world()
-        .resource::<Assets<SurfaceAsset>>()
-        .get(&fire)
-        .expect("fire 地表");
-    let hazard = fire_asset.hazard.as_ref().expect("fire 应配置 hazard");
-    assert_eq!(hazard.damage, 4);
-    assert!((hazard.interval - 1.0).abs() < 1e-6);
-    let hazard_effect = hazard.apply_effect.as_ref().expect("hazard 应附带燃烧效果");
+    let (hazard_damage, hazard_interval, hazard_effect) = {
+        let fire_asset = app
+            .world()
+            .resource::<Assets<SurfaceAsset>>()
+            .get(&fire)
+            .expect("fire 地表");
+        let hazard = fire_asset.hazard.as_ref().expect("fire 应配置 hazard");
+        (
+            hazard.damage,
+            hazard.interval,
+            hazard.apply_effect.clone().expect("hazard 应附带燃烧效果"),
+        )
+    };
+    assert_eq!(hazard_damage, 4);
+    assert!((hazard_interval - 1.0).abs() < 1e-6);
+    drive(&mut app, "hazard 附带效果装载", |app| {
+        app.world()
+            .resource::<Assets<EffectAsset>>()
+            .get(&hazard_effect)
+            .is_some()
+    });
     assert!(
         app.world()
             .resource::<Assets<EffectAsset>>()
-            .get(hazard_effect)
+            .get(&hazard_effect)
             .is_some_and(|effect| effect.id == "burning"),
         "hazard 应附带燃烧效果"
     );
