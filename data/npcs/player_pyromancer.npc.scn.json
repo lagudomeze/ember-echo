@@ -35,6 +35,12 @@
       }
     },
     {
+      "lethal_save": {
+        "min_hp": 1,
+        "max_hp": 4
+      }
+    },
+    {
       "triggers": [
         {
           "on": "miss",
