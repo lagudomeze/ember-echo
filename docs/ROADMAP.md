@@ -305,6 +305,8 @@
 - [x] **敌人反应（block/dodge/reflect 进敌方）**：狼/弓手带闪避、盾卫带格挡+反射，
       与 AI profile `reaction_talents` 对齐；`ai_react_system` 掷骰自动反应（概率 0.3–0.6）；
       表现层新增 `COUNTER!` 头顶文字 + 火花 + 轻震（说明"对方刚才做了动作"）
+- [x] **结算高光统计**：BattleStats 增加 NINE LIVES / PERFECT 次数，结算文案追加
+      `NINE LIVES xN` / `PERFECT xM`（只在实际触发时显示）
 - [ ] 后续：命中音效、D1-D32 其余功能面
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
@@ -401,6 +403,7 @@
 | 2026-12-03 | **结算评级**：S/A/B/C 评级 + 配色进结算横幅；414 tests 全绿 |
 | 2026-12-03 | **陨石 + 连击门槛**：requires_chain 运行时 + HUD CHAIN 状态，15 技能；414 tests 全绿 |
 | 2026-12-03 | **敌人反应**：敌人带闪避/格挡/反射 + COUNTER 演出；415 tests 全绿 |
+| 2026-12-03 | **结算高光**：九命/完美时机次数进结算统计；416 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |
