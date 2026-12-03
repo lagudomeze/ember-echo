@@ -22,7 +22,7 @@ use bevy::scene::{ScenePatch, ScenePatchInstance};
 use combat::Health;
 use combat_rules::combat::talent_instance::TalentList;
 use content_asset::{npc_path, voxel_path};
-use content_data::loaders::scenario_loader::{ScenarioAsset, SpawnSpec, scenario_path};
+use content_data::loaders::scenario_loader::{ScenarioAsset, SpawnSpec, WaveSpec, scenario_path};
 use resource::PoolView;
 use spatial::{Footprint, TilePos};
 use talent::TalentParts;
@@ -128,9 +128,23 @@ fn install_scenario(
     asset_server: Res<AssetServer>,
     choice: Res<MapChoice>,
     scenarios: Res<Assets<ScenarioAsset>>,
+    mut voxel_assets: ResMut<Assets<VoxelAsset>>,
     mut assets: ResMut<ArenaAssets>,
     mut voxel_source: ResMut<VoxelSource>,
 ) {
+    // 程序化地图（`--map gen` / `--map gen:<seed>`）：先于数据场景装配。
+    if assets.scenario_data.is_none()
+        && let Some(seed) = generated_seed(choice.id())
+    {
+        install_generated_scene(
+            &asset_server,
+            seed,
+            &mut voxel_assets,
+            &mut assets,
+            &mut voxel_source,
+        );
+        return;
+    }
     // 1) 发起场景加载。
     if assets.scenario.is_none() {
         let handle: Handle<ScenarioAsset> = asset_server.load(scenario_path(choice.id()));
@@ -154,7 +168,90 @@ fn install_scenario(
     voxel_source.handles.push(voxel.clone());
     assets.voxel = Some(voxel);
 
-    // 4) 加载本场景需要的 NPC：玩家 + 每波敌人（同 id 只加载一次）。
+    // 4) 加载本场景需要的 NPC（玩家 + 每波敌人），再交棒给生成系统。
+    load_scene_npcs(&asset_server, &scenario, &mut assets);
+    assets.scenario_data = Some(scenario);
+}
+
+/// 程序化地图 id：`gen`（默认 seed 1）或 `gen:<seed>`。
+fn generated_seed(map_id: &str) -> Option<u64> {
+    if map_id == "gen" {
+        return Some(1);
+    }
+    map_id
+        .strip_prefix("gen:")
+        .and_then(|seed| seed.parse().ok())
+}
+
+/// 装配程序化洞窟场景：生成体素资产 + 从可走连通区挑出生点/怪物点。
+fn install_generated_scene(
+    asset_server: &AssetServer,
+    seed: u64,
+    voxel_assets: &mut Assets<VoxelAsset>,
+    assets: &mut ArenaAssets,
+    voxel_source: &mut VoxelSource,
+) {
+    let arena = voxel::generator::generate_arena(seed, 26, 18);
+    let player = arena.player;
+    // 可走格按 BFS（离玩家由近到远）排序：怪物点取后段，保证分散。
+    let walkable = &arena.walkable;
+    let pick = |fraction: f32| {
+        let index = ((walkable.len().saturating_sub(1)) as f32 * fraction) as usize;
+        walkable[index.min(walkable.len().saturating_sub(1))]
+    };
+    let wolf_a = pick(0.55);
+    let wolf_b = pick(0.68);
+    let archer = pick(0.85);
+    let guard = pick(0.97);
+    let at = |pos: TilePos| [pos.x, pos.y];
+
+    let handle = voxel_assets.add(arena.asset);
+    voxel_source.handles.push(handle.clone());
+    assets.voxel = Some(handle);
+
+    let scenario = ScenarioAsset {
+        id: format!("gen:{seed}"),
+        name: format!("Procedural Cave (seed {seed})"),
+        voxel: "procedural".to_string(),
+        player: SpawnSpec {
+            npc: "player_pyromancer".to_string(),
+            at: at(player),
+        },
+        waves: vec![
+            WaveSpec {
+                log: "Wave 1: something stirs in the cave".to_string(),
+                enemies: vec![
+                    SpawnSpec {
+                        npc: "wolf".to_string(),
+                        at: at(wolf_a),
+                    },
+                    SpawnSpec {
+                        npc: "wolf".to_string(),
+                        at: at(wolf_b),
+                    },
+                ],
+            },
+            WaveSpec {
+                log: "Wave 2: Goblin Archer and Shield Guard emerge from the dark".to_string(),
+                enemies: vec![
+                    SpawnSpec {
+                        npc: "goblin_archer".to_string(),
+                        at: at(archer),
+                    },
+                    SpawnSpec {
+                        npc: "shield_guard".to_string(),
+                        at: at(guard),
+                    },
+                ],
+            },
+        ],
+    };
+    load_scene_npcs(asset_server, &scenario, assets);
+    assets.scenario_data = Some(scenario);
+}
+
+/// 把场景引用的 NPC 全部加入加载表（玩家 + 每波敌人，同 id 只加载一次）。
+fn load_scene_npcs(asset_server: &AssetServer, scenario: &ScenarioAsset, assets: &mut ArenaAssets) {
     let mut npc_ids: Vec<&str> = vec![scenario.player.npc.as_str()];
     for wave in &scenario.waves {
         for spawn in &wave.enemies {
@@ -167,10 +264,7 @@ fn install_scenario(
             .entry(npc_id.to_string())
             .or_insert_with(|| asset_server.load(npc_path(npc_id)));
     }
-
-    assets.scenario_data = Some(scenario);
 }
-
 // ---------------------------------------------------------------------------
 // 生成
 // ---------------------------------------------------------------------------
@@ -562,5 +656,41 @@ mod tests {
             1,
             "第 1 波应按场景配置生成"
         );
+    }
+
+    #[test]
+    fn generated_map_spawns_player_and_enemies_on_walkable_ground() {
+        let mut app = test_app();
+        app.insert_resource(MapChoice("gen:11".to_string()));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+
+        let player_tile = {
+            let mut query = app.world_mut().query_filtered::<&Footprint, With<Player>>();
+            query.iter(app.world()).next().expect("玩家应已生成").origin
+        };
+        let enemies = enemy_entities(&mut app);
+        assert_eq!(enemies.len(), 2, "程序化地图第 1 波也应有 2 个敌人");
+        let enemy_tiles: Vec<TilePos> = enemies
+            .iter()
+            .map(|entity| {
+                app.world()
+                    .get::<Footprint>(*entity)
+                    .expect("敌人 Footprint")
+                    .origin
+            })
+            .collect();
+        assert_eq!(app.world().resource::<ArenaState>().wave, 1);
+
+        let world = app.world().resource::<VoxelWorld>();
+        assert!(world.len() >= 200, "程序化地图应有足够多体素格");
+        assert!(
+            world.is_walkable(player_tile),
+            "玩家应出生在可走格（实际 {player_tile:?}）"
+        );
+        for tile in enemy_tiles {
+            assert!(world.is_walkable(tile), "敌人应出生在可走格（{tile:?}）");
+        }
     }
 }

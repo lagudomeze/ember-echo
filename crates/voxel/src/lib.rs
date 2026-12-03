@@ -21,10 +21,12 @@
 //! 2. `register_voxel_systems(app)`；
 //! 3. 资产加载后把 handle 放进 `VoxelSource.handles` → 系统自动装入 `VoxelWorld`。
 
+pub mod generator;
 pub mod loader;
 pub mod query;
 pub mod systems;
 
+pub use generator::{GeneratedArena, generate_arena};
 pub use loader::{VoxelAsset, VoxelLoader};
 pub use query::{VoxelCollider, VoxelWorld};
 pub use systems::{

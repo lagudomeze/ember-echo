@@ -153,7 +153,11 @@ const DOMAIN_ENUMS: &[(&str, &[&str])] = &[
     ("EquipSlot", &["content-data/src/loaders/object_loader.rs"]),
     (
         "VoxelShape",
-        &["voxel/src/loader.rs", "voxel/src/systems.rs"],
+        &[
+            "voxel/src/loader.rs",
+            "voxel/src/systems.rs",
+            "voxel/src/generator.rs",
+        ],
     ),
     (
         "RecipeKind",
