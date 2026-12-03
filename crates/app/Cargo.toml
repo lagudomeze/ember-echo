@@ -12,6 +12,7 @@ name = "ember-echo"
 path = "src/main.rs"
 
 [dependencies]
+rodio.workspace = true
 bevy.workspace = true
 combat = { path = "../combat" }
 combat-rules = { path = "../combat-rules" }

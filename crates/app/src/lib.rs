@@ -13,6 +13,7 @@
 //! 本 crate 只做三件事：**插件装配**、窗口版 App 构建、headless 入口。
 //! 详细契约见 `docs/design/M1-可玩切片-v1.md`。
 
+pub mod audio;
 pub mod headless;
 
 /// 共享状态与显示名映射在 [`app_core`]；这里 re-export 保持模块路径不变。
@@ -38,6 +39,8 @@ impl Plugin for EmberEchoPlugin {
             app_sim::DecisionPausePlugin,
             app_render::RenderPlugin,
             app_hud::HudPlugin,
+            // 程序化音效只用 rodio 合成，无素材依赖；无设备时静默降级。
+            audio::AudioPlugin,
         ));
     }
 }
