@@ -409,6 +409,8 @@ pub struct VisualAssets {
     pub art_impact_ring: Handle<Image>,
     /// 技能图标（槽位见 [`ICON_ART_PATHS`]）。
     art_icons: [Handle<Image>; 4],
+    /// 没有真素材的技能 → 程序化图标（id → 句柄；启动时生成，永远就绪）。
+    procedural_icons: HashMap<&'static str, Handle<Image>>,
 
     // --- PixelForge 待机动画（sprite sheet + 图集布局；未就绪 → 回退静态立绘） ---
     /// 待机动画 sheet，按 [`UnitLook::index`] 索引（木桩没有动画，句柄为默认值）。
@@ -462,11 +464,12 @@ impl VisualAssets {
     }
 
     /// 技能 id → 图标句柄（没有对应图标返回 `None`，调用方回退文字）。
+    /// 技能 id → 图标句柄：真素材优先，缺失时回退到启动时生成的程序化图标。
     pub fn icon_for_talent(&self, talent_id: &str) -> Option<&Handle<Image>> {
-        ICON_TALENT_IDS
-            .iter()
-            .position(|id| *id == talent_id)
-            .map(|index| &self.art_icons[index])
+        if let Some(index) = ICON_TALENT_IDS.iter().position(|id| *id == talent_id) {
+            return Some(&self.art_icons[index]);
+        }
+        self.procedural_icons.get(talent_id)
     }
 
     /// 取（或延迟生成）某材质的地面纹理。
@@ -520,6 +523,13 @@ pub fn setup_visuals(
     visuals.art_impact_ring = asset_server.load(IMPACT_RING_ART_PATH);
     for (index, path) in ICON_ART_PATHS.iter().enumerate() {
         visuals.art_icons[index] = asset_server.load(*path);
+    }
+
+    // 程序化技能图标：新技能（战吼/冲锋/猛踹/造水/电击）没有 PixelForge 图标时的统一牌面。
+    for id in PROCEDURAL_ICON_IDS {
+        visuals
+            .procedural_icons
+            .insert(id, images.add(skill_icon_image(id)));
     }
 
     // 待机动画：sheet 只发起加载；图集布局不依赖图片内容，直接按格子尺寸建好。
@@ -707,6 +717,130 @@ pub fn rock_image() -> Image {
     canvas.into_image()
 }
 
+// ---------------------------------------------------------------------------
+// 程序化技能图标（没有 PixelForge 真素材的技能 → 统一像素牌面）
+// ---------------------------------------------------------------------------
+
+/// 走程序化图标的技能 id（真素材只有前 4 个技能的 PixelForge 图标）。
+pub const PROCEDURAL_ICON_IDS: [&str; 5] = ["warcry", "charge", "trample", "water_jet", "shock"];
+
+/// 生成技能图标（16×16 透明底）：新技能不再只有文字名，HUD 有统一视觉语言。
+pub fn skill_icon_image(id: &str) -> Image {
+    let mut canvas = Canvas::new(TEX, TEX);
+    match id {
+        "warcry" => draw_icon_warcry(&mut canvas),
+        "charge" => draw_icon_charge(&mut canvas),
+        "trample" => draw_icon_trample(&mut canvas),
+        "water_jet" => draw_icon_water_jet(&mut canvas),
+        "shock" => draw_icon_shock(&mut canvas),
+        // 未知 id：画一个问号占位（不 panic；调用方一般只传上面的 id）。
+        _ => draw_icon_unknown(&mut canvas),
+    }
+    canvas.into_image()
+}
+
+/// 战吼：金色声波弧 + 号角口。
+fn draw_icon_warcry(canvas: &mut Canvas) {
+    let gold = Color::srgb(0.98, 0.78, 0.30);
+    let pale = Color::srgb(1.0, 0.92, 0.62);
+    canvas.circle(3, 8, 2, gold);
+    for radius in [5i32, 8, 11] {
+        for step in -18..=18 {
+            let angle = step as f32 / 20.0; // -0.9..0.9 弧度
+            let x = 3 + (angle.cos() * radius as f32) as i32;
+            let y = 8 + (angle.sin() * radius as f32) as i32;
+            canvas.set(x, y, if radius >= 8 { pale } else { gold });
+        }
+    }
+}
+
+/// 冲锋：向右箭头 + 速度线。
+fn draw_icon_charge(canvas: &mut Canvas) {
+    let gold = Color::srgb(0.98, 0.82, 0.36);
+    let white = Color::srgb(0.95, 0.95, 0.90);
+    // 速度线
+    for (y, len) in [(3i32, 4i32), (6, 3), (11, 4)] {
+        canvas.rect(1, y, len, 1, white);
+    }
+    // 箭杆
+    canvas.rect(3, 7, 8, 2, gold);
+    // 箭头（越远越窄）
+    for step in 0..5 {
+        let half = 4 - step;
+        for dy in -half..=half {
+            canvas.set(11 + step, 8 + dy, gold);
+        }
+    }
+}
+
+/// 猛踹：靴子 + 冲击线。
+fn draw_icon_trample(canvas: &mut Canvas) {
+    let leather = Color::srgb(0.72, 0.45, 0.24);
+    let sole = Color::srgb(0.28, 0.22, 0.16);
+    let impact = Color::srgb(1.0, 0.86, 0.45);
+    // 小腿
+    canvas.rect(8, 2, 4, 8, leather);
+    // 脚掌（向左）
+    canvas.rect(3, 9, 9, 3, leather);
+    canvas.rect(3, 12, 9, 1, sole);
+    // 冲击线（左侧）
+    for (x, y) in [(1i32, 6i32), (0, 9), (1, 12)] {
+        canvas.rect(x, y, 2, 1, impact);
+    }
+}
+
+/// 造水术：水滴。
+fn draw_icon_water_jet(canvas: &mut Canvas) {
+    let water = Color::srgb(0.35, 0.72, 0.98);
+    let foam = Color::srgb(0.80, 0.94, 1.0);
+    // 水滴主体：上尖下圆
+    for y in 2..=6 {
+        let half = (y - 1) / 2;
+        for dx in -half..=half {
+            canvas.set(8 + dx, y, water);
+        }
+    }
+    canvas.circle(8, 10, 4, water);
+    canvas.circle(6, 9, 1, foam);
+    canvas.set(7, 7, foam);
+}
+
+/// 电击：闪电折线。
+fn draw_icon_shock(canvas: &mut Canvas) {
+    let bolt = Color::srgb(1.0, 0.92, 0.30);
+    let glow = Color::srgb(0.85, 0.75, 1.0);
+    let pixels = [
+        (9, 1),
+        (9, 2),
+        (10, 3),
+        (9, 4),
+        (8, 5),
+        (9, 6),
+        (10, 7),
+        (9, 8),
+        (8, 9),
+        (8, 10),
+        (7, 11),
+        (6, 12),
+        (6, 13),
+    ];
+    for (x, y) in pixels {
+        canvas.set(x, y, bolt);
+        canvas.set(x + 1, y, glow);
+    }
+    // 两个小电弧
+    for (x, y) in [(4i32, 5i32), (12, 8), (5, 12)] {
+        canvas.set(x, y, glow);
+    }
+}
+
+/// 未知技能：问号占位。
+fn draw_icon_unknown(canvas: &mut Canvas) {
+    let dim = Color::srgb(0.62, 0.62, 0.58);
+    canvas.circle(8, 6, 3, dim);
+    canvas.rect(7, 9, 2, 2, dim);
+    canvas.rect(7, 13, 2, 1, dim);
+}
 /// 纯白（色块 sprite 用）。
 pub fn white_image() -> Image {
     let mut canvas = Canvas::new(TEX, TEX);
@@ -1460,5 +1594,25 @@ mod tests {
         );
         assert_eq!(HdAnimKind::Idle.frame_ms(), 120);
         assert_eq!(HdAnimKind::Walk.frame_ms(), 75);
+    }
+
+    #[test]
+    fn procedural_skill_icons_are_distinct_and_non_empty() {
+        let mut seen: Vec<Vec<u8>> = Vec::new();
+        for id in PROCEDURAL_ICON_IDS {
+            let image = skill_icon_image(id);
+            // 16×16 RGBA，肉眼可见像素（alpha > 128）至少 8 个，否则 HUD 上是空白。
+            let Some(data) = image.data else {
+                panic!("{id} 图标应有像素数据");
+            };
+            let (pixels, _) = data.as_chunks::<4>();
+            let visible = pixels.iter().filter(|px| px[3] > 128).count();
+            assert!(visible >= 8, "{id} 图标应可见（实际 {visible} px）");
+            assert!(!seen.contains(&data), "{id} 图标不应与其他技能完全相同");
+            seen.push(data);
+        }
+        // 未知 id 有兜底图形，不 panic。
+        let unknown = skill_icon_image("unknown_skill");
+        assert!(unknown.data.is_some());
     }
 }

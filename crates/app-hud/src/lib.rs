@@ -87,7 +87,8 @@ impl Plugin for HudPlugin {
                     spawn_damage_texts,
                     update_floating_texts,
                 ),
-            );
+            )
+            .add_systems(Update, update_skill_reaction_highlight);
     }
 }
 
@@ -970,6 +971,52 @@ fn update_skill_tooltip(
     if let Some(line) = line {
         for mut text in &mut texts {
             set_text(&mut text, &line);
+        }
+    }
+}
+/// 反应窗口时，反制技能格的脉冲边框颜色（纯函数）：金色呼吸。
+pub fn reaction_slot_glow(pulse: f32) -> Color {
+    let p = pulse.clamp(0.0, 1.0);
+    Color::srgba(1.0, 0.84, 0.36, 0.5 + 0.5 * p)
+}
+
+/// 反应窗口打开时，把"反制技能格"的边框点亮（脉冲），告诉玩家按哪个键。
+///
+/// 反制技能 = 实例上带 `ReactSpec` 的天赋；只读天赋/窗口数据，不写玩法状态。
+fn update_skill_reaction_highlight(
+    player: Query<(&TalentList, Option<&ReactWindow>), With<Player>>,
+    talents: Query<TalentParts>,
+    levels: Query<&TalentLevel>,
+    real: Res<Time<Real>>,
+    mut slots: Query<(&HudSkillSlot, &mut BorderColor)>,
+) {
+    let (reaction_slot, window_open) = match player.single() {
+        Ok((list, window)) => {
+            let slot = list.collection().iter().position(|&instance| {
+                let level = levels.get(instance).map_or(1, |level| level.0);
+                talents
+                    .get(instance)
+                    .ok()
+                    .and_then(|parts| parts.react_at(level).map(|_| ()))
+                    .is_some()
+            });
+            (slot, window.is_some())
+        }
+        Err(_) => (None, false),
+    };
+    let pulse = 0.5 + 0.5 * (real.elapsed_secs() * 6.0).sin();
+    let glow = reaction_slot_glow(pulse);
+    for (slot, mut border) in &mut slots {
+        let want = if window_open && Some(slot.0) == reaction_slot {
+            glow
+        } else {
+            SLOT_BORDER
+        };
+        if border.top != want {
+            border.top = want;
+            border.right = want;
+            border.bottom = want;
+            border.left = want;
         }
     }
 }
@@ -2594,6 +2641,18 @@ mod tests {
         assert_eq!(
             damage_number_color(None, false),
             damage_number_color(Some("unknown"), false)
+        );
+    }
+
+    #[test]
+    fn reaction_slot_glow_pulses_within_alpha_range() {
+        let dim = reaction_slot_glow(0.0);
+        let bright = reaction_slot_glow(1.0);
+        assert!(dim.to_srgba().alpha >= 0.5 && bright.to_srgba().alpha <= 1.0);
+        assert!(bright.to_srgba().alpha > dim.to_srgba().alpha);
+        assert_eq!(
+            reaction_slot_glow(-1.0).to_srgba().alpha,
+            dim.to_srgba().alpha
         );
     }
 }
