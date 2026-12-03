@@ -282,6 +282,7 @@ name = "app-core"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "serde",
  "spatial",
 ]
 
@@ -334,6 +335,7 @@ dependencies = [
  "content-data",
  "resource",
  "rng",
+ "serde_json",
  "spatial",
  "talent",
  "value",

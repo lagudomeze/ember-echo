@@ -81,6 +81,14 @@ pub struct ShopChoice {
     pub buy: Option<usize>,
 }
 
+/// 请求存档（只在波间安全点生效）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct SaveRequest;
+
+/// 请求读档（读取上一次存档）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct LoadRequest;
+
 /// 玩家在反应窗口内提交了选择（本文件据此解除暂停）。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct PlayerReactIntent {
@@ -145,6 +153,8 @@ impl Plugin for GameplayPlugin {
             .add_message::<TogglePause>()
             .add_message::<RewardChoiceRequest>()
             .add_message::<ShopChoice>()
+            .add_message::<SaveRequest>()
+            .add_message::<LoadRequest>()
             .configure_sets(Update, (AppSet::Input, AppSet::Pause).chain())
             .configure_sets(
                 FixedUpdate,

@@ -14,6 +14,7 @@ combat-rules = { path = "../combat-rules" }
 content-asset = { path = "../content-asset" }
 content-data = { path = "../content-data" }
 resource = { path = "../resource" }
+serde_json.workspace = true
 rng = { path = "../rng" }
 spatial = { path = "../spatial" }
 value = { path = "../value" }

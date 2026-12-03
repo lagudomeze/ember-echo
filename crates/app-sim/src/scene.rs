@@ -35,9 +35,14 @@ use voxel::loader::VoxelAsset;
 use voxel::query::VoxelWorld;
 use voxel::systems::{VoxelSource, install_loaded_voxels};
 
-use crate::gameplay::{AppSet, ArenaBounds, RewardChoiceRequest, ShopChoice};
+use crate::gameplay::{
+    AppSet, ArenaBounds, LoadRequest, RewardChoiceRequest, SaveRequest, ShopChoice,
+};
 use app_core::display::{display_name, display_talent};
-use app_core::{ArenaState, CombatLog, MapChoice, Player};
+use app_core::{
+    ArenaState, Boss, CombatLog, Gold, MapChoice, Player, RewardOffer, RewardOption, RunSave,
+    ShopItem, ShopOffer,
+};
 use app_visuals::{RenderUnit, UnitLook};
 
 // ---------------------------------------------------------------------------
@@ -85,6 +90,20 @@ pub struct SceneReady {
     pub ready: bool,
 }
 
+/// 存档文件路径（默认 `target/save/run.json`；测试可覆盖）。
+#[derive(Resource, Debug, Clone)]
+pub struct SavePath(pub std::path::PathBuf);
+
+impl Default for SavePath {
+    fn default() -> Self {
+        Self(std::path::PathBuf::from("target/save/run.json"))
+    }
+}
+
+/// 已读取、等待场景就绪后应用的存档。
+#[derive(Resource, Debug, Default)]
+pub struct PendingLoad(pub Option<RunSave>);
+
 /// 波次推进状态。
 #[derive(Resource, Debug, Default)]
 pub struct WaveTracker {
@@ -114,9 +133,11 @@ impl Plugin for ArenaPlugin {
             .init_resource::<ArenaAssets>()
             .init_resource::<SceneReady>()
             .init_resource::<WaveTracker>()
-            .init_resource::<app_core::RewardOffer>()
-            .init_resource::<app_core::Gold>()
-            .init_resource::<app_core::ShopOffer>()
+            .init_resource::<RewardOffer>()
+            .init_resource::<Gold>()
+            .init_resource::<ShopOffer>()
+            .init_resource::<SavePath>()
+            .init_resource::<PendingLoad>()
             .init_resource::<ArenaState>()
             .init_resource::<CombatLog>()
             .add_systems(
@@ -128,9 +149,11 @@ impl Plugin for ArenaPlugin {
                     resolve_shop_choice,
                     wave_progress,
                     check_scene_ready,
+                    apply_pending_load,
                 )
                     .chain(),
             )
+            .add_systems(Update, (handle_save_request, handle_load_request))
             .add_systems(
                 FixedUpdate,
                 despawn_defeated_enemies.in_set(AppSet::Observe),
@@ -369,7 +392,7 @@ fn spawn_unit(
         entity.insert(Enemy);
     }
     if spawn.boss {
-        entity.insert(app_core::Boss);
+        entity.insert(Boss);
     }
     entity.id()
 }
@@ -466,16 +489,16 @@ fn scenario_display_name(scenario: &ScenarioAsset) -> String {
 /// 波次推进：当前波清空（或超时）→ 下一波；最后一波清空 → CLEAR。
 /// 结算玩家选择的清波奖励：回血或给指定技能 +1 级，然后清空奖励（下一帧恢复刷波）。
 /// 按当前金币生成商店货架（买得起才上架；空 = 不开店）。
-fn shop_items_for(gold: u32) -> Vec<app_core::ShopItem> {
+fn shop_items_for(gold: u32) -> Vec<ShopItem> {
     let mut items = Vec::new();
     if gold >= 5 {
-        items.push(app_core::ShopItem::Heal {
+        items.push(ShopItem::Heal {
             amount: 20,
             cost: 5,
         });
     }
     if gold >= 12 {
-        items.push(app_core::ShopItem::Might {
+        items.push(ShopItem::Might {
             strength: 2,
             armor: 1,
             cost: 12,
@@ -491,8 +514,8 @@ fn shop_items_for(gold: u32) -> Vec<app_core::ShopItem> {
 )]
 fn resolve_shop_choice(
     mut choices: MessageReader<ShopChoice>,
-    mut shop: ResMut<app_core::ShopOffer>,
-    mut gold: ResMut<app_core::Gold>,
+    mut shop: ResMut<ShopOffer>,
+    mut gold: ResMut<Gold>,
     assets: Res<ArenaAssets>,
     players_q: Query<Entity, With<Player>>,
     mut healths: ParamSet<(
@@ -517,7 +540,7 @@ fn resolve_shop_choice(
         return;
     };
     let cost = match item {
-        app_core::ShopItem::Heal { cost, .. } | app_core::ShopItem::Might { cost, .. } => cost,
+        ShopItem::Heal { cost, .. } | ShopItem::Might { cost, .. } => cost,
     };
     if gold.0 < cost {
         log.push(
@@ -531,7 +554,7 @@ fn resolve_shop_choice(
         return;
     };
     match item {
-        app_core::ShopItem::Heal { amount, .. } => {
+        ShopItem::Heal { amount, .. } => {
             let max_hp = healths.p0().single().ok().map(|view| view.max());
             if let Ok(mut current) = healths.p1().single_mut() {
                 let healed = match max_hp {
@@ -547,7 +570,7 @@ fn resolve_shop_choice(
                 format!("BOUGHT: heal +{amount} (gold {})", gold.0),
             );
         }
-        app_core::ShopItem::Might {
+        ShopItem::Might {
             strength, armor, ..
         } => {
             effects.write(ApplyEffect {
@@ -575,7 +598,7 @@ fn resolve_shop_choice(
 )]
 fn resolve_reward_choice(
     mut choices: MessageReader<RewardChoiceRequest>,
-    mut reward: ResMut<app_core::RewardOffer>,
+    mut reward: ResMut<RewardOffer>,
     assets: Res<ArenaAssets>,
     players: Query<(Entity, &TalentList), With<Player>>,
     mut effects: MessageWriter<ApplyEffect>,
@@ -598,7 +621,7 @@ fn resolve_reward_choice(
         return;
     };
     match option {
-        app_core::RewardOption::Heal { amount } => {
+        RewardOption::Heal { amount } => {
             let max_hp = healths.p0().single().ok().map(|view| view.max());
             if let Ok(mut current) = healths.p1().single_mut() {
                 let healed = match max_hp {
@@ -614,7 +637,7 @@ fn resolve_reward_choice(
                 );
             }
         }
-        app_core::RewardOption::Empower { seconds } => {
+        RewardOption::Empower { seconds } => {
             let Ok((actor, _)) = players.single() else {
                 return;
             };
@@ -630,7 +653,7 @@ fn resolve_reward_choice(
                 format!("REWARD: empower (+2 STR/ARMOR, {seconds}s)"),
             );
         }
-        app_core::RewardOption::Growth { strength, armor } => {
+        RewardOption::Growth { strength, armor } => {
             let Ok((actor, _)) = players.single() else {
                 return;
             };
@@ -646,7 +669,7 @@ fn resolve_reward_choice(
                 format!("REWARD: growth (+{strength} STR, +{armor} ARMOR)"),
             );
         }
-        app_core::RewardOption::UpgradeTalent { talent } => {
+        RewardOption::UpgradeTalent { talent } => {
             let Ok((actor, _)) = players.single() else {
                 return;
             };
@@ -668,6 +691,183 @@ fn resolve_reward_choice(
     }
     reward.clear();
 }
+/// 写存档：只允许波间安全点（无敌人、无奖励/商店待选、未结算）。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "存档要汇总地图/波次/金币/血量/技能等级，显式展开便于核对字段来源"
+)]
+fn handle_save_request(
+    mut requests: MessageReader<SaveRequest>,
+    path: Res<SavePath>,
+    choice: Res<MapChoice>,
+    ready: Res<SceneReady>,
+    arena: Res<ArenaState>,
+    tracker: Res<WaveTracker>,
+    gold: Res<Gold>,
+    reward: Res<RewardOffer>,
+    shop: Res<ShopOffer>,
+    players: Query<(&Current<Health>, &TalentList), With<Player>>,
+    levels: Query<&TalentLevel>,
+    mut log: ResMut<CombatLog>,
+) {
+    for _ in requests.read() {
+        if !ready.ready || arena.cleared || arena.failed {
+            log.push(app_core::LogKind::Info, "SAVE: unavailable".to_string());
+            continue;
+        }
+        // 商店/奖励面板期间不存（避免把"待选择"状态写进存档）。
+        if reward.is_active() || shop.is_active() {
+            log.push(
+                app_core::LogKind::Info,
+                "SAVE: finish reward/shop first".to_string(),
+            );
+            continue;
+        }
+        let Ok((health, list)) = players.single() else {
+            continue;
+        };
+        let save = RunSave {
+            map_id: choice.id().to_string(),
+            wave: (tracker.spawned_waves as u32).max(1),
+            gold: gold.0,
+            player_hp: health.current().to_int(),
+            talent_levels: list
+                .collection()
+                .iter()
+                .map(|instance| levels.get(*instance).map_or(1, |level| level.0))
+                .collect(),
+        };
+        let result = write_save(&path.0, &save);
+        match result {
+            Ok(()) => log.push(
+                app_core::LogKind::System,
+                format!("SAVED: wave {} cleared, gold {}", save.wave, save.gold),
+            ),
+            Err(error) => log.push(app_core::LogKind::Info, format!("SAVE failed: {error}")),
+        }
+    }
+}
+
+/// 读存档到内存；场景就绪后由 [`apply_pending_load`] 应用。
+fn handle_load_request(
+    mut requests: MessageReader<LoadRequest>,
+    path: Res<SavePath>,
+    choice: Res<MapChoice>,
+    mut pending: ResMut<PendingLoad>,
+    mut log: ResMut<CombatLog>,
+) {
+    for _ in requests.read() {
+        match read_save(&path.0) {
+            Ok(save) => {
+                if save.map_id != choice.id() {
+                    log.push(
+                        app_core::LogKind::Info,
+                        format!("LOAD: save is for map '{}'", save.map_id),
+                    );
+                    continue;
+                }
+                pending.0 = Some(save);
+                log.push(app_core::LogKind::System, "LOAD: applying...".to_string());
+            }
+            Err(error) => log.push(app_core::LogKind::Info, format!("LOAD failed: {error}")),
+        }
+    }
+}
+
+/// 应用已读取的存档：恢复金币/血量/技能等级，清场并重开存档对应的下一波。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "读档要同时改金币/血量/等级/波次并重生成敌人，显式展开便于核对恢复顺序"
+)]
+fn apply_pending_load(
+    mut pending: ResMut<PendingLoad>,
+    choice: Res<MapChoice>,
+    ready: Res<SceneReady>,
+    assets: Res<ArenaAssets>,
+    mut gold: ResMut<Gold>,
+    mut arena: ResMut<ArenaState>,
+    mut tracker: ResMut<WaveTracker>,
+    mut reward: ResMut<RewardOffer>,
+    mut shop: ResMut<ShopOffer>,
+    time: Res<Time>,
+    mut commands: Commands,
+    mut players: ParamSet<(
+        Query<PoolView<Health>, With<Player>>,
+        Query<(&TalentList, &mut Current<Health>), With<Player>>,
+    )>,
+    mut levels: Query<&mut TalentLevel>,
+    enemies: Query<Entity, With<Enemy>>,
+    mut log: ResMut<CombatLog>,
+) {
+    if !ready.ready {
+        return;
+    }
+    let Some(save) = pending.0.take() else {
+        return;
+    };
+    if save.map_id != choice.id() {
+        return;
+    }
+    // 清掉当前波已生成的敌人，重开存档的下一波。
+    for entity in &enemies {
+        commands.entity(entity).despawn();
+    }
+    gold.0 = save.gold;
+    let max_hp = players.p0().single().ok().map(|view| view.max());
+    if let Ok((list, mut health)) = players.p1().single_mut() {
+        let hp = match max_hp {
+            Some(max_hp) => value::Milli::from_int(save.player_hp).min(max_hp),
+            None => value::Milli::from_int(save.player_hp),
+        };
+        *health.mut_current() = hp;
+        for (index, instance) in list.collection().iter().enumerate() {
+            let Some(level) = save.talent_levels.get(index).copied() else {
+                continue;
+            };
+            if let Ok(mut current) = levels.get_mut(*instance) {
+                current.0 = level.max(1);
+            }
+        }
+    }
+    let wave_index = save.wave.saturating_sub(1) as usize;
+    tracker.spawned_waves = (wave_index + 1).min(
+        assets
+            .scenario_data
+            .as_ref()
+            .map_or(1, |scenario| scenario.wave_count()),
+    );
+    tracker.rewarded_wave = wave_index;
+    tracker.shop_wave = wave_index;
+    tracker.wave_started_at = Some(time.elapsed_secs());
+    arena.wave = (wave_index + 1) as u32;
+    arena.cleared = false;
+    arena.failed = false;
+    reward.clear();
+    shop.clear();
+    spawn_wave(&mut commands, &assets, wave_index);
+    log.push(
+        app_core::LogKind::System,
+        format!(
+            "LOADED: wave {} (gold {})",
+            tracker.spawned_waves, save.gold
+        ),
+    );
+}
+
+/// 存档序列化到磁盘（自动建父目录）。
+fn write_save(path: &std::path::Path, save: &RunSave) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let json = serde_json::to_string_pretty(save).map_err(|error| error.to_string())?;
+    std::fs::write(path, json).map_err(|error| error.to_string())
+}
+
+/// 从磁盘读取存档。
+fn read_save(path: &std::path::Path) -> Result<RunSave, String> {
+    let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
+    serde_json::from_str(&text).map_err(|error| error.to_string())
+}
 #[expect(
     clippy::too_many_arguments,
     reason = "波次推进 + 波次奖励在一个系统里完成，避免两个系统对同一状态做跨帧协调"
@@ -682,9 +882,9 @@ fn wave_progress(
     talents: Query<TalentParts>,
     levels: Query<&TalentLevel>,
     players: Query<(Entity, &TalentList), With<Player>>,
-    mut reward: ResMut<app_core::RewardOffer>,
-    gold: Res<app_core::Gold>,
-    mut shop: ResMut<app_core::ShopOffer>,
+    mut reward: ResMut<RewardOffer>,
+    gold: Res<Gold>,
+    mut shop: ResMut<ShopOffer>,
     mut log: ResMut<CombatLog>,
 ) {
     if !assets.player_spawned || state.failed || state.cleared {
@@ -736,15 +936,15 @@ fn wave_progress(
                 }
             }
             let mut options = vec![
-                app_core::RewardOption::Heal { amount: 20 },
-                app_core::RewardOption::Empower { seconds: 30 },
-                app_core::RewardOption::Growth {
+                RewardOption::Heal { amount: 20 },
+                RewardOption::Empower { seconds: 30 },
+                RewardOption::Growth {
                     strength: 2,
                     armor: 1,
                 },
             ];
             if let Some(talent) = upgrade {
-                options.insert(1, app_core::RewardOption::UpgradeTalent { talent });
+                options.insert(1, RewardOption::UpgradeTalent { talent });
             }
             reward.options = options;
             reward.cleared_wave = tracker.spawned_waves as u32;
@@ -961,9 +1161,7 @@ mod tests {
             let enemies = enemy_entities(&mut app);
             assert!(!enemies.is_empty(), "第 {seen_wave} 波应有敌人");
             if seen_wave == 6 {
-                let mut boss_query = app
-                    .world_mut()
-                    .query_filtered::<Entity, With<app_core::Boss>>();
+                let mut boss_query = app.world_mut().query_filtered::<Entity, With<Boss>>();
                 assert_eq!(
                     boss_query.iter(app.world()).count(),
                     1,
@@ -1137,11 +1335,8 @@ mod tests {
         assert_eq!(app.world().resource::<ArenaState>().wave, 1);
         let options = app.world().resource::<RewardOffer>().options.clone();
         assert!(options.len() >= 2, "应有回血 + 升级两个选项");
-        assert!(matches!(options[0], app_core::RewardOption::Heal { .. }));
-        assert!(matches!(
-            options[1],
-            app_core::RewardOption::UpgradeTalent { .. }
-        ));
+        assert!(matches!(options[0], RewardOption::Heal { .. }));
+        assert!(matches!(options[1], RewardOption::UpgradeTalent { .. }));
 
         // 选升级（第 2 项）。
         app.world_mut()
@@ -1236,7 +1431,7 @@ mod tests {
         let options = app.world().resource::<RewardOffer>().options.clone();
         let empower_index = options
             .iter()
-            .position(|option| matches!(option, app_core::RewardOption::Empower { .. }))
+            .position(|option| matches!(option, RewardOption::Empower { .. }))
             .expect("奖励里应有赋能选项");
         app.world_mut().write_message(RewardChoiceRequest {
             option: empower_index,
@@ -1308,7 +1503,7 @@ mod tests {
         let options = app.world().resource::<RewardOffer>().options.clone();
         let growth_index = options
             .iter()
-            .position(|option| matches!(option, app_core::RewardOption::Growth { .. }))
+            .position(|option| matches!(option, RewardOption::Growth { .. }))
             .expect("奖励里应有永久成长选项");
         app.world_mut().write_message(RewardChoiceRequest {
             option: growth_index,
@@ -1365,7 +1560,7 @@ mod tests {
         let options = app.world().resource::<RewardOffer>().options.clone();
         let upgrade_index = options
             .iter()
-            .position(|option| matches!(option, app_core::RewardOption::UpgradeTalent { .. }))
+            .position(|option| matches!(option, RewardOption::UpgradeTalent { .. }))
             .unwrap_or(0);
         app.world_mut().write_message(RewardChoiceRequest {
             option: upgrade_index,
@@ -1381,7 +1576,7 @@ mod tests {
         let gold_before = app.world().resource::<Gold>().0;
         assert!(gold_before >= 6, "击杀应掉金币（实际 {gold_before}）");
         let items = app.world().resource::<ShopOffer>().items.clone();
-        assert!(matches!(items[0], app_core::ShopItem::Heal { cost: 5, .. }));
+        assert!(matches!(items[0], ShopItem::Heal { cost: 5, .. }));
 
         app.world_mut().write_message(ShopChoice { buy: Some(0) });
         drive_until(&mut app, Duration::from_secs(5), |app| {
@@ -1401,5 +1596,87 @@ mod tests {
         drive_until(&mut app, Duration::from_secs(5), |app| {
             app.world().resource::<ArenaState>().wave == 2
         });
+    }
+
+    #[test]
+    fn save_and_load_restores_progress() {
+        use crate::gameplay::{LoadRequest, SaveRequest};
+
+        let path = std::path::PathBuf::from("target/save/test-save-load.json");
+        let _ = std::fs::remove_file(&path);
+        let mut app = test_app();
+        app.insert_resource(SavePath(path.clone()));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        let first_talent = app
+            .world()
+            .get::<TalentList>(player)
+            .expect("TalentList")
+            .collection()[0];
+        {
+            let mut level = app
+                .world_mut()
+                .get_mut::<TalentLevel>(first_talent)
+                .expect("Level");
+            level.0 = 3;
+            let mut health = app
+                .world_mut()
+                .get_mut::<Current<Health>>(player)
+                .expect("Health");
+            *health.mut_current() = Milli::from_int(42);
+        }
+        app.world_mut().resource_mut::<Gold>().0 = 9;
+
+        app.world_mut().write_message(SaveRequest);
+        drive_until(&mut app, Duration::from_secs(5), |_| path.exists());
+        let saved_text = std::fs::read_to_string(&path).expect("存档文件");
+        let saved: RunSave = serde_json::from_str(&saved_text).expect("存档 JSON");
+        assert_eq!(saved.map_id, "forest_clearing");
+        assert_eq!(saved.wave, 1);
+        assert_eq!(saved.gold, 9);
+        assert_eq!(saved.player_hp, 42);
+        assert_eq!(saved.talent_levels[0], 3);
+
+        // 新实例读档：从第 1 波重开，恢复金币/血量/等级。
+        let mut app2 = test_app();
+        app2.insert_resource(SavePath(path.clone()));
+        drive_until(&mut app2, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        app2.world_mut().write_message(LoadRequest);
+        drive_until(&mut app2, Duration::from_secs(5), |app| {
+            app.world()
+                .resource::<CombatLog>()
+                .lines
+                .iter()
+                .any(|line| line.text.contains("LOADED"))
+        });
+        assert_eq!(app2.world().resource::<Gold>().0, 9);
+        assert_eq!(app2.world().resource::<ArenaState>().wave, 1);
+        let player2 = {
+            let mut query = app2.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app2.world()).next().expect("玩家")
+        };
+        let hp = app2
+            .world()
+            .get::<Current<Health>>(player2)
+            .expect("Health")
+            .current()
+            .to_int();
+        assert_eq!(hp, 42);
+        let list = app2.world().get::<TalentList>(player2).expect("TalentList");
+        let level2 = app2
+            .world()
+            .get::<TalentLevel>(list.collection()[0])
+            .expect("Level")
+            .0;
+        assert_eq!(level2, 3);
+        assert_eq!(enemy_entities(&mut app2).len(), 2, "读档应重开第 1 波");
+        let _ = std::fs::remove_file(&path);
     }
 }

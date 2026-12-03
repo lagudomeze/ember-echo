@@ -13,6 +13,7 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
 use spatial::TilePos;
 
 pub mod display;
@@ -48,6 +49,24 @@ pub struct Selection {
 /// Boss 标记（场景数据 `boss: true` 的敌人；HUD 显示 Boss 血条、渲染层可放大）。
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct Boss;
+
+/// 单局存档（随时可存；读档后**从当前波重新开始**）。
+///
+/// 保留金币、玩家血量、技能等级；保留到"波开始"这个粒度：
+/// 当前波进行中的敌人位置/冷却/地表/buff 不保存，读档后重打该波。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunSave {
+    /// 地图 id（`MapChoice`；读档时校验一致）。
+    pub map_id: String,
+    /// 当前波（1 起；读档后重打这一波）。
+    pub wave: u32,
+    /// 金币。
+    pub gold: u32,
+    /// 玩家当前生命。
+    pub player_hp: i32,
+    /// 天赋等级（按技能书顺序；可能短于 16）。
+    pub talent_levels: Vec<u8>,
+}
 
 /// 本局金币（击杀获得；波间商店消费）。
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
