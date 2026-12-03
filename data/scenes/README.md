@@ -12,7 +12,7 @@
 | `name` | string | 显示名（日志用） |
 | `voxel` | string | 体素地图 id（`data/voxel/{id}.voxel.scn.json`） |
 | `player` | `{ npc, at }` | 玩家 NPC id + 出生格 `[x, y]` |
-| `waves[]` | `{ log, enemies[] }` | 按顺序生成的波次；最后一波清空 = CLEAR |
+| `waves[]` | `{ log, enemies[] }` | 按顺序生成的波次；最后一波清空 = CLEAR。当前两张手写场景都是 **5 波递增**（狼群 → 弓手/盾卫 → 混合 → 双弓 → 最终 4 敌） |
 | `waves[].enemies[]` | `{ npc, at }` | 敌人 NPC id + 出生格 |
 
 文件名以 `.scene.scn.json` 结尾（复合扩展名），内容是 `{ meta, scenes }` 信封，

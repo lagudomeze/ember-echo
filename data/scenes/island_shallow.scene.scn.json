@@ -28,6 +28,31 @@
             { "npc": "goblin_archer", "at": [12, 11] },
             { "npc": "shield_guard", "at": [8, 8] }
           ]
+        },
+        {
+          "log": "Wave 3: the pack smells blood — 3 wolves",
+          "enemies": [
+            { "npc": "wolf", "at": [12, 9] },
+            { "npc": "wolf", "at": [10, 10] },
+            { "npc": "wolf", "at": [9, 12] }
+          ]
+        },
+        {
+          "log": "Wave 4: archers take the high ground",
+          "enemies": [
+            { "npc": "goblin_archer", "at": [13, 12] },
+            { "npc": "goblin_archer", "at": [7, 9] },
+            { "npc": "shield_guard", "at": [11, 10] }
+          ]
+        },
+        {
+          "log": "Wave 5: final guard — hold the shore",
+          "enemies": [
+            { "npc": "shield_guard", "at": [8, 10] },
+            { "npc": "goblin_archer", "at": [12, 10] },
+            { "npc": "wolf", "at": [10, 11] },
+            { "npc": "wolf", "at": [11, 13] }
+          ]
         }
       ]
     }

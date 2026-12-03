@@ -834,7 +834,7 @@ fn spawn_wave_banner(root: &mut ChildSpawnerCommands<'_>) {
         ..default()
     })
     .with_children(|wrap| {
-        wrap.spawn((label(16.0, GOLD, "WAVE 1 / 2"), HudWaveText));
+        wrap.spawn((label(16.0, GOLD, "WAVE 1"), HudWaveText));
     });
 }
 
