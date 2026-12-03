@@ -11,6 +11,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let map_id = app_core::MapChoice::from_args(&args);
     let explicit_map = args.iter().any(|arg| arg == "--map");
+    let difficulty = app_core::Difficulty::from_args(&args);
     if args.iter().any(|arg| arg == "--headless") {
         let frames = parse_frames(&args);
         let stg = args.iter().any(|arg| arg == "--stg");
@@ -19,11 +20,15 @@ fn main() {
         } else {
             app_core::RunPlan::default_acts()
         };
-        headless::run(frames, stg, map_id.id(), plan);
+        headless::run(frames, stg, map_id.id(), plan, difficulty);
     } else if explicit_map {
-        build_windowed_app_with_map(map_id.id()).run();
+        let mut app = build_windowed_app_with_map(map_id.id());
+        app.insert_resource(difficulty);
+        app.run();
     } else {
-        app::build_windowed_app().run();
+        let mut app = app::build_windowed_app();
+        app.insert_resource(difficulty);
+        app.run();
     }
 }
 

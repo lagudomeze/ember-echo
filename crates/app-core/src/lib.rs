@@ -272,6 +272,79 @@ fn default_act() -> u32 {
     1
 }
 
+/// 难度：Normal / Hard（Hard 需先通关一次解锁）。
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Difficulty {
+    #[default]
+    Normal,
+    Hard,
+}
+
+impl Difficulty {
+    /// 从命令行参数解析（`--hard`）。
+    pub fn from_args(args: &[String]) -> Self {
+        if args.iter().any(|arg| arg == "--hard") {
+            Difficulty::Hard
+        } else {
+            Difficulty::Normal
+        }
+    }
+
+    /// 敌人额外 empower 层数。
+    pub fn enemy_stacks_bonus(self) -> u8 {
+        match self {
+            Difficulty::Normal => 0,
+            Difficulty::Hard => 1,
+        }
+    }
+
+    /// Boss 二阶段额外召唤数。
+    pub fn boss_summon_extra(self) -> usize {
+        match self {
+            Difficulty::Normal => 0,
+            Difficulty::Hard => 1,
+        }
+    }
+
+    /// 是否已解锁（Hard 需要至少通关 1 局）。
+    pub fn unlocked(self, profile: &MetaProfile) -> bool {
+        match self {
+            Difficulty::Normal => true,
+            Difficulty::Hard => profile.runs_cleared >= 1,
+        }
+    }
+}
+
+/// 精英敌人标记（NPC id 以 `_elite` 结尾时由场景生成插入）。
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct Elite;
+
+/// 精英随机词缀（生成时按实体 id 确定，保证回放一致）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EliteAffix {
+    /// 强化：攻防 +。
+    Empowered,
+    /// 怒吼：力量/护甲 +。
+    Rallying,
+}
+
+impl EliteAffix {
+    /// 词缀显示名（ASCII）。
+    pub fn label(self) -> &'static str {
+        match self {
+            EliteAffix::Empowered => "EMPOWERED",
+            EliteAffix::Rallying => "RALLYING",
+        }
+    }
+}
+
+/// 由实体种子挑词缀（纯函数，确定性）。
+pub fn elite_affix_for(seed: u32) -> EliteAffix {
+    match seed % 2 {
+        0 => EliteAffix::Empowered,
+        _ => EliteAffix::Rallying,
+    }
+}
 /// 本局金币（击杀获得；波间商店消费）。
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Gold(pub u32);
@@ -683,5 +756,17 @@ mod tests {
         assert_eq!(super::act_enemy_power_stacks(4), 2);
         assert_eq!(super::act_enemy_power_stacks(5), 3);
         assert_eq!(super::act_enemy_power_stacks(9), 3);
+        assert_eq!(super::Difficulty::Normal.enemy_stacks_bonus(), 0);
+        assert_eq!(super::Difficulty::Hard.enemy_stacks_bonus(), 1);
+        assert_eq!(super::Difficulty::Hard.boss_summon_extra(), 1);
+        assert!(!super::Difficulty::Hard.unlocked(&super::MetaProfile::default()));
+        let cleared = super::MetaProfile {
+            runs_cleared: 1,
+            ..Default::default()
+        };
+        assert!(super::Difficulty::Hard.unlocked(&cleared));
+        assert_eq!(super::elite_affix_for(0), super::EliteAffix::Empowered);
+        assert_eq!(super::elite_affix_for(1), super::EliteAffix::Rallying);
+        assert_eq!(super::EliteAffix::Empowered.label(), "EMPOWERED");
     }
 }

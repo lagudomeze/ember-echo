@@ -44,9 +44,9 @@ use crate::gameplay::{
 };
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, Boss, BossPhase, CombatLog, Gold, MapChoice, MetaProfile, MetaShopItem,
-    MetaShopOffer, MetaState, Player, RewardOffer, RewardOption, RunPlan, RunSave, ShopItem,
-    ShopOffer, act_enemy_power_stacks, meta_bonuses,
+    ArenaState, Boss, BossPhase, CombatLog, Difficulty, Elite, EliteAffix, Gold, MapChoice,
+    MetaProfile, MetaShopItem, MetaShopOffer, MetaState, Player, RewardOffer, RewardOption,
+    RunPlan, RunSave, ShopItem, ShopOffer, act_enemy_power_stacks, elite_affix_for, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -190,6 +190,7 @@ impl Plugin for ArenaPlugin {
             .init_resource::<PendingLoad>()
             .init_resource::<MetaState>()
             .init_resource::<MetaShopOffer>()
+            .init_resource::<Difficulty>()
             .init_resource::<ProfilePath>()
             .init_resource::<PendingAct>()
             .init_resource::<ArenaState>()
@@ -224,6 +225,7 @@ impl Plugin for ArenaPlugin {
                     despawn_defeated_enemies,
                     boss_phase_system,
                     act_enemy_scaling,
+                    apply_elite_affixes,
                 )
                     .in_set(AppSet::Observe),
             );
@@ -576,17 +578,21 @@ fn spawn_unit(
     if spawn.boss {
         entity.insert((Boss, BossPhase(1)));
     }
+    if spawn.npc.ends_with("_elite") {
+        entity.insert(Elite);
+    }
     entity.id()
 }
 
 /// 幕数缩放：第 3/4/5 幕新生成的敌人附带 `empower` 层数（攻防递增）。
 fn act_enemy_scaling(
     arena: Res<ArenaState>,
+    difficulty: Res<Difficulty>,
     assets: Res<ArenaAssets>,
     mut effects: MessageWriter<ApplyEffect>,
     added: Query<Entity, (With<Enemy>, Added<Enemy>)>,
 ) {
-    let stacks = act_enemy_power_stacks(arena.act);
+    let stacks = act_enemy_power_stacks(arena.act).saturating_add(difficulty.enemy_stacks_bonus());
     if stacks == 0 || assets.reward_empower == Handle::default() {
         return;
     }
@@ -600,11 +606,43 @@ fn act_enemy_scaling(
         });
     }
 }
+/// 精英词缀：新生成的精英按实体种子获得一个增益（确定性，回放一致）。
+fn apply_elite_affixes(
+    assets: Res<ArenaAssets>,
+    mut effects: MessageWriter<ApplyEffect>,
+    added: Query<(Entity, &Name), (With<Elite>, Added<Elite>)>,
+    mut log: ResMut<CombatLog>,
+) {
+    for (entity, name) in &added {
+        let seed = entity.to_bits() as u32;
+        let affix = elite_affix_for(seed);
+        let effect = match affix {
+            EliteAffix::Empowered => assets.reward_empower.clone(),
+            EliteAffix::Rallying => assets.boss_buff.clone(),
+        };
+        effects.write(ApplyEffect {
+            target: entity,
+            effect,
+            stacks: 1,
+            power: value::Milli::from_int(500),
+            kind: damage_loader::PowerKind::Spell,
+        });
+        log.push(
+            app_core::LogKind::System,
+            format!(
+                "AFFIX: {} gains {}",
+                display_name(name.as_str()),
+                affix.label()
+            ),
+        );
+    }
+}
 /// Boss 阶段机制：血量跌破 66% / 33% 时触发一次（召唤援军 / 狂暴）。
 fn boss_phase_system(
     mut commands: Commands,
     assets: Res<ArenaAssets>,
     world: Res<VoxelWorld>,
+    difficulty: Res<Difficulty>,
     mut bosses: Query<(Entity, PoolView<Health>, &mut BossPhase), With<Boss>>,
     footprints: Query<&Footprint>,
     mut effects: MessageWriter<ApplyEffect>,
@@ -663,7 +701,7 @@ fn boss_phase_system(
                         };
                         spawn_unit(&mut commands, patch, &spawn, UnitLook::GoblinArcher, true);
                         summoned += 1;
-                        if summoned >= 2 {
+                        if summoned >= 2 + difficulty.boss_summon_extra() {
                             break 'ring;
                         }
                     }
@@ -1043,6 +1081,7 @@ fn apply_meta_start(
     effect_assets: Res<Assets<EffectAsset>>,
     arena: Res<ArenaState>,
     players: Query<Entity, (With<Player>, With<Effects>)>,
+    mut difficulty: ResMut<Difficulty>,
     mut effects: MessageWriter<ApplyEffect>,
     mut log: ResMut<CombatLog>,
 ) {
@@ -1051,6 +1090,13 @@ fn apply_meta_start(
     }
     // ① 本局第一帧：应用起始金币并计数（只做一次）。
     if !meta.applied {
+        if !difficulty.unlocked(&meta.profile) {
+            *difficulty = Difficulty::Normal;
+            log.push(
+                app_core::LogKind::Info,
+                "HARD locked — clear a run first (using NORMAL)".to_string(),
+            );
+        }
         let bonuses = meta_bonuses(&meta.profile);
         meta.profile.runs_started = meta.profile.runs_started.saturating_add(1);
         gold.0 = gold.0.saturating_add(bonuses.start_gold);
@@ -1720,6 +1766,33 @@ mod tests {
             assert!(guard < 40, "波次推进循环失控");
             let enemies = enemy_entities(&mut app);
             assert!(!enemies.is_empty(), "第 {seen_wave} 波应有敌人");
+            if seen_wave == 4 {
+                // 精英词缀：等特效落地后确认每个精英都有增益。
+                drive_until(&mut app, Duration::from_secs(5), |app| {
+                    let elites = {
+                        let mut query = app.world_mut().query_filtered::<Entity, With<Elite>>();
+                        query.iter(app.world()).collect::<Vec<_>>()
+                    };
+                    !elites.is_empty()
+                        && elites.iter().all(|entity| {
+                            app.world()
+                                .get::<Effects>(*entity)
+                                .is_some_and(|effects| !effects.is_empty())
+                        })
+                });
+                let log_text = app
+                    .world()
+                    .resource::<CombatLog>()
+                    .lines
+                    .iter()
+                    .map(|line| line.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" | ");
+                assert!(
+                    log_text.contains("AFFIX:"),
+                    "精英生成应带词缀日志：{log_text}"
+                );
+            }
             if seen_wave == 6 {
                 let mut boss_query = app.world_mut().query_filtered::<Entity, With<Boss>>();
                 assert_eq!(
@@ -2564,5 +2637,82 @@ mod tests {
             app.world().resource::<ArenaState>().act == 2 && !enemy_entities(app).is_empty()
         });
         let _ = std::fs::remove_file(&profile_path);
+    }
+
+    #[test]
+    fn hard_difficulty_buffs_enemies_and_requires_unlock() {
+        use app_core::{Difficulty, MetaProfile};
+
+        // ① 未解锁：Hard 应降级为 Normal。
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let locked_path =
+            std::env::temp_dir().join(format!("ember-echo-test-hard-locked-{unique}.json"));
+        let _ = std::fs::remove_file(&locked_path);
+        let mut app = test_app();
+        app.insert_resource(ProfilePath(locked_path.clone()));
+        app.insert_resource(Difficulty::Hard);
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            let log_text = app
+                .world()
+                .resource::<CombatLog>()
+                .lines
+                .iter()
+                .map(|line| line.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" | ");
+            log_text.contains("HARD locked")
+                || *app.world().resource::<Difficulty>() == Difficulty::Normal
+        });
+        assert_eq!(
+            *app.world().resource::<Difficulty>(),
+            Difficulty::Normal,
+            "未解锁 Hard 应降级"
+        );
+
+        // ② 已解锁：Hard 让第 1 幕敌人也带 empower。
+        let unlocked_path =
+            std::env::temp_dir().join(format!("ember-echo-test-hard-unlocked-{unique}.json"));
+        let _ = std::fs::remove_file(&unlocked_path);
+        let profile = MetaProfile {
+            runs_cleared: 1,
+            ..Default::default()
+        };
+        std::fs::write(
+            &unlocked_path,
+            serde_json::to_string(&profile).expect("序列化"),
+        )
+        .expect("写档案");
+        let mut app2 = test_app();
+        app2.insert_resource(ProfilePath(unlocked_path.clone()));
+        app2.insert_resource(Difficulty::Hard);
+        drive_until(&mut app2, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let enemies = enemy_entities(&mut app2);
+        assert_eq!(enemies.len(), 2);
+        drive_until(&mut app2, Duration::from_secs(5), |app| {
+            enemies.iter().all(|enemy| {
+                app.world().get::<Effects>(*enemy).is_some_and(|effects| {
+                    effects.collection().iter().any(|instance| {
+                        app.world()
+                            .get::<combat_rules::effects::EffectInstance>(*instance)
+                            .is_some_and(|instance| {
+                                app.world()
+                                    .resource::<Assets<EffectAsset>>()
+                                    .get(&instance.effect)
+                                    .is_some_and(|asset| asset.id == "empower")
+                            })
+                    })
+                })
+            })
+        });
+        let _ = std::fs::remove_file(&locked_path);
+        let _ = std::fs::remove_file(&unlocked_path);
     }
 }
