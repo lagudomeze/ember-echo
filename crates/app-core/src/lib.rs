@@ -113,6 +113,16 @@ pub struct MetaProfile {
     pub upgrades: Vec<String>,
 }
 
+/// 幕数 → 该幕敌人生成时的「empower」层数（纯函数；第 1-2 幕无加成）。
+pub fn act_enemy_power_stacks(act: u32) -> u8 {
+    match act {
+        0..=2 => 0,
+        3 => 1,
+        4 => 2,
+        _ => 3,
+    }
+}
+
 /// 一局结束折算的余烬收入（纯函数）：金币收入 / 4。
 pub fn embers_earned(gold_earned: u32) -> u32 {
     gold_earned / 4
@@ -667,5 +677,11 @@ mod tests {
         assert_eq!(super::embers_earned(0), 0);
         assert_eq!(super::embers_earned(39), 9);
         assert_eq!(super::embers_earned(108), 27);
+        assert_eq!(super::act_enemy_power_stacks(1), 0);
+        assert_eq!(super::act_enemy_power_stacks(2), 0);
+        assert_eq!(super::act_enemy_power_stacks(3), 1);
+        assert_eq!(super::act_enemy_power_stacks(4), 2);
+        assert_eq!(super::act_enemy_power_stacks(5), 3);
+        assert_eq!(super::act_enemy_power_stacks(9), 3);
     }
 }

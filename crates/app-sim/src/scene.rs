@@ -46,7 +46,7 @@ use app_core::display::{display_name, display_talent};
 use app_core::{
     ArenaState, Boss, BossPhase, CombatLog, Gold, MapChoice, MetaProfile, MetaShopItem,
     MetaShopOffer, MetaState, Player, RewardOffer, RewardOption, RunPlan, RunSave, ShopItem,
-    ShopOffer, meta_bonuses,
+    ShopOffer, act_enemy_power_stacks, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -220,7 +220,12 @@ impl Plugin for ArenaPlugin {
             )
             .add_systems(
                 FixedUpdate,
-                (despawn_defeated_enemies, boss_phase_system).in_set(AppSet::Observe),
+                (
+                    despawn_defeated_enemies,
+                    boss_phase_system,
+                    act_enemy_scaling,
+                )
+                    .in_set(AppSet::Observe),
             );
     }
 }
@@ -490,7 +495,7 @@ fn install_generated_scene(
                 log: "Wave 4: elite archers pin you down".to_string(),
                 enemies: vec![
                     spawn("goblin_archer_elite", 0.55),
-                    spawn("goblin_archer", 0.80),
+                    spawn("ember_acolyte", 0.80),
                     spawn("shield_guard_elite", 0.93),
                 ],
             },
@@ -500,7 +505,7 @@ fn install_generated_scene(
                     spawn("shield_guard_elite", 0.60),
                     spawn("goblin_archer_elite", 0.75),
                     spawn("wolf_elite", 0.88),
-                    spawn("wolf", 0.97),
+                    spawn("ember_acolyte", 0.97),
                 ],
             },
             WaveSpec {
@@ -541,7 +546,7 @@ fn look_for_npc(npc_id: &str) -> UnitLook {
     match npc_id {
         "player_pyromancer" => UnitLook::Player,
         "wolf" | "wolf_elite" => UnitLook::Wolf,
-        "goblin_archer" | "goblin_archer_elite" => UnitLook::GoblinArcher,
+        "goblin_archer" | "goblin_archer_elite" | "ember_acolyte" => UnitLook::GoblinArcher,
         "shield_guard" | "shield_guard_elite" | "ember_warlord" => UnitLook::ShieldGuard,
         _ => UnitLook::TrainingDummy,
     }
@@ -574,6 +579,27 @@ fn spawn_unit(
     entity.id()
 }
 
+/// 幕数缩放：第 3/4/5 幕新生成的敌人附带 `empower` 层数（攻防递增）。
+fn act_enemy_scaling(
+    arena: Res<ArenaState>,
+    assets: Res<ArenaAssets>,
+    mut effects: MessageWriter<ApplyEffect>,
+    added: Query<Entity, (With<Enemy>, Added<Enemy>)>,
+) {
+    let stacks = act_enemy_power_stacks(arena.act);
+    if stacks == 0 || assets.reward_empower == Handle::default() {
+        return;
+    }
+    for enemy in &added {
+        effects.write(ApplyEffect {
+            target: enemy,
+            effect: assets.reward_empower.clone(),
+            stacks,
+            power: value::Milli::from_int(500),
+            kind: damage_loader::PowerKind::Spell,
+        });
+    }
+}
 /// Boss 阶段机制：血量跌破 66% / 33% 时触发一次（召唤援军 / 狂暴）。
 fn boss_phase_system(
     mut commands: Commands,

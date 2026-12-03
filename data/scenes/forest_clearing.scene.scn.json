@@ -41,7 +41,7 @@
           "log": "Wave 4: elite archers pin you down",
           "enemies": [
             { "npc": "goblin_archer_elite", "at": [19, 9] },
-            { "npc": "goblin_archer", "at": [10, 4] },
+            { "npc": "ember_acolyte", "at": [10, 4] },
             { "npc": "shield_guard_elite", "at": [22, 10] }
           ]
         },
@@ -51,7 +51,7 @@
             { "npc": "shield_guard_elite", "at": [14, 13] },
             { "npc": "goblin_archer_elite", "at": [16, 2] },
             { "npc": "wolf_elite", "at": [19, 10] },
-            { "npc": "wolf", "at": [21, 6] }
+            { "npc": "ember_acolyte", "at": [21, 6] }
           ]
         },
         {
