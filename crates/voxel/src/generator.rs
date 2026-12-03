@@ -65,6 +65,8 @@ pub struct GeneratedArena {
     pub player: TilePos,
     /// 本局布局风格。
     pub style: ArenaStyle,
+    /// 液体格（水带/水洼；不可站立，但决定岸边水洼地表）。
+    pub water_tiles: Vec<TilePos>,
 }
 
 /// 确定性随机源（xorshift64*）。
@@ -308,6 +310,11 @@ fn finish(
     materials: Vec<Vec<&'static str>>,
     player: TilePos,
 ) -> GeneratedArena {
+    let water_tiles = (0..height)
+        .flat_map(|row| (0..width).map(move |col| (col, row)))
+        .filter(|(col, row)| materials[*row as usize][*col as usize] == "water")
+        .map(|(col, row)| TilePos::new(col, row))
+        .collect::<Vec<_>>();
     let cells = (0..height)
         .flat_map(|row| (0..width).map(move |col| (col, row)))
         .map(|(col, row)| VoxelCellSpec {
@@ -330,6 +337,7 @@ fn finish(
         walkable,
         player,
         style,
+        water_tiles,
     }
 }
 
@@ -507,6 +515,9 @@ mod tests {
                 );
                 for name in ["grass", "dirt", "water", "rock", "tree"] {
                     assert!(arena.asset.material(name).is_some(), "缺少材质 {name}");
+                }
+                if style != ArenaStyle::Cave {
+                    assert!(!arena.water_tiles.is_empty(), "{style:?} 布局应有一片水");
                 }
             }
         }
