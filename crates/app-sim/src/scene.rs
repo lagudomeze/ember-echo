@@ -193,6 +193,7 @@ fn install_generated_scene(
 ) {
     let arena = voxel::generator::generate_arena(seed, 26, 18);
     let player = arena.player;
+    let style = arena.style;
     // 可走格按 BFS（离玩家由近到远）排序：怪物点取后段，保证分散。
     let walkable = &arena.walkable;
     let pick = |fraction: f32| {
@@ -211,7 +212,7 @@ fn install_generated_scene(
 
     let scenario = ScenarioAsset {
         id: format!("gen:{seed}"),
-        name: format!("Procedural Cave (seed {seed})"),
+        name: format!("Procedural {} (seed {seed})", style.label()),
         voxel: "procedural".to_string(),
         player: SpawnSpec {
             npc: "player_pyromancer".to_string(),

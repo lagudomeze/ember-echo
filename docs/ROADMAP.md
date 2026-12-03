@@ -43,7 +43,7 @@
 | 可玩切片（森林空地 / 岛图 + 4 单位 + 反应窗口 + HUD） | ✅ | `app` + `content` |
 | 战斗 v0 切片（火球 + 战吼，D14 口径） | ⚠️ **只在 backup 分支** | `backup/combat-v0-slice-b32e0fc` 的 `combat/v0_slice.rs`，main 上没有 |
 | **行动调度（决策槽 → 暂停 → 行动实体）** | ⬜ **未接线** | `prototype::action::DecisionSlot` 只有定义，`content`/`app` 零引用 |
-| 地图生成 | 🟡 | 场景数据化完成（`data/scenes/`）；**程序化洞窟生成已落地**（`--map gen[:seed]`，同 seed 同地图，BFS 连通区保证可走）；完整生物群系/房间生成 ⬜ |
+| 地图生成 | 🟡 | 场景数据化完成（`data/scenes/`）；**程序化生成 3 种布局**（`--map gen[:seed]` 按 seed 轮换 Cave/Arena/Rift，同 seed 同地图，BFS 连通区保证可走）；完整生物群系/关卡流程 ⬜ |
 | 存档 / 读档 | ⬜ | |
 | 音效 / 动画帧 / 正式美术 | ⬜ | 静态素材已接入，动画只有 4 个待机 sheet |
 
@@ -279,7 +279,8 @@
       三个新技能程序化图标；tooltip/按键标签统一走 `skill_key_label`
 - [x] **环境氛围粒子**：带电地表青色电弧；燃烧单位橙色余烬上飘、濡湿蓝色水滴下坠、
       冻结冰白碎屑上浮；每 0.22s 一批、每批上限 24 粒（复用 HitSpark 推进/回收）
-- [x] **程序化地图生成**：`voxel::generator` 随机游走洞窟（水洼/岩石/树木），seed 确定性；
+- [x] **程序化地图生成**：`voxel::generator` 按 seed 轮换 3 种布局（Cave 随机游走洞窟 /
+      Arena 开阔竞技场+对称石柱 / Rift 纵向水带+唯一石桥），seed 确定性；
       `--map gen[:seed]` 直接开局；BFS 可走连通区保证玩家/怪物出生点合法；
       渲染层改为优先使用装配层放进 `VoxelSource` 的体素句柄（程序化地图没有文件）
 - [ ] 后续：命中音效、D1-D32 其余功能面
@@ -367,6 +368,7 @@
 | 2026-12-03 | **技能书 12 格**：引爆/灼烧/火种接入，新图标与按键标签；400 tests 全绿 |
 | 2026-12-03 | **环境氛围粒子**：带电地表电弧、燃烧/濡湿/冻结状态粒子；402 tests 全绿 |
 | 2026-12-03 | **程序化地图**：`--map gen[:seed]` 洞窟生成（确定性 + 连通区 + 数据化出生）；407 tests 全绿 |
+| 2026-12-03 | **地图布局变体**：Cave/Arena/Rift 三种模板按 seed 轮换；409 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |
