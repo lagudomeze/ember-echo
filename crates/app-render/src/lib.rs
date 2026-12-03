@@ -77,6 +77,7 @@ const PROP_ART_WAIT_SECS: f32 = 2.0;
 /// 首帧相机取景用的占位场景尺寸（真实尺寸在体素资产加载后由 `render_terrain` 重算）。
 const DEFAULT_ARENA_TILES: (u32, u32) = (24, 16);
 
+pub mod ambient_fx;
 pub mod cast_fx;
 pub mod danger;
 pub mod feedback;
@@ -93,6 +94,7 @@ impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(ClearColor(Color::srgb(0.035, 0.075, 0.045)))
             .add_plugins((
+                ambient_fx::AmbientFxPlugin,
                 feedback::FeedbackPlugin,
                 skill_fx::SkillFxPlugin,
                 status_glyphs::StatusGlyphsPlugin,
