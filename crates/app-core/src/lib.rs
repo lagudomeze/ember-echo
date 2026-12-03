@@ -50,6 +50,42 @@ pub struct Selection {
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct Boss;
 
+/// 一局五幕规划：每幕一个地图 id（`data/scenes/{id}.scene...` 或 `gen:seed`）。
+///
+/// 默认：森林 → 岛图 → 3 张递增种子的程序化地图（第 3/4/5 幕）。
+#[derive(Resource, Debug, Clone)]
+pub struct RunPlan {
+    pub acts: Vec<String>,
+}
+
+impl Default for RunPlan {
+    fn default() -> Self {
+        Self::default_acts()
+    }
+}
+
+impl RunPlan {
+    /// 单幕（`--map` 指定地图 / 测试用）。
+    pub fn single(map_id: &str) -> Self {
+        Self {
+            acts: vec![map_id.to_string()],
+        }
+    }
+
+    /// 默认五幕。
+    pub fn default_acts() -> Self {
+        Self {
+            acts: vec![
+                "forest_clearing".to_string(),
+                "island_shallow".to_string(),
+                "gen:101".to_string(),
+                "gen:202".to_string(),
+                "gen:303".to_string(),
+            ],
+        }
+    }
+}
+
 /// 单局存档（随时可存；读档后**从当前波重新开始**）。
 ///
 /// 保留金币、玩家血量、技能等级；保留到"波开始"这个粒度：
@@ -58,6 +94,9 @@ pub struct Boss;
 pub struct RunSave {
     /// 地图 id（`MapChoice`；读档时校验一致）。
     pub map_id: String,
+    /// 幕（1 起；当前存档只支持同幕读档，跨幕会提示）。
+    #[serde(default = "default_act")]
+    pub act: u32,
     /// 当前波（1 起；读档后重打这一波）。
     pub wave: u32,
     /// 金币。
@@ -66,6 +105,10 @@ pub struct RunSave {
     pub player_hp: i32,
     /// 天赋等级（按技能书顺序；可能短于 16）。
     pub talent_levels: Vec<u8>,
+}
+
+fn default_act() -> u32 {
+    1
 }
 
 /// 本局金币（击杀获得；波间商店消费）。
@@ -160,6 +203,10 @@ pub struct UnitDefeated {
 pub struct ArenaState {
     pub wave: u32,
     pub total_waves: u32,
+    /// 当前幕（1 起）。
+    pub act: u32,
+    /// 总幕数。
+    pub act_count: u32,
     pub cleared: bool,
     pub failed: bool,
 }
@@ -169,6 +216,8 @@ impl Default for ArenaState {
         Self {
             wave: 0,
             total_waves: 2,
+            act: 1,
+            act_count: 1,
             cleared: false,
             failed: false,
         }

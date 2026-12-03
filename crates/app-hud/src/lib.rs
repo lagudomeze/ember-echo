@@ -2661,7 +2661,12 @@ fn update_wave_text(
     }
     anim.wave_pulse = (anim.wave_pulse - WAVE_PULSE_DECAY * real.delta_secs()).max(0.0);
     let color = wave_text_color(anim.wave_pulse);
-    let value = format!("WAVE {wave} / {}", arena.total_waves.max(1));
+    let value = format!(
+        "ACT {} / {}   WAVE {wave} / {}",
+        arena.act.max(1),
+        arena.act_count.max(1),
+        arena.total_waves.max(1)
+    );
     for (mut text, text_color) in &mut texts {
         set_text(&mut text, &value);
         if let Some(mut text_color) = text_color
