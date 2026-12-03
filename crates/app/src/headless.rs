@@ -339,6 +339,19 @@ fn headless_driver_system(
             at: Some(target_pos),
         });
     }
+    // 高级技能 smoke：焚城（大 AoE）/ 火墙（线形地面）。
+    if distance <= 9 && script.frame % 450 == 330 {
+        casts.write(PlayerCastIntent {
+            slot: 12,
+            at: Some(target_pos),
+        });
+    }
+    if distance <= 6 && script.frame % 450 == 420 {
+        casts.write(PlayerCastIntent {
+            slot: 13,
+            at: Some(target_pos),
+        });
+    }
     if distance <= 6 && script.frame % 30 == 15 {
         casts.write(PlayerCastIntent { slot: 0, at: None });
     }

@@ -35,7 +35,9 @@
           "shock",
           "detonate",
           "scorch",
-          "fire_seed"
+          "fire_seed",
+          "conflagration",
+          "fire_wall"
         ]
       }
     },

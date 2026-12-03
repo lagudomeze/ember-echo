@@ -112,8 +112,8 @@ const SLOT_BORDER: Color = Color::srgba(0.62, 0.50, 0.22, 0.85);
 
 /// 战斗日志 HUD 显示的行数。
 const LOG_LINES: usize = 6;
-/// 技能栏格子数（1..9 / 0 / Q / E）。
-const SKILL_SLOTS: usize = 12;
+/// 技能栏格子数（1..9 / 0 / Q / E / R / T）。
+const SKILL_SLOTS: usize = 14;
 
 // ---------------------------------------------------------------------------
 // 标记组件（HUD 内部）
@@ -452,7 +452,7 @@ fn spawn_status_panel(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
-/// 底部中央：12 个技能格（1..9/0/Q/E / 真图标 / 冷却；图标缺失时回退技能名文字）。
+/// 底部中央：14 个技能格（1..9/0/Q/E/R/T / 真图标 / 冷却；图标缺失时回退技能名文字）。
 fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn(Node {
         position_type: PositionType::Absolute,
@@ -466,7 +466,7 @@ fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
         for slot in 0..SKILL_SLOTS {
             bar.spawn((
                 Node {
-                    width: Val::Px(96.0),
+                    width: Val::Px(82.0),
                     height: Val::Px(86.0),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
@@ -642,7 +642,7 @@ fn spawn_controls(root: &mut ChildSpawnerCommands<'_>) {
     .with_children(|panel| {
         for line in [
             "WASD  move",
-            "1-9/0/Q/E  cast",
+            "1-9/0/Q/E/R/T  cast",
             "Tab  target",
             "Space  react",
             "Esc  pause",
@@ -680,7 +680,7 @@ fn spawn_onboarding(root: &mut ChildSpawnerCommands<'_>) {
             label(
                 18.0,
                 Color::srgba(1.0, 0.90, 0.55, 0.95),
-                "WASD MOVE   1-9 SKILLS   TAB LOCK",
+                "WASD MOVE   1-9/0 Q E R T SKILLS   TAB LOCK",
             ),
             HudOnboardingText,
         ));
@@ -1110,6 +1110,8 @@ pub fn skill_key_label(slot: usize) -> String {
         9 => "0".to_string(),
         10 => "Q".to_string(),
         11 => "E".to_string(),
+        12 => "R".to_string(),
+        13 => "T".to_string(),
         _ => "-".to_string(),
     }
 }
@@ -2899,7 +2901,9 @@ mod tests {
         assert_eq!(skill_key_label(9), "0");
         assert_eq!(skill_key_label(10), "Q");
         assert_eq!(skill_key_label(11), "E");
-        assert_eq!(skill_key_label(12), "-");
+        assert_eq!(skill_key_label(12), "R");
+        assert_eq!(skill_key_label(13), "T");
+        assert_eq!(skill_key_label(14), "-");
     }
 
     #[test]

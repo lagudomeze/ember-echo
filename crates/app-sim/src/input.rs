@@ -3,7 +3,7 @@
 //! | 输入 | 意图 |
 //! |---|---|
 //! | WASD 按住 | `MoveRequest`（每 0.15s 一格，首按立即） |
-//! | 数字键 1..9 / 0 / Q / E | `PlayerCastIntent{slot}`（按 `TalentList` 顺序） |
+//! | 数字键 1..9 / 0 / Q / E / R / T | `PlayerCastIntent{slot}`（按 `TalentList` 顺序） |
 //! | 鼠标左键 / 右键 | `PlayerCastIntent{slot 1 / slot 0, at: 光标格}` |
 //! | Tab | `SelectNearest` |
 //! | 空格（反应窗口内） | content `ReactChoice` + `PlayerReactIntent`（解除暂停） |
@@ -53,8 +53,8 @@ impl Plugin for InputPlugin {
     }
 }
 
-/// 技能键顺序 → `TalentList` 下标（spark/fireball/ignite/intercept/warcry/charge/trample/water_jet/shock/detonate/scorch/fire_seed）。
-fn skill_keys() -> [KeyCode; 12] {
+/// 技能键顺序 → `TalentList` 下标（…/detonate/scorch/fire_seed/conflagration/fire_wall）。
+fn skill_keys() -> [KeyCode; 14] {
     [
         KeyCode::Digit1,
         KeyCode::Digit2,
@@ -68,6 +68,8 @@ fn skill_keys() -> [KeyCode; 12] {
         KeyCode::Digit0,
         KeyCode::KeyQ,
         KeyCode::KeyE,
+        KeyCode::KeyR,
+        KeyCode::KeyT,
     ]
 }
 
