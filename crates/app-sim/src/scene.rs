@@ -227,6 +227,7 @@ fn install_generated_scene(
     let spawn = |npc: &str, fraction: f32| SpawnSpec {
         npc: npc.to_string(),
         at: at(pick(fraction)),
+        boss: false,
     };
 
     // 岸边水洼：贴着液体格的可走格自动铺「water」地表（上限 16 处），
@@ -261,6 +262,7 @@ fn install_generated_scene(
         player: SpawnSpec {
             npc: "player_pyromancer".to_string(),
             at: at(player),
+            boss: false,
         },
         waves: vec![
             WaveSpec {
@@ -296,6 +298,14 @@ fn install_generated_scene(
                     spawn("wolf", 0.97),
                 ],
             },
+            WaveSpec {
+                log: "Wave 6: the EMBER WARLORD rises".to_string(),
+                enemies: vec![
+                    spawn("ember_warlord", 0.70),
+                    spawn("goblin_archer_elite", 0.50),
+                    spawn("shield_guard_elite", 0.95),
+                ],
+            },
         ],
     };
     load_scene_npcs(asset_server, &scenario, assets);
@@ -327,7 +337,7 @@ fn look_for_npc(npc_id: &str) -> UnitLook {
         "player_pyromancer" => UnitLook::Player,
         "wolf" | "wolf_elite" => UnitLook::Wolf,
         "goblin_archer" | "goblin_archer_elite" => UnitLook::GoblinArcher,
-        "shield_guard" | "shield_guard_elite" => UnitLook::ShieldGuard,
+        "shield_guard" | "shield_guard_elite" | "ember_warlord" => UnitLook::ShieldGuard,
         _ => UnitLook::TrainingDummy,
     }
 }
@@ -352,6 +362,9 @@ fn spawn_unit(
     ));
     if enemy {
         entity.insert(Enemy);
+    }
+    if spawn.boss {
+        entity.insert(app_core::Boss);
     }
     entity.id()
 }
@@ -787,20 +800,30 @@ mod tests {
     }
 
     #[test]
-    fn waves_advance_through_all_five_and_clear() {
+    fn waves_advance_through_all_six_and_clear() {
         let mut app = test_app();
         drive_until(&mut app, Duration::from_secs(10), |app| {
             app.world().resource::<SceneReady>().ready
         });
-        assert_eq!(app.world().resource::<ArenaState>().total_waves, 5);
+        assert_eq!(app.world().resource::<ArenaState>().total_waves, 6);
 
         let mut seen_wave = 1u32;
         let mut guard = 0;
         loop {
             guard += 1;
-            assert!(guard < 32, "波次推进循环失控");
+            assert!(guard < 40, "波次推进循环失控");
             let enemies = enemy_entities(&mut app);
             assert!(!enemies.is_empty(), "第 {seen_wave} 波应有敌人");
+            if seen_wave == 6 {
+                let mut boss_query = app
+                    .world_mut()
+                    .query_filtered::<Entity, With<app_core::Boss>>();
+                assert_eq!(
+                    boss_query.iter(app.world()).count(),
+                    1,
+                    "第 6 波应有且只有一个 Boss"
+                );
+            }
             wait_until_alive(&mut app, &enemies);
             zero_health(&mut app, &enemies);
 
@@ -824,7 +847,7 @@ mod tests {
                 app.world().resource::<ArenaState>().wave > seen_wave
             });
             seen_wave = app.world().resource::<ArenaState>().wave;
-            assert!(seen_wave <= 5, "波次不应超过总波数（实际 {seen_wave}）");
+            assert!(seen_wave <= 6, "波次不应超过总波数（实际 {seen_wave}）");
         }
 
         assert!(

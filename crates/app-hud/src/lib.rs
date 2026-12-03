@@ -50,7 +50,9 @@ use talent::TalentParts;
 use value::Milli;
 
 use app_core::tile_to_world;
-use app_core::{ArenaState, CombatLog, LogKind, Player, RewardOffer, RewardOption, UserPaused};
+use app_core::{
+    ArenaState, Boss, CombatLog, LogKind, Player, RewardOffer, RewardOption, UserPaused,
+};
 use app_visuals::VisualAssets;
 
 /// HUD 插件（窗口版 App 才挂；headless 不加载 UI）。
@@ -91,7 +93,8 @@ impl Plugin for HudPlugin {
             .add_systems(Update, update_skill_reaction_highlight)
             .add_systems(Update, update_onboarding)
             .add_systems(Update, update_reward_panel)
-            .add_systems(Update, update_pause_overlay);
+            .add_systems(Update, update_pause_overlay)
+            .add_systems(Update, update_boss_bar);
     }
 }
 
@@ -113,8 +116,8 @@ const SLOT_BORDER: Color = Color::srgba(0.62, 0.50, 0.22, 0.85);
 
 /// 战斗日志 HUD 显示的行数。
 const LOG_LINES: usize = 6;
-/// 技能栏格子数（1..9 / 0 / Q / E / R / T / Y）。
-const SKILL_SLOTS: usize = 15;
+/// 技能栏格子数（1..9 / 0 / Q / E / R / T / Y / U）。
+const SKILL_SLOTS: usize = 16;
 
 // ---------------------------------------------------------------------------
 // 标记组件（HUD 内部）
@@ -185,6 +188,16 @@ struct HudOnboardingText;
 /// 玩家手动暂停覆盖层（Esc，默认隐藏）。
 #[derive(Component)]
 struct HudPauseRoot;
+
+/// Boss 血条（顶部中央；无 Boss 时隐藏）。
+#[derive(Component)]
+struct HudBossRoot;
+
+#[derive(Component)]
+struct HudBossName;
+
+#[derive(Component)]
+struct HudBossFill;
 
 /// 清波奖励面板（默认隐藏）。
 #[derive(Component)]
@@ -348,6 +361,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_combat_log(root);
             spawn_controls(root);
             spawn_wave_banner(root);
+            spawn_boss_bar(root);
             spawn_result_banner(root);
             spawn_defeat_toast(root);
             spawn_danger_overlay(root);
@@ -462,7 +476,7 @@ fn spawn_status_panel(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
-/// 底部中央：15 个技能格（1..9/0/Q/E/R/T/Y / 真图标 / 冷却；图标缺失时回退技能名文字）。
+/// 底部中央：16 个技能格（1..9/0/Q/E/R/T/Y/U / 真图标 / 冷却；图标缺失时回退技能名文字）。
 fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn(Node {
         position_type: PositionType::Absolute,
@@ -476,7 +490,7 @@ fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
         for slot in 0..SKILL_SLOTS {
             bar.spawn((
                 Node {
-                    width: Val::Px(76.0),
+                    width: Val::Px(70.0),
                     height: Val::Px(86.0),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
@@ -652,7 +666,7 @@ fn spawn_controls(root: &mut ChildSpawnerCommands<'_>) {
     .with_children(|panel| {
         for line in [
             "WASD  move",
-            "1-9/0/Q/E/R/T/Y  cast",
+            "1-9/0/Q/E/R/T/Y/U  cast",
             "Tab  target",
             "Space  react",
             "Esc  pause",
@@ -690,7 +704,7 @@ fn spawn_onboarding(root: &mut ChildSpawnerCommands<'_>) {
             label(
                 18.0,
                 Color::srgba(1.0, 0.90, 0.55, 0.95),
-                "WASD MOVE   1-9/0 Q E R T Y SKILLS   TAB LOCK",
+                "WASD MOVE   1-9/0 Q E R T Y U SKILLS   TAB LOCK",
             ),
             HudOnboardingText,
         ));
@@ -911,6 +925,94 @@ fn update_reward_panel(
         };
         if color.0 != tint {
             color.0 = tint;
+        }
+    }
+}
+/// 顶部中央（波次下方）：Boss 名字 + 血条，默认隐藏。
+fn spawn_boss_bar(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Px(38.0),
+            width: Val::Percent(100.0),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(2.0),
+            display: Display::None,
+            ..default()
+        },
+        HudBossRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((label(16.0, Color::srgb(1.0, 0.55, 0.35), ""), HudBossName));
+        wrap.spawn((
+            Node {
+                width: Val::Px(340.0),
+                height: Val::Px(14.0),
+                border: UiRect::all(Val::Px(1.0)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.06, 0.02, 0.02, 0.9)),
+            BorderColor::all(Color::srgba(0.85, 0.42, 0.25, 0.9)),
+        ))
+        .with_children(|bar| {
+            bar.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    ..default()
+                },
+                BackgroundColor(Color::srgb(0.82, 0.18, 0.14)),
+                HudBossFill,
+            ));
+        });
+    });
+}
+
+/// Boss 血条刷新：第一个存活 Boss → 显示名字与血量百分比。
+fn update_boss_bar(
+    bosses: Query<(&Name, PoolView<Health>), With<Boss>>,
+    mut roots: Query<
+        &mut Node,
+        (
+            With<HudBossRoot>,
+            Without<HudBossName>,
+            Without<HudBossFill>,
+        ),
+    >,
+    mut names: Query<&mut Text, (With<HudBossName>, Without<HudBossFill>)>,
+    mut fills: Query<&mut Node, (With<HudBossFill>, Without<HudBossName>)>,
+) {
+    let found: Option<(String, f32)> = bosses.iter().next().map(|(name, health)| {
+        let max = health.max().to_f32();
+        let percent = if max > 0.0 {
+            (health.current().to_f32() / max * 100.0).clamp(0.0, 100.0)
+        } else {
+            0.0
+        };
+        (app_core::display::display_name(name.as_str()), percent)
+    });
+    let visible = found.is_some();
+    for mut root in &mut roots {
+        let display = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    let Some((name, percent)) = found else {
+        return;
+    };
+    for mut text in &mut names {
+        set_text(&mut text, &name);
+    }
+    let width = Val::Percent(percent);
+    for mut node in &mut fills {
+        if node.width != width {
+            node.width = width;
         }
     }
 }
@@ -1190,6 +1292,7 @@ pub fn skill_key_label(slot: usize) -> String {
         12 => "R".to_string(),
         13 => "T".to_string(),
         14 => "Y".to_string(),
+        15 => "U".to_string(),
         _ => "-".to_string(),
     }
 }
@@ -3140,7 +3243,8 @@ mod tests {
         assert_eq!(skill_key_label(12), "R");
         assert_eq!(skill_key_label(13), "T");
         assert_eq!(skill_key_label(14), "Y");
-        assert_eq!(skill_key_label(15), "-");
+        assert_eq!(skill_key_label(15), "U");
+        assert_eq!(skill_key_label(16), "-");
     }
 
     #[test]

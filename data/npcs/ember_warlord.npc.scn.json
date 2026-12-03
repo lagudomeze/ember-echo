@@ -1,0 +1,40 @@
+{
+  "meta": { "id": "ember_warlord", "name": "余烬领主" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "余烬领主" },
+    {
+      "attributes": {
+        "level": 5,
+        "strength": 22,
+        "dexterity": 12,
+        "constitution": 40,
+        "willpower": 14
+      }
+    },
+    {
+      "talent_book": {
+        "talents": ["guard_cleave", "shield_bash", "execution_ember", "block"]
+      }
+    },
+    { "ai_brain": { "profile": "defensive" } },
+    {
+      "loadout": {
+        "weapon": "iron_sword",
+        "armor": "leather_armor",
+        "accessory": null
+      }
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.55,
+        "crit_chance": 0.1,
+        "crit_mult": 1.8,
+        "speed": 0.85,
+        "armor_pen": 0
+      }
+    },
+    { "damage_reduction": [{ "key": "physical", "value": 5 }] },
+    { "penetrations": [{ "key": "physical", "percent": 0.25 }] }
+  ]
+}

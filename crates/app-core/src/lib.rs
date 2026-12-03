@@ -45,6 +45,10 @@ pub struct Selection {
     pub selected: Option<Entity>,
 }
 
+/// Boss 标记（场景数据 `boss: true` 的敌人；HUD 显示 Boss 血条、渲染层可放大）。
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct Boss;
+
 /// 玩家手动暂停状态（Esc）——HUD 显示 `PAUSED` 覆盖层用；只读镜像。
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct UserPaused(pub bool);

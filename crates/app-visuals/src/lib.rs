@@ -722,7 +722,7 @@ pub fn rock_image() -> Image {
 // ---------------------------------------------------------------------------
 
 /// 走程序化图标的技能 id（真素材只有前 4 个技能的 PixelForge 图标）。
-pub const PROCEDURAL_ICON_IDS: [&str; 11] = [
+pub const PROCEDURAL_ICON_IDS: [&str; 12] = [
     "warcry",
     "charge",
     "trample",
@@ -734,6 +734,7 @@ pub const PROCEDURAL_ICON_IDS: [&str; 11] = [
     "conflagration",
     "fire_wall",
     "meteor",
+    "execution_ember",
 ];
 
 /// 生成技能图标（16×16 透明底）：新技能不再只有文字名，HUD 有统一视觉语言。
@@ -751,6 +752,7 @@ pub fn skill_icon_image(id: &str) -> Image {
         "conflagration" => draw_icon_conflagration(&mut canvas),
         "fire_wall" => draw_icon_fire_wall(&mut canvas),
         "meteor" => draw_icon_meteor(&mut canvas),
+        "execution_ember" => draw_icon_execution_ember(&mut canvas),
         // 未知 id：画一个问号占位（不 panic；调用方一般只传上面的 id）。
         _ => draw_icon_unknown(&mut canvas),
     }
@@ -957,6 +959,25 @@ fn draw_icon_meteor(canvas: &mut Canvas) {
     canvas.circle(5, 10, 2, deep);
     canvas.set(7, 12, hot);
     canvas.set(4, 12, hot);
+}
+/// 处决·烬：向下的重斩 + 飞散余烬。
+fn draw_icon_execution_ember(canvas: &mut Canvas) {
+    let steel = Color::srgb(0.86, 0.88, 0.94);
+    let hot = Color::srgb(1.0, 0.55, 0.18);
+    let pale = Color::srgb(1.0, 0.90, 0.55);
+    // 斜劈的刀身（右上 → 左下）
+    for step in 0..10i32 {
+        canvas.set(3 + step, 12 - step, steel);
+        canvas.set(4 + step, 12 - step, steel);
+    }
+    // 刀刃高光
+    canvas.set(4, 12, pale);
+    canvas.set(12, 3, pale);
+    // 余烬飞散
+    for (x, y) in [(3i32, 3i32), (5, 2), (2, 6), (6, 4), (2, 9), (5, 8)] {
+        canvas.set(x, y, hot);
+    }
+    canvas.set(3, 4, pale);
 }
 /// 未知技能：问号占位。
 fn draw_icon_unknown(canvas: &mut Canvas) {
