@@ -75,6 +75,7 @@ fn test_app(walls: &[(&str, &str)]) -> (App, Entity, Entity) {
     MessageRegistry::register_message::<Effect>(world);
     MessageRegistry::register_message::<DamageEvent>(world);
     MessageRegistry::register_message::<ApplyEffect>(world);
+    MessageRegistry::register_message::<combat_rules::skill::DisplacementApplied>(world);
     world.insert_resource(arena(walls));
     let actor = world.spawn(Footprint::single(TilePos::new(0, 0))).id();
     let target = world.spawn(Footprint::single(TilePos::new(2, 0))).id();
@@ -200,6 +201,7 @@ fn displace_without_voxel_world_is_noop() {
     MessageRegistry::register_message::<Effect>(app.world_mut());
     MessageRegistry::register_message::<DamageEvent>(app.world_mut());
     MessageRegistry::register_message::<ApplyEffect>(app.world_mut());
+    MessageRegistry::register_message::<combat_rules::skill::DisplacementApplied>(app.world_mut());
     let actor = app
         .world_mut()
         .spawn(Footprint::single(TilePos::new(0, 0)))

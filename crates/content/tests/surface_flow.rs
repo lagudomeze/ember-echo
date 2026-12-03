@@ -28,6 +28,8 @@ fn app() -> App {
     MessageRegistry::register_message::<Effect>(world);
     MessageRegistry::register_message::<DamageEvent>(world);
     MessageRegistry::register_message::<ApplyEffect>(world);
+    MessageRegistry::register_message::<combat_rules::combat::surface::SurfaceReacted>(world);
+    MessageRegistry::register_message::<combat_rules::skill::DisplacementApplied>(world);
     app
 }
 

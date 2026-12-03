@@ -19,6 +19,14 @@ use crate::combat::systems::DamageEvent;
 use crate::skill::effect::{Effect, StatusApply};
 use content_data::loaders::damage_loader::PowerKind;
 
+/// 地表发生元素反应（表现层消费：转化闪光/电火花）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct SurfaceReacted {
+    pub pos: TilePos,
+    /// 是否发生了地表转化。
+    pub converted: bool,
+}
+
 /// 一格地表（每格一个实体）。
 #[derive(Component, Debug, Clone)]
 pub struct Surface {
@@ -91,6 +99,7 @@ pub fn surface_reaction_system(
     footprints: Query<(Entity, &Footprint)>,
     mut commands: Commands,
     mut effects: MessageWriter<Effect>,
+    mut reacted: MessageWriter<SurfaceReacted>,
 ) {
     for event in events.read() {
         let Some(damage_type) = event
@@ -137,6 +146,11 @@ pub fn surface_reaction_system(
                 reaction.radius,
             );
         }
+
+        reacted.write(SurfaceReacted {
+            pos: hit_pos,
+            converted: reaction.convert_to.is_some(),
+        });
 
         // ② 施加状态：范围内所有单位（含目标）。
         if let Some(effect) = &reaction.apply_effect {
