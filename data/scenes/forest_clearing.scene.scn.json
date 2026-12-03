@@ -38,19 +38,19 @@
           ]
         },
         {
-          "log": "Wave 4: two archers pin you down",
+          "log": "Wave 4: elite archers pin you down",
           "enemies": [
-            { "npc": "goblin_archer", "at": [19, 9] },
+            { "npc": "goblin_archer_elite", "at": [19, 9] },
             { "npc": "goblin_archer", "at": [10, 4] },
-            { "npc": "shield_guard", "at": [22, 10] }
+            { "npc": "shield_guard_elite", "at": [22, 10] }
           ]
         },
         {
-          "log": "Wave 5: final guard — hold the line",
+          "log": "Wave 5: final guard — elites hold the line",
           "enemies": [
-            { "npc": "shield_guard", "at": [14, 13] },
-            { "npc": "goblin_archer", "at": [16, 2] },
-            { "npc": "wolf", "at": [19, 10] },
+            { "npc": "shield_guard_elite", "at": [14, 13] },
+            { "npc": "goblin_archer_elite", "at": [16, 2] },
+            { "npc": "wolf_elite", "at": [19, 10] },
             { "npc": "wolf", "at": [21, 6] }
           ]
         }

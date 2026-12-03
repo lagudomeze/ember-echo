@@ -1,0 +1,21 @@
+{
+  "meta": { "id": "goblin_archer_elite", "name": "精英哥布林弓手" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "精英哥布林弓手" },
+    { "attributes": { "level": 3, "strength": 10, "dexterity": 18, "constitution": 8, "willpower": 8 } },
+    { "talent_book": { "talents": ["goblin_shot"] } },
+    { "ai_brain": { "profile": "ranged" } },
+    { "loadout": { "weapon": "hunter_bow", "armor": null, "accessory": null } },
+    {
+      "combat_stats": {
+        "hardiness": 0.35,
+        "crit_chance": 0.12,
+        "crit_mult": 1.7,
+        "speed": 1.1,
+        "armor_pen": 0
+      }
+    },
+    { "penetrations": [{ "key": "physical", "percent": 0.2 }] }
+  ]
+}

@@ -292,6 +292,8 @@
       混合 → 双弓 → 最终 4 敌），每波之间奖励二选一，成长曲线拉长
 - [x] **奖励池扩展（三选一）**：回 20 HP / 技能 +1 级 / 「赋能」30 秒（力量+2 护甲+2）；
       HUD 三行面板、数字键 1/2/3 选择；新增 `empower` 效果资产（effects 10 → 11）
+- [x] **精英敌人（属性递增数据化）**：新增 `wolf_elite` / `goblin_archer_elite` /
+      `shield_guard_elite`（等级 3、血/护甲/命中/穿透提升），第 4/5 波与程序化地图使用
 - [ ] 后续：命中音效、D1-D32 其余功能面
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
@@ -383,6 +385,7 @@
 | 2026-12-03 | **奖励二选一**：HUD 选择面板 + 1/2 输入 + 暂停刷波；412 tests 全绿 |
 | 2026-12-03 | **5 波递增**：两张手写图 + 程序化地图扩到 5 波，奖励串联成长；412 tests 全绿 |
 | 2026-12-03 | **奖励池三选一**：回血 / 升级 / 赋能（30s 攻防 buff）；413 tests 全绿 |
+| 2026-12-03 | **精英敌人**：3 种精英 NPC 进第 4/5 波，难度曲线数据化；413 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

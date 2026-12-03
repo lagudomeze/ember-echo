@@ -275,19 +275,19 @@ fn install_generated_scene(
                 ],
             },
             WaveSpec {
-                log: "Wave 4: two archers pin you down".to_string(),
+                log: "Wave 4: elite archers pin you down".to_string(),
                 enemies: vec![
-                    spawn("goblin_archer", 0.55),
+                    spawn("goblin_archer_elite", 0.55),
                     spawn("goblin_archer", 0.80),
-                    spawn("shield_guard", 0.93),
+                    spawn("shield_guard_elite", 0.93),
                 ],
             },
             WaveSpec {
-                log: "Wave 5: final guard — hold the line".to_string(),
+                log: "Wave 5: final guard — elites hold the line".to_string(),
                 enemies: vec![
-                    spawn("shield_guard", 0.60),
-                    spawn("goblin_archer", 0.75),
-                    spawn("wolf", 0.88),
+                    spawn("shield_guard_elite", 0.60),
+                    spawn("goblin_archer_elite", 0.75),
+                    spawn("wolf_elite", 0.88),
                     spawn("wolf", 0.97),
                 ],
             },
@@ -320,9 +320,9 @@ fn load_scene_npcs(asset_server: &AssetServer, scenario: &ScenarioAsset, assets:
 fn look_for_npc(npc_id: &str) -> UnitLook {
     match npc_id {
         "player_pyromancer" => UnitLook::Player,
-        "wolf" => UnitLook::Wolf,
-        "goblin_archer" => UnitLook::GoblinArcher,
-        "shield_guard" => UnitLook::ShieldGuard,
+        "wolf" | "wolf_elite" => UnitLook::Wolf,
+        "goblin_archer" | "goblin_archer_elite" => UnitLook::GoblinArcher,
+        "shield_guard" | "shield_guard_elite" => UnitLook::ShieldGuard,
         _ => UnitLook::TrainingDummy,
     }
 }

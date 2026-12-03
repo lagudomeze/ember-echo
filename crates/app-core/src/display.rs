@@ -14,8 +14,11 @@ pub fn display_name(raw: &str) -> String {
     let mapped = match raw {
         "余烬法师" => "Pyromancer",
         "狼" => "Wolf",
+        "精英狼" => "Elite Wolf",
         "哥布林弓手" => "Goblin Archer",
+        "精英哥布林弓手" => "Elite Archer",
         "盾卫" => "Shield Guard",
+        "精英盾卫" => "Elite Guard",
         "训练木桩" => "Training Dummy",
         "敌人" => "Enemy",
         "火花" => "Spark",
