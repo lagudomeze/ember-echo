@@ -15,14 +15,16 @@
 //! 3. `VoxelWorld` 装好后生成玩家并放第 1 波；当前波清空（或兜底超时）→ 下一波；
 //!    最后一波清空 → `cleared`；玩家死 → `failed`。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance};
 use combat::Health;
+use combat_rules::combat::surface::Surface;
 use combat_rules::combat::talent_instance::TalentList;
 use content_asset::{npc_path, voxel_path};
 use content_data::loaders::scenario_loader::{ScenarioAsset, SpawnSpec, WaveSpec, scenario_path};
+use content_data::loaders::surface_loader::SurfaceAsset;
 use resource::PoolView;
 use spatial::{Footprint, TilePos};
 use talent::TalentParts;
@@ -125,6 +127,7 @@ impl Plugin for ArenaPlugin {
 // ---------------------------------------------------------------------------
 
 fn install_scenario(
+    mut commands: Commands,
     asset_server: Res<AssetServer>,
     choice: Res<MapChoice>,
     scenarios: Res<Assets<ScenarioAsset>>,
@@ -137,6 +140,7 @@ fn install_scenario(
         && let Some(seed) = generated_seed(choice.id())
     {
         install_generated_scene(
+            &mut commands,
             &asset_server,
             seed,
             &mut voxel_assets,
@@ -185,6 +189,7 @@ fn generated_seed(map_id: &str) -> Option<u64> {
 
 /// 装配程序化洞窟场景：生成体素资产 + 从可走连通区挑出生点/怪物点。
 fn install_generated_scene(
+    commands: &mut Commands,
     asset_server: &AssetServer,
     seed: u64,
     voxel_assets: &mut Assets<VoxelAsset>,
@@ -205,6 +210,28 @@ fn install_generated_scene(
     let archer = pick(0.85);
     let guard = pick(0.97);
     let at = |pos: TilePos| [pos.x, pos.y];
+
+    // 岸边水洼：贴着液体格的可走格自动铺「water」地表，让程序化地形带上元素玩法
+    // （电击命中水洼 → 带电地表 + 濡湿）。上限 16 处，避免满屏覆盖层。
+    let water = arena.water_tiles.iter().copied().collect::<HashSet<_>>();
+    let puddles = arena
+        .walkable
+        .iter()
+        .copied()
+        .filter(|pos| {
+            (-1..=1)
+                .any(|dy| (-1..=1).any(|dx| water.contains(&TilePos::new(pos.x + dx, pos.y + dy))))
+        })
+        .take(16)
+        .collect::<Vec<_>>();
+    let water_surface: Handle<SurfaceAsset> =
+        asset_server.load(content_asset::surface_path("water"));
+    for pos in puddles {
+        commands.spawn(Surface {
+            asset: water_surface.clone(),
+            pos,
+        });
+    }
 
     let handle = voxel_assets.add(arena.asset);
     voxel_source.handles.push(handle.clone());
@@ -684,8 +711,20 @@ mod tests {
             .collect();
         assert_eq!(app.world().resource::<ArenaState>().wave, 1);
 
+        // 岸边水洼地表：生成地图自带"水边 → 水洼"，给电击反应留出落点。
+        let puddles = {
+            let mut query = app.world_mut().query::<&Surface>();
+            query
+                .iter(app.world())
+                .map(|surface| surface.pos)
+                .collect::<Vec<_>>()
+        };
+        assert!(!puddles.is_empty(), "程序化地图岸边应铺水洼地表");
         let world = app.world().resource::<VoxelWorld>();
         assert!(world.len() >= 200, "程序化地图应有足够多体素格");
+        for pos in &puddles {
+            assert!(world.is_walkable(*pos), "水洼应铺在可走格（{pos:?}）");
+        }
         assert!(
             world.is_walkable(player_tile),
             "玩家应出生在可走格（实际 {player_tile:?}）"
