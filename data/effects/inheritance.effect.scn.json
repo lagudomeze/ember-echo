@@ -1,0 +1,14 @@
+{
+  "meta": { "id": "inheritance", "name": "余烬传承" },
+  "scenes": [
+    { "timing": { "duration": 9999.0 } },
+    { "stacking": { "rule": "stack", "max": 5 } },
+    { "tick": { "kind": "none" } },
+    {
+      "modifiers": [
+        { "stat": "strength", "op": "add", "value": 1 },
+        { "stat": "armor", "op": "add", "value": 1 }
+      ]
+    }
+  ]
+}

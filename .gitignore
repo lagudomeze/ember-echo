@@ -1,3 +1,6 @@
+# 所有 crate 内的构建/测试产物（测试临时文件也可能落在 crate 目录）
+**/target/
+
 /target
 **/*.rs.bk
 Cargo.lock.bak

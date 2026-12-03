@@ -86,7 +86,80 @@ impl RunPlan {
     }
 }
 
-/// 单局存档（随时可存；读档后**从当前波重新开始**）。
+/// 跨局 meta 档案（持久化到 `target/save/profile.json`）。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MetaProfile {
+    /// 开始过多少局。
+    pub runs_started: u32,
+    /// 通关（整局 CLEAR）次数。
+    pub runs_cleared: u32,
+    /// 累计击杀。
+    pub kills: u32,
+    /// 累计获得金币。
+    pub gold_earned: u32,
+    /// 到达过的最深幕。
+    pub best_act: u32,
+    /// 到达过的最深波。
+    pub best_wave: u32,
+}
+
+/// 由 meta 档案换算出的"本局起始加成"（纯函数，见 [`meta_bonuses`]）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MetaBonuses {
+    /// 起始金币。
+    pub start_gold: u32,
+    /// 起始"余烬传承"（力量/护甲各 +N，N=传承层数）。
+    pub inheritance: u32,
+}
+
+/// 解锁规则（纯函数）：随跨局进度给起始加成。
+///
+/// - 通关过 1 局 → 起始金币 +5；
+/// - 通关过 3 局 → 起始金币再 +5（共 10）；
+/// - 累计击杀 ≥ 50 → 余烬传承 +1（起始力量/护甲 +1）；
+/// - 累计击杀 ≥ 150 → 传承 +2。
+pub fn meta_bonuses(profile: &MetaProfile) -> MetaBonuses {
+    let mut start_gold = 0;
+    if profile.runs_cleared >= 1 {
+        start_gold += 5;
+    }
+    if profile.runs_cleared >= 3 {
+        start_gold += 5;
+    }
+    let inheritance = if profile.kills >= 150 {
+        2
+    } else if profile.kills >= 50 {
+        1
+    } else {
+        0
+    };
+    MetaBonuses {
+        start_gold,
+        inheritance,
+    }
+}
+
+/// 跨局进度运行时状态（app-sim 加载/更新，HUD 只读展示）。
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "loaded/applied/clear_counted/dirty 是彼此独立的正交状态位，拆 enum 反而丢信息"
+)]
+#[derive(Resource, Debug, Default, Clone)]
+pub struct MetaState {
+    pub profile: MetaProfile,
+    /// 档案是否已从磁盘加载。
+    pub loaded: bool,
+    /// 本局起始加成是否已应用。
+    pub applied: bool,
+    /// 本局通关是否已计入档案。
+    pub clear_counted: bool,
+    /// 是否有未落盘的变化。
+    pub dirty: bool,
+    /// 待应用的余烬传承层数（等 inheritance 资产加载完成后再写 ApplyEffect，避免丢消息）。
+    pub inheritance_pending: u32,
+}
+
+/// 单局存档（随时可存；读档后**从当前波重新开始**）。/// 单局存档（随时可存；读档后**从当前波重新开始**）。
 ///
 /// 保留金币、玩家血量、技能等级；保留到"波开始"这个粒度：
 /// 当前波进行中的敌人位置/冷却/地表/buff 不保存，读档后重打该波。
@@ -484,5 +557,34 @@ mod tests {
         combo.hit();
         assert_eq!(combo.count, 1);
         assert_eq!(combo.best, 2);
+    }
+
+    #[test]
+    fn meta_bonuses_unlock_with_progress() {
+        let fresh = super::MetaProfile::default();
+        assert_eq!(
+            super::meta_bonuses(&fresh),
+            super::MetaBonuses::default(),
+            "新档案没有加成"
+        );
+        let once = super::MetaProfile {
+            runs_cleared: 1,
+            ..Default::default()
+        };
+        assert_eq!(super::meta_bonuses(&once).start_gold, 5);
+        let veteran = super::MetaProfile {
+            runs_cleared: 3,
+            kills: 60,
+            ..Default::default()
+        };
+        let bonuses = super::meta_bonuses(&veteran);
+        assert_eq!(bonuses.start_gold, 10);
+        assert_eq!(bonuses.inheritance, 1);
+        let legend = super::MetaProfile {
+            runs_cleared: 9,
+            kills: 200,
+            ..Default::default()
+        };
+        assert_eq!(super::meta_bonuses(&legend).inheritance, 2);
     }
 }
