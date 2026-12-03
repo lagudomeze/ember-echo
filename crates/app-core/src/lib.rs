@@ -101,6 +101,17 @@ pub struct MetaProfile {
     pub best_act: u32,
     /// 到达过的最深波。
     pub best_wave: u32,
+    /// 跨局货币（余烬）：每局结束按金币收入折算。
+    #[serde(default)]
+    pub embers: u32,
+    /// 已购买的 meta 升级 id（`ember_heart` / `war_chest` / `vigor`）。
+    #[serde(default)]
+    pub upgrades: Vec<String>,
+}
+
+/// 一局结束折算的余烬收入（纯函数）：金币收入 / 4。
+pub fn embers_earned(gold_earned: u32) -> u32 {
+    gold_earned / 4
 }
 
 /// 由 meta 档案换算出的"本局起始加成"（纯函数，见 [`meta_bonuses`]）。
@@ -120,13 +131,20 @@ pub struct MetaBonuses {
 /// - 累计击杀 ≥ 150 → 传承 +2。
 pub fn meta_bonuses(profile: &MetaProfile) -> MetaBonuses {
     let mut start_gold = 0;
+    let mut inheritance = 0;
+    if profile.upgrades.iter().any(|id| id == "ember_heart") {
+        inheritance += 1;
+    }
+    if profile.upgrades.iter().any(|id| id == "war_chest") {
+        start_gold += 5;
+    }
     if profile.runs_cleared >= 1 {
         start_gold += 5;
     }
     if profile.runs_cleared >= 3 {
         start_gold += 5;
     }
-    let inheritance = if profile.kills >= 150 {
+    inheritance += if profile.kills >= 150 {
         2
     } else if profile.kills >= 50 {
         1
@@ -157,6 +175,62 @@ pub struct MetaState {
     pub dirty: bool,
     /// 待应用的余烬传承层数（等 inheritance 资产加载完成后再写 ApplyEffect，避免丢消息）。
     pub inheritance_pending: u32,
+    /// 本局是否已经结算过（通关/失败只结算一次余烬收入）。
+    pub run_finished: bool,
+}
+
+/// meta 商店可购买项。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MetaShopItem {
+    /// 余烬之心：永久传承 +1 层。
+    EmberHeart { cost: u32 },
+    /// 战争钱箱：起始金币 +5。
+    WarChest { cost: u32 },
+    /// 活力刻印：每幕回血额外 +10。
+    Vigor { cost: u32 },
+}
+
+impl MetaShopItem {
+    /// 价格。
+    pub fn cost(self) -> u32 {
+        match self {
+            MetaShopItem::EmberHeart { cost }
+            | MetaShopItem::WarChest { cost }
+            | MetaShopItem::Vigor { cost } => cost,
+        }
+    }
+
+    /// 档案里的升级 id。
+    pub fn upgrade_id(self) -> &'static str {
+        match self {
+            MetaShopItem::EmberHeart { .. } => "ember_heart",
+            MetaShopItem::WarChest { .. } => "war_chest",
+            MetaShopItem::Vigor { .. } => "vigor",
+        }
+    }
+}
+
+/// 幕间 meta 商店（`app-sim` 生成与结算，HUD 只读展示）。
+#[derive(Resource, Debug, Default, Clone)]
+pub struct MetaShopOffer {
+    pub items: Vec<MetaShopItem>,
+    /// 当前幕（买完/跳过之后进入下一幕）。
+    pub next_act: usize,
+    /// 是否正在展示。
+    pub active: bool,
+}
+
+impl MetaShopOffer {
+    /// 是否待处理。
+    pub fn is_active(&self) -> bool {
+        self.active
+    }
+
+    /// 关闭面板。
+    pub fn clear(&mut self) {
+        self.active = false;
+        self.items.clear();
+    }
 }
 
 /// 单局存档（随时可存；读档后**从当前波重新开始**）。/// 单局存档（随时可存；读档后**从当前波重新开始**）。
@@ -586,5 +660,8 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(super::meta_bonuses(&legend).inheritance, 2);
+        assert_eq!(super::embers_earned(0), 0);
+        assert_eq!(super::embers_earned(39), 9);
+        assert_eq!(super::embers_earned(108), 27);
     }
 }

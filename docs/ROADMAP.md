@@ -337,6 +337,10 @@
       `target/save/profile.json`；解锁起始金币 +5/+10、余烬传承 +1/+2（击杀 50/150）；
       HUD 右上显示 `RUNS / CLEARS / BEST`；新增 `inheritance` 效果资产（effects 12 → 13）
 - [x] **幕间奖励**：清幕额外 +15 金币（日志 `+15 GOLD`）
+- [x] **meta 商店（跨局消费）**：每局结束 `gold_earned/4` 折算「余烬」；清幕时若有可买项
+      弹 meta 商店（EmberHeart +1 传承 40E / WarChest 起始金 +5 30E / Vigor 幕间回血 +10 45E），
+      购买写入档案并永久生效；HUD 幕间商店面板 + 右上角 EMBERS 显示；
+      测试覆盖"清幕→买余烬之心→扣 40 余烬→进入下一幕"
 - [ ] 后续：正式美术音频素材 / 平衡与本地化（M4/M5 范围）
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
@@ -443,6 +447,7 @@
 | 2026-12-03 | **5 幕流程**：RunPlan 多地图切换 + 幕间回血 + HUD 幕/波显示；424 tests 全绿 |
 | 2026-12-03 | **熔岩步**：Targeting::Move 运行时 + 17 技能；426 tests 全绿 |
 | 2026-12-03 | **meta 进度**：跨局档案/解锁起始加成/HUD 展示 + 幕间金币；429 tests 全绿 |
+| 2026-12-03 | **meta 商店**：余烬货币 + 幕间永久升级购买；430 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

@@ -19,10 +19,10 @@ use combat_rules::combat::react::{ReactChoice, ReactWindow};
 use spatial::TilePos;
 
 use crate::gameplay::{
-    AppSet, Dead, LoadRequest, MoveRequest, PlayerCastIntent, PlayerReactIntent,
+    AppSet, Dead, LoadRequest, MetaShopChoice, MoveRequest, PlayerCastIntent, PlayerReactIntent,
     RewardChoiceRequest, SaveRequest, SelectNearest, ShopChoice, TogglePause,
 };
-use app_core::{Player, RewardOffer, ShopOffer};
+use app_core::{MetaShopOffer, Player, RewardOffer, ShopOffer};
 
 // 鼠标瞄准只在窗口模式下有意义；世界格尺寸复用渲染层的唯一常量。
 use app_core::TILE;
@@ -54,6 +54,7 @@ struct IntentWriters<'w> {
     shop_choices: MessageWriter<'w, ShopChoice>,
     saves: MessageWriter<'w, SaveRequest>,
     loads: MessageWriter<'w, LoadRequest>,
+    meta_shop: MessageWriter<'w, MetaShopChoice>,
 }
 
 pub struct InputPlugin;
@@ -105,6 +106,7 @@ fn keyboard_intent_system(
     mut repeat: ResMut<MoveRepeat>,
     reward: Res<RewardOffer>,
     shop: Res<ShopOffer>,
+    meta_shop: Res<MetaShopOffer>,
     mut out: IntentWriters,
 ) {
     let Some(keys) = keys else {
@@ -153,6 +155,23 @@ fn keyboard_intent_system(
         }
         if keys.just_pressed(KeyCode::Space) {
             out.shop_choices.write(ShopChoice { buy: None });
+        }
+        return;
+    }
+
+    // 幕间 meta 商店：1/2/3 购买，SPACE 继续进入下一幕。
+    if meta_shop.is_active() {
+        if keys.just_pressed(KeyCode::Digit1) {
+            out.meta_shop.write(MetaShopChoice { buy: Some(0) });
+        }
+        if keys.just_pressed(KeyCode::Digit2) {
+            out.meta_shop.write(MetaShopChoice { buy: Some(1) });
+        }
+        if keys.just_pressed(KeyCode::Digit3) {
+            out.meta_shop.write(MetaShopChoice { buy: Some(2) });
+        }
+        if keys.just_pressed(KeyCode::Space) {
+            out.meta_shop.write(MetaShopChoice { buy: None });
         }
         return;
     }

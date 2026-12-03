@@ -26,12 +26,12 @@ use voxel::query::VoxelWorld;
 
 use crate::ai::next_path_step;
 use crate::gameplay::{
-    AppSet, ArenaBounds, Dead, MoveRequest, PlayerCastIntent, PlayerReactIntent,
+    AppSet, ArenaBounds, Dead, MetaShopChoice, MoveRequest, PlayerCastIntent, PlayerReactIntent,
     RewardChoiceRequest, SelectNearest, ShopChoice, direction_toward,
 };
 use crate::scene::{ArenaAssets, Enemy, SceneReady};
 use crate::{ArenaState, CombatLog, Player};
-use app_core::{Gold, RewardOffer, ShopOffer};
+use app_core::{Gold, MetaShopOffer, RewardOffer, ShopOffer};
 
 /// 场景加载超时（帧）。数据正常时 2-3 帧就绪；超时说明资产/loader 出问题。
 pub const SCENE_READY_TIMEOUT_FRAMES: u32 = 240;
@@ -149,6 +149,25 @@ pub fn run(frames: u32, stg: bool, map_id: &str, plan: app_core::RunPlan) {
             })
         };
         if let Some(choice) = shop_choice {
+            app.world_mut().write_message(choice);
+        }
+        // 幕间 meta 商店：买得起就买第一件，否则跳过继续进入下一幕。
+        let meta_shop_choice = {
+            let shop = app.world().get_resource::<MetaShopOffer>();
+            shop.filter(|shop| shop.is_active()).and_then(|shop| {
+                let first = shop.items.first()?;
+                let embers = app
+                    .world()
+                    .get_resource::<app_core::MetaState>()
+                    .map_or(0, |meta| meta.profile.embers);
+                Some(if embers >= first.cost() {
+                    MetaShopChoice { buy: Some(0) }
+                } else {
+                    MetaShopChoice { buy: None }
+                })
+            })
+        };
+        if let Some(choice) = meta_shop_choice {
             app.world_mut().write_message(choice);
         }
     }
