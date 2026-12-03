@@ -32,7 +32,10 @@ pub mod execution;
 pub mod process;
 pub mod trigger;
 
-pub use effect::{DamageEffect, Effect, RemoveStatus, StatusApply, settle_effects};
+pub use effect::{
+    DamageEffect, DisplaceEffect, DisplaceMode, DisplacementApplied, Effect, RemoveStatus,
+    StatusApply, settle_effects,
+};
 pub use execution::{ExecutionContext, execute_root, hp_percent};
 pub use process::{ProcessFinished, ProcessKind, ProcessStarted};
 pub use trigger::{OnHit, OnKill, OnMiss, TriggerEvent, Triggers};

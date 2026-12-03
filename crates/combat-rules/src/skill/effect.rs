@@ -80,6 +80,18 @@ pub struct DisplaceEffect {
     pub collision_effect: Option<(Handle<EffectAsset>, u8)>,
 }
 
+/// 一次位移已落地（表现层消费：拖尾/冲击/震动）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct DisplacementApplied {
+    pub actor: Entity,
+    pub target: Entity,
+    pub from: TilePos,
+    pub to: TilePos,
+    /// 是否被挡住（撞墙/边界/被占位）。
+    pub blocked: bool,
+    pub mode: DisplaceMode,
+}
+
 /// 一次「移除目标身上的某个状态」的结算请求（触发器"命中重置"等用）。
 #[derive(Debug, Clone)]
 pub struct RemoveStatus {
@@ -124,6 +136,7 @@ pub fn settle_effects(
     surface_assets: Option<Res<Assets<SurfaceAsset>>>,
     surfaces: Query<(Entity, &crate::combat::surface::Surface)>,
     time: Option<Res<Time<Fixed>>>,
+    mut displaced: MessageWriter<DisplacementApplied>,
 ) {
     for effect in effects.read() {
         match effect {
@@ -179,6 +192,7 @@ pub fn settle_effects(
                     &mut facings,
                     &mut damage,
                     &mut apply_effect,
+                    &mut displaced,
                 );
             }
         }
@@ -196,6 +210,7 @@ fn settle_displace(
     facings: &mut Query<&mut Facing>,
     damage: &mut MessageWriter<DamageEvent>,
     apply_effect: &mut MessageWriter<ApplyEffect>,
+    displaced: &mut MessageWriter<DisplacementApplied>,
 ) {
     // 无体素世界（裸 World 单测）时不做几何位移，避免错误搬家。
     let Some(world) = world else {
@@ -251,6 +266,14 @@ fn settle_displace(
     if pos == from {
         if blocked {
             apply_collision(displace, from, damage, apply_effect);
+            displaced.write(DisplacementApplied {
+                actor: displace.actor,
+                target: displace.target,
+                from,
+                to: from,
+                blocked: true,
+                mode: displace.mode,
+            });
         }
         return;
     }
@@ -260,6 +283,14 @@ fn settle_displace(
     if let Ok(mut facing) = facings.get_mut(displace.target) {
         *facing = Facing::towards(from, pos);
     }
+    displaced.write(DisplacementApplied {
+        actor: displace.actor,
+        target: displace.target,
+        from,
+        to: pos,
+        blocked,
+        mode: displace.mode,
+    });
     if blocked {
         apply_collision(displace, pos, damage, apply_effect);
     }
@@ -333,6 +364,7 @@ mod tests {
         MessageRegistry::register_message::<Effect>(&mut world);
         MessageRegistry::register_message::<DamageEvent>(&mut world);
         MessageRegistry::register_message::<ApplyEffect>(&mut world);
+        MessageRegistry::register_message::<super::DisplacementApplied>(&mut world);
         world.init_resource::<Settled>();
 
         let target = world.spawn_empty().id();

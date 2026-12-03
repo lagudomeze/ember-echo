@@ -259,7 +259,9 @@
 - [x] **场景数据化 + 岛图可玩**：`data/scenes/{id}.scene.scn.json`（地图 + 出生点 + 波次），
       `ArenaPlugin` 按 `MapChoice` 装场景；Tiled 岛图经 `tools/tiled_to_voxel.py` 转成体素地图；
       `--map island_shallow` 可在窗口/headless 切换第二张地图
-- [ ] 后续：命中音效、冲锋/位移技能 action 实体、程序化地图生成、D1-D32 其余功能面
+- [x] **技能执行反馈包**：玩家施法头顶技能名弹出（上升淡出）；冲锋/击退路径残影 +
+      撞墙冲击环与震动；地表元素反应电光扩散 + 火花；短生命周期展示实体统一淡出/扩散/回收
+- [ ] 后续：命中音效、技能栏说明、程序化地图生成、D1-D32 其余功能面
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0` ✅
@@ -336,6 +338,7 @@
 | 2026-12-03 | **技能系统 S5**：`Effect::Displace`（冲锋/击退/撞墙）+ 新技能进书、技能栏扩到 7 格；380 tests 全绿 |
 | 2026-12-03 | **技能系统 S6a**：九命（`LethalSave` 致命拦截 + NINE LIVES 演出）；383 tests 全绿 |
 | 2026-12-03 | **技能系统 S6b**：地表层（造水术 + 电击 → 带电地表 + 濡湿）+ 地表渲染覆盖层；389 tests 全绿 |
+| 2026-12-03 | **技能执行反馈**：技能名弹出 / 位移残影与撞墙冲击 / 地表反应电光；392 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

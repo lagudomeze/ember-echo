@@ -1444,6 +1444,12 @@ pub fn build_world() -> World {
         &mut world,
     );
     bevy::ecs::message::MessageRegistry::register_message::<LethalSaved>(&mut world);
+    bevy::ecs::message::MessageRegistry::register_message::<crate::skill::DisplacementApplied>(
+        &mut world,
+    );
+    bevy::ecs::message::MessageRegistry::register_message::<crate::combat::surface::SurfaceReacted>(
+        &mut world,
+    );
     world
 }
 
