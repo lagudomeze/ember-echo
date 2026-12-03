@@ -230,6 +230,7 @@ fn player_cast_intent_system(
     players: Query<(Entity, &TalentList, &Footprint), With<Player>>,
     hostiles: Query<(Entity, &Faction, &Footprint, PoolView<Health>)>,
     instances: Query<(TalentParts, &CooldownRemaining)>,
+    combo: Option<Res<ComboState>>,
     mut log: ResMut<CombatLog>,
 ) {
     for intent in intents.read() {
@@ -245,6 +246,18 @@ fn player_cast_intent_system(
         };
         if cooldown.0 > 0.0 {
             continue;
+        }
+        // 连击门槛（如「陨石」需要 CHAIN x3）：不满足时给一条明确提示，不消耗资源。
+        if let Some(required) = parts.requires_chain() {
+            let chain = combo.as_deref().map_or(0, |combo| combo.count);
+            if chain < required {
+                let name = display_talent(parts.name(), parts.id());
+                log.push(
+                    app_core::LogKind::Info,
+                    format!("{name} needs CHAIN x{required} (now {chain})"),
+                );
+                continue;
+            }
         }
         let range = parts.targeting_spec().range;
         let player_pos = footprint.origin;

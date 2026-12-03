@@ -722,7 +722,7 @@ pub fn rock_image() -> Image {
 // ---------------------------------------------------------------------------
 
 /// 走程序化图标的技能 id（真素材只有前 4 个技能的 PixelForge 图标）。
-pub const PROCEDURAL_ICON_IDS: [&str; 10] = [
+pub const PROCEDURAL_ICON_IDS: [&str; 11] = [
     "warcry",
     "charge",
     "trample",
@@ -733,6 +733,7 @@ pub const PROCEDURAL_ICON_IDS: [&str; 10] = [
     "fire_seed",
     "conflagration",
     "fire_wall",
+    "meteor",
 ];
 
 /// 生成技能图标（16×16 透明底）：新技能不再只有文字名，HUD 有统一视觉语言。
@@ -749,6 +750,7 @@ pub fn skill_icon_image(id: &str) -> Image {
         "fire_seed" => draw_icon_fire_seed(&mut canvas),
         "conflagration" => draw_icon_conflagration(&mut canvas),
         "fire_wall" => draw_icon_fire_wall(&mut canvas),
+        "meteor" => draw_icon_meteor(&mut canvas),
         // 未知 id：画一个问号占位（不 panic；调用方一般只传上面的 id）。
         _ => draw_icon_unknown(&mut canvas),
     }
@@ -936,6 +938,25 @@ fn draw_icon_fire_wall(canvas: &mut Canvas) {
         canvas.set(cx, 16 - height, deep);
     }
     canvas.rect(2, 15, 13, 1, deep);
+}
+/// 陨石：斜落的火石 + 尾焰。
+fn draw_icon_meteor(canvas: &mut Canvas) {
+    let rock = Color::srgb(0.55, 0.42, 0.34);
+    let deep = Color::srgb(0.92, 0.34, 0.12);
+    let hot = Color::srgb(1.0, 0.78, 0.30);
+    let pale = Color::srgb(1.0, 0.95, 0.66);
+    // 尾焰（从右上到左下）
+    for step in 0..8i32 {
+        let x = 13 - step;
+        let y = 2 + step;
+        canvas.set(x, y, if step < 3 { pale } else { hot });
+        canvas.set(x + 1, y, deep);
+    }
+    // 火石
+    canvas.circle(6, 11, 3, rock);
+    canvas.circle(5, 10, 2, deep);
+    canvas.set(7, 12, hot);
+    canvas.set(4, 12, hot);
 }
 /// 未知技能：问号占位。
 fn draw_icon_unknown(canvas: &mut Canvas) {

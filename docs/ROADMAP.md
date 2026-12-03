@@ -299,6 +299,9 @@
       两个新技能补程序化图标与 headless smoke
 - [x] **结算评级**：通关/失败横幅显示 S/A/B/C 评级 + 配色（伤害/暴击/连击/剩余血量/是否通关折算）；
       `RANK S` 大字，失败也显示（给收尾）；纯函数 `battle_rank` + 单测
+- [x] **连击门槛技能（陨石）**：`requires_chain` 首次进运行时——连击不足时施法被拒并提示
+      `Meteor needs CHAIN x3 (now N)`；HUD 技能格新增 `CHAIN x3` 紫色状态（图标变暗），
+      连击够了自动变 READY；玩家技能书 14 → 15（按键 1-9/0/Q/E/R/T/Y，槽宽 76）
 - [ ] 后续：命中音效、D1-D32 其余功能面
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
@@ -393,6 +396,7 @@
 | 2026-12-03 | **精英敌人**：3 种精英 NPC 进第 4/5 波，难度曲线数据化；413 tests 全绿 |
 | 2026-12-03 | **技能书 14 格**：焚城/火墙接入，图标与按键扩展；413 tests 全绿 |
 | 2026-12-03 | **结算评级**：S/A/B/C 评级 + 配色进结算横幅；414 tests 全绿 |
+| 2026-12-03 | **陨石 + 连击门槛**：requires_chain 运行时 + HUD CHAIN 状态，15 技能；414 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

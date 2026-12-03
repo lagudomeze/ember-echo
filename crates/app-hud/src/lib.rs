@@ -112,8 +112,8 @@ const SLOT_BORDER: Color = Color::srgba(0.62, 0.50, 0.22, 0.85);
 
 /// 战斗日志 HUD 显示的行数。
 const LOG_LINES: usize = 6;
-/// 技能栏格子数（1..9 / 0 / Q / E / R / T）。
-const SKILL_SLOTS: usize = 14;
+/// 技能栏格子数（1..9 / 0 / Q / E / R / T / Y）。
+const SKILL_SLOTS: usize = 15;
 
 // ---------------------------------------------------------------------------
 // 标记组件（HUD 内部）
@@ -456,7 +456,7 @@ fn spawn_status_panel(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
-/// 底部中央：14 个技能格（1..9/0/Q/E/R/T / 真图标 / 冷却；图标缺失时回退技能名文字）。
+/// 底部中央：15 个技能格（1..9/0/Q/E/R/T/Y / 真图标 / 冷却；图标缺失时回退技能名文字）。
 fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn(Node {
         position_type: PositionType::Absolute,
@@ -470,7 +470,7 @@ fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
         for slot in 0..SKILL_SLOTS {
             bar.spawn((
                 Node {
-                    width: Val::Px(82.0),
+                    width: Val::Px(76.0),
                     height: Val::Px(86.0),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
@@ -646,7 +646,7 @@ fn spawn_controls(root: &mut ChildSpawnerCommands<'_>) {
     .with_children(|panel| {
         for line in [
             "WASD  move",
-            "1-9/0/Q/E/R/T  cast",
+            "1-9/0/Q/E/R/T/Y  cast",
             "Tab  target",
             "Space  react",
             "Esc  pause",
@@ -684,7 +684,7 @@ fn spawn_onboarding(root: &mut ChildSpawnerCommands<'_>) {
             label(
                 18.0,
                 Color::srgba(1.0, 0.90, 0.55, 0.95),
-                "WASD MOVE   1-9/0 Q E R T SKILLS   TAB LOCK",
+                "WASD MOVE   1-9/0 Q E R T Y SKILLS   TAB LOCK",
             ),
             HudOnboardingText,
         ));
@@ -1116,6 +1116,7 @@ pub fn skill_key_label(slot: usize) -> String {
         11 => "E".to_string(),
         12 => "R".to_string(),
         13 => "T".to_string(),
+        14 => "Y".to_string(),
         _ => "-".to_string(),
     }
 }
@@ -1495,6 +1496,8 @@ pub enum SkillState {
     Cooldown(f32),
     /// 资源不足。
     Unaffordable,
+    /// 连击数不够（需要 `required` 连击才能施放）。
+    Chained(u32),
     /// 没有这个技能（未学会/实例未就绪）。
     Locked,
 }
@@ -1512,6 +1515,10 @@ pub struct SkillSlotInput {
     pub cooldown: f32,
     /// 资源是否够。
     pub affordable: bool,
+    /// 需要多少连击才能施放（`None` = 无门槛）。
+    pub required_chain: Option<u32>,
+    /// 当前连击数。
+    pub chain_count: u32,
 }
 
 /// 推出技能格状态（纯函数）：未学会 > 行动槽未满 > 冷却 > 资源 > 就绪。
@@ -1527,6 +1534,11 @@ pub fn skill_slot_state(input: SkillSlotInput) -> SkillState {
     if input.cooldown > 0.05 {
         return SkillState::Cooldown(input.cooldown);
     }
+    if let Some(required) = input.required_chain
+        && input.chain_count < required
+    {
+        return SkillState::Chained(required);
+    }
     if !input.affordable {
         return SkillState::Unaffordable;
     }
@@ -1540,6 +1552,7 @@ pub fn skill_state_label(state: SkillState) -> String {
         SkillState::Waiting(percent) => format!("WAIT {percent}%"),
         SkillState::Cooldown(remaining) => format!("CD {remaining:.1}s"),
         SkillState::Unaffordable => "NO RES".to_string(),
+        SkillState::Chained(required) => format!("CHAIN x{required}"),
         SkillState::Locked => String::new(),
     }
 }
@@ -1551,6 +1564,7 @@ pub fn skill_state_color(state: SkillState) -> Color {
         SkillState::Waiting(_) => Color::srgb(0.62, 0.62, 0.58),
         SkillState::Cooldown(_) => ORANGE,
         SkillState::Unaffordable => Color::srgb(0.55, 0.68, 0.92),
+        SkillState::Chained(_) => Color::srgb(0.72, 0.55, 1.0),
         SkillState::Locked => DIM,
     }
 }
@@ -1564,17 +1578,25 @@ struct SkillSlotData {
     name: String,
     cooldown_remaining: f32,
     affordable: bool,
+    required_chain: Option<u32>,
     icon: Option<Handle<Image>>,
 }
 
 /// 由槽位数据 + 行动槽状态推出技能格状态（把 `SkillSlotInput` 的构造收在一处）。
-fn slot_state_of(data: &SkillSlotData, gauge_ready: bool, gauge_percent: u8) -> SkillState {
+fn slot_state_of(
+    data: &SkillSlotData,
+    gauge_ready: bool,
+    gauge_percent: u8,
+    chain_count: u32,
+) -> SkillState {
     skill_slot_state(SkillSlotInput {
         has_parts: true,
         gauge_ready,
         gauge_percent,
         cooldown: data.cooldown_remaining,
         affordable: data.affordable,
+        required_chain: data.required_chain,
+        chain_count,
     })
 }
 
@@ -1585,10 +1607,13 @@ fn update_skill_bar(
     talents: Query<TalentParts>,
     levels: Query<&TalentLevel>,
     cooldowns: Query<&CooldownRemaining>,
+    combo: Option<Res<app_core::ComboState>>,
     visuals: Res<VisualAssets>,
     images: Res<Assets<Image>>,
     mut nodes: SkillSlotNodes,
 ) {
+    // 当前连击数（带连击门槛的技能要显示 CHAIN 状态）。
+    let chain_count = combo.as_deref().map_or(0, |combo| combo.count);
     // 行动槽状态（技能格要显示"等行动力"）：没槽的单位视为已蓄满。
     let (gauge_ready, gauge_percent) = player
         .single()
@@ -1626,6 +1651,7 @@ fn update_skill_bar(
                 name,
                 cooldown_remaining: cooldowns.get(instance).map_or(0.0, |cooldown| cooldown.0),
                 affordable,
+                required_chain: parts.as_ref().and_then(|parts| parts.requires_chain()),
                 icon,
             });
         }
@@ -1644,7 +1670,7 @@ fn update_skill_bar(
                         .get(icon_marker.0)
                         .and_then(|slot| slot.as_ref())
                         .map_or(SkillState::Locked, |data| {
-                            slot_state_of(data, gauge_ready, gauge_percent)
+                            slot_state_of(data, gauge_ready, gauge_percent, chain_count)
                         });
                     if let Some(mut image_node) = image_node {
                         image_node.image = handle.clone();
@@ -1681,7 +1707,7 @@ fn update_skill_bar(
         };
         let data = slots.get(part.slot).and_then(|slot| slot.as_ref());
         let state = data.map_or(SkillState::Locked, |data| {
-            slot_state_of(data, gauge_ready, gauge_percent)
+            slot_state_of(data, gauge_ready, gauge_percent, chain_count)
         });
         match part.part {
             SkillPart::Key => {
@@ -2759,6 +2785,8 @@ mod tests {
             gauge_percent: if gauge_ready { 100 } else { 62 },
             cooldown,
             affordable,
+            required_chain: None,
+            chain_count: 0,
         }
     }
 
@@ -2782,6 +2810,14 @@ mod tests {
             skill_slot_state(skill_input(true, true, 0.0, false)),
             SkillState::Unaffordable
         );
+        // 连击门槛：不够 → CHAIN 状态；够了 → 正常就绪。
+        let mut chained = skill_input(true, true, 0.0, true);
+        chained.required_chain = Some(3);
+        chained.chain_count = 1;
+        assert_eq!(skill_slot_state(chained), SkillState::Chained(3));
+        assert_eq!(skill_state_label(SkillState::Chained(3)), "CHAIN x3");
+        chained.chain_count = 3;
+        assert_eq!(skill_slot_state(chained), SkillState::Ready);
         assert_eq!(
             skill_slot_state(skill_input(true, true, 0.0, true)),
             SkillState::Ready
@@ -3013,7 +3049,8 @@ mod tests {
         assert_eq!(skill_key_label(11), "E");
         assert_eq!(skill_key_label(12), "R");
         assert_eq!(skill_key_label(13), "T");
-        assert_eq!(skill_key_label(14), "-");
+        assert_eq!(skill_key_label(14), "Y");
+        assert_eq!(skill_key_label(15), "-");
     }
 
     #[test]
