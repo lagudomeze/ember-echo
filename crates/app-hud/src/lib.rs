@@ -741,6 +741,11 @@ pub fn reward_upgrade_line(index: usize, name: &str, next_level: u8) -> String {
     format!("{}  UPGRADE  {name} Lv{next_level}", index + 1)
 }
 
+/// 奖励选项文案：赋能（纯函数）。
+pub fn reward_empower_line(index: usize, seconds: u32) -> String {
+    format!("{}  EMPOWER  +2 STR/ARMOR {seconds}s", index + 1)
+}
+
 /// 屏幕中央偏下：清波奖励二选一面板（默认隐藏）。
 fn spawn_reward_panel(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn((
@@ -771,6 +776,7 @@ fn spawn_reward_panel(root: &mut ChildSpawnerCommands<'_>) {
             panel.spawn(label(17.0, GOLD, "WAVE CLEAR — CHOOSE REWARD"));
             panel.spawn((label(15.0, WHITE, ""), HudRewardLine(0)));
             panel.spawn((label(15.0, WHITE, ""), HudRewardLine(1)));
+            panel.spawn((label(15.0, WHITE, ""), HudRewardLine(2)));
         });
     });
 }
@@ -790,17 +796,20 @@ fn update_reward_panel(
             root.display = display;
         }
     }
-    let mut texts: [String; 2] = [String::new(), String::new()];
+    let mut texts: [String; 3] = [String::new(), String::new(), String::new()];
     for (index, option) in reward
         .as_deref()
         .map(|reward| reward.options.as_slice())
         .unwrap_or_default()
         .iter()
-        .take(2)
+        .take(3)
         .enumerate()
     {
         match option {
             RewardOption::Heal { amount } => texts[index] = reward_heal_line(*amount),
+            RewardOption::Empower { seconds } => {
+                texts[index] = reward_empower_line(index, *seconds);
+            }
             RewardOption::UpgradeTalent { talent } => {
                 let name = talents.get(*talent).map_or_else(
                     |_| "skill".to_string(),
@@ -818,7 +827,11 @@ fn update_reward_panel(
         } else {
             set_text(&mut text, &content);
         }
-        let tint = if line.0 == 0 { GREEN } else { GOLD };
+        let tint = match line.0 {
+            0 => GREEN,
+            1 => GOLD,
+            _ => Color::srgba(0.62, 0.86, 1.0, 0.95),
+        };
         if color.0 != tint {
             color.0 = tint;
         }
