@@ -26,7 +26,9 @@
       "talent_book": {
         "talents": [
           "guard_cleave",
-          "shield_bash"
+          "shield_bash",
+          "block",
+          "reflect"
         ]
       }
     },

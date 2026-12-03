@@ -5,7 +5,7 @@
     { "include": { "type": "npc", "id": "fragments/melee_ai" } },
     { "name": "精英狼" },
     { "attributes": { "level": 3, "strength": 18, "dexterity": 14, "constitution": 10, "willpower": 8 } },
-    { "talent_book": { "talents": ["beast_bite"] } },
+    { "talent_book": { "talents": ["beast_bite", "dodge"] } },
     { "loadout": { "weapon": null, "armor": null, "accessory": null } },
     {
       "combat_stats": {

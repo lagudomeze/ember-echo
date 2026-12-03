@@ -4,7 +4,7 @@
     { "include": { "type": "npc", "id": "fragments/hostile" } },
     { "name": "精英盾卫" },
     { "attributes": { "level": 3, "strength": 18, "dexterity": 10, "constitution": 30, "willpower": 10 } },
-    { "talent_book": { "talents": ["guard_cleave", "shield_bash"] } },
+    { "talent_book": { "talents": ["guard_cleave", "shield_bash", "block", "reflect"] } },
     { "ai_brain": { "profile": "defensive" } },
     { "loadout": { "weapon": "iron_sword", "armor": "leather_armor", "accessory": null } },
     {

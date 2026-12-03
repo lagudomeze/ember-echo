@@ -12,6 +12,7 @@
 
 use bevy::prelude::*;
 use combat_rules::combat::cast::CastStarted;
+use combat_rules::combat::react::CounterEvent;
 use combat_rules::combat::surface::SurfaceReacted;
 use combat_rules::components::Faction;
 use combat_rules::skill::{DisplaceMode, DisplacementApplied};
@@ -216,6 +217,56 @@ fn feed_surface_reaction_fx(
     }
 }
 
+/// 敌人/玩家触发反应（格挡/闪避/反射）→ 头顶 `COUNTER!` + 轻震。
+///
+/// 反应是概率性的，没有视觉提示玩家容易以为"技能没放出来"；一个短促的
+/// 金色文字 + 火花把"对方刚才做了动作"说清楚。
+fn feed_counter_fx(
+    mut commands: Commands,
+    mut events: MessageReader<CounterEvent>,
+    footprints: Query<&Footprint>,
+    mut shake: ResMut<ScreenShake>,
+) {
+    for event in events.read() {
+        let Ok(footprint) = footprints.get(event.actor) else {
+            continue;
+        };
+        shake.add(0.6);
+        let world = tile_to_world(footprint.origin) + Vec2::new(0.0, TILE * 0.85);
+        commands.spawn((
+            Text2d::new("COUNTER!"),
+            TextFont::from_font_size(18.0),
+            TextColor(Color::srgb(1.0, 0.88, 0.45)),
+            Transform::from_xyz(world.x, world.y, IMPACT_Z + 2.6),
+            SkillFx {
+                age: 0.0,
+                ttl: REACTION_SECS * 1.6,
+                base_size: Vec2::ZERO,
+                rise: 26.0,
+            },
+            Name::new("counter_text"),
+        ));
+        for index in 0..8 {
+            let angle = index as f32 / 8.0 * std::f32::consts::TAU;
+            let dir = Vec2::new(angle.cos(), angle.sin() * 0.8);
+            commands.spawn((
+                crate::feedback::HitSpark {
+                    velocity: dir * 130.0,
+                    age: 0.0,
+                    ttl: REACTION_SECS,
+                    color: Color::srgb(1.0, 0.90, 0.55),
+                },
+                Sprite {
+                    color: Color::srgb(1.0, 0.90, 0.55),
+                    custom_size: Some(Vec2::splat(3.0)),
+                    ..default()
+                },
+                Transform::from_xyz(world.x, world.y - 6.0, IMPACT_Z + 2.4),
+                Name::new("counter_spark"),
+            ));
+        }
+    }
+}
 /// 统一推进短生命周期效果：淡出 / 上飘 / 扩散 / despawn。
 fn update_skill_fx(
     time: Res<Time<Real>>,
@@ -261,6 +312,7 @@ impl Plugin for SkillFxPlugin {
                 feed_skill_name_pop,
                 feed_displacement_fx,
                 feed_surface_reaction_fx,
+                feed_counter_fx,
                 update_skill_fx,
             ),
         );
