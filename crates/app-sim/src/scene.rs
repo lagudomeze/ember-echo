@@ -21,11 +21,11 @@ use bevy::prelude::*;
 use bevy::scene::{ScenePatch, ScenePatchInstance};
 use combat::Health;
 use combat_rules::combat::surface::Surface;
-use combat_rules::combat::talent_instance::TalentList;
+use combat_rules::combat::talent_instance::{TalentLevel, TalentLevelUp, TalentList};
 use content_asset::{npc_path, voxel_path};
 use content_data::loaders::scenario_loader::{ScenarioAsset, SpawnSpec, WaveSpec, scenario_path};
 use content_data::loaders::surface_loader::SurfaceAsset;
-use resource::PoolView;
+use resource::{Current, PoolView};
 use spatial::{Footprint, TilePos};
 use talent::TalentParts;
 use voxel::loader::VoxelAsset;
@@ -33,7 +33,7 @@ use voxel::query::VoxelWorld;
 use voxel::systems::{VoxelSource, install_loaded_voxels};
 
 use crate::gameplay::{AppSet, ArenaBounds};
-use app_core::display::display_name;
+use app_core::display::{display_name, display_talent};
 use app_core::{ArenaState, CombatLog, MapChoice, Player};
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -422,6 +422,10 @@ fn scenario_display_name(scenario: &ScenarioAsset) -> String {
 }
 
 /// 波次推进：当前波清空（或超时）→ 下一波；最后一波清空 → CLEAR。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "波次推进 + 波次奖励在一个系统里完成，避免两个系统对同一状态做跨帧协调"
+)]
 fn wave_progress(
     mut commands: Commands,
     assets: Res<ArenaAssets>,
@@ -429,6 +433,13 @@ fn wave_progress(
     mut tracker: ResMut<WaveTracker>,
     enemies: Query<Entity, With<Enemy>>,
     time: Res<Time>,
+    talents: Query<TalentParts>,
+    levels: Query<&TalentLevel>,
+    mut players: ParamSet<(
+        Query<PoolView<Health>, With<Player>>,
+        Query<(Entity, &TalentList, &mut Current<Health>), With<Player>>,
+    )>,
+    mut level_ups: MessageWriter<TalentLevelUp>,
     mut log: ResMut<CombatLog>,
 ) {
     if !assets.player_spawned || state.failed || state.cleared {
@@ -450,6 +461,44 @@ fn wave_progress(
     }
 
     if tracker.spawned_waves < scenario.wave_count() {
+        // 清完一波的奖励：回复 15 HP + 一个技能 +1 级（从波次偏移轮转，确定性）。
+        // 只在这一波真正清空后发（spawned_waves >= 1），首波入场不奖励。
+        if tracker.spawned_waves >= 1 {
+            let max_hp = players.p0().single().ok().map(|view| view.max());
+            let mut upgraded: Option<(String, u8)> = None;
+            if let Ok((entity, list, mut current)) = players.p1().single_mut() {
+                if let Some(max_hp) = max_hp {
+                    let healed = (current.current() + value::Milli::from_int(15)).min(max_hp);
+                    *current.mut_current() = healed;
+                }
+                let count = list.collection().len();
+                for offset in 0..count {
+                    let index = (tracker.spawned_waves + offset) % count;
+                    let Some(&instance) = list.collection().get(index) else {
+                        continue;
+                    };
+                    let level = levels.get(instance).map_or(1, |level| level.0);
+                    let Ok(parts) = talents.get(instance) else {
+                        continue;
+                    };
+                    if level < parts.max_level() {
+                        let name = display_talent(parts.name(), parts.id());
+                        level_ups.write(TalentLevelUp {
+                            actor: entity,
+                            talent: instance,
+                            levels: 1,
+                        });
+                        upgraded = Some((name, level + 1));
+                        break;
+                    }
+                }
+            }
+            let line = upgraded.map_or_else(
+                || "REWARD: +15 HP".to_string(),
+                |(name, level)| format!("REWARD: {name} Lv{level}, +15 HP"),
+            );
+            log.push(app_core::LogKind::System, line);
+        }
         // 还有下一波：生成并推进计数。
         let next = tracker.spawned_waves;
         spawn_wave(&mut commands, &assets, next);
@@ -732,5 +781,75 @@ mod tests {
         for tile in enemy_tiles {
             assert!(world.is_walkable(tile), "敌人应出生在可走格（{tile:?}）");
         }
+    }
+
+    #[test]
+    fn clearing_a_wave_grants_reward_level_up_and_heal() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let wave1 = enemy_entities(&mut app);
+        assert_eq!(wave1.len(), 2);
+        wait_until_alive(&mut app, &wave1);
+
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家应已生成")
+        };
+        // 玩家血量压到 20 点，确保奖励的 +15 可见（不触顶）。
+        {
+            let mut health = app
+                .world_mut()
+                .get_mut::<Current<Health>>(player)
+                .expect("玩家 Health");
+            *health.mut_current() = Milli::from_int(20);
+        }
+        let levels_of = |app: &App| -> u32 {
+            let list = app.world().get::<TalentList>(player).expect("TalentList");
+            list.collection()
+                .iter()
+                .map(|instance| {
+                    app.world()
+                        .get::<TalentLevel>(*instance)
+                        .map_or(0, |level| u32::from(level.0))
+                })
+                .sum()
+        };
+        let levels_before = levels_of(&app);
+
+        zero_health(&mut app, &wave1);
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<ArenaState>().wave == 2
+        });
+        // 奖励消息要等下一帧的 `talent_level_up_system` 消费。
+        for _ in 0..5 {
+            app.update();
+        }
+
+        // 1) 某个技能升 1 级；2) 回血；3) 战斗日志出现 REWARD。
+        assert_eq!(
+            levels_of(&app),
+            levels_before + 1,
+            "清波应给一个技能升 1 级"
+        );
+        let health = app
+            .world()
+            .get::<Current<Health>>(player)
+            .expect("玩家 Health");
+        assert!(
+            health.current() > Milli::from_int(20),
+            "清波应回复生命（当前 {}）",
+            health.current()
+        );
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(log_text.contains("REWARD:"), "日志应包含奖励行：{log_text}");
     }
 }

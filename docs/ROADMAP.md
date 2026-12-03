@@ -285,6 +285,9 @@
       渲染层改为优先使用装配层放进 `VoxelSource` 的体素句柄（程序化地图没有文件）
 - [x] **生成地图 × 元素地表联动**：岸边水洼自动铺 `water` 地表（上限 16 处），
       电击命中即转带电地表 + 濡湿——程序化地形自带元素玩法
+- [x] **清波奖励（Roguelike 成长）**：清完一波回 15 HP + 随机轮转给一个技能 +1 级；
+      复用既有 `TalentLevelUp` 系统，日志 `REWARD: Fireball Lv2, +15 HP`；
+      技能悬停说明显示等级（`Spark Lv3`）
 - [ ] 后续：命中音效、D1-D32 其余功能面
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
@@ -372,6 +375,7 @@
 | 2026-12-03 | **程序化地图**：`--map gen[:seed]` 洞窟生成（确定性 + 连通区 + 数据化出生）；407 tests 全绿 |
 | 2026-12-03 | **地图布局变体**：Cave/Arena/Rift 三种模板按 seed 轮换；409 tests 全绿 |
 | 2026-12-03 | **生成地图 × 元素**：岸边水洼地表自动生成，电击→带电+濡湿；409 tests 全绿 |
+| 2026-12-03 | **清波奖励**：回血 + 技能升级 + 日志/tooltip 展示；410 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |
