@@ -79,7 +79,13 @@ pub struct HeadlessReport {
     clippy::print_stderr,
     reason = "无头模式把统计打到 stdout、失败信息打到 stderr，这就是它的产品行为"
 )]
-pub fn run(frames: u32, stg: bool, map_id: &str, plan: app_core::RunPlan) {
+pub fn run(
+    frames: u32,
+    stg: bool,
+    map_id: &str,
+    plan: app_core::RunPlan,
+    difficulty: app_core::Difficulty,
+) {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -113,6 +119,7 @@ pub fn run(frames: u32, stg: bool, map_id: &str, plan: app_core::RunPlan) {
         ),
     );
     app.insert_resource(plan);
+    app.insert_resource(difficulty);
     app.finish();
     app.cleanup();
 

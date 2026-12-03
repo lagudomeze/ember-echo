@@ -348,6 +348,10 @@
       新 AI 档案 `caster`）进入第 4/5 波；第 3/4/5 幕新生成敌人附带 
       empower 1/2/3 层（攻防递增，纯函数 `act_enemy_power_stacks`）；
       headless 岛图实测到达第 4 波并出现 `Ember Acolyte starts casting [scorch]`
+- [x] **Hard 难度**：`--hard`（需通关 1 局解锁，未解锁自动降级并提示）；
+      Hard 敌人额外 +1 empower 层、Boss 多召唤 1 名援军（纯函数 bonus + 单测）
+- [x] **精英随机词缀**：精英敌人生成时按实体种子确定性抽 EMPOWERED/RALLYING
+      （`elite_affix_for` 纯函数），自动施加增益 + 日志 `AFFIX: ...`
 - [ ] 后续：正式美术音频素材 / 平衡与本地化（M4/M5 范围）
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
@@ -457,6 +461,7 @@
 | 2026-12-03 | **meta 商店**：余烬货币 + 幕间永久升级购买；430 tests 全绿 |
 | 2026-12-03 | **Boss 三阶段**：召唤援军/狂暴 + 血条阶段配色；431 tests 全绿 |
 | 2026-12-03 | **施法敌人 + 幕缩放**：余烬侍僧（火球/灼烧）+ AI 档案 + 幕数 empower；431 tests 全绿 |
+| 2026-12-03 | **难度 + 精英词缀**：--hard 解锁难度、精英确定性词缀；432 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

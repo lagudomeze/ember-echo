@@ -26,7 +26,8 @@
 | TAB | 锁定最近敌人 |
 | SPACE | 反应窗口内提交反制/闪避/反射 |
 | 1-4（奖励期间） | 选择清波奖励 |
-| ESC | 暂停（显示 `PAUSED` 遮罩） |\n| F5 / F9 | 存档 / 读档（`target/save/run.json`；读档从当前波重开，保留金币/血量/技能等级） |
+| ESC | 暂停（显示 `PAUSED` 遮罩） |
+| `--hard` | 启动困难难度（需先通关 1 局解锁；未解锁自动降级并提示） |\n| F5 / F9 | 存档 / 读档（`target/save/run.json`；读档从当前波重开，保留金币/血量/技能等级） |
 
 ## 3. 核心系统
 
@@ -66,7 +67,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **431 passed / 0 failed / 2 ignored**（2026-12-03 复测）
+- `test --workspace` ✅ **432 passed / 0 failed / 2 ignored**（2026-12-03 复测）
 - headless 默认 / --stg / 岛图 / 岛图+--stg / `gen:0`~`gen:5`（覆盖 Cave/Arena/Rift 三种布局）✅ 共 10 次运行全部退出码 0
 
 ## 5. 已知限制
