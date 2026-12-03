@@ -144,10 +144,7 @@ pub fn run(
             let gold = app.world().get_resource::<Gold>().map_or(0, |gold| gold.0);
             shop.filter(|shop| shop.is_active()).and_then(|shop| {
                 let first = shop.items.first()?;
-                let cost = match first {
-                    app_core::ShopItem::Heal { cost, .. }
-                    | app_core::ShopItem::Might { cost, .. } => *cost,
-                };
+                let cost = first.cost();
                 Some(if gold >= cost {
                     ShopChoice { buy: Some(0) }
                 } else {

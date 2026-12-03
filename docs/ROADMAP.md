@@ -358,6 +358,9 @@
 - [x] **Boss 战利品 / 装备**：Boss 击杀按幕掉落装备（ember_ring/leather_armor/
       iron_helmet/iron_sword/ember_heart），自动装进玩家 `Loadout`（装备属性链生效），
       日志 `LOOT: equipped ...`；`ObjectAsset` 增加武器/护甲/饰品判定 helper + 测试
+- [x] **治疗药水**：商店第 3 件 `Potion`（8G，上限 3 瓶）；F 键饮用 +30 HP；
+      HUD 右上 `POTIONS n` 计数；`POTION_CAP` 常量与 `ShopItem::cost()` 复用；
+      测试覆盖"买药水扣 8G → 按 F 回血且库存减 1"
 - [ ] 后续：正式美术音频素材 / 平衡与本地化（M4/M5 范围）
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
@@ -470,6 +473,7 @@
 | 2026-12-03 | **难度 + 精英词缀**：--hard 解锁难度、精英确定性词缀；432 tests 全绿 |
 | 2026-12-03 | **幕间随机事件**：神龛/宝库二选一 + HUD 事件面板；433 tests 全绿 |
 | 2026-12-03 | **Boss 战利品**：按幕掉落装备并自动装备 + 装备 helper；434 tests 全绿 |
+| 2026-12-03 | **治疗药水**：商店购买/库存/F 键饮用 + HUD 计数；435 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

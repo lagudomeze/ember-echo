@@ -48,9 +48,9 @@ use crate::gameplay::{
 use app_core::display::{display_name, display_talent};
 use app_core::{
     ArenaState, Boss, BossPhase, CombatLog, Difficulty, Elite, EliteAffix, EventKind, EventOffer,
-    Gold, MapChoice, MetaProfile, MetaShopItem, MetaShopOffer, MetaState, Player, RewardOffer,
-    RewardOption, RunPlan, RunSave, ShopItem, ShopOffer, UnitDefeated, act_enemy_power_stacks,
-    elite_affix_for, event_for, meta_bonuses,
+    Gold, MapChoice, MetaProfile, MetaShopItem, MetaShopOffer, MetaState, POTION_CAP, Player,
+    Potions, RewardOffer, RewardOption, RunPlan, RunSave, ShopItem, ShopOffer, UnitDefeated,
+    act_enemy_power_stacks, elite_affix_for, event_for, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -121,6 +121,7 @@ struct ActResources<'w> {
     meta_shop: ResMut<'w, MetaShopOffer>,
     event: ResMut<'w, EventOffer>,
     pending_act: ResMut<'w, PendingAct>,
+    potions: Res<'w, Potions>,
 }
 /// 存档文件路径（默认 `target/save/run.json`；测试可覆盖）。
 /// 幕切换要重置的一批资源（`advance_act` 参数超 Bevy 16 上限）。
@@ -200,6 +201,7 @@ impl Plugin for ArenaPlugin {
             .init_resource::<MetaState>()
             .init_resource::<MetaShopOffer>()
             .init_resource::<EventOffer>()
+            .init_resource::<Potions>()
             .init_resource::<Difficulty>()
             .init_resource::<ProfilePath>()
             .init_resource::<PendingAct>()
@@ -856,7 +858,7 @@ fn scenario_display_name(scenario: &ScenarioAsset) -> String {
 /// 波次推进：当前波清空（或超时）→ 下一波；最后一波清空 → CLEAR。
 /// 结算玩家选择的清波奖励：回血或给指定技能 +1 级，然后清空奖励（下一帧恢复刷波）。
 /// 按当前金币生成商店货架（买得起才上架；空 = 不开店）。
-fn shop_items_for(gold: u32) -> Vec<ShopItem> {
+fn shop_items_for(gold: u32, potions: u32) -> Vec<ShopItem> {
     let mut items = Vec::new();
     if gold >= 5 {
         items.push(ShopItem::Heal {
@@ -870,6 +872,9 @@ fn shop_items_for(gold: u32) -> Vec<ShopItem> {
             armor: 1,
             cost: 12,
         });
+    }
+    if gold >= 8 && potions < POTION_CAP {
+        items.push(ShopItem::Potion { count: 1, cost: 8 });
     }
     items
 }
@@ -945,6 +950,7 @@ fn resolve_shop_choice(
     mut choices: MessageReader<ShopChoice>,
     mut shop: ResMut<ShopOffer>,
     mut gold: ResMut<Gold>,
+    mut potions: ResMut<Potions>,
     assets: Res<ArenaAssets>,
     players_q: Query<Entity, With<Player>>,
     mut healths: ParamSet<(
@@ -968,9 +974,7 @@ fn resolve_shop_choice(
     let Some(item) = shop.items.get(buy).copied() else {
         return;
     };
-    let cost = match item {
-        ShopItem::Heal { cost, .. } | ShopItem::Might { cost, .. } => cost,
-    };
+    let cost = item.cost();
     if gold.0 < cost {
         log.push(
             app_core::LogKind::System,
@@ -997,6 +1001,13 @@ fn resolve_shop_choice(
             log.push(
                 app_core::LogKind::System,
                 format!("BOUGHT: heal +{amount} (gold {})", gold.0),
+            );
+        }
+        ShopItem::Potion { count, .. } => {
+            potions.0 = (potions.0 + count).min(POTION_CAP);
+            log.push(
+                app_core::LogKind::System,
+                format!("BOUGHT: potion x{count} ({} held)", potions.0),
             );
         }
         ShopItem::Might {
@@ -1623,7 +1634,7 @@ fn wave_progress(
 
         // 清完一波且奖励已领：按金币开波间商店（买得起才有）。
         if tracker.spawned_waves >= 1 && tracker.shop_wave < tracker.spawned_waves {
-            let items = shop_items_for(gold.0);
+            let items = shop_items_for(gold.0, act.potions.0);
             if !items.is_empty() {
                 shop.items = items;
                 shop.cleared_wave = tracker.spawned_waves as u32;
@@ -2931,5 +2942,69 @@ mod tests {
             gold_before + 25,
             "宝库选金币应 +25"
         );
+    }
+
+    #[test]
+    fn shop_sells_potions_and_f_drinks_them() {
+        use crate::gameplay::UsePotion;
+
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        app.world_mut().insert_resource(Gold(30));
+        app.world_mut().insert_resource(Potions(0));
+        let enemies = enemy_entities(&mut app);
+        wait_until_alive(&mut app, &enemies);
+        zero_health(&mut app, &enemies);
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<RewardOffer>().is_active()
+        });
+        app.world_mut()
+            .write_message(RewardChoiceRequest { option: 0 });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<ShopOffer>().is_active()
+        });
+        let gold_before = app.world().resource::<Gold>().0;
+        let potion_index = {
+            let shop = app.world().resource::<ShopOffer>();
+            shop.items
+                .iter()
+                .position(|item| matches!(item, ShopItem::Potion { .. }))
+                .expect("商店应有药水")
+        };
+        app.world_mut().write_message(ShopChoice {
+            buy: Some(potion_index),
+        });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            !app.world().resource::<ShopOffer>().is_active()
+        });
+        assert_eq!(app.world().resource::<Potions>().0, 1, "买药水后库存应为 1");
+        assert_eq!(
+            app.world().resource::<Gold>().0,
+            gold_before - 8,
+            "药水 8G（购买前 {gold_before}）"
+        );
+
+        // 削到 20 HP 后按 F 喝药。
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        {
+            let mut health = app
+                .world_mut()
+                .get_mut::<Current<Health>>(player)
+                .expect("玩家 Current<Health>");
+            *health.mut_current() = Milli::from_int(20);
+        }
+        app.world_mut().write_message(UsePotion);
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<Potions>().0 == 0
+                && app
+                    .world()
+                    .get::<Current<Health>>(player)
+                    .is_some_and(|health| health.current().to_int() > 20)
+        });
     }
 }

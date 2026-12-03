@@ -52,7 +52,7 @@ use value::Milli;
 use app_core::tile_to_world;
 use app_core::{
     ArenaState, Boss, BossPhase, CombatLog, EventOffer, Gold, LogKind, MetaShopItem, MetaShopOffer,
-    MetaState, Player, RewardOffer, RewardOption, ShopItem, ShopOffer, UserPaused,
+    MetaState, Player, Potions, RewardOffer, RewardOption, ShopItem, ShopOffer, UserPaused,
     event_option_line,
 };
 use app_visuals::VisualAssets;
@@ -103,6 +103,7 @@ impl Plugin for HudPlugin {
                     update_shop_panel,
                     update_gold_text,
                     update_meta_text,
+                    update_potion_text,
                     update_meta_shop_panel,
                     update_event_panel,
                 ),
@@ -219,6 +220,10 @@ struct HudGoldText;
 /// 跨局 meta 进度（右上，金币下方）。
 #[derive(Component)]
 struct HudMetaText;
+
+/// 药水库存（右上，meta 下方）。
+#[derive(Component)]
+struct HudPotionText;
 
 /// 幕间随机事件（默认隐藏）。
 #[derive(Component)]
@@ -410,6 +415,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_shop_panel(root);
             spawn_gold_counter(root);
             spawn_meta_counter(root);
+            spawn_potion_counter(root);
             spawn_meta_shop_panel(root);
             spawn_event_panel(root);
             spawn_cast_bar(root);
@@ -727,6 +733,7 @@ fn spawn_controls(root: &mut ChildSpawnerCommands<'_>) {
             "Space  react",
             "Esc  pause",
             "Hover  skill info",
+            "F  potion",
             "F5  save    F9  load",
         ] {
             panel.spawn(label(12.0, Color::srgba(0.84, 0.84, 0.80, 0.82), line));
@@ -867,6 +874,35 @@ fn update_pause_overlay(
         if root.display != display {
             root.display = display;
         }
+    }
+}
+/// 右上角（meta 下方）：药水库存。
+fn spawn_potion_counter(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        right: Val::Px(16.0),
+        top: Val::Px(52.0),
+        ..default()
+    })
+    .with_children(|wrap| {
+        wrap.spawn((
+            label(12.0, Color::srgba(0.95, 0.62, 0.55, 0.9), ""),
+            HudPotionText,
+        ));
+    });
+}
+
+/// 药水库存刷新。
+fn update_potion_text(
+    potions: Option<Res<Potions>>,
+    mut texts: Query<&mut Text, With<HudPotionText>>,
+) {
+    let value = format!(
+        "POTIONS {}",
+        potions.as_deref().map_or(0, |potions| potions.0)
+    );
+    for mut text in &mut texts {
+        set_text(&mut text, &value);
     }
 }
 /// 跨局 meta 文案（纯函数）：`RUNS 3  CLEARS 1  BEST A2-W6`。
@@ -1078,6 +1114,9 @@ pub fn shop_item_line(index: usize, item: ShopItem) -> String {
             "{}  MIGHT +{strength} STR/+{armor} ARMOR   ({cost} G)",
             index + 1
         ),
+        ShopItem::Potion { count, cost } => {
+            format!("{}  POTION x{count}   ({cost} G)", index + 1)
+        }
     }
 }
 
