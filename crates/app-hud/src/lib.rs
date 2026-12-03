@@ -118,8 +118,8 @@ const SLOT_BORDER: Color = Color::srgba(0.62, 0.50, 0.22, 0.85);
 
 /// 战斗日志 HUD 显示的行数。
 const LOG_LINES: usize = 6;
-/// 技能栏格子数（1..9 / 0 / Q / E / R / T / Y / U）。
-const SKILL_SLOTS: usize = 16;
+/// 技能栏格子数（1..9 / 0 / Q / E / R / T / Y / U / I）。
+const SKILL_SLOTS: usize = 17;
 
 // ---------------------------------------------------------------------------
 // 标记组件（HUD 内部）
@@ -495,7 +495,7 @@ fn spawn_status_panel(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
-/// 底部中央：16 个技能格（1..9/0/Q/E/R/T/Y/U / 真图标 / 冷却；图标缺失时回退技能名文字）。
+/// 底部中央：17 个技能格（1..9/0/Q/E/R/T/Y/U/I / 真图标 / 冷却；图标缺失时回退技能名文字）。
 fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn(Node {
         position_type: PositionType::Absolute,
@@ -509,7 +509,7 @@ fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
         for slot in 0..SKILL_SLOTS {
             bar.spawn((
                 Node {
-                    width: Val::Px(70.0),
+                    width: Val::Px(66.0),
                     height: Val::Px(86.0),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
@@ -685,7 +685,7 @@ fn spawn_controls(root: &mut ChildSpawnerCommands<'_>) {
     .with_children(|panel| {
         for line in [
             "WASD  move",
-            "1-9/0/Q/E/R/T/Y/U  cast",
+            "1-9/0/Q/E/R/T/Y/U/I  cast",
             "Tab  target",
             "Space  react",
             "Esc  pause",
@@ -724,7 +724,7 @@ fn spawn_onboarding(root: &mut ChildSpawnerCommands<'_>) {
             label(
                 18.0,
                 Color::srgba(1.0, 0.90, 0.55, 0.95),
-                "WASD MOVE   1-9/0 Q E R T Y U SKILLS   TAB LOCK",
+                "WASD MOVE   1-9/0 Q E R T Y U I SKILLS   TAB LOCK",
             ),
             HudOnboardingText,
         ));
@@ -1423,6 +1423,7 @@ pub fn skill_key_label(slot: usize) -> String {
         13 => "T".to_string(),
         14 => "Y".to_string(),
         15 => "U".to_string(),
+        16 => "I".to_string(),
         _ => "-".to_string(),
     }
 }
@@ -3379,7 +3380,8 @@ mod tests {
         assert_eq!(skill_key_label(13), "T");
         assert_eq!(skill_key_label(14), "Y");
         assert_eq!(skill_key_label(15), "U");
-        assert_eq!(skill_key_label(16), "-");
+        assert_eq!(skill_key_label(16), "I");
+        assert_eq!(skill_key_label(17), "-");
     }
 
     #[test]

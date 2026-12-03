@@ -11,14 +11,16 @@
 
 use bevy::prelude::*;
 use combat::Health;
+use combat_rules::combat::cast::CastActivated;
 use combat_rules::combat::cast::{CastInterrupted, CastRequest, CastStarted};
 use combat_rules::combat::react::{CounterEvent, ReactWindow};
 use combat_rules::combat::systems::{ContentSet, DamageApplied};
 use combat_rules::combat::talent_instance::{CooldownRemaining, TalentList};
-use combat_rules::components::Faction;
+use combat_rules::components::{Facing, Faction};
 use resource::{PoolView, PoolViewItem};
 use spatial::{Footprint, TilePos, chebyshev};
 use talent::{TalentParts, Targeting};
+use voxel::query::VoxelWorld;
 
 use crate::flow::PauseReasons;
 use crate::move_action::{expire_move_actions, spawn_move_actions};
@@ -186,6 +188,7 @@ impl Plugin for GameplayPlugin {
                     track_combo,
                     track_battle_stats,
                     grant_kill_gold,
+                    apply_move_mode_step,
                 )
                     .in_set(AppSet::Observe),
             );
@@ -246,12 +249,81 @@ fn select_nearest_system(
     selection.selected = best.map(|(entity, _)| entity);
 }
 
+/// 移动型技能的踏步路径（纯函数）：从 `from` 朝 `to` 最多 `max_steps` 格，遇 `blocked` 停。
+pub fn move_step_path(
+    from: TilePos,
+    to: TilePos,
+    max_steps: usize,
+    blocked: impl Fn(TilePos) -> bool,
+) -> Vec<TilePos> {
+    let mut path = Vec::new();
+    let mut current = from;
+    for _ in 0..max_steps {
+        let step = direction_toward(current, to);
+        if step == TilePos::new(0, 0) {
+            break;
+        }
+        let next = TilePos::new(current.x + step.x, current.y + step.y);
+        if blocked(next) {
+            break;
+        }
+        path.push(next);
+        current = next;
+    }
+    path
+}
+
+/// 移动型技能生效时（`CastActivated`）：施法者朝落点踏步最多 `range` 格。
+///
+/// 位移在伤害结算之后执行：先按"原地→落点"方向结算扇形/线形命中，
+/// 再让施法者踏出（撞墙/占位停止），实现「熔岩步」的突进感。
+fn apply_move_mode_step(
+    mut activated: MessageReader<CastActivated>,
+    talents: Query<TalentParts>,
+    mut players: Query<(&mut Footprint, Option<&mut Facing>), With<Player>>,
+    units: Query<&Footprint, Without<Player>>,
+    world: Res<VoxelWorld>,
+) {
+    for event in activated.read() {
+        let Ok(parts) = talents.get(event.talent) else {
+            continue;
+        };
+        if parts.targeting_spec().mode != Targeting::Move {
+            continue;
+        }
+        let Some(target_pos) = event.target_pos else {
+            continue;
+        };
+        let Ok((mut footprint, facing)) = players.single_mut() else {
+            continue;
+        };
+        let start = footprint.origin;
+        let max_steps = parts.targeting_spec().range.max(1) as usize;
+        let occupied: std::collections::HashSet<TilePos> =
+            units.iter().map(|unit| unit.origin).collect();
+        let path = move_step_path(start, target_pos, max_steps, |pos| {
+            !world.is_walkable(pos) || occupied.contains(&pos)
+        });
+        let Some(last) = path.last().copied() else {
+            continue;
+        };
+        footprint.origin = last;
+        if let Some(mut facing) = facing {
+            let direction = direction_toward(start, last);
+            if direction != TilePos::new(0, 0) {
+                facing.dx = direction.x;
+                facing.dy = direction.y;
+            }
+        }
+    }
+}
 /// 玩家施法意图 → `CastRequest`（资源/冷却仍由 content 的 `cast_start_system` 最终校验）。
 fn player_cast_intent_system(
     mut intents: MessageReader<PlayerCastIntent>,
     mut requests: MessageWriter<CastRequest>,
     mut selection: ResMut<Selection>,
     players: Query<(Entity, &TalentList, &Footprint), With<Player>>,
+    facings: Query<&Facing>,
     hostiles: Query<(Entity, &Faction, &Footprint, PoolView<Health>)>,
     instances: Query<(TalentParts, &CooldownRemaining)>,
     combo: Option<Res<ComboState>>,
@@ -322,6 +394,23 @@ fn player_cast_intent_system(
 
         if best.is_none() && at.is_none() {
             log.push(app_core::LogKind::Info, "No target in range");
+            continue;
+        }
+
+        // 移动型技能（熔岩步）：朝落点/锁定敌人方向踏步，由 `apply_move_mode_step` 执行位移。
+        if parts.targeting_spec().mode == Targeting::Move {
+            let facing = facings.get(actor).copied().unwrap_or_default();
+            let fallback = TilePos::new(
+                player_pos.x + facing.dx.signum(),
+                player_pos.y + facing.dy.signum(),
+            );
+            let at = at.or_else(|| best.map(|(_, pos)| pos)).unwrap_or(fallback);
+            requests.write(CastRequest {
+                actor,
+                talent: instance,
+                target: None,
+                target_pos: Some(at),
+            });
             continue;
         }
 
@@ -586,5 +675,27 @@ fn track_battle_stats(
         stats.casts = stats
             .casts
             .saturating_add(started.read().filter(|event| event.actor == player).count() as u32);
+    }
+}
+
+#[cfg(test)]
+mod move_mode_tests {
+    use super::move_step_path;
+    use spatial::TilePos;
+
+    #[test]
+    fn move_step_path_respects_blockers_and_range() {
+        let from = TilePos::new(0, 0);
+        let to = TilePos::new(5, 0);
+        let open = move_step_path(from, to, 2, |_| false);
+        assert_eq!(open, vec![TilePos::new(1, 0), TilePos::new(2, 0)]);
+        // 第一格被挡：原地不动。
+        let blocked = move_step_path(from, to, 2, |pos| pos == TilePos::new(1, 0));
+        assert!(blocked.is_empty());
+        // 第二格被挡：只走一格。
+        let half = move_step_path(from, to, 2, |pos| pos == TilePos::new(2, 0));
+        assert_eq!(half, vec![TilePos::new(1, 0)]);
+        // 与目标同格：无位移。
+        assert!(move_step_path(from, from, 2, |_| false).is_empty());
     }
 }

@@ -722,7 +722,7 @@ pub fn rock_image() -> Image {
 // ---------------------------------------------------------------------------
 
 /// 走程序化图标的技能 id（真素材只有前 4 个技能的 PixelForge 图标）。
-pub const PROCEDURAL_ICON_IDS: [&str; 12] = [
+pub const PROCEDURAL_ICON_IDS: [&str; 13] = [
     "warcry",
     "charge",
     "trample",
@@ -735,6 +735,7 @@ pub const PROCEDURAL_ICON_IDS: [&str; 12] = [
     "fire_wall",
     "meteor",
     "execution_ember",
+    "magma_step",
 ];
 
 /// 生成技能图标（16×16 透明底）：新技能不再只有文字名，HUD 有统一视觉语言。
@@ -753,6 +754,7 @@ pub fn skill_icon_image(id: &str) -> Image {
         "fire_wall" => draw_icon_fire_wall(&mut canvas),
         "meteor" => draw_icon_meteor(&mut canvas),
         "execution_ember" => draw_icon_execution_ember(&mut canvas),
+        "magma_step" => draw_icon_magma_step(&mut canvas),
         // 未知 id：画一个问号占位（不 panic；调用方一般只传上面的 id）。
         _ => draw_icon_unknown(&mut canvas),
     }
@@ -978,6 +980,29 @@ fn draw_icon_execution_ember(canvas: &mut Canvas) {
         canvas.set(x, y, hot);
     }
     canvas.set(3, 4, pale);
+}
+/// 熔岩步：脚印 + 岩浆裂纹。
+fn draw_icon_magma_step(canvas: &mut Canvas) {
+    let lava = Color::srgb(1.0, 0.45, 0.12);
+    let hot = Color::srgb(1.0, 0.85, 0.35);
+    let dark = Color::srgb(0.24, 0.10, 0.06);
+    // 脚掌
+    canvas.circle(8, 5, 3, dark);
+    canvas.rect(5, 8, 7, 6, dark);
+    canvas.set(8, 3, lava);
+    // 岩浆裂纹
+    for (x, y) in [
+        (3i32, 13i32),
+        (4, 12),
+        (5, 14),
+        (10, 13),
+        (11, 12),
+        (12, 14),
+    ] {
+        canvas.set(x, y, lava);
+    }
+    canvas.set(7, 9, hot);
+    canvas.set(9, 11, hot);
 }
 /// 未知技能：问号占位。
 fn draw_icon_unknown(canvas: &mut Canvas) {

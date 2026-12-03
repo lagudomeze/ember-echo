@@ -21,7 +21,7 @@
 | 输入 | 作用 |
 |---|---|
 | WASD | 移动（按住连发） |
-| 1-9 / 0 / Q / E / R / T / Y | 15 个技能（按技能书顺序，HUD 有悬停说明） |
+| 1-9 / 0 / Q / E / R / T / Y / U / I | 17 个技能（按技能书顺序，HUD 有悬停说明） |
 | 鼠标左/右键 | 锁定目标技能 / 地面点技能（光标格） |
 | TAB | 锁定最近敌人 |
 | SPACE | 反应窗口内提交反制/闪避/反射 |
@@ -34,7 +34,7 @@
 |---|---|
 | 战斗管线 | `CastStart → React → CastTick → TalentEffect → Projectile → Settle → Status → Damage → Trigger → Interact`，固定 60Hz |
 | 技能组合 | JSON 执行树：Sequence / Parallel / Conditional / Repeat / Damage / ApplyStatus / Charge / Knockback / Surface |
-| 16 个玩家技能 | 火花、火球、引燃、拦截（反制）、战吼、冲锋、猛踹、造水术、电击、引爆、灼烧、火种、焚城、火墙、陨石（CHAIN x3）、处决·烬（CHAIN x3） |
+| 17 个玩家技能 | 火花、火球、引燃、拦截（反制）、战吼、冲锋、猛踹、造水术、电击、引爆、灼烧、火种、焚城、火墙、陨石（CHAIN x3）、处决·烬（CHAIN x3）、熔岩步（移动型：向落点踏步 1~2 格） |
 | 状态/元素 | 燃烧、冻结、濡湿、专注、破甲、虚弱、标记、硬直、流血、赋能、永久成长；水洼↔电击→带电地表；火焰地表周期伤害 |
 | 敌人 | 7 种 NPC（3 普通 + 3 精英 + **Boss「余烬领主」**）；击杀掉金币（普通 3 / 精英 8 / Boss 25），波间商店消费；AI 会走位、施法、按档案概率格挡/闪避/反射（COUNTER! 演出）；Boss 波 HUD 顶部显示专属血条 |
 | 地图 | 手写 2 张 + 程序化 3 种布局（`--map gen[:seed]`，同 seed 同地图，BFS 连通区保证可走）；**默认 5 幕**（森林→岛→gen:101/202/303），`--map` 指定则单幕 |
@@ -66,7 +66,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **424 passed / 0 failed / 2 ignored**（2026-12-03 复测）
+- `test --workspace` ✅ **426 passed / 0 failed / 2 ignored**（2026-12-03 复测）
 - headless 默认 / --stg / 岛图 / 岛图+--stg / `gen:0`~`gen:5`（覆盖 Cave/Arena/Rift 三种布局）✅ 共 10 次运行全部退出码 0
 
 ## 5. 已知限制

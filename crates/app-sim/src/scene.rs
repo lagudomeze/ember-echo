@@ -1908,4 +1908,76 @@ mod tests {
             "日志应记录进入第 2 幕：{log_text}"
         );
     }
+
+    #[test]
+    fn magma_step_moves_player_toward_target_tile() {
+        use crate::gameplay::PlayerCastIntent;
+
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        let start = app
+            .world()
+            .get::<Footprint>(player)
+            .expect("Footprint")
+            .origin;
+        // 找技能书里的「熔岩步」槽位。
+        let slot = {
+            let list = app.world().get::<TalentList>(player).expect("TalentList");
+            let mut slot = None;
+            for (index, instance) in list.collection().iter().enumerate() {
+                if app
+                    .world()
+                    .get::<talent::TalentId>(*instance)
+                    .is_some_and(|id| id.0 == "magma_step")
+                {
+                    slot = Some(index);
+                    break;
+                }
+            }
+            slot.expect("玩家技能书应含 magma_step")
+        };
+        // 选一个前方两格都可走的直线方向。
+        let world = app.world().resource::<VoxelWorld>();
+        let direction = [
+            TilePos::new(2, 0),
+            TilePos::new(-2, 0),
+            TilePos::new(0, 2),
+            TilePos::new(0, -2),
+        ]
+        .into_iter()
+        .find(|delta| {
+            world.is_walkable(TilePos::new(start.x + delta.x, start.y + delta.y))
+                && world.is_walkable(TilePos::new(start.x + delta.x / 2, start.y + delta.y / 2))
+        })
+        .expect("熔岩步测试需要一条两格可走直线");
+        let target = TilePos::new(start.x + direction.x, start.y + direction.y);
+        app.world_mut().write_message(PlayerCastIntent {
+            slot,
+            at: Some(target),
+        });
+
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world()
+                .get::<Footprint>(player)
+                .is_some_and(|footprint| footprint.origin != start)
+        });
+        let moved = app
+            .world()
+            .get::<Footprint>(player)
+            .expect("Footprint")
+            .origin;
+        let world = app.world().resource::<VoxelWorld>();
+        assert!(world.is_walkable(moved), "踏步后应落在可走格（{moved:?}）");
+        let distance = (moved.x - start.x).abs() + (moved.y - start.y).abs();
+        assert!(
+            (1..=2).contains(&distance),
+            "熔岩步应前进 1~2 格（起点 {start:?} 实际 {moved:?}）"
+        );
+    }
 }
