@@ -3,7 +3,7 @@
 //! | 输入 | 意图 |
 //! |---|---|
 //! | WASD 按住 | `MoveRequest`（每 0.15s 一格，首按立即） |
-//! | 数字键 1..7 | `PlayerCastIntent{slot}`（按 `TalentList` 顺序） |
+//! | 数字键 1..9 | `PlayerCastIntent{slot}`（按 `TalentList` 顺序） |
 //! | 鼠标左键 / 右键 | `PlayerCastIntent{slot 1 / slot 0, at: 光标格}` |
 //! | Tab | `SelectNearest` |
 //! | 空格（反应窗口内） | content `ReactChoice` + `PlayerReactIntent`（解除暂停） |
@@ -52,8 +52,8 @@ impl Plugin for InputPlugin {
     }
 }
 
-/// 数字键顺序 → `TalentList` 下标（数据顺序：spark/fireball/ignite/intercept/warcry/charge/trample）。
-fn digit_keys() -> [KeyCode; 7] {
+/// 数字键顺序 → `TalentList` 下标（数据顺序：spark/fireball/ignite/intercept/warcry/charge/trample/water_jet/shock）。
+fn digit_keys() -> [KeyCode; 9] {
     [
         KeyCode::Digit1,
         KeyCode::Digit2,
@@ -62,6 +62,8 @@ fn digit_keys() -> [KeyCode; 7] {
         KeyCode::Digit5,
         KeyCode::Digit6,
         KeyCode::Digit7,
+        KeyCode::Digit8,
+        KeyCode::Digit9,
     ]
 }
 

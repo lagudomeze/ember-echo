@@ -275,7 +275,8 @@
   - **S4 ⬜ 下一步** Effect 组合器 + JSON 执行树（火球改造）
   - **S5 ✅** 冲锋 / 猛踹（`Effect::Displace` + 执行树 Charge/Knockback + 撞墙结算）
   - **S6a ✅** 九命（`LethalSave` 内联拦截 + `LethalSaved` 演出：NINE LIVES + 金火花 + 震动）
-  - **S6b ⬜ 下一步** 造水+电击（Surface / 元素反应）
+  - **S6b ✅** 造水+电击（Surface 地表层 + 元素反应：水洼被电击 → 带电地表 + 濡湿）
+  - 设计文档 S1–S6 全部落地；下一步回到目标本体：手感/交互反馈打磨
 - [x] **S1 统一 Effect 层**：`combat-rules::skill::Effect`（Damage/ApplyStatus）+ `settle_effects`\n  （`ContentSet::Settle`）；施法/投射物执行层只写 Effect，伤害/状态各只有一个入口
 
 ### P3-P4 · content / app 拆包 ✅
@@ -334,6 +335,7 @@
 | 2026-12-03 | **技能系统 S4**：`talent::ExecutionNode` 执行树 + 解释器；火球等价改造、火花低血处决；373 tests 全绿 |
 | 2026-12-03 | **技能系统 S5**：`Effect::Displace`（冲锋/击退/撞墙）+ 新技能进书、技能栏扩到 7 格；380 tests 全绿 |
 | 2026-12-03 | **技能系统 S6a**：九命（`LethalSave` 致命拦截 + NINE LIVES 演出）；383 tests 全绿 |
+| 2026-12-03 | **技能系统 S6b**：地表层（造水术 + 电击 → 带电地表 + 濡湿）+ 地表渲染覆盖层；389 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

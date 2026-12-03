@@ -1,0 +1,8 @@
+{
+  "meta": { "id": "charged", "name": "带电地表" },
+  "scenes": [
+    { "color": "#7fd7ff" },
+    { "element": "charged" },
+    { "duration": 6.0 }
+  ]
+}

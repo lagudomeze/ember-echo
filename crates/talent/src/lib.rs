@@ -27,10 +27,11 @@ use value::Milli;
 use combat::{Mana, Stamina};
 use content_asset::{
     MergeIntoEntity, component_scene, damage_path, effect_path, insert_component, invalid_data,
-    read_json, split_includes, variant_path,
+    read_json, split_includes, surface_path, variant_path,
 };
 use content_data::loaders::damage_loader::DamageTypeAsset;
 use content_data::loaders::effect_loader::EffectAsset;
+use content_data::loaders::surface_loader::SurfaceAsset;
 use content_data::loaders::variant_loader::VariantAsset;
 
 // 兼容旧契约：路径 helper 集中定义在 `content_asset`。
@@ -377,6 +378,12 @@ pub enum ExecutionNode {
     },
     /// 冲锋：施法者朝目标冲 `max_tiles` 格，停在目标相邻格（撞墙即停，不踩目标格）。
     Charge { max_tiles: u8 },
+    /// 在目标格铺地表（造水术等）。
+    Surface {
+        surface: Handle<SurfaceAsset>,
+        /// 切比雪夫半径（0 = 仅中心格）。
+        radius: u8,
+    },
     /// 击退：把目标从施法者方向推开 `tiles` 格；撞墙时结算额外伤害/效果。
     Knockback {
         tiles: u8,
@@ -651,6 +658,11 @@ enum ExecutionProps {
     Charge {
         max_tiles: u8,
     },
+    Surface {
+        surface: String,
+        #[serde(default)]
+        radius: u8,
+    },
     Knockback {
         tiles: u8,
         #[serde(default)]
@@ -720,6 +732,10 @@ impl ExecutionProps {
                 stacks,
             },
             ExecutionProps::Charge { max_tiles } => ExecutionNode::Charge { max_tiles },
+            ExecutionProps::Surface { surface, radius } => ExecutionNode::Surface {
+                surface: context.assets.load(surface_path(&surface)),
+                radius: radius.min(4),
+            },
             ExecutionProps::Knockback {
                 tiles,
                 collision_damage,
@@ -760,6 +776,9 @@ impl ExecutionProps {
             }
             ExecutionProps::Repeat { node, .. } => node.register_dependencies(dependencies),
             ExecutionProps::Damage | ExecutionProps::Charge { .. } => {}
+            ExecutionProps::Surface { surface, .. } => {
+                dependencies.register::<SurfaceAsset>(surface_path(surface));
+            }
             ExecutionProps::Apply { effect, .. } => {
                 dependencies.register::<EffectAsset>(effect_path(effect));
             }
@@ -911,6 +930,14 @@ fn validate_execution(props: &ExecutionProps) -> Result<(), String> {
             }
             if *stacks == 0 {
                 return Err("执行树 Apply.stacks 至少为 1".to_string());
+            }
+        }
+        ExecutionProps::Surface { surface, radius } => {
+            if surface.trim().is_empty() {
+                return Err("执行树 Surface.surface 不能为空".to_string());
+            }
+            if *radius > 4 {
+                return Err(format!("执行树 Surface.radius 不能超过 4，实际 {radius}"));
             }
         }
         ExecutionProps::Charge { max_tiles } => {

@@ -305,6 +305,16 @@ fn headless_driver_system(
     if distance <= 1 && script.frame % 300 == 150 {
         casts.write(PlayerCastIntent { slot: 6, at: None });
     }
+    // S6b 地表/元素反应 smoke：造水术（地面点）→ 电击（触发转化 + 濡湿）。
+    if distance <= 6 && script.frame % 300 == 90 {
+        casts.write(PlayerCastIntent {
+            slot: 7,
+            at: Some(target_pos),
+        });
+    }
+    if distance <= 6 && script.frame % 300 == 210 {
+        casts.write(PlayerCastIntent { slot: 8, at: None });
+    }
     if distance <= 6 && script.frame % 30 == 15 {
         casts.write(PlayerCastIntent { slot: 0, at: None });
     }

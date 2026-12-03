@@ -1,0 +1,166 @@
+//! 地表运行时：生成 / 到期清理 / 元素反应（S6b）。
+//!
+//! 地表是**环境层实体**：每格一个 `Surface` 实体，带 `ExpiresAt` 自动到期；
+//! 元素（伤害类型 id）命中地表时按资产配置做反应：
+//!
+//! - `convert_to`：把原地表换成另一种（水 → 带电地表）；
+//! - `apply_effect`：给范围内单位施加状态（濡湿）；
+//!
+//! 与触发层（S3）分工：Trigger 监听"谁做了什么"，本模块只看"伤害元素落在了什么地表上"。
+
+use bevy::prelude::*;
+use combat::time::{Deadline, Expired, ExpiresAt};
+use content_data::loaders::damage_loader::DamageTypeAsset;
+use content_data::loaders::surface_loader::SurfaceAsset;
+use spatial::{Footprint, TilePos};
+use value::Milli;
+
+use crate::combat::systems::DamageEvent;
+use crate::skill::effect::{Effect, StatusApply};
+use content_data::loaders::damage_loader::PowerKind;
+
+/// 一格地表（每格一个实体）。
+#[derive(Component, Debug, Clone)]
+pub struct Surface {
+    pub asset: Handle<SurfaceAsset>,
+    /// 所在格（冗余；渲染/反应直接读它，不再查 `Footprint`）。
+    pub pos: TilePos,
+}
+
+/// 在 `center` 周围（切比雪夫半径 `radius`）铺地表，返回生成的格数。
+///
+/// 已存在同格地表时先清掉旧的（新地表覆盖），避免同格多个覆盖层。
+pub fn spawn_surfaces(
+    commands: &mut Commands,
+    assets: &Assets<SurfaceAsset>,
+    existing: &[(Entity, &Surface)],
+    now: core::time::Duration,
+    asset: &Handle<SurfaceAsset>,
+    center: TilePos,
+    radius: u8,
+) -> usize {
+    let Some(data) = assets.get(asset) else {
+        return 0;
+    };
+    let radius = i32::from(radius);
+    let mut spawned = 0;
+    for dy in -radius..=radius {
+        for dx in -radius..=radius {
+            let pos = TilePos::new(center.x + dx, center.y + dy);
+            // 覆盖：同格旧地表先移除。
+            for (entity, surface) in existing {
+                if surface.pos == pos {
+                    commands.entity(*entity).despawn();
+                }
+            }
+            let mut entity = commands.spawn(Surface {
+                asset: asset.clone(),
+                pos,
+            });
+            if data.duration > 0.0 {
+                let duration = core::time::Duration::from_secs_f32(data.duration);
+                entity.insert((
+                    ExpiresAt::after(now, duration),
+                    Deadline::after(now, duration),
+                ));
+            }
+            spawned += 1;
+        }
+    }
+    spawned
+}
+
+/// 到期清理：`expire_deadlines` 打上 `Expired` 后 despawn。
+pub fn cleanup_expired_surfaces(
+    mut commands: Commands,
+    surfaces: Query<Entity, (With<Surface>, With<Expired>)>,
+) {
+    for entity in &surfaces {
+        commands.entity(entity).despawn();
+    }
+}
+
+/// 元素反应：伤害命中带反应配置的地表 → 转化 + 范围施加效果。
+///
+/// 同一伤害只触发一次（命中格上的第一个匹配反应）。
+pub fn surface_reaction_system(
+    mut events: MessageReader<DamageEvent>,
+    damage_types: Res<Assets<DamageTypeAsset>>,
+    surface_assets: Res<Assets<SurfaceAsset>>,
+    surfaces: Query<(Entity, &Surface)>,
+    footprints: Query<(Entity, &Footprint)>,
+    mut commands: Commands,
+    mut effects: MessageWriter<Effect>,
+) {
+    for event in events.read() {
+        let Some(damage_type) = event
+            .damage_type
+            .as_ref()
+            .and_then(|handle| damage_types.get(handle))
+        else {
+            continue;
+        };
+        let Ok((_target_entity, footprint)) = footprints.get(event.target) else {
+            continue;
+        };
+        let hit_pos = footprint.origin;
+
+        let Some((surface_entity, surface)) =
+            surfaces.iter().find(|(_, surface)| surface.pos == hit_pos)
+        else {
+            continue;
+        };
+        let Some(data) = surface_assets.get(&surface.asset) else {
+            continue;
+        };
+        let Some(reaction) = data.reaction_for(&damage_type.id) else {
+            continue;
+        };
+
+        // ① 转化：替换命中格地表（半径内也铺新地表）。
+        if let Some(convert_to) = &reaction.convert_to
+            && let Some(converted) = surface_assets.get(convert_to)
+        {
+            commands.entity(surface_entity).despawn();
+            let existing: Vec<(Entity, &Surface)> = surfaces
+                .iter()
+                .filter(|(entity, _)| *entity != surface_entity)
+                .collect();
+            let _ = converted;
+            spawn_surfaces(
+                &mut commands,
+                &surface_assets,
+                &existing,
+                core::time::Duration::ZERO,
+                convert_to,
+                hit_pos,
+                reaction.radius,
+            );
+        }
+
+        // ② 施加状态：范围内所有单位（含目标）。
+        if let Some(effect) = &reaction.apply_effect {
+            let radius = i32::from(reaction.radius);
+            for (entity, unit_footprint) in &footprints {
+                let pos = unit_footprint.origin;
+                if (pos.x - hit_pos.x).abs() <= radius && (pos.y - hit_pos.y).abs() <= radius {
+                    effects.write(Effect::ApplyStatus(StatusApply {
+                        target: entity,
+                        power: Milli::from_int(500),
+                        kind: PowerKind::Spell,
+                        effect: effect.clone(),
+                        stacks: reaction.stacks.max(1),
+                    }));
+                }
+            }
+        }
+    }
+}
+
+/// 地表是否在给定格（测试/上层查询用）。
+pub fn surface_at<'a>(
+    surfaces: impl Iterator<Item = &'a Surface>,
+    pos: TilePos,
+) -> Option<&'a Surface> {
+    surfaces.into_iter().find(|surface| surface.pos == pos)
+}

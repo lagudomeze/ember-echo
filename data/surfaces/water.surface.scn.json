@@ -1,0 +1,19 @@
+{
+  "meta": { "id": "water", "name": "水洼" },
+  "scenes": [
+    { "color": "#2f6f8f" },
+    { "element": "water" },
+    { "duration": 10.0 },
+    {
+      "reactions": [
+        {
+          "on_element": "shock",
+          "convert_to": "charged",
+          "apply_effect": "wet",
+          "stacks": 1,
+          "radius": 1
+        }
+      ]
+    }
+  ]
+}

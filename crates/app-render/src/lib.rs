@@ -80,6 +80,7 @@ const DEFAULT_ARENA_TILES: (u32, u32) = (24, 16);
 pub mod cast_fx;
 pub mod danger;
 pub mod feedback;
+pub mod surface_fx;
 pub mod targeting;
 pub mod windup;
 
@@ -89,7 +90,7 @@ pub struct RenderPlugin;
 impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(ClearColor(Color::srgb(0.035, 0.075, 0.045)))
-            .add_plugins(feedback::FeedbackPlugin)
+            .add_plugins((feedback::FeedbackPlugin, surface_fx::SurfaceFxPlugin))
             .init_resource::<VisualAssets>()
             .init_resource::<app_core::Selection>()
             .init_resource::<TerrainState>()

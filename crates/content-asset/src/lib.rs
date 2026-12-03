@@ -85,6 +85,12 @@ asset_path_helper!(
     "scene.scn.json"
 );
 asset_path_helper!(
+    /// `surfaces/{id}.surface.scn.json`（地表：水洼/火焰/带电地表…）
+    surface_path,
+    "surfaces",
+    "surface.scn.json"
+);
+asset_path_helper!(
     /// `variants/{id}.variant.scn.json`
     variant_path,
     "variants",
