@@ -26,11 +26,12 @@ use voxel::query::VoxelWorld;
 
 use crate::ai::next_path_step;
 use crate::gameplay::{
-    AppSet, ArenaBounds, Dead, MoveRequest, PlayerCastIntent, PlayerReactIntent, SelectNearest,
-    direction_toward,
+    AppSet, ArenaBounds, Dead, MoveRequest, PlayerCastIntent, PlayerReactIntent,
+    RewardChoiceRequest, SelectNearest, direction_toward,
 };
 use crate::scene::{ArenaAssets, Enemy, SceneReady};
 use crate::{ArenaState, CombatLog, Player};
+use app_core::RewardOffer;
 
 /// 场景加载超时（帧）。数据正常时 2-3 帧就绪；超时说明资产/loader 出问题。
 pub const SCENE_READY_TIMEOUT_FRAMES: u32 = 240;
@@ -114,8 +115,20 @@ pub fn run(frames: u32, stg: bool, map_id: &str) {
     app.finish();
     app.cleanup();
 
+    let mut reward_picks = 0usize;
     for _ in 0..frames {
         app.update();
+        // 清波奖励：无头脚本替玩家做选择（奇偶轮换 heal/upgrade），避免卡在选奖励。
+        let reward_active = app
+            .world()
+            .get_resource::<RewardOffer>()
+            .is_some_and(RewardOffer::is_active);
+        if reward_active {
+            let option = reward_picks % 2;
+            reward_picks += 1;
+            app.world_mut()
+                .write_message(RewardChoiceRequest { option });
+        }
     }
 
     let report = build_report(&mut app, frames);

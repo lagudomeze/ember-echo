@@ -32,7 +32,7 @@ use voxel::loader::VoxelAsset;
 use voxel::query::VoxelWorld;
 use voxel::systems::{VoxelSource, install_loaded_voxels};
 
-use crate::gameplay::{AppSet, ArenaBounds};
+use crate::gameplay::{AppSet, ArenaBounds, RewardChoiceRequest};
 use app_core::display::{display_name, display_talent};
 use app_core::{ArenaState, CombatLog, MapChoice, Player};
 use app_visuals::{RenderUnit, UnitLook};
@@ -85,6 +85,8 @@ pub struct WaveTracker {
     pub spawned_waves: usize,
     /// 当前波开始时刻（秒）。
     pub wave_started_at: Option<f32>,
+    /// 已发过奖励的波数（防止同一波重复弹奖励）。
+    pub rewarded_wave: usize,
 }
 
 /// 敌人标记（app 本地；不代表游戏权威状态，只给清理/统计用）。
@@ -103,6 +105,7 @@ impl Plugin for ArenaPlugin {
             .init_resource::<ArenaAssets>()
             .init_resource::<SceneReady>()
             .init_resource::<WaveTracker>()
+            .init_resource::<app_core::RewardOffer>()
             .init_resource::<ArenaState>()
             .init_resource::<CombatLog>()
             .add_systems(
@@ -110,6 +113,7 @@ impl Plugin for ArenaPlugin {
                 (
                     install_scenario,
                     spawn_arena.after(install_loaded_voxels),
+                    resolve_reward_choice,
                     wave_progress,
                     check_scene_ready,
                 )
@@ -422,6 +426,72 @@ fn scenario_display_name(scenario: &ScenarioAsset) -> String {
 }
 
 /// 波次推进：当前波清空（或超时）→ 下一波；最后一波清空 → CLEAR。
+/// 结算玩家选择的清波奖励：回血或给指定技能 +1 级，然后清空奖励（下一帧恢复刷波）。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "奖励结算要同时改生命/写升级消息/写日志，显式展开便于核对结算路径"
+)]
+fn resolve_reward_choice(
+    mut choices: MessageReader<RewardChoiceRequest>,
+    mut reward: ResMut<app_core::RewardOffer>,
+    players: Query<(Entity, &TalentList), With<Player>>,
+    mut healths: ParamSet<(
+        Query<PoolView<Health>, With<Player>>,
+        Query<&mut Current<Health>, With<Player>>,
+    )>,
+    talents: Query<TalentParts>,
+    levels: Query<&TalentLevel>,
+    mut level_ups: MessageWriter<TalentLevelUp>,
+    mut log: ResMut<CombatLog>,
+) {
+    let Some(request) = choices.read().last() else {
+        return;
+    };
+    if !reward.is_active() {
+        return;
+    }
+    let Some(option) = reward.options.get(request.option).copied() else {
+        return;
+    };
+    match option {
+        app_core::RewardOption::Heal { amount } => {
+            let max_hp = healths.p0().single().ok().map(|view| view.max());
+            if let Ok(mut current) = healths.p1().single_mut() {
+                let healed = match max_hp {
+                    Some(max_hp) => {
+                        (current.current() + value::Milli::from_int(amount)).min(max_hp)
+                    }
+                    None => current.current() + value::Milli::from_int(amount),
+                };
+                *current.mut_current() = healed;
+                log.push(
+                    app_core::LogKind::System,
+                    format!("REWARD: healed {amount} HP"),
+                );
+            }
+        }
+        app_core::RewardOption::UpgradeTalent { talent } => {
+            let Ok((actor, _)) = players.single() else {
+                return;
+            };
+            let level = levels.get(talent).map_or(1, |level| level.0);
+            let name = talents.get(talent).map_or_else(
+                |_| "skill".to_string(),
+                |parts| display_talent(parts.name(), parts.id()),
+            );
+            level_ups.write(TalentLevelUp {
+                actor,
+                talent,
+                levels: 1,
+            });
+            log.push(
+                app_core::LogKind::System,
+                format!("REWARD: {name} Lv{}", level.saturating_add(1)),
+            );
+        }
+    }
+    reward.clear();
+}
 #[expect(
     clippy::too_many_arguments,
     reason = "波次推进 + 波次奖励在一个系统里完成，避免两个系统对同一状态做跨帧协调"
@@ -435,11 +505,8 @@ fn wave_progress(
     time: Res<Time>,
     talents: Query<TalentParts>,
     levels: Query<&TalentLevel>,
-    mut players: ParamSet<(
-        Query<PoolView<Health>, With<Player>>,
-        Query<(Entity, &TalentList, &mut Current<Health>), With<Player>>,
-    )>,
-    mut level_ups: MessageWriter<TalentLevelUp>,
+    players: Query<(Entity, &TalentList), With<Player>>,
+    mut reward: ResMut<app_core::RewardOffer>,
     mut log: ResMut<CombatLog>,
 ) {
     if !assets.player_spawned || state.failed || state.cleared {
@@ -460,17 +527,16 @@ fn wave_progress(
         return;
     }
 
+    // 正在选奖励：先不刷下一波（resolve_reward_choice 结算后清空）。
+    if reward.is_active() {
+        return;
+    }
+
     if tracker.spawned_waves < scenario.wave_count() {
-        // 清完一波的奖励：回复 15 HP + 一个技能 +1 级（从波次偏移轮转，确定性）。
-        // 只在这一波真正清空后发（spawned_waves >= 1），首波入场不奖励。
-        if tracker.spawned_waves >= 1 {
-            let max_hp = players.p0().single().ok().map(|view| view.max());
-            let mut upgraded: Option<(String, u8)> = None;
-            if let Ok((entity, list, mut current)) = players.p1().single_mut() {
-                if let Some(max_hp) = max_hp {
-                    let healed = (current.current() + value::Milli::from_int(15)).min(max_hp);
-                    *current.mut_current() = healed;
-                }
+        // 清完一波：弹出二选一奖励（回血 / 指定技能升级），玩家按键后再刷下一波。
+        if tracker.spawned_waves >= 1 && tracker.rewarded_wave < tracker.spawned_waves {
+            let mut upgrade = None;
+            if let Ok((_, list)) = players.single() {
                 let count = list.collection().len();
                 for offset in 0..count {
                     let index = (tracker.spawned_waves + offset) % count;
@@ -482,24 +548,24 @@ fn wave_progress(
                         continue;
                     };
                     if level < parts.max_level() {
-                        let name = display_talent(parts.name(), parts.id());
-                        level_ups.write(TalentLevelUp {
-                            actor: entity,
-                            talent: instance,
-                            levels: 1,
-                        });
-                        upgraded = Some((name, level + 1));
+                        upgrade = Some(instance);
                         break;
                     }
                 }
             }
-            let line = upgraded.map_or_else(
-                || "REWARD: +15 HP".to_string(),
-                |(name, level)| format!("REWARD: {name} Lv{level}, +15 HP"),
+            let mut options = vec![app_core::RewardOption::Heal { amount: 20 }];
+            if let Some(talent) = upgrade {
+                options.push(app_core::RewardOption::UpgradeTalent { talent });
+            }
+            reward.options = options;
+            reward.cleared_wave = tracker.spawned_waves as u32;
+            tracker.rewarded_wave = tracker.spawned_waves;
+            log.push(
+                app_core::LogKind::System,
+                "WAVE CLEAR — choose reward: [1] HEAL +20, [2] UPGRADE".to_string(),
             );
-            log.push(app_core::LogKind::System, line);
-        }
-        // 还有下一波：生成并推进计数。
+            return;
+        } // 还有下一波：生成并推进计数。
         let next = tracker.spawned_waves;
         spawn_wave(&mut commands, &assets, next);
         tracker.spawned_waves += 1;
@@ -596,6 +662,7 @@ mod tests {
 
     use super::*;
     use crate::gameplay::Dead;
+    use app_core::RewardOffer;
 
     fn test_app() -> App {
         let mut app = App::new();
@@ -669,6 +736,12 @@ mod tests {
         assert_eq!(wave1.len(), 2, "第 1 波应生成 2 只狼");
         wait_until_alive(&mut app, &wave1);
         zero_health(&mut app, &wave1);
+        // 清波会先弹出奖励：替玩家选回血，再等下一波。
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<RewardOffer>().is_active()
+        });
+        app.world_mut()
+            .write_message(RewardChoiceRequest { option: 0 });
 
         drive_until(&mut app, Duration::from_secs(5), |app| {
             app.world().resource::<ArenaState>().wave == 2
@@ -784,7 +857,7 @@ mod tests {
     }
 
     #[test]
-    fn clearing_a_wave_grants_reward_level_up_and_heal() {
+    fn clearing_a_wave_offers_choice_then_upgrades_selected_talent() {
         let mut app = test_app();
         drive_until(&mut app, Duration::from_secs(10), |app| {
             app.world().resource::<SceneReady>().ready
@@ -797,14 +870,6 @@ mod tests {
             let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
             query.iter(app.world()).next().expect("玩家应已生成")
         };
-        // 玩家血量压到 20 点，确保奖励的 +15 可见（不触顶）。
-        {
-            let mut health = app
-                .world_mut()
-                .get_mut::<Current<Health>>(player)
-                .expect("玩家 Health");
-            *health.mut_current() = Milli::from_int(20);
-        }
         let levels_of = |app: &App| -> u32 {
             let list = app.world().get::<TalentList>(player).expect("TalentList");
             list.collection()
@@ -819,29 +884,34 @@ mod tests {
         let levels_before = levels_of(&app);
 
         zero_health(&mut app, &wave1);
+        // 清波后先弹奖励，不立刻刷下一波。
         drive_until(&mut app, Duration::from_secs(5), |app| {
-            app.world().resource::<ArenaState>().wave == 2
+            app.world().resource::<RewardOffer>().is_active()
         });
-        // 奖励消息要等下一帧的 `talent_level_up_system` 消费。
+        assert_eq!(app.world().resource::<ArenaState>().wave, 1);
+        let options = app.world().resource::<RewardOffer>().options.clone();
+        assert!(options.len() >= 2, "应有回血 + 升级两个选项");
+        assert!(matches!(options[0], app_core::RewardOption::Heal { .. }));
+        assert!(matches!(
+            options[1],
+            app_core::RewardOption::UpgradeTalent { .. }
+        ));
+
+        // 选升级（第 2 项）。
+        app.world_mut()
+            .write_message(RewardChoiceRequest { option: 1 });
         for _ in 0..5 {
             app.update();
         }
-
-        // 1) 某个技能升 1 级；2) 回血；3) 战斗日志出现 REWARD。
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<ArenaState>().wave == 2
+        });
         assert_eq!(
             levels_of(&app),
             levels_before + 1,
-            "清波应给一个技能升 1 级"
+            "选升级应让一个技能 +1 级"
         );
-        let health = app
-            .world()
-            .get::<Current<Health>>(player)
-            .expect("玩家 Health");
-        assert!(
-            health.current() > Milli::from_int(20),
-            "清波应回复生命（当前 {}）",
-            health.current()
-        );
+        assert_eq!(enemy_entities(&mut app).len(), 2, "选完奖励后应刷第 2 波");
         let log_text = app
             .world()
             .resource::<CombatLog>()
@@ -851,5 +921,44 @@ mod tests {
             .collect::<Vec<_>>()
             .join(" | ");
         assert!(log_text.contains("REWARD:"), "日志应包含奖励行：{log_text}");
+    }
+
+    #[test]
+    fn choosing_heal_reward_restores_health() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let wave1 = enemy_entities(&mut app);
+        wait_until_alive(&mut app, &wave1);
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家应已生成")
+        };
+        {
+            let mut health = app
+                .world_mut()
+                .get_mut::<Current<Health>>(player)
+                .expect("玩家 Health");
+            *health.mut_current() = Milli::from_int(20);
+        }
+        zero_health(&mut app, &wave1);
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<RewardOffer>().is_active()
+        });
+        app.world_mut()
+            .write_message(RewardChoiceRequest { option: 0 });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            !app.world().resource::<RewardOffer>().is_active()
+        });
+        let health = app
+            .world()
+            .get::<Current<Health>>(player)
+            .expect("玩家 Health");
+        assert!(
+            health.current() > Milli::from_int(20),
+            "选回血应恢复生命（当前 {}）",
+            health.current()
+        );
     }
 }

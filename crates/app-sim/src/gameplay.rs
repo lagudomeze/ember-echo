@@ -66,6 +66,12 @@ pub struct PlayerCastIntent {
     pub at: Option<TilePos>,
 }
 
+/// 玩家在清波奖励里选了第 `option` 项（`app-sim` 结算）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct RewardChoiceRequest {
+    pub option: usize,
+}
+
 /// 玩家在反应窗口内提交了选择（本文件据此解除暂停）。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct PlayerReactIntent {
@@ -125,6 +131,7 @@ impl Plugin for GameplayPlugin {
             .add_message::<PlayerReactIntent>()
             .add_message::<SelectNearest>()
             .add_message::<TogglePause>()
+            .add_message::<RewardChoiceRequest>()
             .configure_sets(Update, (AppSet::Input, AppSet::Pause).chain())
             .configure_sets(
                 FixedUpdate,

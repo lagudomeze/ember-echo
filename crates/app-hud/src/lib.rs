@@ -50,7 +50,7 @@ use talent::TalentParts;
 use value::Milli;
 
 use app_core::tile_to_world;
-use app_core::{ArenaState, CombatLog, LogKind, Player};
+use app_core::{ArenaState, CombatLog, LogKind, Player, RewardOffer, RewardOption};
 use app_visuals::VisualAssets;
 
 /// HUD 插件（窗口版 App 才挂；headless 不加载 UI）。
@@ -89,7 +89,8 @@ impl Plugin for HudPlugin {
                 ),
             )
             .add_systems(Update, update_skill_reaction_highlight)
-            .add_systems(Update, update_onboarding);
+            .add_systems(Update, update_onboarding)
+            .add_systems(Update, update_reward_panel);
     }
 }
 
@@ -179,6 +180,14 @@ struct HudOnboardingRoot;
 /// 引导文本（淡出用）。
 #[derive(Component)]
 struct HudOnboardingText;
+
+/// 清波奖励面板（默认隐藏）。
+#[derive(Component)]
+struct HudRewardRoot;
+
+/// 奖励面板里的一行选项（0/1 对应选项下标）。
+#[derive(Component, Debug, Clone, Copy)]
+struct HudRewardLine(usize);
 
 /// 技能格命中区（鼠标悬停显示说明）。
 #[derive(Component, Debug, Clone, Copy)]
@@ -323,6 +332,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_skill_bar(root);
             spawn_skill_tooltip(root);
             spawn_onboarding(root);
+            spawn_reward_panel(root);
             spawn_cast_bar(root);
             spawn_reaction_prompt(root);
             spawn_combat_log(root);
@@ -719,6 +729,99 @@ fn update_onboarding(
     }
     for mut color in &mut texts {
         color.0 = color.0.with_alpha(alpha * 0.95);
+    }
+}
+/// 奖励选项文案：回血（纯函数）。
+pub fn reward_heal_line(amount: i32) -> String {
+    format!("1  HEAL +{amount} HP")
+}
+
+/// 奖励选项文案：升级（纯函数）。
+pub fn reward_upgrade_line(index: usize, name: &str, next_level: u8) -> String {
+    format!("{}  UPGRADE  {name} Lv{next_level}", index + 1)
+}
+
+/// 屏幕中央偏下：清波奖励二选一面板（默认隐藏）。
+fn spawn_reward_panel(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(34.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            display: Display::None,
+            ..default()
+        },
+        HudRewardRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(3.0),
+                padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)),
+                border: UiRect::all(Val::Px(2.0)),
+                ..default()
+            },
+            BackgroundColor(HUD_PANEL),
+            BorderColor::all(GOLD),
+        ))
+        .with_children(|panel| {
+            panel.spawn(label(17.0, GOLD, "WAVE CLEAR — CHOOSE REWARD"));
+            panel.spawn((label(15.0, WHITE, ""), HudRewardLine(0)));
+            panel.spawn((label(15.0, WHITE, ""), HudRewardLine(1)));
+        });
+    });
+}
+
+/// 奖励面板刷新：显示/隐藏 + 两项文案（升级项要解析技能名与下一级）。
+fn update_reward_panel(
+    reward: Option<Res<RewardOffer>>,
+    talents: Query<TalentParts>,
+    levels: Query<&TalentLevel>,
+    mut roots: Query<&mut Node, With<HudRewardRoot>>,
+    mut lines: Query<(&HudRewardLine, &mut Text, &mut TextColor)>,
+) {
+    let active = reward.as_deref().is_some_and(RewardOffer::is_active);
+    for mut root in &mut roots {
+        let display = if active { Display::Flex } else { Display::None };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    let mut texts: [String; 2] = [String::new(), String::new()];
+    for (index, option) in reward
+        .as_deref()
+        .map(|reward| reward.options.as_slice())
+        .unwrap_or_default()
+        .iter()
+        .take(2)
+        .enumerate()
+    {
+        match option {
+            RewardOption::Heal { amount } => texts[index] = reward_heal_line(*amount),
+            RewardOption::UpgradeTalent { talent } => {
+                let name = talents.get(*talent).map_or_else(
+                    |_| "skill".to_string(),
+                    |parts| safe_label(parts.name(), parts.id()),
+                );
+                let level = levels.get(*talent).map_or(1, |level| level.0);
+                texts[index] = reward_upgrade_line(index, &name, level.saturating_add(1));
+            }
+        }
+    }
+    for (line, mut text, mut color) in &mut lines {
+        let content = texts.get(line.0).cloned().unwrap_or_default();
+        if content.is_empty() {
+            set_text(&mut text, "—");
+        } else {
+            set_text(&mut text, &content);
+        }
+        let tint = if line.0 == 0 { GREEN } else { GOLD };
+        if color.0 != tint {
+            color.0 = tint;
+        }
     }
 }
 /// 顶部中央：波次指示。
@@ -2784,5 +2887,14 @@ mod tests {
         assert_eq!(skill_key_label(10), "Q");
         assert_eq!(skill_key_label(11), "E");
         assert_eq!(skill_key_label(12), "-");
+    }
+
+    #[test]
+    fn reward_lines_are_clear() {
+        assert_eq!(reward_heal_line(20), "1  HEAL +20 HP");
+        assert_eq!(
+            reward_upgrade_line(1, "Fireball", 3),
+            "2  UPGRADE  Fireball Lv3"
+        );
     }
 }
