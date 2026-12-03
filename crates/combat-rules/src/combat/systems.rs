@@ -1503,7 +1503,14 @@ pub fn build_schedule() -> Schedule {
     schedule.add_systems(cast_tick_system.in_set(ContentSet::CastTick));
     schedule.add_systems(talent_effect_system.in_set(ContentSet::TalentEffect));
     schedule.add_systems(projectile_system.in_set(ContentSet::Projectile));
-    schedule.add_systems(crate::skill::settle_effects.in_set(ContentSet::Settle));
+    schedule.add_systems(
+        (
+            crate::skill::settle_effects,
+            crate::combat::surface::surface_hazard_system,
+        )
+            .chain()
+            .in_set(ContentSet::Settle),
+    );
     schedule.add_systems(
         (
             apply_effects_system,

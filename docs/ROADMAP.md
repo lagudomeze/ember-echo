@@ -312,6 +312,9 @@
 - [x] **奖励四选一 + 永久成长**：新增 `GROWTH` 选项（力量 +2 / 护甲 +1，本局永久），
       新效果资产 `might`（effects 11 → 12）；HUD 四行面板、数字键 1/2/3/4；
       构筑感从"临时 empowered"扩展到"永久成长"
+- [x] **危险地表（周期伤害）**：Surface 新增 `hazard`（伤害/类型/间隔/附带状态）；
+      新 `fire` 地表（4 伤 + 燃烧/秒、5s），焚城落地留火场；
+      站在火上的单位按 1s 节拍掉血，场内橙色余烬粒子；测试覆盖只烫本格/环境伤害口径
 - [ ] 后续：命中音效、D1-D32 其余功能面
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
@@ -411,6 +414,7 @@
 | 2026-12-03 | **结算高光**：九命/完美时机次数进结算统计；416 tests 全绿 |
 | 2026-12-03 | **暂停覆盖层**：PAUSED 遮罩 + 操作提示 + UserPaused 镜像；417 tests 全绿 |
 | 2026-12-03 | **奖励四选一**：回血/升级/赋能/永久成长；418 tests 全绿 |
+| 2026-12-03 | **危险地表**：fire 地表周期伤害 + 焚城留火场；419 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

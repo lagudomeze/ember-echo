@@ -182,7 +182,12 @@ impl Plugin for ContentPlugin {
                 cast_tick_system.in_set(ContentSet::CastTick),
                 talent_effect_system.in_set(ContentSet::TalentEffect),
                 projectile_system.in_set(ContentSet::Projectile),
-                combat_rules::skill::settle_effects.in_set(ContentSet::Settle),
+                (
+                    combat_rules::skill::settle_effects,
+                    combat_rules::combat::surface::surface_hazard_system,
+                )
+                    .chain()
+                    .in_set(ContentSet::Settle),
                 (
                     apply_effects_system,
                     expire_deadlines,

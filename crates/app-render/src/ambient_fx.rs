@@ -114,16 +114,18 @@ fn tick_ambient_fx(
         let Some(asset) = surface_assets.get(&surface.asset) else {
             continue;
         };
-        if asset.element != "charged" {
-            continue;
-        }
+        let (kind, color) = match asset.element.as_str() {
+            "charged" => (AmbientKind::Arc, Color::srgba(0.55, 0.90, 1.0, 0.9)),
+            "fire" => (AmbientKind::Ember, Color::srgba(1.0, 0.55, 0.20, 0.9)),
+            _ => continue,
+        };
         let world = tile_to_world(surface.pos);
         spawn_ambient(
             &mut commands,
-            AmbientKind::Arc,
+            kind,
             world + Vec2::new(0.0, TILE * 0.2),
-            ambient_velocity(AmbientKind::Arc, tick, index),
-            Color::srgba(0.55, 0.90, 1.0, 0.9),
+            ambient_velocity(kind, tick, index),
+            color,
         );
         budget -= 1;
         index += 1;

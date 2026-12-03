@@ -20,6 +20,7 @@ use bevy::asset::{Asset, AssetLoader, AssetPath, Handle, LoadContext};
 use bevy::reflect::TypePath;
 use serde::Deserialize;
 
+use crate::loaders::damage_loader::DamageTypeAsset;
 use crate::loaders::effect_loader::EffectAsset;
 
 /// 一条元素反应：被某元素（伤害类型 id）命中时发生什么。
@@ -37,6 +38,20 @@ pub struct SurfaceReaction {
     pub radius: u8,
 }
 
+/// 站在地表上的周期伤害（火焰/带电地表会烫/电到站在上面的单位）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct SurfaceHazard {
+    /// 每次 tick 的伤害（环境伤害：不吃命中/掩体）。
+    pub damage: i32,
+    /// 伤害类型（决定元素配色/抗性）。
+    pub damage_type: Handle<DamageTypeAsset>,
+    /// tick 间隔（秒）。
+    pub interval: f32,
+    /// 每次 tick 额外施加的状态（可选）。
+    pub apply_effect: Option<Handle<EffectAsset>>,
+    pub stacks: u8,
+}
+
 /// 地表资产。
 #[derive(Asset, TypePath, Debug, Clone)]
 pub struct SurfaceAsset {
@@ -52,6 +67,8 @@ pub struct SurfaceAsset {
     pub duration: f32,
     /// 元素反应表。
     pub reactions: Vec<SurfaceReaction>,
+    /// 周期伤害（`None` = 无害地表，如纯水洼）。
+    pub hazard: Option<SurfaceHazard>,
 }
 
 impl SurfaceAsset {
@@ -74,6 +91,20 @@ struct SurfaceFile {
     element: String,
     duration: f32,
     reactions: Vec<RawReaction>,
+    hazard: Option<RawHazard>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct RawHazard {
+    /// 每次 tick 伤害。
+    damage: i32,
+    /// 伤害类型 id（必须存在）。
+    damage_type: Option<String>,
+    /// tick 间隔（秒）。
+    interval: f32,
+    apply_effect: Option<String>,
+    stacks: u8,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -116,6 +147,39 @@ impl SurfaceFile {
                 })
             })
             .collect::<io::Result<Vec<_>>>()?;
+        let hazard =
+            self.hazard
+                .map(|hazard| {
+                    let Some(damage_type) = hazard.damage_type.as_deref() else {
+                        return Err(invalid(format!(
+                            "surface {}: hazard 必须指定 damage_type",
+                            meta.id
+                        )));
+                    };
+                    if hazard.interval <= 0.0 {
+                        return Err(invalid(format!(
+                            "surface {}: hazard.interval 必须 > 0",
+                            meta.id
+                        )));
+                    }
+                    if hazard.damage < 0 {
+                        return Err(invalid(format!(
+                            "surface {}: hazard.damage 不能为负",
+                            meta.id
+                        )));
+                    }
+                    Ok(SurfaceHazard {
+                        damage: hazard.damage,
+                        damage_type: load_context
+                            .load::<DamageTypeAsset>(content_asset::damage_path(damage_type)),
+                        interval: hazard.interval,
+                        apply_effect: hazard.apply_effect.as_deref().map(|id| {
+                            load_context.load::<EffectAsset>(content_asset::effect_path(id))
+                        }),
+                        stacks: hazard.stacks.max(1),
+                    })
+                })
+                .transpose()?;
         Ok(SurfaceAsset {
             id: meta.id,
             name: meta.name,
@@ -123,6 +187,7 @@ impl SurfaceFile {
             element: self.element,
             duration: self.duration,
             reactions,
+            hazard,
         })
     }
 }
