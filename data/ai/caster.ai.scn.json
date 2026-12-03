@@ -1,0 +1,19 @@
+{
+  "meta": { "id": "caster", "name": "施法后排" },
+  "scenes": [
+    {
+      "behavior": {
+        "aggression": 0.5,
+        "preferred_range": 7,
+        "flee_hp_pct": 0.2,
+        "reaction_chance": 0.25
+      }
+    },
+    {
+      "skills": [
+        { "talent": "fireball", "priority": 10, "range": 8 },
+        { "talent": "scorch", "priority": 6, "range": 7 }
+      ]
+    }
+  ]
+}

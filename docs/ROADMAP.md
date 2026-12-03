@@ -344,6 +344,10 @@
 - [x] **Boss 三阶段机制**：Boss 血量 ≤66% → 怒吼（rally）+ 召唤 2 名精英弓手；
       ≤33% → 狂暴（empower）；HUD Boss 血条按阶段变色（红/橙/紫）；
       测试覆盖"削到 60% 触发二阶段并出现援军、削到 25% 触发三阶段"
+- [x] **施法型敌人 + 幕数缩放**：新 NPC `ember_acolyte`（余烬侍僧，火球/灼烧，
+      新 AI 档案 `caster`）进入第 4/5 波；第 3/4/5 幕新生成敌人附带 
+      empower 1/2/3 层（攻防递增，纯函数 `act_enemy_power_stacks`）；
+      headless 岛图实测到达第 4 波并出现 `Ember Acolyte starts casting [scorch]`
 - [ ] 后续：正式美术音频素材 / 平衡与本地化（M4/M5 范围）
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
@@ -452,6 +456,7 @@
 | 2026-12-03 | **meta 进度**：跨局档案/解锁起始加成/HUD 展示 + 幕间金币；429 tests 全绿 |
 | 2026-12-03 | **meta 商店**：余烬货币 + 幕间永久升级购买；430 tests 全绿 |
 | 2026-12-03 | **Boss 三阶段**：召唤援军/狂暴 + 血条阶段配色；431 tests 全绿 |
+| 2026-12-03 | **施法敌人 + 幕缩放**：余烬侍僧（火球/灼烧）+ AI 档案 + 幕数 empower；431 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

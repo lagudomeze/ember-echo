@@ -41,7 +41,7 @@
           "log": "Wave 4: elite archers take the high ground",
           "enemies": [
             { "npc": "goblin_archer_elite", "at": [13, 12] },
-            { "npc": "goblin_archer", "at": [7, 9] },
+            { "npc": "ember_acolyte", "at": [7, 9] },
             { "npc": "shield_guard_elite", "at": [11, 10] }
           ]
         },
@@ -51,7 +51,7 @@
             { "npc": "shield_guard_elite", "at": [8, 10] },
             { "npc": "goblin_archer_elite", "at": [12, 10] },
             { "npc": "wolf_elite", "at": [10, 11] },
-            { "npc": "wolf", "at": [11, 13] }
+            { "npc": "ember_acolyte", "at": [11, 13] }
           ]
         },
         {

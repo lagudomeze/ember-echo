@@ -183,7 +183,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     assert_eq!(talent_ids.len(), 25, "talents 数量");
     assert_eq!(effect_ids.len(), 13, "effects 数量");
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
-    assert_eq!(ai_ids.len(), 4, "ai 数量");
+    assert_eq!(ai_ids.len(), 5, "ai 数量");
     assert!(object_ids.len() >= 18, "objects 数量");
 
     let talents: Vec<Handle<ScenePatch>> = talent_ids
