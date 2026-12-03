@@ -346,6 +346,45 @@ pub struct TalentReact(pub ReactSpec);
 #[derive(Component, Debug, Clone, PartialEq, Default)]
 pub struct TalentVariants(pub Vec<Handle<VariantAsset>>);
 
+/// 技能执行树（Effect 组合器，S4）。
+///
+/// 没有 `TalentExecution` = 走旧路径（`TalentDamage` + `TalentApplies`），保证已迁数据不变。
+/// **解释器**在 `combat_rules::skill::execution`：本 crate 只定义 schema，不解释行为。
+#[derive(Component, Debug, Clone, PartialEq)]
+pub struct TalentExecution(pub ExecutionNode);
+
+/// 执行树节点：瞬时效应的组合（无跨帧状态，跨帧是 Process 的职责）。
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExecutionNode {
+    /// 按顺序结算（有副作用时顺序重要）。
+    Sequence(Vec<ExecutionNode>),
+    /// 同时结算（对瞬时 Effect 等价于 Sequence，保留语义给未来顺序无关优化）。
+    Parallel(Vec<ExecutionNode>),
+    /// 条件分支：`then` 或 `otherwise`。
+    Conditional {
+        condition: ExecutionCondition,
+        then_node: Box<ExecutionNode>,
+        otherwise: Option<Box<ExecutionNode>>,
+    },
+    /// 重复（至少 1 次；上限由解释器夹住，防数据刷爆）。
+    Repeat { times: u8, node: Box<ExecutionNode> },
+    /// 本天赋的伤害（沿用 `TalentDamage`/等级曲线/变体倍率/形状衰减）。
+    Damage,
+    /// 施加状态效果。
+    ApplyStatus {
+        effect: Handle<EffectAsset>,
+        stacks: u8,
+    },
+}
+
+/// 执行树条件（只读目标/自己的快照，不查询 ECS）。
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExecutionCondition {
+    /// 目标生命百分比低于阈值（0.0..=1.0）。
+    TargetHpBelowPercent(f32),
+    /// 自己生命百分比低于阈值。
+    SelfHpBelowPercent(f32),
+}
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RequiresChain(pub u32);
 
@@ -373,6 +412,7 @@ pub struct TalentParts {
     pub levels: Option<&'static TalentLevelsComp>,
     pub react: Option<&'static TalentReact>,
     pub variants: Option<&'static TalentVariants>,
+    pub execution: Option<&'static TalentExecution>,
     pub chain: Option<&'static RequiresChain>,
 }
 
@@ -506,6 +546,11 @@ impl TalentPartsItem<'_, '_> {
     pub fn requires_chain(&self) -> Option<u32> {
         self.chain.map(|chain| chain.0)
     }
+
+    /// 执行树（有则解释器接管伤害/施加；没有走旧路径）。
+    pub fn execution(&self) -> Option<&ExecutionNode> {
+        self.execution.map(|execution| &execution.0)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -528,6 +573,7 @@ enum TalentComp {
     React(ReactSpec),
     Variants(Vec<String>),
     RequiresChain(u32),
+    Execution(ExecutionProps),
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -565,6 +611,118 @@ struct RawEffectApply {
 
 fn one_stack() -> u8 {
     1
+}
+/// 执行树 JSON 形态（句柄先读 id 字符串，resolve 时换成资产句柄）。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum ExecutionProps {
+    Sequence {
+        nodes: Vec<ExecutionProps>,
+    },
+    Parallel {
+        nodes: Vec<ExecutionProps>,
+    },
+    Conditional {
+        when: ConditionProps,
+        then_node: Box<ExecutionProps>,
+        #[serde(default)]
+        otherwise: Option<Box<ExecutionProps>>,
+    },
+    Repeat {
+        times: u8,
+        node: Box<ExecutionProps>,
+    },
+    Damage,
+    Apply {
+        effect: String,
+        #[serde(default = "one_stack")]
+        stacks: u8,
+    },
+}
+
+/// 执行树条件的 JSON 形态。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum ConditionProps {
+    TargetHpBelow { percent: f32 },
+    SelfHpBelow { percent: f32 },
+}
+
+impl ConditionProps {
+    fn resolve(self) -> ExecutionCondition {
+        match self {
+            ConditionProps::TargetHpBelow { percent } => {
+                ExecutionCondition::TargetHpBelowPercent(percent)
+            }
+            ConditionProps::SelfHpBelow { percent } => {
+                ExecutionCondition::SelfHpBelowPercent(percent)
+            }
+        }
+    }
+}
+
+impl ExecutionProps {
+    /// 解析句柄（effect id → `Handle<EffectAsset>`）。
+    fn resolve(self, context: &mut ResolveContext<'_>) -> ExecutionNode {
+        match self {
+            ExecutionProps::Sequence { nodes } => ExecutionNode::Sequence(
+                nodes
+                    .into_iter()
+                    .map(|node| node.resolve(context))
+                    .collect(),
+            ),
+            ExecutionProps::Parallel { nodes } => ExecutionNode::Parallel(
+                nodes
+                    .into_iter()
+                    .map(|node| node.resolve(context))
+                    .collect(),
+            ),
+            ExecutionProps::Conditional {
+                when,
+                then_node,
+                otherwise,
+            } => ExecutionNode::Conditional {
+                condition: when.resolve(),
+                then_node: Box::new(then_node.resolve(context)),
+                otherwise: otherwise.map(|node| Box::new(node.resolve(context))),
+            },
+            ExecutionProps::Repeat { times, node } => ExecutionNode::Repeat {
+                times,
+                node: Box::new(node.resolve(context)),
+            },
+            ExecutionProps::Damage => ExecutionNode::Damage,
+            ExecutionProps::Apply { effect, stacks } => ExecutionNode::ApplyStatus {
+                effect: context.assets.load(effect_path(&effect)),
+                stacks,
+            },
+        }
+    }
+
+    /// 注册执行树里引用到的效果资产（依赖加载）。
+    fn register_dependencies(&self, dependencies: &mut SceneDependencies) {
+        match self {
+            ExecutionProps::Sequence { nodes } | ExecutionProps::Parallel { nodes } => {
+                for node in nodes {
+                    node.register_dependencies(dependencies);
+                }
+            }
+            ExecutionProps::Conditional {
+                then_node,
+                otherwise,
+                ..
+            } => {
+                then_node.register_dependencies(dependencies);
+                if let Some(node) = otherwise {
+                    node.register_dependencies(dependencies);
+                }
+            }
+            ExecutionProps::Repeat { node, .. } => node.register_dependencies(dependencies),
+            ExecutionProps::Damage => {}
+            ExecutionProps::Apply { effect, .. } => {
+                dependencies.register::<EffectAsset>(effect_path(effect));
+            }
+        }
+    }
 }
 
 impl Scene for TalentComp {
@@ -629,6 +787,9 @@ impl Scene for TalentComp {
                 insert_component(scene, TalentVariants(variants));
             }
             TalentComp::RequiresChain(chain) => insert_component(scene, RequiresChain(chain)),
+            TalentComp::Execution(props) => {
+                insert_component(scene, TalentExecution(props.resolve(context)));
+            }
         }
         Ok(())
     }
@@ -650,9 +811,56 @@ impl Scene for TalentComp {
                     dependencies.register::<VariantAsset>(variant_path(id));
                 }
             }
+            TalentComp::Execution(props) => props.register_dependencies(dependencies),
             _ => {}
         }
     }
+}
+
+/// 执行树结构校验：条件阈值/重复次数/层数在合理范围（数据写错在加载期报错）。
+fn validate_execution(props: &ExecutionProps) -> Result<(), String> {
+    match props {
+        ExecutionProps::Sequence { nodes } | ExecutionProps::Parallel { nodes } => {
+            for node in nodes {
+                validate_execution(node)?;
+            }
+        }
+        ExecutionProps::Conditional {
+            when,
+            then_node,
+            otherwise,
+        } => {
+            let percent = match when {
+                ConditionProps::TargetHpBelow { percent }
+                | ConditionProps::SelfHpBelow { percent } => *percent,
+            };
+            if !(0.0..=1.0).contains(&percent) || !percent.is_finite() {
+                return Err(format!(
+                    "执行树条件 percent 必须在 0.0..=1.0，实际 {percent}"
+                ));
+            }
+            validate_execution(then_node)?;
+            if let Some(node) = otherwise {
+                validate_execution(node)?;
+            }
+        }
+        ExecutionProps::Repeat { times, node } => {
+            if !(1..=8).contains(times) {
+                return Err(format!("执行树 Repeat.times 必须在 1..=8，实际 {times}"));
+            }
+            validate_execution(node)?;
+        }
+        ExecutionProps::Damage => {}
+        ExecutionProps::Apply { effect, stacks } => {
+            if effect.trim().is_empty() {
+                return Err("执行树 Apply.effect 不能为空".to_string());
+            }
+            if *stacks == 0 {
+                return Err("执行树 Apply.stacks 至少为 1".to_string());
+            }
+        }
+    }
+    Ok(())
 }
 
 /// 合并后的字段组合法性检查（曲线/时长）。include 片段由它自己的 loader 校验。
@@ -666,6 +874,7 @@ fn validate(units: &[TalentComp]) -> Result<(), String> {
 
     for unit in units {
         match unit {
+            TalentComp::Execution(props) => validate_execution(props)?,
             TalentComp::Timing(group) => {
                 seconds("windup", group.windup)?;
                 seconds("active", group.active)?;

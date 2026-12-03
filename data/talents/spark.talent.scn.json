@@ -57,6 +57,20 @@
       ]
     },
     {
+      "execution": {
+        "kind": "sequence",
+        "nodes": [
+          { "kind": "damage" },
+          {
+            "kind": "conditional",
+            "when": { "kind": "target_hp_below", "percent": 0.3 },
+            "then_node": { "kind": "apply", "effect": "burning", "stacks": 2 },
+            "otherwise": { "kind": "apply", "effect": "burning", "stacks": 1 }
+          }
+        ]
+      }
+    },
+    {
       "levels": {
         "max_level": 5,
         "damage_curve": [
