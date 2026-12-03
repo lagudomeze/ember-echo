@@ -19,6 +19,7 @@ pub fn display_name(raw: &str) -> String {
         "精英哥布林弓手" => "Elite Archer",
         "盾卫" => "Shield Guard",
         "精英盾卫" => "Elite Guard",
+        "余烬领主" => "Ember Warlord",
         "训练木桩" => "Training Dummy",
         "敌人" => "Enemy",
         "火花" => "Spark",

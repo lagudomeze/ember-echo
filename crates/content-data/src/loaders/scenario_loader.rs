@@ -37,6 +37,9 @@ pub struct SpawnSpec {
     pub npc: String,
     /// 出生格 `[x, y]`。
     pub at: [i32; 2],
+    /// 是否 Boss（HUD 显示 Boss 血条；同波通常只应有一个）。
+    #[serde(default)]
+    pub boss: bool,
 }
 
 /// 一波敌人。
@@ -160,12 +163,14 @@ mod tests {
             player: SpawnSpec {
                 npc: "player_pyromancer".to_string(),
                 at: [3, 12],
+                boss: false,
             },
             waves: vec![WaveSpec {
                 log: "Wave 1".to_string(),
                 enemies: vec![SpawnSpec {
                     npc: "wolf".to_string(),
                     at: [18, 3],
+                    boss: false,
                 }],
             }],
         }

@@ -53,6 +53,14 @@
             { "npc": "wolf_elite", "at": [19, 10] },
             { "npc": "wolf", "at": [21, 6] }
           ]
+        },
+        {
+          "log": "Wave 6: the EMBER WARLORD rises",
+          "enemies": [
+            { "npc": "ember_warlord", "at": [14, 13], "boss": true },
+            { "npc": "goblin_archer_elite", "at": [16, 2] },
+            { "npc": "shield_guard_elite", "at": [22, 10] }
+          ]
         }
       ]
     }

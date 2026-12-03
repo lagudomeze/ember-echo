@@ -601,8 +601,8 @@ fn spawns_npcs_from_real_scene_configs() {
             .get::<TalentList>(player)
             .expect("player TalentList")
             .len(),
-        15,
-        "玩家技能书：…/detonate/scorch/fire_seed/conflagration/fire_wall/meteor"
+        16,
+        "玩家技能书：…/conflagration/fire_wall/meteor/execution_ember"
     );
     assert_eq!(
         final_int::<Accuracy>(app.world(), player),
@@ -896,6 +896,40 @@ fn enemy_npcs_carry_reaction_talents() {
             wired,
             "AI 档案 {} 的反应技列表与本实体技能书不匹配（技能书 {talents:?}）",
             profile.id
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Boss 波：场景数据里有 boss 标记 + ember_warlord 引用
+// ---------------------------------------------------------------------------
+
+#[test]
+fn boss_wave_is_defined_in_both_scenarios() {
+    use content_data::loaders::scenario_loader::{ScenarioAsset, scenario_path};
+
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let forest: Handle<ScenarioAsset> = server.load(scenario_path("forest_clearing"));
+    let island: Handle<ScenarioAsset> = server.load(scenario_path("island_shallow"));
+    drive(&mut app, "Boss 场景加载", |app| {
+        let assets = app.world().resource::<Assets<ScenarioAsset>>();
+        assets.get(&forest).is_some() && assets.get(&island).is_some()
+    });
+    let assets = app.world().resource::<Assets<ScenarioAsset>>();
+    for (name, handle) in [("forest_clearing", &forest), ("island_shallow", &island)] {
+        let scenario = assets.get(handle).expect("场景");
+        assert_eq!(scenario.wave_count(), 6, "{name} 应扩到 6 波");
+        let last = scenario.wave(5).expect("第 6 波");
+        let boss = last
+            .enemies
+            .iter()
+            .find(|enemy| enemy.boss)
+            .unwrap_or_else(|| panic!("{name} 第 6 波应有 Boss 标记"));
+        assert_eq!(boss.npc, "ember_warlord", "{name} Boss 应是 ember_warlord");
+        assert!(
+            last.enemies.iter().filter(|enemy| enemy.boss).count() == 1,
+            "{name} 第 6 波应只有一个 Boss"
         );
     }
 }

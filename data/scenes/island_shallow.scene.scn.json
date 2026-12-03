@@ -49,9 +49,17 @@
           "log": "Wave 5: final guard — elites hold the shore",
           "enemies": [
             { "npc": "shield_guard_elite", "at": [8, 10] },
-            { "npc": "goblin_archer", "at": [12, 10] },
+            { "npc": "goblin_archer_elite", "at": [12, 10] },
             { "npc": "wolf_elite", "at": [10, 11] },
             { "npc": "wolf", "at": [11, 13] }
+          ]
+        },
+        {
+          "log": "Wave 6: the EMBER WARLORD rises",
+          "enemies": [
+            { "npc": "ember_warlord", "at": [12, 9], "boss": true },
+            { "npc": "goblin_archer_elite", "at": [10, 10] },
+            { "npc": "shield_guard_elite", "at": [13, 12] }
           ]
         }
       ]
