@@ -133,6 +133,10 @@ pub struct BattleStats {
     pub casts: u32,
     /// 本局最高连击（由连击系统同步）。
     pub best_chain: u32,
+    /// 九命触发次数（致命伤害被豁免）。
+    pub nine_lives: u32,
+    /// 完美时机次数。
+    pub perfects: u32,
 }
 
 /// 连击状态（表现层激励；**不改变任何战斗数值**）。

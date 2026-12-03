@@ -23,7 +23,9 @@ use talent::{TalentParts, Targeting};
 use crate::flow::PauseReasons;
 use crate::move_action::{expire_move_actions, spawn_move_actions};
 use app_core::display::{display_name, display_talent};
-use app_core::{ArenaState, BattleStats, CombatLog, ComboState, Player, UnitDefeated};
+use app_core::{
+    ArenaState, BattleStats, CombatLog, ComboState, PerfectTiming, Player, UnitDefeated,
+};
 
 // ---------------------------------------------------------------------------
 // app 本地系统集（把"输入 → 移动/施法 → content 结算 → 观测"排成确定顺序）
@@ -509,15 +511,19 @@ fn track_combo(
     }
 }
 
-/// 本局战斗统计（结算面板用）：对敌伤害 / 暴击 / 施法次数 / 最高连击。
+/// 本局战斗统计（结算面板用）：伤害/暴击/施法/连击/九命/完美时机。
 fn track_battle_stats(
     mut stats: ResMut<BattleStats>,
     combo: Res<ComboState>,
     mut applied: MessageReader<DamageApplied>,
     mut started: MessageReader<CastStarted>,
+    mut saved: MessageReader<combat_rules::combat::lethal_save::LethalSaved>,
+    mut perfect: MessageReader<PerfectTiming>,
     hostiles: Query<&Faction>,
     players: Query<Entity, With<Player>>,
 ) {
+    stats.nine_lives = stats.nine_lives.saturating_add(saved.read().count() as u32);
+    stats.perfects = stats.perfects.saturating_add(perfect.read().count() as u32);
     stats.best_chain = combo.best.max(stats.best_chain);
     for event in applied.read() {
         if !event.hit || event.amount <= value::Milli::ZERO {
