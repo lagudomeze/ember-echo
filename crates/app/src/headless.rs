@@ -175,6 +175,7 @@ fn headless_driver_system(
     footprints: Query<&Footprint>,
     world: Res<VoxelWorld>,
     bounds: Option<Res<ArenaBounds>>,
+    combo: Option<Res<app_core::ComboState>>,
     mut moves: MessageWriter<MoveRequest>,
     mut casts: MessageWriter<PlayerCastIntent>,
     mut reacts: MessageWriter<PlayerReactIntent>,
@@ -349,6 +350,14 @@ fn headless_driver_system(
     if distance <= 6 && script.frame % 450 == 420 {
         casts.write(PlayerCastIntent {
             slot: 13,
+            at: Some(target_pos),
+        });
+    }
+    // 陨石：需要 CHAIN x3 才能放，脚本在连击够了才尝试。
+    let chain = combo.as_deref().map_or(0, |combo| combo.count);
+    if chain >= 3 && distance <= 10 && script.frame % 450 == 60 {
+        casts.write(PlayerCastIntent {
+            slot: 14,
             at: Some(target_pos),
         });
     }

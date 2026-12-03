@@ -601,8 +601,8 @@ fn spawns_npcs_from_real_scene_configs() {
             .get::<TalentList>(player)
             .expect("player TalentList")
             .len(),
-        14,
-        "玩家技能书：…/detonate/scorch/fire_seed/conflagration/fire_wall"
+        15,
+        "玩家技能书：…/detonate/scorch/fire_seed/conflagration/fire_wall/meteor"
     );
     assert_eq!(
         final_int::<Accuracy>(app.world(), player),
