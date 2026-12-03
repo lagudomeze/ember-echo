@@ -722,7 +722,16 @@ pub fn rock_image() -> Image {
 // ---------------------------------------------------------------------------
 
 /// 走程序化图标的技能 id（真素材只有前 4 个技能的 PixelForge 图标）。
-pub const PROCEDURAL_ICON_IDS: [&str; 5] = ["warcry", "charge", "trample", "water_jet", "shock"];
+pub const PROCEDURAL_ICON_IDS: [&str; 8] = [
+    "warcry",
+    "charge",
+    "trample",
+    "water_jet",
+    "shock",
+    "detonate",
+    "scorch",
+    "fire_seed",
+];
 
 /// 生成技能图标（16×16 透明底）：新技能不再只有文字名，HUD 有统一视觉语言。
 pub fn skill_icon_image(id: &str) -> Image {
@@ -733,6 +742,9 @@ pub fn skill_icon_image(id: &str) -> Image {
         "trample" => draw_icon_trample(&mut canvas),
         "water_jet" => draw_icon_water_jet(&mut canvas),
         "shock" => draw_icon_shock(&mut canvas),
+        "detonate" => draw_icon_detonate(&mut canvas),
+        "scorch" => draw_icon_scorch(&mut canvas),
+        "fire_seed" => draw_icon_fire_seed(&mut canvas),
         // 未知 id：画一个问号占位（不 panic；调用方一般只传上面的 id）。
         _ => draw_icon_unknown(&mut canvas),
     }
@@ -834,6 +846,53 @@ fn draw_icon_shock(canvas: &mut Canvas) {
     }
 }
 
+/// 引爆：爆炸星（中心亮黄 + 四向尖刺）。
+fn draw_icon_detonate(canvas: &mut Canvas) {
+    let core = Color::srgb(1.0, 0.94, 0.55);
+    let ember = Color::srgb(1.0, 0.55, 0.20);
+    canvas.circle(8, 8, 3, ember);
+    canvas.circle(8, 8, 2, core);
+    for (dx, dy) in [(0i32, -1i32), (0, 1), (-1, 0), (1, 0)] {
+        for step in 4..=6 {
+            canvas.set(8 + dx * step, 8 + dy * step, ember);
+            if step <= 5 {
+                canvas.set(8 + dx * step + dy, 8 + dy * step + dx, ember);
+                canvas.set(8 + dx * step - dy, 8 + dy * step - dx, ember);
+            }
+        }
+    }
+}
+
+/// 灼烧：火焰扇形（宽范围 AoE 的语义）。
+fn draw_icon_scorch(canvas: &mut Canvas) {
+    let deep = Color::srgb(0.92, 0.32, 0.12);
+    let hot = Color::srgb(1.0, 0.72, 0.22);
+    let pale = Color::srgb(1.0, 0.94, 0.62);
+    // 三条向上收拢的火舌
+    for (cx, height) in [(4i32, 9i32), (8, 12), (12, 9)] {
+        for y in (16 - height)..16 {
+            let half = ((y - (16 - height)) / 3).max(0);
+            for dx in -half..=half {
+                canvas.set(cx + dx, y, if y > 11 { pale } else { hot });
+            }
+        }
+        canvas.set(cx, 16 - height, deep);
+    }
+    canvas.rect(3, 14, 11, 1, deep);
+}
+
+/// 火种：种子 + 火星（延时爆炸的引信感）。
+fn draw_icon_fire_seed(canvas: &mut Canvas) {
+    let seed = Color::srgb(0.72, 0.42, 0.20);
+    let spark = Color::srgb(1.0, 0.78, 0.25);
+    canvas.circle(6, 10, 3, seed);
+    canvas.circle(6, 8, 1, spark);
+    // 引信火星
+    for (x, y) in [(10i32, 6i32), (12, 4), (14, 2), (11, 3), (13, 1)] {
+        canvas.set(x, y, spark);
+    }
+    canvas.set(9, 8, spark);
+}
 /// 未知技能：问号占位。
 fn draw_icon_unknown(canvas: &mut Canvas) {
     let dim = Color::srgb(0.62, 0.62, 0.58);

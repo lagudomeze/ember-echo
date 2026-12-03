@@ -315,6 +315,16 @@ fn headless_driver_system(
     if distance <= 6 && script.frame % 300 == 210 {
         casts.write(PlayerCastIntent { slot: 8, at: None });
     }
+    // 扩展技能 smoke：引爆（槽位 10）/ 灼烧（槽位 11，地面点）。
+    if distance <= 6 && script.frame % 300 == 240 {
+        casts.write(PlayerCastIntent { slot: 9, at: None });
+    }
+    if distance <= 6 && script.frame % 300 == 270 {
+        casts.write(PlayerCastIntent {
+            slot: 10,
+            at: Some(target_pos),
+        });
+    }
     if distance <= 6 && script.frame % 30 == 15 {
         casts.write(PlayerCastIntent { slot: 0, at: None });
     }
