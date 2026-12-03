@@ -40,10 +40,12 @@ use combat_rules::combat::react::ReactWindow;
 use combat_rules::combat::systems::DamageApplied;
 use combat_rules::combat::talent_instance::TalentLevel;
 use combat_rules::combat::talent_instance::{CooldownRemaining, TalentList};
+use combat_rules::components::Loadout;
 use combat_rules::components::{ActionGauge, Faction};
 use combat_rules::effects::{Effects, Frozen};
 use content_data::loaders::damage_loader::DamageTypeAsset;
 use content_data::loaders::effect_loader::EffectAsset;
+use content_data::loaders::object_loader::ObjectAsset;
 use resource::PoolView;
 use spatial::{Footprint, chebyshev};
 use talent::TalentParts;
@@ -104,6 +106,7 @@ impl Plugin for HudPlugin {
                     update_gold_text,
                     update_meta_text,
                     update_potion_text,
+                    update_gear_text,
                     update_meta_shop_panel,
                     update_event_panel,
                 ),
@@ -224,6 +227,10 @@ struct HudMetaText;
 /// 药水库存（右上，meta 下方）。
 #[derive(Component)]
 struct HudPotionText;
+
+/// 已装备物品（右上，药水下方）。
+#[derive(Component)]
+struct HudGearText;
 
 /// 幕间随机事件（默认隐藏）。
 #[derive(Component)]
@@ -416,6 +423,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_gold_counter(root);
             spawn_meta_counter(root);
             spawn_potion_counter(root);
+            spawn_gear_counter(root);
             spawn_meta_shop_panel(root);
             spawn_event_panel(root);
             spawn_cast_bar(root);
@@ -906,6 +914,62 @@ fn update_potion_text(
     }
 }
 /// 跨局 meta 文案（纯函数）：`RUNS 3  CLEARS 1  BEST A2-W6`。
+/// 装备行文案（纯函数）：`GEAR ember_ring / leather_armor / -`。
+pub fn gear_line(weapon: Option<&str>, armor: Option<&str>, accessory: Option<&str>) -> String {
+    fn show(label: Option<&str>) -> &str {
+        label.unwrap_or("-")
+    }
+    format!(
+        "GEAR {} / {} / {}",
+        show(weapon),
+        show(armor),
+        show(accessory)
+    )
+}
+
+/// 右上角（药水下方）：已装备物品。
+fn spawn_gear_counter(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        right: Val::Px(16.0),
+        top: Val::Px(70.0),
+        ..default()
+    })
+    .with_children(|wrap| {
+        wrap.spawn((
+            label(12.0, Color::srgba(0.72, 0.78, 0.9, 0.9), ""),
+            HudGearText,
+        ));
+    });
+}
+
+/// 装备行刷新：从 `Loadout` 句柄查 `ObjectAsset.id`。
+fn update_gear_text(
+    players: Query<&Loadout, With<Player>>,
+    objects: Option<Res<Assets<ObjectAsset>>>,
+    mut texts: Query<&mut Text, With<HudGearText>>,
+) {
+    let labels = players.iter().next().map(|loadout| {
+        let resolve = |handle: &Option<Handle<ObjectAsset>>| {
+            handle
+                .as_ref()
+                .and_then(|handle| objects.as_deref()?.get(handle))
+                .map(|object| object.id.as_str())
+        };
+        (
+            resolve(&loadout.weapon),
+            resolve(&loadout.armor),
+            resolve(&loadout.accessory),
+        )
+    });
+    let value = labels.map_or_else(
+        || gear_line(None, None, None),
+        |(weapon, armor, accessory)| gear_line(weapon, armor, accessory),
+    );
+    for mut text in &mut texts {
+        set_text(&mut text, &value);
+    }
+}
 pub fn meta_line(profile: &app_core::MetaProfile) -> String {
     format!(
         "RUNS {}  CLEARS {}  EMBERS {}  BEST A{}-W{}",
@@ -3670,6 +3734,19 @@ mod tests {
         assert_eq!(skill_key_label(15), "U");
         assert_eq!(skill_key_label(16), "I");
         assert_eq!(skill_key_label(17), "-");
+    }
+
+    #[test]
+    fn gear_line_lists_equipped_items() {
+        assert_eq!(gear_line(None, None, None), "GEAR - / - / -");
+        assert_eq!(
+            gear_line(
+                Some("iron_sword"),
+                Some("leather_armor"),
+                Some("ember_ring")
+            ),
+            "GEAR iron_sword / leather_armor / ember_ring"
+        );
     }
 
     #[test]

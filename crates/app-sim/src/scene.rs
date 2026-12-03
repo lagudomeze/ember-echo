@@ -3007,4 +3007,42 @@ mod tests {
                     .is_some_and(|health| health.current().to_int() > 20)
         });
     }
+
+    #[test]
+    fn economy_prices_are_locked() {
+        // 波间商店：金币门槛与价格（回归锁定）。
+        assert!(shop_items_for(0, 0).is_empty(), "0 金币不启商店");
+        let five = shop_items_for(5, 0);
+        assert_eq!(five.len(), 1, "5G 只买得起治疗");
+        assert_eq!(five[0].cost(), 5);
+        let eight = shop_items_for(8, 0);
+        assert!(
+            eight
+                .iter()
+                .any(|item| matches!(item, ShopItem::Potion { cost: 8, .. })),
+            "8G 应出现药水"
+        );
+        let twelve = shop_items_for(12, 0);
+        assert_eq!(twelve.len(), 3, "12G 三种都上架（治疗/成长/药水）");
+        let full = shop_items_for(100, POTION_CAP);
+        assert!(
+            !full
+                .iter()
+                .any(|item| matches!(item, ShopItem::Potion { .. })),
+            "药水满仓不再上架"
+        );
+
+        // meta 商店：价格门槛（余烬）。
+        let broke = MetaProfile::default();
+        assert!(meta_shop_items(&broke).is_empty(), "0 余烬没有货");
+        let rich = MetaProfile {
+            embers: 45,
+            ..Default::default()
+        };
+        let shelf = meta_shop_items(&rich);
+        assert_eq!(shelf.len(), 3, "45 余烬三件都买得起");
+        assert_eq!(shelf[0], MetaShopItem::EmberHeart { cost: 40 });
+        assert_eq!(shelf[1], MetaShopItem::WarChest { cost: 30 });
+        assert_eq!(shelf[2], MetaShopItem::Vigor { cost: 45 });
+    }
 }
