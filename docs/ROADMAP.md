@@ -352,6 +352,9 @@
       Hard 敌人额外 +1 empower 层、Boss 多召唤 1 名援军（纯函数 bonus + 单测）
 - [x] **精英随机词缀**：精英敌人生成时按实体种子确定性抽 EMPOWERED/RALLYING
       （`elite_affix_for` 纯函数），自动施加增益 + 日志 `AFFIX: ...`
+- [x] **幕间随机事件**：清幕后按幕序确定性触发（第 2 幕前 SHRINE、第 3 幕前 TREASURE、
+      第 4 幕前 SHRINE）：1/2 选择（+金币 / +30s empower），SPACE 跳过；HUD 事件面板；
+      `event_for` / `event_option_line` 纯函数 + 单测；headless 自动选第一项
 - [ ] 后续：正式美术音频素材 / 平衡与本地化（M4/M5 范围）
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
@@ -462,6 +465,7 @@
 | 2026-12-03 | **Boss 三阶段**：召唤援军/狂暴 + 血条阶段配色；431 tests 全绿 |
 | 2026-12-03 | **施法敌人 + 幕缩放**：余烬侍僧（火球/灼烧）+ AI 档案 + 幕数 empower；431 tests 全绿 |
 | 2026-12-03 | **难度 + 精英词缀**：--hard 解锁难度、精英确定性词缀；432 tests 全绿 |
+| 2026-12-03 | **幕间随机事件**：神龛/宝库二选一 + HUD 事件面板；433 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |
