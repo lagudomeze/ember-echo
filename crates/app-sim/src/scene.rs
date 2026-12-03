@@ -44,9 +44,9 @@ use crate::gameplay::{
 };
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, Boss, CombatLog, Gold, MapChoice, MetaProfile, MetaShopItem, MetaShopOffer,
-    MetaState, Player, RewardOffer, RewardOption, RunPlan, RunSave, ShopItem, ShopOffer,
-    meta_bonuses,
+    ArenaState, Boss, BossPhase, CombatLog, Gold, MapChoice, MetaProfile, MetaShopItem,
+    MetaShopOffer, MetaState, Player, RewardOffer, RewardOption, RunPlan, RunSave, ShopItem,
+    ShopOffer, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -81,6 +81,8 @@ pub struct ArenaAssets {
     pub reward_might: Handle<EffectAsset>,
     /// meta「余烬传承」效果句柄（跨局解锁的起始力量/护甲）。
     pub reward_inheritance: Handle<EffectAsset>,
+    /// Boss 阶段增益效果句柄（二阶段怒吼 rally）。
+    pub boss_buff: Handle<EffectAsset>,
     /// 当前幕要加载的地图 id（由 `RunPlan` 决定；切换幕时更新）。
     pub map_id: Option<String>,
     /// 当前幕下标（0 起）。
@@ -218,7 +220,7 @@ impl Plugin for ArenaPlugin {
             )
             .add_systems(
                 FixedUpdate,
-                despawn_defeated_enemies.in_set(AppSet::Observe),
+                (despawn_defeated_enemies, boss_phase_system).in_set(AppSet::Observe),
             );
     }
 }
@@ -344,6 +346,9 @@ fn install_scenario(
     }
     if assets.reward_inheritance == Handle::default() {
         assets.reward_inheritance = asset_server.load(content_asset::effect_path("inheritance"));
+    }
+    if assets.boss_buff == Handle::default() {
+        assets.boss_buff = asset_server.load(content_asset::effect_path("rally"));
     }
     // 首次装配：从 RunPlan 取本幕地图 id。
     if assets.map_id.is_none() {
@@ -564,11 +569,101 @@ fn spawn_unit(
         entity.insert(Enemy);
     }
     if spawn.boss {
-        entity.insert(Boss);
+        entity.insert((Boss, BossPhase(1)));
     }
     entity.id()
 }
 
+/// Boss 阶段机制：血量跌破 66% / 33% 时触发一次（召唤援军 / 狂暴）。
+fn boss_phase_system(
+    mut commands: Commands,
+    assets: Res<ArenaAssets>,
+    world: Res<VoxelWorld>,
+    mut bosses: Query<(Entity, PoolView<Health>, &mut BossPhase), With<Boss>>,
+    footprints: Query<&Footprint>,
+    mut effects: MessageWriter<ApplyEffect>,
+    mut log: ResMut<CombatLog>,
+) {
+    for (entity, health, mut phase) in &mut bosses {
+        let max = health.max().to_f32().max(1.0);
+        let percent = health.current().to_f32() / max;
+        let want = if percent <= 0.33 {
+            3
+        } else if percent <= 0.66 {
+            2
+        } else {
+            1
+        };
+        if want <= phase.0 {
+            continue;
+        }
+        phase.0 = want;
+        let origin = footprints
+            .get(entity)
+            .ok()
+            .map(|footprint| footprint.origin)
+            .unwrap_or(TilePos::new(0, 0));
+        match want {
+            2 => {
+                effects.write(ApplyEffect {
+                    target: entity,
+                    effect: assets.boss_buff.clone(),
+                    stacks: 1,
+                    power: value::Milli::from_int(500),
+                    kind: damage_loader::PowerKind::Spell,
+                });
+                // 在 Boss 周围 2 格内找最多 2 个空位召唤弓手精英。
+                let occupied: HashSet<TilePos> = footprints
+                    .iter()
+                    .map(|footprint| footprint.origin)
+                    .collect();
+                let mut summoned = 0;
+                'ring: for dy in -2..=2 {
+                    for dx in -2..=2 {
+                        if dx == 0 && dy == 0 {
+                            continue;
+                        }
+                        let pos = TilePos::new(origin.x + dx, origin.y + dy);
+                        if occupied.contains(&pos) || !world.is_walkable(pos) {
+                            continue;
+                        }
+                        let Some(patch) = assets.npc("goblin_archer_elite") else {
+                            break 'ring;
+                        };
+                        let spawn = SpawnSpec {
+                            npc: "goblin_archer_elite".to_string(),
+                            at: [pos.x, pos.y],
+                            boss: false,
+                        };
+                        spawn_unit(&mut commands, patch, &spawn, UnitLook::GoblinArcher, true);
+                        summoned += 1;
+                        if summoned >= 2 {
+                            break 'ring;
+                        }
+                    }
+                }
+                log.push(
+                    app_core::LogKind::System,
+                    format!("BOSS PHASE 2 — the warlord calls for aid! (+{summoned} archers)"),
+                );
+            }
+            3 => {
+                effects.write(ApplyEffect {
+                    target: entity,
+                    effect: assets.reward_empower.clone(),
+                    stacks: 1,
+                    power: value::Milli::from_int(500),
+                    kind: damage_loader::PowerKind::Spell,
+                });
+                log.push(
+                    app_core::LogKind::System,
+                    "BOSS PHASE 3 — ENRAGED!".to_string(),
+                );
+            }
+            _ => {}
+        }
+    }
+}
 /// 生成一波敌人（`wave_index` 0 起）。
 fn spawn_wave(commands: &mut Commands, assets: &ArenaAssets, wave_index: usize) -> usize {
     let Some(scenario) = assets.scenario_data.as_ref() else {

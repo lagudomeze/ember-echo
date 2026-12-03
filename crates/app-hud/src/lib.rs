@@ -51,8 +51,8 @@ use value::Milli;
 
 use app_core::tile_to_world;
 use app_core::{
-    ArenaState, Boss, CombatLog, Gold, LogKind, MetaShopItem, MetaShopOffer, MetaState, Player,
-    RewardOffer, RewardOption, ShopItem, ShopOffer, UserPaused,
+    ArenaState, Boss, BossPhase, CombatLog, Gold, LogKind, MetaShopItem, MetaShopOffer, MetaState,
+    Player, RewardOffer, RewardOption, ShopItem, ShopOffer, UserPaused,
 };
 use app_visuals::VisualAssets;
 
@@ -1250,9 +1250,18 @@ fn spawn_boss_bar(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
+/// Boss 阶段配色（纯函数）：1 红 / 2 橙 / 3 紫白。
+pub fn boss_phase_color(phase: u8) -> Color {
+    match phase {
+        2 => Color::srgb(0.95, 0.55, 0.15),
+        3 => Color::srgb(0.85, 0.35, 0.95),
+        _ => Color::srgb(0.82, 0.18, 0.14),
+    }
+}
+
 /// Boss 血条刷新：第一个存活 Boss → 显示名字与血量百分比。
 fn update_boss_bar(
-    bosses: Query<(&Name, PoolView<Health>), With<Boss>>,
+    bosses: Query<(&Name, PoolView<Health>, Option<&BossPhase>), With<Boss>>,
     mut roots: Query<
         &mut Node,
         (
@@ -1262,16 +1271,20 @@ fn update_boss_bar(
         ),
     >,
     mut names: Query<&mut Text, (With<HudBossName>, Without<HudBossFill>)>,
-    mut fills: Query<&mut Node, (With<HudBossFill>, Without<HudBossName>)>,
+    mut fills: Query<(&mut Node, &mut BackgroundColor), (With<HudBossFill>, Without<HudBossName>)>,
 ) {
-    let found: Option<(String, f32)> = bosses.iter().next().map(|(name, health)| {
+    let found: Option<(String, f32, u8)> = bosses.iter().next().map(|(name, health, phase)| {
         let max = health.max().to_f32();
         let percent = if max > 0.0 {
             (health.current().to_f32() / max * 100.0).clamp(0.0, 100.0)
         } else {
             0.0
         };
-        (app_core::display::display_name(name.as_str()), percent)
+        (
+            app_core::display::display_name(name.as_str()),
+            percent,
+            phase.map_or(1, |phase| phase.0),
+        )
     });
     let visible = found.is_some();
     for mut root in &mut roots {
@@ -1284,16 +1297,20 @@ fn update_boss_bar(
             root.display = display;
         }
     }
-    let Some((name, percent)) = found else {
+    let Some((name, percent, phase)) = found else {
         return;
     };
     for mut text in &mut names {
         set_text(&mut text, &name);
     }
     let width = Val::Percent(percent);
-    for mut node in &mut fills {
+    let fill = boss_phase_color(phase);
+    for (mut node, mut color) in &mut fills {
         if node.width != width {
             node.width = width;
+        }
+        if color.0 != fill {
+            color.0 = fill;
         }
     }
 }
@@ -3533,6 +3550,13 @@ mod tests {
         assert_eq!(skill_key_label(15), "U");
         assert_eq!(skill_key_label(16), "I");
         assert_eq!(skill_key_label(17), "-");
+    }
+
+    #[test]
+    fn boss_phase_colors_distinguish_stages() {
+        assert_ne!(boss_phase_color(1), boss_phase_color(2));
+        assert_ne!(boss_phase_color(2), boss_phase_color(3));
+        assert_eq!(boss_phase_color(0), boss_phase_color(1));
     }
 
     #[test]

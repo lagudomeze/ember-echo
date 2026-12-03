@@ -50,6 +50,10 @@ pub struct Selection {
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct Boss;
 
+/// Boss 当前阶段（1..=3）：血量 66% / 33% 各触发一次阶段事件。
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct BossPhase(pub u8);
+
 /// 一局五幕规划：每幕一个地图 id（`data/scenes/{id}.scene...` 或 `gen:seed`）。
 ///
 /// 默认：森林 → 岛图 → 3 张递增种子的程序化地图（第 3/4/5 幕）。
