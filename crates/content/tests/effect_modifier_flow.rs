@@ -384,6 +384,7 @@ fn on_miss_trigger_applies_focus_and_on_hit_removes_it() {
     // 闪避：OnMiss → 给自身上 focus（Trigger 写 Effect → 下一帧 settle/apply）。
     world.write_message(DamageApplied {
         source: Some(unit),
+        damage_type: None,
         target: enemy,
         amount: Milli::ZERO,
         hit: false,
@@ -400,6 +401,7 @@ fn on_miss_trigger_applies_focus_and_on_hit_removes_it() {
     // 命中：OnHit → 移除 focus，派生值还原。
     world.write_message(DamageApplied {
         source: Some(unit),
+        damage_type: None,
         target: enemy,
         amount: Milli::from_int(1),
         hit: true,

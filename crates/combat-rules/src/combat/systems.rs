@@ -89,6 +89,8 @@ pub struct DamageApplied {
     /// 伤害来源（DoT/环境可为 `None`）。
     pub source: Option<Entity>,
     pub target: Entity,
+    /// 伤害类型（元素配色/反馈用；`None` = 无类型）。
+    pub damage_type: Option<Handle<DamageTypeAsset>>,
     /// 实际落地伤害（定点数：`to_int()` 用于显示/阈值比较）。
     pub amount: Milli,
     pub hit: bool,
@@ -936,6 +938,7 @@ pub fn damage_system(
             applied.write(DamageApplied {
                 source: event.source,
                 target: event.target,
+                damage_type: event.damage_type.clone(),
                 amount: Milli::ZERO,
                 hit: false,
                 crit: false,
@@ -997,6 +1000,7 @@ pub fn damage_system(
                     applied.write(DamageApplied {
                         source: event.source,
                         target: event.target,
+                        damage_type: event.damage_type.clone(),
                         amount: landed,
                         hit: true,
                         crit: outcome.crit,
@@ -1013,6 +1017,7 @@ pub fn damage_system(
         applied.write(DamageApplied {
             source: event.source,
             target: event.target,
+            damage_type: event.damage_type.clone(),
             amount: landed,
             hit: outcome.hit,
             crit: outcome.crit,

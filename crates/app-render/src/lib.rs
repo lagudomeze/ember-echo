@@ -1829,6 +1829,7 @@ mod tests {
         // ---- 飘字：DamageApplied → Text2d ----
         app.world_mut().write_message(DamageApplied {
             source: Some(unit),
+            damage_type: None,
             target: unit,
             amount: value::Milli::from_int(7),
             hit: true,

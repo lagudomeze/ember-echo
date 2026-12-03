@@ -42,6 +42,7 @@ use combat_rules::combat::talent_instance::TalentLevel;
 use combat_rules::combat::talent_instance::{CooldownRemaining, TalentList};
 use combat_rules::components::{ActionGauge, Faction};
 use combat_rules::effects::{Effects, Frozen};
+use content_data::loaders::damage_loader::DamageTypeAsset;
 use content_data::loaders::effect_loader::EffectAsset;
 use resource::PoolView;
 use spatial::{Footprint, chebyshev};
@@ -2120,6 +2121,7 @@ fn spawn_damage_texts(
     mut commands: Commands,
     mut messages: MessageReader<DamageApplied>,
     footprints: Query<&Footprint>,
+    damage_types: Res<Assets<DamageTypeAsset>>,
     mut counter: Local<u32>,
 ) {
     for applied in messages.read() {
@@ -2130,19 +2132,25 @@ fn spawn_damage_texts(
         *counter = counter.wrapping_add(1);
         // 同一目标连续受击时左右错开，避免数字完全重叠。
         let jitter = ((*counter % 5) as f32 - 2.0) * 5.0;
+        // 元素配色：伤害类型资产 id → 颜色（暴击提亮 + 更大字号）。
+        let element = applied
+            .damage_type
+            .as_ref()
+            .and_then(|handle| damage_types.get(handle))
+            .map(|asset| asset.id.as_str());
         let (value, size, color) = if !applied.hit {
             ("MISS".to_string(), 18.0, Color::srgb(0.78, 0.78, 0.82))
         } else if applied.crit {
             (
                 format!("CRIT {}!", applied.amount),
                 30.0,
-                Color::srgb(1.0, 0.86, 0.18),
+                damage_number_color(element, true),
             )
         } else {
             (
                 format!("-{}", applied.amount),
                 20.0,
-                Color::srgb(1.0, 0.44, 0.32),
+                damage_number_color(element, false),
             )
         };
         commands.spawn((
@@ -2162,6 +2170,32 @@ fn spawn_damage_texts(
 }
 
 /// 飘字：上飘 + 淡出 + TTL despawn。
+/// 伤害数字颜色（纯函数）：按元素分色；暴击整体提亮。
+///
+/// 元素 id 来自伤害类型资产（`fire`/`frost`/`shock`/...；`physical` 用暖白）。
+pub fn damage_number_color(element: Option<&str>, crit: bool) -> Color {
+    let base = match element {
+        Some("fire") => Color::srgb(1.0, 0.55, 0.22),
+        Some("frost") => Color::srgb(0.55, 0.85, 1.0),
+        Some("shock") => Color::srgb(0.78, 0.72, 1.0),
+        Some("poison") => Color::srgb(0.62, 1.0, 0.45),
+        Some("acid") => Color::srgb(0.78, 1.0, 0.30),
+        Some("mental") => Color::srgb(1.0, 0.55, 0.85),
+        Some("true") => Color::srgb(0.95, 0.95, 1.0),
+        _ => Color::srgb(1.0, 0.62, 0.45),
+    };
+    if crit {
+        let srgb = base.to_srgba();
+        Color::srgb(
+            (srgb.red * 1.08).min(1.0),
+            (srgb.green * 1.08).min(1.0),
+            (srgb.blue * 1.08).min(1.0),
+        )
+    } else {
+        base
+    }
+}
+
 /// 飘字弹出动画时长（秒）：先放大再回到 1.0，砸出来的数字才有"劲"。
 pub const DAMAGE_POP_SECS: f32 = 0.12;
 
@@ -2541,6 +2575,25 @@ mod tests {
         assert_eq!(
             skill_tooltip_text("Warcry", 4, 0, "Stamina", 0.0, 0.0, 0),
             "[5] Warcry"
+        );
+    }
+
+    #[test]
+    fn damage_number_colors_follow_element() {
+        assert_ne!(
+            damage_number_color(Some("fire"), false),
+            damage_number_color(Some("frost"), false)
+        );
+        assert_ne!(
+            damage_number_color(Some("shock"), false),
+            damage_number_color(Some("poison"), false)
+        );
+        let crit = damage_number_color(Some("fire"), true);
+        assert_ne!(crit, damage_number_color(Some("fire"), false), "暴击应更亮");
+        // 未知/无类型有兜底颜色。
+        assert_eq!(
+            damage_number_color(None, false),
+            damage_number_color(Some("unknown"), false)
         );
     }
 }

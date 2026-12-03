@@ -177,6 +177,7 @@ mod tests {
 
         world.write_message(DamageApplied {
             source: None,
+            damage_type: None,
             target,
             amount: Milli::from_int(10),
             hit: true,
@@ -189,6 +190,7 @@ mod tests {
         // 暴击更重。
         world.write_message(DamageApplied {
             source: None,
+            damage_type: None,
             target,
             amount: Milli::from_int(30),
             hit: true,
@@ -202,6 +204,7 @@ mod tests {
         world.resource_mut::<HitStop>().remaining = 0.0;
         world.write_message(DamageApplied {
             source: None,
+            damage_type: None,
             target,
             amount: Milli::ZERO,
             hit: false,
