@@ -64,6 +64,13 @@
       ]
     },
     {
+      "execution": {
+        "kind": "surface",
+        "surface": "fire",
+        "radius": 2
+      }
+    },
+    {
       "levels": {
         "max_level": 5,
         "damage_curve": [

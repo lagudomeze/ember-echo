@@ -15,7 +15,7 @@ use content_data::loaders::surface_loader::SurfaceAsset;
 use spatial::{Footprint, TilePos};
 use value::Milli;
 
-use crate::combat::systems::DamageEvent;
+use crate::combat::systems::{ApplyEffect, DamageEvent};
 use crate::skill::effect::{Effect, StatusApply};
 use content_data::loaders::damage_loader::PowerKind;
 
@@ -25,6 +25,13 @@ pub struct SurfaceReacted {
     pub pos: TilePos,
     /// 是否发生了地表转化。
     pub converted: bool,
+}
+
+/// 地表的周期伤害计时器（有 `hazard` 的地表才有）。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct SurfaceHazardTimer {
+    /// 距下一次 tick 还有多少秒。
+    pub remaining: f32,
 }
 
 /// 一格地表（每格一个实体）。
@@ -72,6 +79,11 @@ pub fn spawn_surfaces(
                     Deadline::after(now, duration),
                 ));
             }
+            if let Some(hazard) = &data.hazard {
+                entity.insert(SurfaceHazardTimer {
+                    remaining: hazard.interval,
+                });
+            }
             spawned += 1;
         }
     }
@@ -88,6 +100,55 @@ pub fn cleanup_expired_surfaces(
     }
 }
 
+/// 危险地表周期伤害：站在火焰/带电地表上的单位按资产配置掉血（环境伤害）。
+///
+/// 计时用固定步长，与其它内容系统同一套节奏；同一格多个单位都会被 tick 到。
+pub fn surface_hazard_system(
+    time: Res<Time<Fixed>>,
+    surface_assets: Res<Assets<SurfaceAsset>>,
+    mut surfaces: Query<(&Surface, &mut SurfaceHazardTimer)>,
+    footprints: Query<(Entity, &Footprint)>,
+    mut damage: MessageWriter<DamageEvent>,
+    mut effects: MessageWriter<ApplyEffect>,
+) {
+    let dt = time.delta_secs();
+    for (surface, mut timer) in &mut surfaces {
+        let Some(data) = surface_assets.get(&surface.asset) else {
+            continue;
+        };
+        let Some(hazard) = &data.hazard else {
+            continue;
+        };
+        timer.remaining -= dt;
+        if timer.remaining > 0.0 {
+            continue;
+        }
+        // 保持节拍：把剩余时间回卷一个间隔（多个间隔只补发一次，避免爆发）。
+        timer.remaining += hazard.interval.max(0.05);
+        for (entity, footprint) in &footprints {
+            if footprint.origin != surface.pos {
+                continue;
+            }
+            damage.write(DamageEvent {
+                source: None,
+                target: entity,
+                amount: Milli::from_int(hazard.damage),
+                damage_type: Some(hazard.damage_type.clone()),
+                is_attack: false,
+                ignores_cover: true,
+            });
+            if let Some(effect) = &hazard.apply_effect {
+                effects.write(ApplyEffect {
+                    target: entity,
+                    effect: effect.clone(),
+                    stacks: hazard.stacks,
+                    power: Milli::from_int(500),
+                    kind: PowerKind::Spell,
+                });
+            }
+        }
+    }
+}
 /// 元素反应：伤害命中带反应配置的地表 → 转化 + 范围施加效果。
 ///
 /// 同一伤害只触发一次（命中格上的第一个匹配反应）。

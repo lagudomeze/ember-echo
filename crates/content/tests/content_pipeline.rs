@@ -761,9 +761,12 @@ fn surfaces_load_with_element_reactions() {
     let server = app.world().resource::<AssetServer>().clone();
     let water: Handle<SurfaceAsset> = server.load(surface_path("water"));
     let charged: Handle<SurfaceAsset> = server.load(surface_path("charged"));
+    let fire: Handle<SurfaceAsset> = server.load(surface_path("fire"));
     drive(&mut app, "地表资产装载", |app| {
         let assets = app.world().resource::<Assets<SurfaceAsset>>();
-        assets.get(&water).is_some() && assets.get(&charged).is_some()
+        assets.get(&water).is_some()
+            && assets.get(&charged).is_some()
+            && assets.get(&fire).is_some()
     });
     let assets = app.world().resource::<Assets<SurfaceAsset>>();
     let water = assets.get(&water).expect("water");
@@ -791,6 +794,24 @@ fn surfaces_load_with_element_reactions() {
         .get(&wet)
         .map(|effect| effect.id.clone());
     assert_eq!(wet_id.as_deref(), Some("wet"), "濡湿效果应已加载");
+
+    // 危险地表：fire 有周期伤害配置（伤害类型句柄 + 间隔 + 附带燃烧）。
+    let fire_asset = app
+        .world()
+        .resource::<Assets<SurfaceAsset>>()
+        .get(&fire)
+        .expect("fire 地表");
+    let hazard = fire_asset.hazard.as_ref().expect("fire 应配置 hazard");
+    assert_eq!(hazard.damage, 4);
+    assert!((hazard.interval - 1.0).abs() < 1e-6);
+    let hazard_effect = hazard.apply_effect.as_ref().expect("hazard 应附带燃烧效果");
+    assert!(
+        app.world()
+            .resource::<Assets<EffectAsset>>()
+            .get(hazard_effect)
+            .is_some_and(|effect| effect.id == "burning"),
+        "hazard 应附带燃烧效果"
+    );
 }
 
 // ---------------------------------------------------------------------------

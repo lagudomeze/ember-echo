@@ -8,12 +8,15 @@ use bevy::asset::{Assets, Handle};
 use bevy::ecs::message::MessageRegistry;
 use bevy::prelude::*;
 use combat::time::fixed_clock;
-use combat_rules::combat::surface::{Surface, cleanup_expired_surfaces, surface_reaction_system};
+use combat_rules::combat::surface::{
+    Surface, SurfaceHazardTimer, cleanup_expired_surfaces, surface_hazard_system,
+    surface_reaction_system,
+};
 use combat_rules::combat::systems::{ApplyEffect, DamageEvent};
 use combat_rules::skill::effect::{CreateSurfaceEffect, Effect, settle_effects};
 use content_data::loaders::damage_loader::DamageTypeAsset;
 use content_data::loaders::effect_loader::EffectAsset;
-use content_data::loaders::surface_loader::{SurfaceAsset, SurfaceReaction};
+use content_data::loaders::surface_loader::{SurfaceAsset, SurfaceHazard, SurfaceReaction};
 use spatial::{Footprint, TilePos};
 use value::Milli;
 
@@ -58,6 +61,7 @@ fn create_surface_effect_spawns_radius_tiles() {
             element: "water".into(),
             duration: 10.0,
             reactions: Vec::new(),
+            hazard: None,
         });
     app.add_systems(Update, settle_effects);
     app.world_mut()
@@ -82,6 +86,7 @@ fn shock_on_water_converts_surface_and_applies_wet() {
             element: "charged".into(),
             duration: 6.0,
             reactions: Vec::new(),
+            hazard: None,
         });
         let wet = Handle::<EffectAsset>::default();
         let water = assets.add(SurfaceAsset {
@@ -97,6 +102,7 @@ fn shock_on_water_converts_surface_and_applies_wet() {
                 stacks: 1,
                 radius: 0,
             }],
+            hazard: None,
         });
         (water, charged, wet)
     };
@@ -182,4 +188,59 @@ fn expired_surfaces_are_cleaned_up() {
     app.update();
     assert!(app.world().get_entity(surface).is_err(), "到期地表应被清理");
     assert_eq!(surface_count(&mut app), 0);
+}
+
+#[test]
+fn hazard_surface_ticks_damage_only_on_its_tile() {
+    let mut app = app();
+    let surface_asset = app
+        .world_mut()
+        .resource_mut::<Assets<SurfaceAsset>>()
+        .add(SurfaceAsset {
+            id: "fire".into(),
+            name: "火焰地表".into(),
+            color: "#e06020".into(),
+            element: "fire".into(),
+            duration: 5.0,
+            reactions: Vec::new(),
+            hazard: Some(SurfaceHazard {
+                damage: 5,
+                damage_type: Handle::default(),
+                interval: 1.0,
+                apply_effect: None,
+                stacks: 1,
+            }),
+        });
+    app.world_mut().spawn((
+        Surface {
+            asset: surface_asset,
+            pos: TilePos::new(4, 5),
+        },
+        SurfaceHazardTimer { remaining: 1.0 },
+    ));
+    let on_tile = app
+        .world_mut()
+        .spawn(Footprint::single(TilePos::new(4, 5)))
+        .id();
+    let off_tile = app
+        .world_mut()
+        .spawn(Footprint::single(TilePos::new(0, 0)))
+        .id();
+    app.add_systems(Update, surface_hazard_system);
+
+    // 手动推进固定时间 1.1s → 触发一次 tick。
+    app.world_mut()
+        .resource_mut::<Time<Fixed>>()
+        .advance_by(core::time::Duration::from_secs_f32(1.1));
+    app.update();
+
+    let events = drain::<DamageEvent>(&mut app);
+    assert_eq!(events.len(), 1, "一间隔只 tick 一次");
+    assert_eq!(events[0].target, on_tile, "只烫站在地表上的单位");
+    assert_eq!(events[0].amount.to_int(), 5);
+    assert!(
+        !events[0].is_attack && events[0].ignores_cover,
+        "环境伤害不吃命中/掩体"
+    );
+    assert_ne!(events[0].target, off_tile);
 }

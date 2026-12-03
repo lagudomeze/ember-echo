@@ -1,0 +1,17 @@
+{
+  "meta": { "id": "fire", "name": "火焰地表" },
+  "scenes": [
+    { "color": "#e06020" },
+    { "element": "fire" },
+    { "duration": 5.0 },
+    {
+      "hazard": {
+        "damage": 4,
+        "damage_type": "fire",
+        "interval": 1.0,
+        "apply_effect": "burning",
+        "stacks": 1
+      }
+    }
+  ]
+}
