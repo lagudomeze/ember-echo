@@ -28,7 +28,9 @@
           "fireball",
           "ignite",
           "intercept",
-          "warcry"
+          "warcry",
+          "charge",
+          "trample"
         ]
       }
     },

@@ -10,9 +10,15 @@
 //!
 //! 这样"伤害公式"仍只有一条（`damage_stages`），Effect 只是**入口数据**。
 
+use std::collections::HashMap;
+
 use bevy::asset::Handle;
 use bevy::prelude::*;
+use spatial::{Footprint, TilePos};
 use value::Milli;
+
+use crate::components::Facing;
+use voxel::query::VoxelWorld;
 
 use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content_data::loaders::effect_loader::EffectAsset;
@@ -46,6 +52,33 @@ pub struct StatusApply {
     pub stacks: u8,
 }
 
+/// 位移方式。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DisplaceMode {
+    /// 冲锋：被移动者朝锚点方向前进，停在锚点相邻格（不踩锚点格）。
+    ChargeToward,
+    /// 击退：被移动者沿「锚点 → 自己」方向被推开。
+    PushAway,
+}
+
+/// 一次位移请求（冲锋/击退）。方向由锚点实体位置决定，结算时算格子。
+#[derive(Debug, Clone)]
+pub struct DisplaceEffect {
+    /// 归属单位（伤害/日志归因；冲锋时 = 被移动者）。
+    pub actor: Entity,
+    /// 真正被移动的实体（冲锋 = 施法者；击退 = 被推目标）。
+    pub target: Entity,
+    /// 方向参照：冲锋 = 目标；击退 = 施法者。
+    pub anchor: Entity,
+    pub max_tiles: u8,
+    pub mode: DisplaceMode,
+    /// 位移被挡住（墙/边界/其他单位）时给被移动者的额外伤害。
+    pub collision_damage: Option<Milli>,
+    pub collision_damage_type: Option<Handle<DamageTypeAsset>>,
+    /// 位移被挡住时给被移动者施加的状态。
+    pub collision_effect: Option<(Handle<EffectAsset>, u8)>,
+}
+
 /// 一次「移除目标身上的某个状态」的结算请求（触发器"命中重置"等用）。
 #[derive(Debug, Clone)]
 pub struct RemoveStatus {
@@ -59,15 +92,23 @@ pub enum Effect {
     Damage(DamageEffect),
     ApplyStatus(StatusApply),
     RemoveStatus(RemoveStatus),
+    Displace(DisplaceEffect),
 }
 
 /// 统一结算：`Effect` → 既有管线消息（伤害/状态各只有一条入口）。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "统一结算入口要落地伤害/状态/移除/位移四类效果，参数显式展开便于核对先后"
+)]
 pub fn settle_effects(
     mut effects: MessageReader<Effect>,
     mut damage: MessageWriter<DamageEvent>,
     mut apply_effect: MessageWriter<ApplyEffect>,
     instances: Query<(Entity, &EffectInstance, &EffectOf)>,
     mut commands: Commands,
+    world: Option<Res<VoxelWorld>>,
+    mut footprints: Query<(Entity, &mut Footprint)>,
+    mut facings: Query<&mut Facing>,
 ) {
     for effect in effects.read() {
         match effect {
@@ -98,7 +139,129 @@ pub fn settle_effects(
                     }
                 }
             }
+            Effect::Displace(displace) => {
+                settle_displace(
+                    displace,
+                    world.as_deref(),
+                    &mut footprints,
+                    &mut facings,
+                    &mut damage,
+                    &mut apply_effect,
+                );
+            }
         }
+    }
+}
+
+/// 把一次位移落到格子上：冲锋停在锚点相邻格；击退沿背离方向推。
+///
+/// 阻挡 = 边界外 / 不可走体素 / 其他单位占据。挡住的瞬间结算撞墙伤害/效果
+/// （设计 §8.3/§8.4 的 `OnCollision` 语义；当前用效果数据表达，不额外发事件）。
+fn settle_displace(
+    displace: &DisplaceEffect,
+    world: Option<&VoxelWorld>,
+    footprints: &mut Query<(Entity, &mut Footprint)>,
+    facings: &mut Query<&mut Facing>,
+    damage: &mut MessageWriter<DamageEvent>,
+    apply_effect: &mut MessageWriter<ApplyEffect>,
+) {
+    // 无体素世界（裸 World 单测）时不做几何位移，避免错误搬家。
+    let Some(world) = world else {
+        return;
+    };
+    let Some(anchor_pos) = footprints
+        .get(displace.anchor)
+        .ok()
+        .map(|(_, footprint)| footprint.origin)
+    else {
+        return;
+    };
+    let Ok(Some(from)) = footprints
+        .get(displace.target)
+        .map(|(_, footprint)| Some(footprint.origin))
+    else {
+        return;
+    };
+
+    // 占位表：先把所有单位当前位置拍下来（同一帧多段位移时按顺序规避）。
+    let mut occupied: HashMap<TilePos, Entity> = HashMap::new();
+    for (entity, footprint) in footprints.iter() {
+        occupied.insert(footprint.origin, entity);
+    }
+    occupied.remove(&from);
+    let delta = TilePos::new(
+        (anchor_pos.x - from.x).signum(),
+        (anchor_pos.y - from.y).signum(),
+    );
+    // 冲锋：朝锚点走，撞到锚点前停下（停在相邻格）。
+    // 击退：反方向走（从锚点往外推）。
+    let (dx, dy) = match displace.mode {
+        DisplaceMode::ChargeToward => (delta.x, delta.y),
+        DisplaceMode::PushAway => (-delta.x, -delta.y),
+    };
+    if dx == 0 && dy == 0 {
+        return;
+    }
+
+    let mut pos = from;
+    let mut blocked = false;
+    for _ in 0..displace.max_tiles.max(1) {
+        let next = TilePos::new(pos.x + dx, pos.y + dy);
+        if displace.mode == DisplaceMode::ChargeToward && next == anchor_pos {
+            break;
+        }
+        if !world.is_walkable(next) || occupied.contains_key(&next) {
+            blocked = true;
+            break;
+        }
+        pos = next;
+    }
+    if pos == from {
+        if blocked {
+            apply_collision(displace, from, damage, apply_effect);
+        }
+        return;
+    }
+    if let Ok((_, mut moved)) = footprints.get_mut(displace.target) {
+        moved.origin = pos;
+    }
+    if let Ok(mut facing) = facings.get_mut(displace.target) {
+        *facing = Facing::towards(from, pos);
+    }
+    if blocked {
+        apply_collision(displace, pos, damage, apply_effect);
+    }
+}
+
+/// 撞墙结算：额外伤害 + 额外状态（都挂给被移动者）。
+fn apply_collision(
+    displace: &DisplaceEffect,
+    at: TilePos,
+    damage: &mut MessageWriter<DamageEvent>,
+    apply_effect: &mut MessageWriter<ApplyEffect>,
+) {
+    if let Some(amount) = displace.collision_damage
+        && amount > Milli::ZERO
+    {
+        damage.write(DamageEvent {
+            source: Some(displace.actor),
+            target: displace.target,
+            amount,
+            damage_type: displace.collision_damage_type.clone(),
+            // 撞墙是环境伤害：不走命中/暴击/护甲。
+            is_attack: false,
+            ignores_cover: true,
+        });
+        let _ = at; // 位置只用于日志（暂未接表现层碰撞特效）
+    }
+    if let Some((effect, stacks)) = &displace.collision_effect {
+        apply_effect.write(ApplyEffect {
+            target: displace.target,
+            effect: effect.clone(),
+            stacks: *stacks,
+            power: Milli::from_int(500),
+            kind: PowerKind::Physical,
+        });
     }
 }
 

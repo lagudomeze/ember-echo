@@ -1,0 +1,64 @@
+{
+  "meta": {
+    "id": "charge",
+    "name": "冲锋",
+    "class_id": "pyromancer",
+    "branch": "ember"
+  },
+  "scenes": [
+    { "kind": "instant" },
+    {
+      "damage": {
+        "type": "physical",
+        "base": 16,
+        "scaling": "player_dpr"
+      }
+    },
+    {
+      "timing": {
+        "windup": 0.45,
+        "active": 0.0,
+        "recovery": 0.35
+      }
+    },
+    {
+      "cooldown": {
+        "seconds": 4.0,
+        "from": "windup_start",
+        "interrupt": 2.0,
+        "interrupt_class": "physical"
+      }
+    },
+    {
+      "cost": {
+        "kind": "stamina",
+        "base": 12,
+        "per_level": 1.5
+      }
+    },
+    {
+      "targeting": {
+        "mode": "unit",
+        "shape": { "kind": "point" },
+        "range": 6,
+        "metric": "chebyshev"
+      }
+    },
+    {
+      "execution": {
+        "kind": "sequence",
+        "nodes": [
+          { "kind": "charge", "max_tiles": 4 },
+          { "kind": "damage" }
+        ]
+      }
+    },
+    {
+      "levels": {
+        "max_level": 5,
+        "damage_curve": [1.0, 1.2, 1.4, 1.6, 1.8],
+        "cooldown_curve": [1.0, 0.9, 0.9, 0.9, 0.9]
+      }
+    }
+  ]
+}

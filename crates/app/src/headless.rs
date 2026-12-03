@@ -298,6 +298,13 @@ fn headless_driver_system(
     if distance <= 5 && script.frame % 30 == 30 {
         casts.write(PlayerCastIntent { slot: 2, at: None });
     }
+    // S5 新技能 smoke：中距离冲锋（槽位 5）、贴身猛踹（槽位 6）。
+    if (2..=6).contains(&distance) && script.frame % 300 == 60 {
+        casts.write(PlayerCastIntent { slot: 5, at: None });
+    }
+    if distance <= 1 && script.frame % 300 == 150 {
+        casts.write(PlayerCastIntent { slot: 6, at: None });
+    }
     if distance <= 6 && script.frame % 30 == 15 {
         casts.write(PlayerCastIntent { slot: 0, at: None });
     }

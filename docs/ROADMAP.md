@@ -273,8 +273,8 @@
   - **S2 ✅** `Process` 生命周期事件（Cast/Move/Projectile 起止 + interrupted）
   - **S3 ✅** `Trigger` + `EventBus`（OnHit/OnMiss/OnKill + DirectOnly / OncePerTarget / 内置 CD）
   - **S4 ⬜ 下一步** Effect 组合器 + JSON 执行树（火球改造）
-  - **S5 ⬜ 下一步** 冲锋 / 猛踹（`ChargeProcess` / `KnockbackProcess` + 碰撞事件）
-  - **S6** 九命（`OnLethalDamage` 拦截）、造水+电击（Surface / 元素反应）
+  - **S5 ✅** 冲锋 / 猛踹（`Effect::Displace` + 执行树 Charge/Knockback + 撞墙结算）
+  - **S6 ⬜ 下一步** 九命（`OnLethalDamage` 拦截）、造水+电击（Surface / 元素反应）
 - [x] **S1 统一 Effect 层**：`combat-rules::skill::Effect`（Damage/ApplyStatus）+ `settle_effects`\n  （`ContentSet::Settle`）；施法/投射物执行层只写 Effect，伤害/状态各只有一个入口
 
 ### P3-P4 · content / app 拆包 ✅
@@ -331,6 +331,7 @@
 | 2026-12-02 | **技能系统 S2**：`skill::process` 统一 Process 起止事件（Cast/Move/Projectile）；362 tests 全绿 |
 | 2026-12-02 | **技能系统 S3**：`skill::trigger` 事件 + 策略落地；"快速适应"被动（未命中→专注→命中移除）端到端；368 tests 全绿 |
 | 2026-12-03 | **技能系统 S4**：`talent::ExecutionNode` 执行树 + 解释器；火球等价改造、火花低血处决；373 tests 全绿 |
+| 2026-12-03 | **技能系统 S5**：`Effect::Displace`（冲锋/击退/撞墙）+ 新技能进书、技能栏扩到 7 格；380 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

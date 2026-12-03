@@ -375,6 +375,16 @@ pub enum ExecutionNode {
         effect: Handle<EffectAsset>,
         stacks: u8,
     },
+    /// 冲锋：施法者朝目标冲 `max_tiles` 格，停在目标相邻格（撞墙即停，不踩目标格）。
+    Charge { max_tiles: u8 },
+    /// 击退：把目标从施法者方向推开 `tiles` 格；撞墙时结算额外伤害/效果。
+    Knockback {
+        tiles: u8,
+        collision_damage: Option<i32>,
+        collision_damage_type: Option<Handle<DamageTypeAsset>>,
+        collision_effect: Option<Handle<EffectAsset>>,
+        collision_stacks: u8,
+    },
 }
 
 /// 执行树条件（只读目标/自己的快照，不查询 ECS）。
@@ -638,6 +648,20 @@ enum ExecutionProps {
         #[serde(default = "one_stack")]
         stacks: u8,
     },
+    Charge {
+        max_tiles: u8,
+    },
+    Knockback {
+        tiles: u8,
+        #[serde(default)]
+        collision_damage: Option<i32>,
+        #[serde(default)]
+        collision_damage_type: Option<String>,
+        #[serde(default)]
+        collision_effect: Option<String>,
+        #[serde(default = "one_stack")]
+        collision_stacks: u8,
+    },
 }
 
 /// 执行树条件的 JSON 形态。
@@ -695,6 +719,24 @@ impl ExecutionProps {
                 effect: context.assets.load(effect_path(&effect)),
                 stacks,
             },
+            ExecutionProps::Charge { max_tiles } => ExecutionNode::Charge { max_tiles },
+            ExecutionProps::Knockback {
+                tiles,
+                collision_damage,
+                collision_damage_type,
+                collision_effect,
+                collision_stacks,
+            } => ExecutionNode::Knockback {
+                tiles,
+                collision_damage,
+                collision_damage_type: collision_damage_type
+                    .as_deref()
+                    .map(|id| context.assets.load(damage_path(id))),
+                collision_effect: collision_effect
+                    .as_deref()
+                    .map(|id| context.assets.load(effect_path(id))),
+                collision_stacks,
+            },
         }
     }
 
@@ -717,9 +759,21 @@ impl ExecutionProps {
                 }
             }
             ExecutionProps::Repeat { node, .. } => node.register_dependencies(dependencies),
-            ExecutionProps::Damage => {}
+            ExecutionProps::Damage | ExecutionProps::Charge { .. } => {}
             ExecutionProps::Apply { effect, .. } => {
                 dependencies.register::<EffectAsset>(effect_path(effect));
+            }
+            ExecutionProps::Knockback {
+                collision_damage_type,
+                collision_effect,
+                ..
+            } => {
+                if let Some(id) = collision_damage_type {
+                    dependencies.register::<DamageTypeAsset>(damage_path(id));
+                }
+                if let Some(id) = collision_effect {
+                    dependencies.register::<EffectAsset>(effect_path(id));
+                }
             }
         }
     }
@@ -857,6 +911,25 @@ fn validate_execution(props: &ExecutionProps) -> Result<(), String> {
             }
             if *stacks == 0 {
                 return Err("执行树 Apply.stacks 至少为 1".to_string());
+            }
+        }
+        ExecutionProps::Charge { max_tiles } => {
+            if !(1..=8).contains(max_tiles) {
+                return Err(format!(
+                    "执行树 Charge.max_tiles 必须在 1..=8，实际 {max_tiles}"
+                ));
+            }
+        }
+        ExecutionProps::Knockback {
+            tiles,
+            collision_damage,
+            ..
+        } => {
+            if !(1..=8).contains(tiles) {
+                return Err(format!("执行树 Knockback.tiles 必须在 1..=8，实际 {tiles}"));
+            }
+            if collision_damage.is_some_and(|damage| damage < 0) {
+                return Err("执行树 Knockback.collision_damage 不能为负".to_string());
             }
         }
     }
