@@ -945,3 +945,31 @@ fn boss_wave_is_defined_in_both_scenarios() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// 装备物品 helper（武器/护甲/饰品判定）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn object_equipment_kind_helpers() {
+    use content_data::loaders::object_loader::{ObjectAsset, object_path};
+
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let sword: Handle<ObjectAsset> = server.load(object_path("iron_sword"));
+    let ore: Handle<ObjectAsset> = server.load(object_path("iron_ore"));
+    let armor: Handle<ObjectAsset> = server.load(object_path("leather_armor"));
+    let ring: Handle<ObjectAsset> = server.load(object_path("ember_ring"));
+    drive(&mut app, "装备物品加载", |app| {
+        let assets = app.world().resource::<Assets<ObjectAsset>>();
+        [&sword, &ore, &armor, &ring]
+            .into_iter()
+            .all(|handle| assets.get(handle).is_some())
+    });
+    let assets = app.world().resource::<Assets<ObjectAsset>>();
+    assert!(assets.get(&sword).expect("sword").is_weapon());
+    assert!(assets.get(&armor).expect("armor").is_armor());
+    assert!(assets.get(&ring).expect("ring").is_accessory());
+    assert!(!assets.get(&ore).expect("ore").is_equipment());
+    assert!(assets.get(&sword).expect("sword").is_equipment());
+}
