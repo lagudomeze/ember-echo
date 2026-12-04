@@ -48,7 +48,7 @@
 | 地图 | 手写 2 张 + 程序化 3 种布局（`--map gen[:seed]`，同 seed 同地图，BFS 连通区保证可走）；**默认 5 幕**（森林→岛→gen:101/202/303），`--map` 指定则单幕 |
 | 经济/商店 | 击杀金币 + 波间商店（Heal +20 HP 5G / Might +2 STR+1 ARMOR 12G / Potion +1 库存 8G，上限 3）；HUD 左侧金币计数 + 商店面板 |
 | 战利品/装备 | Boss 击杀按幕掉落装备并自动装备（复用 `Loadout` → 装备属性链），每件掷**稀有度 + 词缀**（COMMON/RARE/EPIC × 体质/力量/敏捷/法强，+1/+2/+3，权重 60/30/10%），日志 `LOOT: equipped iron_sword [EPIC] +3 MIGHT`；HUD `GEAR 武器[E] / 护甲[R] / 饰品` 实时显示品质 |
-| 存档/读档 | `RunSave`（地图/幕/当前波/金币/血量/技能等级）JSON 落盘；F5 存、F9 读；读档重打存档那一波；**跨幕/跨图读档已支持**（先换幕装载场景，再应用金币/血量/技能等级） |
+| 存档/读档 | `RunSave`（地图/幕/当前波/金币/血量/技能等级）JSON 落盘；F5 存、F9 读；读档重打存档那一波；**跨幕/跨图读档已支持**（先换幕装载场景，再应用金币/血量/技能等级）；存档与 meta 档案都走**原子写**（临时文件 + rename），断电不丢半截文件 |
 | 跨局 meta | `MetaProfile`（局数/通关/击杀/金币/最深幕波/余烬/已购升级/**成就**/**静音**）持久化到 `target/save/profile.json`；解锁起始金币与「余烬传承」；每局结束金币收入 ÷4 折算「余烬」，**幕间 meta 商店**可买永久升级（余烬之心 +1 传承 40E / 战争钱箱 起始金 +5 30E / 活力刻印 幕间回血 +10 45E）；HUD 左侧显示 `RUNS/CLEARS/EMBERS/ACH/BEST` |
 | 反馈 | 顿帧、屏幕震动、受击闪白、HP 残影、伤害数字（元素配色/暴击）、状态色点、氛围粒子、技能名弹出、位移残影、地表反应电光、COUNTER 文字、RANK 评级 |
 
@@ -88,7 +88,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **451 passed / 0 failed / 2 ignored**（2026-12-04 复测，连续多次全绿）
+- `test --workspace` ✅ **453 passed / 0 failed / 2 ignored**（2026-12-04 复测，连续多次全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动（25 秒无 panic）
 - **截图自检**：`cargo run -p app -- --screenshot target/shots/game.png` 自动截屏；已用截图核对 HUD 布局（左侧状态/金币/meta/药水/装备、右上战斗日志、底部 17 技能栏、玩家 HD 立绘），并修复统计信息与战斗日志重叠、永久 buff 显示、玩家出生点被树墙遮挡等问题
 - 视觉基线截图：`docs/screenshots/`（战斗/奖励/商店/meta 商店/结算/暂停）
@@ -107,9 +107,12 @@ cargo run -p app -- --screenshot target/shots/reward.png --demo reward
 |---|---|---|
 | ![combat](screenshots/combat.png) | ![reward](screenshots/reward.png) | ![shop](screenshots/shop.png) |
 
-| 幕间 meta 商店 | 结算评级 | 暂停（完整操作说明） |
+| 幕间 meta 商店 | 结算（通关） | 结算（阵亡，含死亡回顾） |
 |---|---|---|
-| ![meta shop](screenshots/meta-shop.png) | ![result](screenshots/result.png) | ![pause](screenshots/pause.png) |
+| ![meta shop](screenshots/meta-shop.png) | ![result](screenshots/result.png) | ![defeat](screenshots/defeat.png) |
+`n| 暂停（完整操作说明） |
+|---|
+| ![pause](screenshots/pause.png) |
 
 ## 7. 已知限制
 

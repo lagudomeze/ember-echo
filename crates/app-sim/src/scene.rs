@@ -1551,13 +1551,25 @@ fn track_meta_progress(
     meta.dirty = false;
 }
 
-/// meta 档案序列化到磁盘（自动建父目录）。
-fn write_meta_profile(path: &std::path::Path, profile: &MetaProfile) -> Result<(), String> {
+/// 原子写：先写同目录临时文件再 rename，避免断电/崩溃留下半截文件。
+///
+/// `rename` 在同一文件系统内是原子的（Windows 上 `std::fs::rename` 覆盖已存在文件也成立），
+/// 所以读取方看到的要么是旧整份、要么是新整份。
+fn atomic_write(path: &std::path::Path, content: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, content).map_err(|error| error.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|error| {
+        let _ = std::fs::remove_file(&tmp);
+        error.to_string()
+    })
+}
+/// meta 档案序列化到磁盘（自动建父目录）。
+fn write_meta_profile(path: &std::path::Path, profile: &MetaProfile) -> Result<(), String> {
     let json = serde_json::to_string_pretty(profile).map_err(|error| error.to_string())?;
-    std::fs::write(path, json).map_err(|error| error.to_string())
+    atomic_write(path, &json)
 }
 /// 写存档：只允许波间安全点（无敌人、无奖励/商店待选、未结算）。
 #[expect(
@@ -1752,13 +1764,10 @@ fn apply_loaded_save(
     );
 }
 
-/// 存档序列化到磁盘（自动建父目录）。
+/// 存档序列化到磁盘（自动建父目录；原子写）。
 fn write_save(path: &std::path::Path, save: &RunSave) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    }
     let json = serde_json::to_string_pretty(save).map_err(|error| error.to_string())?;
-    std::fs::write(path, json).map_err(|error| error.to_string())
+    atomic_write(path, &json)
 }
 
 /// 从磁盘读取存档。
@@ -3875,5 +3884,84 @@ mod tests {
             "Boss 波只应有一个 Boss"
         );
         assert!(last.enemies.len() >= 3, "Boss 波应带护卫");
+    }
+
+    #[test]
+    fn save_writes_are_atomic() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("ember-echo-atomic-{unique}"));
+        let path = dir.join("run.json");
+        let save = RunSave {
+            map_id: "forest_clearing".to_string(),
+            act: 1,
+            wave: 2,
+            gold: 11,
+            player_hp: 55,
+            talent_levels: vec![1; 17],
+        };
+        write_save(&path, &save).expect("首次写");
+        // 覆盖写：内容替换成新值。
+        let mut second = save;
+        second.gold = 77;
+        write_save(&path, &second).expect("覆盖写");
+        let text = std::fs::read_to_string(&path).expect("读回");
+        let parsed: RunSave = serde_json::from_str(&text).expect("JSON 完整");
+        assert_eq!(parsed.gold, 77, "覆盖写应得到新内容");
+        // 临时文件不残留（同目录里只有正式文件）。
+        let leftovers: Vec<String> = std::fs::read_dir(&dir)
+            .expect("目录")
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name != "run.json")
+            .collect();
+        assert!(leftovers.is_empty(), "不应残留临时文件：{leftovers:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn death_recap_records_the_killer() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        let enemies = enemy_entities(&mut app);
+        wait_until_alive(&mut app, &enemies);
+        // 用真实伤害消息驱动统计：敌人打玩家 30 点，最后一击记来源。
+        let source = enemies[0];
+        app.world_mut()
+            .write_message(combat_rules::combat::systems::DamageApplied {
+                source: Some(source),
+                target: player,
+                damage_type: None,
+                amount: Milli::from_int(12),
+                hit: true,
+                crit: false,
+                direct: true,
+            });
+        app.world_mut()
+            .write_message(combat_rules::combat::systems::DamageApplied {
+                source: Some(source),
+                target: player,
+                damage_type: None,
+                amount: Milli::from_int(18),
+                hit: true,
+                crit: false,
+                direct: true,
+            });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<BattleStats>().damage_taken == 30
+        });
+        let stats = app.world().resource::<BattleStats>();
+        assert_eq!(stats.damage_taken, 30, "应累计玩家承伤");
+        let killer = stats.death_blow.clone().unwrap_or_default();
+        assert!(!killer.is_empty(), "应记录最后一击来源");
+        assert_ne!(killer, "unit", "来源名应是可读英文名");
     }
 }

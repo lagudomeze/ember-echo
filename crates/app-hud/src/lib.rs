@@ -2032,6 +2032,10 @@ fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
                 label(12.0, Color::srgba(0.82, 0.82, 0.78, 0.80), ""),
                 HudResultDetail(2),
             ));
+            column.spawn((
+                label(12.0, Color::srgba(0.95, 0.60, 0.55, 0.85), ""),
+                HudResultDetail(3),
+            ));
             column.spawn(label(
                 13.0,
                 Color::srgba(0.95, 0.78, 0.32, 0.85),
@@ -3029,7 +3033,19 @@ pub fn result_loot_text(quality: app_core::GearQuality, seconds: f32) -> String 
     )
 }
 
-/// 完美时机提示：蓄满后立刻出手 → `PERFECT` 弹出放大后淡出。/// 完美时机提示：蓄满后立刻出手 → `PERFECT` 弹出放大后淡出。
+/// 死亡回顾（纯函数）：`KILLED BY Ember Warlord   DMG TAKEN 148`。
+///
+/// 通关时没有"最后一击"，只显示承伤总量。
+pub fn result_death_text(death_blow: Option<&str>, damage_taken: u32) -> String {
+    match death_blow {
+        Some(name) if !name.is_empty() && name != "unit" => {
+            format!("KILLED BY {name}   DMG TAKEN {damage_taken}")
+        }
+        _ => format!("DMG TAKEN {damage_taken}"),
+    }
+}
+
+/// 完美时机提示：蓄满后立刻出手 → `PERFECT` 弹出放大后淡出。
 fn update_perfect_toast(
     real: Res<Time<Real>>,
     mut anim: ResMut<HudAnim>,
@@ -3369,10 +3385,17 @@ fn update_result_banner(
         let seconds = timer.map_or(0.0, |timer| timer.0);
         let quality = gear_quality.as_deref().copied().unwrap_or_default();
         let score = battle_score(damage, crits, best_chain, hp_percent, arena.cleared);
+        let death_recap = result_death_text(
+            stats
+                .as_deref()
+                .and_then(|stats| stats.death_blow.as_deref()),
+            stats.as_deref().map_or(0, |stats| stats.damage_taken),
+        );
         let lines = [
             result_stats_text2(kills, gold_earned, best_chain),
             result_loot_text(quality, seconds),
             rank_progress_text(rank, score),
+            death_recap,
         ];
         for (line, mut text) in &mut detail_texts {
             let value = lines.get(line.0).cloned().unwrap_or_default();
@@ -4061,6 +4084,13 @@ mod tests {
             result_loot_text(quality, 754.0),
             "LOOT E1 R1 C1   TIME 12:34"
         );
+        // 死亡回顾：有来源显示"被谁打死"，没有来源只显示承伤。
+        assert_eq!(
+            result_death_text(Some("Ember Warlord"), 148),
+            "KILLED BY Ember Warlord   DMG TAKEN 148"
+        );
+        assert_eq!(result_death_text(None, 91), "DMG TAKEN 91");
+        assert_eq!(result_death_text(Some("unit"), 12), "DMG TAKEN 12");
         // 评级公式与阈值一致。
         assert_eq!(
             battle_rank(600, 8, 12, 0.9, true),

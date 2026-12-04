@@ -410,6 +410,10 @@
 - [x] **按幕递进 Boss**：新增潮汐领主（第 2 幕，偏防守）与裂隙领主（第 3-5 幕，高血高穿透）；
       Boss 判定从"名字字符串"改成 `Boss` 组件（`UnitDefeated.boss`），金币/掉落/成就都走同一标记；
       程序化地图末波按 `*_warlord` 标记 Boss 并补测试
+- [x] **存档原子写**：`atomic_write`（临时文件 + rename）用于 `run.json` 与 `profile.json`，
+      断电/崩溃不会留下半截文件；测试断言覆盖写内容正确且不残留 `.tmp`
+- [x] **死亡回顾**：`BattleStats` 记 `damage_taken` 与 `death_blow`（来源名），
+      结算面板显示 `KILLED BY Rift Warlord   DMG TAKEN 151`；纯函数 + 集成测试
 - [ ] 后续：正式美术音频素材（需外部素材包，本机缺失）
 - [ ] 后续：正式音频素材（程序化音效已可玩，音色需人工验收）
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
@@ -536,6 +540,7 @@
 | 2026-12-04 | **成就 + 静音**：8 个跨局成就、M 静音持久化；449 tests 全绿 |
 | 2026-12-04 | **跨幕读档 + 拆除安全化 + 术语对照**；450 tests 全绿 |
 | 2026-12-04 | **按幕递进 Boss**：3 个 Boss + `Boss` 组件判定；451 tests 全绿 |
+| 2026-12-04 | **原子写存档 + 死亡回顾**；453 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

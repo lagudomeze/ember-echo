@@ -817,8 +817,8 @@ pub const PERFECT_WINDOW_SECS: f32 = 0.30;
 #[derive(Message, Debug, Clone, Copy, Default)]
 pub struct PerfectTiming;
 
-/// 本局战斗统计（结算面板用；只统计对敌人的输出）。
-#[derive(Resource, Debug, Default, Clone, Copy)]
+/// 本局战斗统计（结算面板用；输出与承伤分开记）。
+#[derive(Resource, Debug, Default, Clone)]
 pub struct BattleStats {
     /// 对敌人造成的总伤害。
     pub damage_to_enemies: u32,
@@ -836,6 +836,10 @@ pub struct BattleStats {
     pub kills: u32,
     /// 本局金币总收入（含起始与幕间奖励）。
     pub gold_earned: u32,
+    /// 本局承受的总伤害。
+    pub damage_taken: u32,
+    /// 最后一击来源的显示名（死亡回顾用；`None` = 环境伤害或未记录）。
+    pub death_blow: Option<String>,
 }
 
 /// 本局计时（固定步长累计；结算界面显示用）。
