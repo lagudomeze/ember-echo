@@ -139,6 +139,7 @@ impl Plugin for ContentPlugin {
             .add_message::<combat_rules::skill::trigger::OnMiss>()
             .add_message::<combat_rules::skill::trigger::OnKill>()
             .add_message::<combat_rules::combat::lethal_save::LethalSaved>()
+            .add_message::<combat_rules::combat::plates::PlateBroken>()
             .add_message::<combat_rules::skill::DisplacementApplied>()
             .add_message::<combat_rules::combat::surface::SurfaceReacted>();
 

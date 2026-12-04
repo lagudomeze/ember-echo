@@ -94,6 +94,15 @@ fn drain<M: Message>(world: &mut World) -> Vec<M> {
         .drain()
         .collect::<Vec<_>>()
 }
+
+/// 目标当前血量（集成测试读池）。
+fn current_hp(world: &World, entity: Entity) -> i32 {
+    world
+        .get::<Current<Health>>(entity)
+        .expect("Health")
+        .current()
+        .to_int()
+}
 #[test]
 fn damage_stages_armor_uses_hardiness_cap() {
     let outcome = damage_stages(
@@ -812,4 +821,63 @@ fn lethal_save_intercepts_a_deadly_hit_once() {
         "九命只能挡一次"
     );
     assert!(drain::<LethalSaved>(&mut world).is_empty());
+}
+
+#[test]
+fn armor_plate_absorbs_damage_and_breaks_before_hp() {
+    use combat_rules::combat::plates::{ArmorPlates, Plate, PlateBroken};
+
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let physical = world
+        .resource_mut::<Assets<DamageTypeAsset>>()
+        .add(physical_type());
+    let target = world
+        .spawn((
+            fixed_health(100),
+            ArmorPlates::new(vec![Plate::new("塔盾", 20, None, 1)]),
+        ))
+        .id();
+
+    // 第一击 12：全部被盾吸收，生命不掉。
+    world.write_message(DamageEvent {
+        source: None,
+        target,
+        amount: Milli::from_int(12),
+        damage_type: Some(physical.clone()),
+        is_attack: false,
+        ignores_cover: true,
+    });
+    step(&mut world, &mut schedule);
+    assert_eq!(current_hp(&world, target), 100, "12 < 20 应全被盾吸收");
+    let plate = world
+        .get::<ArmorPlates>(target)
+        .expect("ArmorPlates")
+        .first_unbroken()
+        .cloned()
+        .expect("盾仍未破");
+    assert_eq!(plate.hp.to_int(), 8, "盾耐久 20-12");
+
+    // 第二击 15：打穿盾（剩 8），溢出 7 掉血。
+    world.write_message(DamageEvent {
+        source: None,
+        target,
+        amount: Milli::from_int(15),
+        damage_type: Some(physical),
+        is_attack: false,
+        ignores_cover: true,
+    });
+    step(&mut world, &mut schedule);
+    assert_eq!(current_hp(&world, target), 93, "破盾后溢出 7 应扣血");
+    assert!(
+        !world
+            .get::<ArmorPlates>(target)
+            .expect("ArmorPlates")
+            .has_armor(),
+        "盾应已破碎"
+    );
+    let broken = drain::<PlateBroken>(&mut world);
+    assert_eq!(broken.len(), 1, "应广播一次破盾：{broken:?}");
+    assert_eq!(broken[0].unit, target);
+    assert_eq!(broken[0].name, "塔盾");
 }

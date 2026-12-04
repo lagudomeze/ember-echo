@@ -3499,6 +3499,9 @@ fn spawn_damage_texts(
                 30.0,
                 damage_number_color_for(vision, element, true),
             )
+        } else if applied.amount.to_int() <= 0 {
+            // 护甲板全吸收：显示 BLOCK（不是 -0）。
+            ("BLOCK".to_string(), 18.0, Color::srgb(0.72, 0.78, 0.86))
         } else {
             (
                 format!(

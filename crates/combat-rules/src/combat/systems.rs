@@ -898,6 +898,9 @@ pub fn damage_system(
     mut applied: MessageWriter<DamageApplied>,
     mut saves: Query<&mut LethalSave>,
     mut saved: MessageWriter<LethalSaved>,
+    mut plates: Query<&mut crate::combat::plates::ArmorPlates>,
+    mut plate_broken: MessageWriter<crate::combat::plates::PlateBroken>,
+    mut effects: MessageWriter<ApplyEffect>,
 ) {
     for event in events.read() {
         let damage_type = event
@@ -981,6 +984,33 @@ pub fn damage_system(
             event.ignores_cover,
         );
 
+        // ⑤.5 护甲板（部位）吸收：先扣板子耐久，破板溢出才进生命。
+        // 与九命同层内联——跨系统往返会出现"先掉血后破甲"的错序。
+        let mut outcome_amount = outcome.amount;
+        if outcome.hit
+            && let Ok(mut armor) = plates.get_mut(event.target)
+        {
+            let (overflow, broken_index) = armor.absorb(outcome_amount);
+            if let Some(index) = broken_index {
+                let plate = &armor.plates[index];
+                plate_broken.write(crate::combat::plates::PlateBroken {
+                    unit: event.target,
+                    name: plate.name.clone(),
+                });
+                // 破板施加状态（破甲/虚弱等）：走 Effect 管线统一结算。
+                if let Some(effect) = plate.break_effect.clone() {
+                    effects.write(ApplyEffect {
+                        target: event.target,
+                        effect,
+                        stacks: plate.break_stacks,
+                        power: Milli::from_int(500),
+                        kind: PowerKind::Physical,
+                    });
+                }
+            }
+            outcome_amount = overflow;
+        }
+
         // 实际落地伤害直接扣定点池：`DamageApplied.amount` 就是池上的实际变化量，
         // 不再经过 `i32` 往返（`to_int()` 只用于显示/阈值比较）。
         let landed = match healths.get_mut(event.target) {
@@ -989,7 +1019,7 @@ pub fn damage_system(
                 // 九命（S6a）：致命伤害先拦截，改写为守 1..=max 血。
                 if outcome.hit
                     && let Ok(mut save) = saves.get_mut(event.target)
-                    && let Some(remaining) = save.try_save(before, outcome.amount, &mut random)
+                    && let Some(remaining) = save.try_save(before, outcome_amount, &mut random)
                 {
                     health.set_current(remaining);
                     let landed = before - remaining;
@@ -1008,7 +1038,7 @@ pub fn damage_system(
                     });
                     before - health.current()
                 } else {
-                    health.take(outcome.amount);
+                    health.take(outcome_amount);
                     before - health.current()
                 }
             }
@@ -1449,6 +1479,9 @@ pub fn build_world() -> World {
         &mut world,
     );
     bevy::ecs::message::MessageRegistry::register_message::<LethalSaved>(&mut world);
+    bevy::ecs::message::MessageRegistry::register_message::<crate::combat::plates::PlateBroken>(
+        &mut world,
+    );
     bevy::ecs::message::MessageRegistry::register_message::<crate::skill::DisplacementApplied>(
         &mut world,
     );

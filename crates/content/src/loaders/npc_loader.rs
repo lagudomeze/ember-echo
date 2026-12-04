@@ -25,6 +25,7 @@ use crate::loaders::ai_loader::AiProfileAsset;
 use crate::loaders::object_loader::ObjectAsset;
 use combat_rules::attributes::{self, AttributesProps};
 use combat_rules::combat::lethal_save::LethalSave;
+use combat_rules::combat::plates::{ArmorPlates, Plate};
 use combat_rules::combat::talent_instance::TalentLoadout;
 use combat_rules::components::{
     AiBrain, CombatStats, CombatStatsProps, DamageReduction, Faction, Loadout, Penetrations,
@@ -34,6 +35,7 @@ use combat_rules::skill::trigger::{
     TriggerAction, TriggerEvent, TriggerSpec, TriggerState, TriggerTarget, Triggers,
 };
 use content_asset::{ai_path, effect_path, insert_component, object_path, read_json, talent_path};
+use content_data::loaders::effect_loader::EffectAsset;
 
 /// NPC 资产路径：`npcs/{id}.npc.scn.json`。
 pub fn npc_asset_path(id: &str) -> AssetPath<'static> {
@@ -62,10 +64,31 @@ enum NpcComp {
     Triggers(Vec<TriggerProps>),
     /// 九命：致命伤害拦截一次（`{ "min_hp": 1, "max_hp": 4 }`）。
     LethalSave(LethalSaveProps),
+    /// 部位护甲：`[{ "name": "盾牌", "hp": 20, "break_effect": "sunder", "break_stacks": 2 }]`
+    ArmorPlates(Vec<PlateProps>),
     /// `[{ "key": "fire", "percent": 0.1 }]`
     Penetrations(Vec<ResistEntry>),
     /// `[{ "key": "physical", "value": 2 }]`
     DamageReduction(Vec<ReductionEntry>),
+}
+
+/// 一条部位护甲配置。
+#[derive(Debug, Clone, Deserialize)]
+struct PlateProps {
+    /// 部位名（中文，表现层映射 ASCII）。
+    name: String,
+    /// 耐久（必须 > 0）。
+    hp: i32,
+    /// 破碎时施加的效果 id（可选）。
+    #[serde(default)]
+    break_effect: Option<String>,
+    /// 破碎时施加的层数（缺省 1）。
+    #[serde(default = "default_break_stacks")]
+    break_stacks: u8,
+}
+
+fn default_break_stacks() -> u8 {
+    1
 }
 
 /// 九命配置（缺省 1..=4）。
@@ -177,6 +200,20 @@ impl Scene for NpcComp {
                 insert_component(scene, LethalSave::new(props.min_hp, props.max_hp));
                 Ok(())
             }
+            NpcComp::ArmorPlates(props) => {
+                let plates = props
+                    .into_iter()
+                    .map(|plate| {
+                        let break_effect = plate
+                            .break_effect
+                            .as_deref()
+                            .map(|id| context.assets.load::<EffectAsset>(effect_path(id)));
+                        Plate::new(plate.name, plate.hp, break_effect, plate.break_stacks)
+                    })
+                    .collect();
+                insert_component(scene, ArmorPlates::new(plates));
+                Ok(())
+            }
             NpcComp::Triggers(props) => {
                 let mut specs = Vec::with_capacity(props.len());
                 for trigger in &props {
@@ -281,9 +318,7 @@ impl Scene for NpcComp {
             NpcComp::Triggers(props) => {
                 for trigger in props {
                     for id in [&trigger.effect, &trigger.remove].into_iter().flatten() {
-                        dependencies.register::<content_data::loaders::effect_loader::EffectAsset>(
-                            effect_path(id),
-                        );
+                        dependencies.register::<EffectAsset>(effect_path(id));
                     }
                 }
             }
@@ -295,6 +330,13 @@ impl Scene for NpcComp {
             | NpcComp::Penetrations(_)
             | NpcComp::DamageReduction(_)
             | NpcComp::LethalSave(_) => {}
+            NpcComp::ArmorPlates(plates) => {
+                for plate in plates {
+                    if let Some(effect) = &plate.break_effect {
+                        dependencies.register::<EffectAsset>(effect_path(effect));
+                    }
+                }
+            }
         }
     }
 }
