@@ -334,6 +334,7 @@ dependencies = [
  "content",
  "content-asset",
  "content-data",
+ "recompute",
  "resource",
  "rng",
  "serde_json",

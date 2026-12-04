@@ -29,6 +29,17 @@ impl Random {
     pub fn rng(&mut self) -> &mut StdRng {
         &mut self.0
     }
+
+    /// 半开区间 `0..len` 的随机下标（`len == 0` 返回 0，调用方先判空）。
+    ///
+    /// 业务层只需要"从 N 个里挑一个"时用这个，避免为 `rand` 的 trait 直接加依赖。
+    pub fn choose_index(&mut self, len: usize) -> usize {
+        if len == 0 {
+            return 0;
+        }
+        use rand::RngExt;
+        self.0.random_range(0..len)
+    }
 }
 
 impl Default for Random {
@@ -53,6 +64,17 @@ mod tests {
                 second.rng().random_range(0..1_000_000_i32)
             );
         }
+    }
+
+    #[test]
+    fn choose_index_stays_in_range() {
+        let mut random = Random::from_seed(11);
+        for len in 1..6 {
+            for _ in 0..32 {
+                assert!(random.choose_index(len) < len);
+            }
+        }
+        assert_eq!(random.choose_index(0), 0, "空集合返回 0");
     }
 
     #[test]
