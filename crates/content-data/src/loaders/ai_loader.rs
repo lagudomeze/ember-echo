@@ -13,6 +13,19 @@ use bevy::asset::{Asset, AssetLoader, Handle, LoadContext};
 use bevy::reflect::TypePath;
 use bevy::scene::ScenePatch;
 use serde::Deserialize;
+use std::io;
+
+/// 技能的目标类型（决定 AI 选谁当目标）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AiTarget {
+    /// 打玩家（默认）。
+    #[default]
+    Enemy,
+    /// 治疗/增益最残的友方（含自己）。
+    Ally,
+    /// 只对自己（自愈/自增益）。
+    SelfOnly,
+}
 
 /// 一条技能偏好：用哪个技能、优先级、期望施放距离。
 #[derive(Debug, Clone)]
@@ -24,6 +37,8 @@ pub struct AiSkill {
     /// 已废弃：运行时以定义实体的 `targeting.range` 为准。
     /// 保留字段只为兼容旧 JSON（loader 仍解析，但 AI 不再消费）。
     pub range: i32,
+    /// 目标类型（`enemy` / `ally` / `self`）。
+    pub target: AiTarget,
 }
 
 /// AI 档位资产（melee / ranged / defensive / support …）。
@@ -75,6 +90,9 @@ struct RawAiSkill {
     priority: i32,
     #[serde(default)]
     range: i32,
+    /// `enemy`（默认）/ `ally` / `self`。
+    #[serde(default)]
+    target: Option<String>,
 }
 
 /// `meta` 字段。
@@ -130,7 +148,7 @@ pub struct AiLoader;
 impl AssetLoader for AiLoader {
     type Asset = AiProfileAsset;
     type Settings = ();
-    type Error = std::io::Error;
+    type Error = io::Error;
 
     async fn load(
         &self,
@@ -148,13 +166,27 @@ impl AssetLoader for AiLoader {
             .skills
             .unwrap_or_default()
             .into_iter()
-            .map(|skill| AiSkill {
-                // 资产根相对路径；`LoadContext::load` 会把依赖登记进资产图。
-                talent: load_context.load(content_asset::talent_path(&skill.talent)),
-                priority: skill.priority,
-                range: skill.range,
+            .map(|skill| {
+                let target = match skill.target.as_deref() {
+                    None | Some("enemy") => AiTarget::Enemy,
+                    Some("ally") => AiTarget::Ally,
+                    Some("self") => AiTarget::SelfOnly,
+                    Some(other) => {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            format!("ai: 未知技能目标 '{other}'（只支持 enemy/ally/self）"),
+                        ));
+                    }
+                };
+                Ok(AiSkill {
+                    // 资产根相对路径；`LoadContext::load` 会把依赖登记进资产图。
+                    talent: load_context.load(content_asset::talent_path(&skill.talent)),
+                    priority: skill.priority,
+                    range: skill.range,
+                    target,
+                })
             })
-            .collect();
+            .collect::<io::Result<Vec<_>>>()?;
 
         let reaction_talents = file
             .reaction_talents
@@ -219,5 +251,23 @@ mod tests {
             1,
             "缺少 behavior 时理想站位默认 1 格"
         );
+    }
+
+    #[test]
+    fn skill_target_parses_ally_and_self() {
+        let file: AiFile = serde_json::from_str(
+            r#"{
+                "skills": [
+                    { "talent": "field_medic", "priority": 20, "target": "ally" },
+                    { "talent": "heal_self", "priority": 5, "target": "self" },
+                    { "talent": "shadow_bolt", "priority": 10 }
+                ]
+            }"#,
+        )
+        .expect("JSON 应可解析");
+        let skills = file.skills.expect("skills");
+        assert_eq!(skills[0].target.as_deref(), Some("ally"));
+        assert_eq!(skills[1].target.as_deref(), Some("self"));
+        assert_eq!(skills[2].target, None, "缺省 target = 打玩家");
     }
 }

@@ -1,0 +1,32 @@
+{
+  "meta": { "id": "field_medic", "name": "战地包扎" },
+  "scenes": [
+    { "kind": "instant" },
+    { "timing": { "windup": 0.4, "active": 0.0, "recovery": 0.3 } },
+    {
+      "cooldown": {
+        "seconds": 6.0,
+        "from": "windup_start",
+        "interrupt": 2.0,
+        "interrupt_class": "magical"
+      }
+    },
+    { "cost": { "kind": "stamina", "base": 10, "per_level": 1.0 } },
+    {
+      "targeting": {
+        "mode": "unit",
+        "shape": { "kind": "point" },
+        "range": 5,
+        "metric": "chebyshev"
+      }
+    },
+    { "execution": { "kind": "heal", "amount": 15 } },
+    {
+      "levels": {
+        "max_level": 4,
+        "damage_curve": [1.0, 1.2, 1.35, 1.5],
+        "cooldown_curve": [1.0, 0.95, 0.9, 0.85]
+      }
+    }
+  ]
+}

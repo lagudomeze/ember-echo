@@ -182,12 +182,16 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
 
     assert_eq!(
         talent_ids.len(),
-        53,
-        "talents 数量（玩家技能 + 6 职业 × 2 分支 + 油瓶）"
+        55,
+        "talents 数量（玩家技能 + 6 职业 × 2 分支 + 油瓶 + 萨满 2 个）"
     );
     assert_eq!(effect_ids.len(), 15, "effects 数量");
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
-    assert_eq!(ai_ids.len(), 5, "ai 数量");
+    assert_eq!(
+        ai_ids.len(),
+        6,
+        "ai 数量（melee/ranged/defensive/caster/support/healer）"
+    );
     assert!(object_ids.len() >= 18, "objects 数量");
 
     let talents: Vec<Handle<ScenePatch>> = talent_ids
@@ -249,7 +253,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         let mut query = world.query::<&TalentId>();
         query.iter(world).count()
     };
-    assert_eq!(talent_id_count, 53, "53 条天赋应各生成一个实例");
+    assert_eq!(talent_id_count, 55, "55 条天赋应各生成一个实例");
 
     let execution = talent_entity(&mut app, "execution_ember");
     let fireball = talent_entity(&mut app, "fireball");
@@ -1402,4 +1406,53 @@ fn shield_guard_and_bosses_spawn_with_armor_plates() {
             .map(|asset| asset.id.as_str());
         assert_eq!(loaded, Some("sunder"), "{id} 破甲效果应为 sunder");
     }
+}
+
+#[test]
+fn goblin_shaman_heals_allies_with_healer_profile() {
+    use content_data::loaders::ai_loader::{AiProfileAsset, AiTarget};
+
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let profile: Handle<AiProfileAsset> = server.load(ai_path("healer"));
+    let npc: Handle<ScenePatch> = server.load(content_asset::npc_path("goblin_shaman"));
+    drive(&mut app, "healer AI + 萨满 patch", |app| {
+        let profiles = app.world().resource::<Assets<AiProfileAsset>>();
+        let patches = app.world().resource::<Assets<ScenePatch>>();
+        profiles.get(&profile).is_some()
+            && patches
+                .get(&npc)
+                .is_some_and(|patch| patch.resolved.is_some())
+    });
+    let healer = app
+        .world()
+        .resource::<Assets<AiProfileAsset>>()
+        .get(&profile)
+        .expect("healer 档案");
+    // 至少一个技能打友方（治疗），而且优先级最高（先救人再输出）。
+    let ally_skill = healer
+        .skills
+        .iter()
+        .find(|skill| skill.target == AiTarget::Ally)
+        .expect("healer 应有 ally 目标技能");
+    assert_eq!(ally_skill.priority, 20, "治疗优先级最高");
+    assert!(
+        healer
+            .skills
+            .iter()
+            .any(|skill| skill.target == AiTarget::Enemy)
+    );
+    // 技能句柄指向 field_medic（loader 已解析）。
+    let patches = app.world().resource::<Assets<ScenePatch>>();
+    assert!(
+        patches.get(&ally_skill.talent).is_some(),
+        "治疗技能 patch 应加载"
+    );
+    // 萨满 NPC 的 ai_brain 指向 healer 档案：驱动场景生成后检查组件句柄一致。
+    let shaman = app.world_mut().spawn(ScenePatchInstance(npc)).id();
+    drive(&mut app, "萨满组件应用", |app| {
+        app.world().get::<AiBrain>(shaman).is_some()
+    });
+    let brain = app.world().get::<AiBrain>(shaman).expect("AiBrain");
+    assert_eq!(brain.profile.id(), profile.id(), "萨满应使用 healer 档案");
 }
