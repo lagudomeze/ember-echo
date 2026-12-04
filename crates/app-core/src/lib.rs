@@ -90,6 +90,100 @@ impl RunPlan {
     }
 }
 
+/// 掉落装备稀有度（Boss 战利品用；决定额外词缀强度）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LootRarity {
+    Common,
+    Rare,
+    Epic,
+}
+
+impl LootRarity {
+    /// HUD/日志里的短标签。
+    pub fn label(self) -> &'static str {
+        match self {
+            LootRarity::Common => "COMMON",
+            LootRarity::Rare => "RARE",
+            LootRarity::Epic => "EPIC",
+        }
+    }
+
+    /// HUD 里的单字母标签（`GEAR iron_sword[R]`）。
+    pub fn short(self) -> &'static str {
+        match self {
+            LootRarity::Common => "C",
+            LootRarity::Rare => "R",
+            LootRarity::Epic => "E",
+        }
+    }
+
+    /// 词缀数值：普通 1 / 稀有 2 / 史诗 3。
+    pub fn bonus(self) -> i32 {
+        match self {
+            LootRarity::Common => 1,
+            LootRarity::Rare => 2,
+            LootRarity::Epic => 3,
+        }
+    }
+}
+
+/// 掉落装备的随机词缀。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LootAffix {
+    /// 强健：体质（每点 ≈ +3.5 HP）。
+    Robust,
+    /// 力量。
+    Mighty,
+    /// 敏捷。
+    Swift,
+    /// 法术强度（定点属性能量，按点数加）。
+    Focused,
+}
+
+impl LootAffix {
+    /// 全部词缀（随机池）。
+    pub const ALL: [LootAffix; 4] = [
+        LootAffix::Robust,
+        LootAffix::Mighty,
+        LootAffix::Swift,
+        LootAffix::Focused,
+    ];
+
+    /// 属性修正用的属性名（与 `stat_modifiers` 的键一致）。
+    pub fn stat(self) -> &'static str {
+        match self {
+            LootAffix::Robust => "constitution",
+            LootAffix::Mighty => "strength",
+            LootAffix::Swift => "dexterity",
+            LootAffix::Focused => "spell_power",
+        }
+    }
+
+    /// 日志短标签。
+    pub fn label(self) -> &'static str {
+        match self {
+            LootAffix::Robust => "VITAL",
+            LootAffix::Mighty => "MIGHT",
+            LootAffix::Swift => "SWIFT",
+            LootAffix::Focused => "FOCUS",
+        }
+    }
+}
+
+/// 一次掉落词缀掷骰结果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LootRoll {
+    pub rarity: LootRarity,
+    pub affix: LootAffix,
+}
+
+/// 本局已装备的掉落品质（HUD 显示 `GEAR 武器[品质] / …` 用）。
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct GearQuality {
+    pub weapon: Option<LootRarity>,
+    pub armor: Option<LootRarity>,
+    pub accessory: Option<LootRarity>,
+}
 /// 跨局 meta 档案（持久化到 `target/save/profile.json`）。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MetaProfile {

@@ -911,10 +911,20 @@ fn update_potion_text(
     }
 }
 /// 跨局 meta 文案（纯函数）：`RUNS 3  CLEARS 1  BEST A2-W6`。
-/// 装备行文案（纯函数）：`GEAR ember_ring / leather_armor / -`。
-pub fn gear_line(weapon: Option<&str>, armor: Option<&str>, accessory: Option<&str>) -> String {
-    fn show(label: Option<&str>) -> &str {
-        label.unwrap_or("-")
+/// 装备行文案（纯函数）：`GEAR ember_ring / leather_armor[R] / -`。
+///
+/// 有掉落品质时在物品名后加单字母标签（`C/R/E`），一眼看出这件是不是 Boss 掉的好货。
+pub fn gear_line(
+    weapon: Option<(&str, Option<app_core::LootRarity>)>,
+    armor: Option<(&str, Option<app_core::LootRarity>)>,
+    accessory: Option<(&str, Option<app_core::LootRarity>)>,
+) -> String {
+    fn show(slot: Option<(&str, Option<app_core::LootRarity>)>) -> String {
+        match slot {
+            Some((name, Some(rarity))) => format!("{name}[{}]", rarity.short()),
+            Some((name, None)) => name.to_string(),
+            None => "-".to_string(),
+        }
     }
     format!(
         "GEAR {} / {} / {}",
@@ -943,6 +953,7 @@ fn spawn_gear_counter(root: &mut ChildSpawnerCommands<'_>) {
 /// 装备行刷新：从 `Loadout` 句柄查 `ObjectAsset.id`。
 fn update_gear_text(
     players: Query<&Loadout, With<Player>>,
+    quality: Option<Res<app_core::GearQuality>>,
     objects: Option<Res<Assets<ObjectAsset>>>,
     mut texts: Query<&mut Text, With<HudGearText>>,
 ) {
@@ -959,9 +970,16 @@ fn update_gear_text(
             resolve(&loadout.accessory),
         )
     });
+    let quality = quality.as_deref().copied().unwrap_or_default();
     let value = labels.map_or_else(
         || gear_line(None, None, None),
-        |(weapon, armor, accessory)| gear_line(weapon, armor, accessory),
+        |(weapon, armor, accessory)| {
+            gear_line(
+                weapon.map(|name| (name, quality.weapon)),
+                armor.map(|name| (name, quality.armor)),
+                accessory.map(|name| (name, quality.accessory)),
+            )
+        },
     );
     for mut text in &mut texts {
         set_text(&mut text, &value);
@@ -3753,11 +3771,19 @@ mod tests {
         assert_eq!(gear_line(None, None, None), "GEAR - / - / -");
         assert_eq!(
             gear_line(
-                Some("iron_sword"),
-                Some("leather_armor"),
-                Some("ember_ring")
+                Some(("iron_sword", None)),
+                Some(("leather_armor", None)),
+                Some(("ember_ring", None)),
             ),
             "GEAR iron_sword / leather_armor / ember_ring"
+        );
+        assert_eq!(
+            gear_line(
+                Some(("iron_sword", Some(app_core::LootRarity::Epic))),
+                Some(("leather_armor", Some(app_core::LootRarity::Rare))),
+                None,
+            ),
+            "GEAR iron_sword[E] / leather_armor[R] / -"
         );
     }
 
