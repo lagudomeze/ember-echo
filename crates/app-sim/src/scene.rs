@@ -25,7 +25,9 @@ use combat_rules::action::ActionOf;
 use combat_rules::combat::cast::CastState;
 use combat_rules::combat::surface::Surface;
 use combat_rules::combat::systems::ApplyEffect;
-use combat_rules::combat::talent_instance::{TalentLevel, TalentLevelUp, TalentList};
+use combat_rules::combat::talent_instance::{
+    TalentLevel, TalentLevelUp, TalentList, TalentLoadout,
+};
 use combat_rules::components::Loadout;
 use combat_rules::effects::Effects;
 use combat_rules::stat_modifiers::{StatOp, insert_stat_modifier};
@@ -48,11 +50,11 @@ use crate::gameplay::{
 };
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, AudioSettings, BattleStats, Boss, BossPhase, ClassChoice, CombatLog, Difficulty,
-    Elite, EliteAffix, EventKind, EventOffer, GearQuality, Gold, LootAffix, LootRarity, LootRoll,
-    MapChoice, MetaProfile, MetaShopItem, MetaShopOffer, MetaState, POTION_CAP, Player, Potions,
-    RewardOffer, RewardOption, RunPlan, RunSave, RunTimer, ShopItem, ShopOffer, UnitDefeated,
-    act_enemy_power_stacks, elite_affix_for, event_for, meta_bonuses,
+    ArenaState, AudioSettings, BattleStats, Boss, BossPhase, BranchChoice, ClassChoice, CombatLog,
+    Difficulty, Elite, EliteAffix, EventKind, EventOffer, GearQuality, Gold, LootAffix, LootRarity,
+    LootRoll, MapChoice, MetaProfile, MetaShopItem, MetaShopOffer, MetaState, POTION_CAP, Player,
+    Potions, RewardOffer, RewardOption, RunPlan, RunSave, RunTimer, ShopItem, ShopOffer,
+    UnitDefeated, act_enemy_power_stacks, elite_affix_for, event_for, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -259,6 +261,8 @@ impl Plugin for ArenaPlugin {
             .init_resource::<RunTimer>()
             .init_resource::<AudioSettings>()
             .init_resource::<ClassChoice>()
+            .init_resource::<BranchChoice>()
+            .init_resource::<BranchApplied>()
             .init_resource::<Potions>()
             .init_resource::<Difficulty>()
             .init_resource::<ProfilePath>()
@@ -273,6 +277,7 @@ impl Plugin for ArenaPlugin {
                         advance_act,
                         install_scenario,
                         spawn_arena.after(install_loaded_voxels),
+                        apply_class_branch,
                         apply_meta_start,
                     )
                         .chain()
@@ -330,6 +335,10 @@ pub fn meta_shop_items(profile: &MetaProfile) -> Vec<MetaShopItem> {
         .take(3)
         .collect()
 }
+
+/// 分支签名天赋是否已经追加到玩家技能书（每次开局重置）。
+#[derive(Resource, Debug, Default)]
+pub struct BranchApplied(pub bool);
 
 /// 宽限期到点后真正销毁 `PendingDespawn` 实体。
 fn flush_pending_despawns(
@@ -2091,7 +2100,50 @@ fn handle_toggle_mute(
     }
 }
 
-/// 本局计时：只在"进行中"（未通关/未阵亡）累计固定步长时间。/// 本局计时：只在"进行中"（未通关/未阵亡）累计固定步长时间。
+/// 职业分支：玩家装配完成后，把所选分支的签名天赋追加到技能书末尾。
+///
+/// 追加到 `TalentLoadout` 后由 `sync_talents` 增量对账成实例（重复 id 自动跳过）。
+fn apply_class_branch(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    class: Option<Res<ClassChoice>>,
+    branch: Option<Res<BranchChoice>>,
+    mut applied: ResMut<BranchApplied>,
+    mut players: Query<(Entity, &mut TalentLoadout), With<Player>>,
+    mut log: ResMut<CombatLog>,
+) {
+    if applied.0 {
+        return;
+    }
+    let class = class.map_or(app_core::PlayerClass::Pyromancer, |choice| choice.0);
+    let branch = branch.map_or(BranchChoice(0), |choice| *choice);
+    let info = branch.resolve(class);
+    if info.talent.is_empty() {
+        applied.0 = true;
+        return;
+    }
+    let Ok((player, mut loadout)) = players.single_mut() else {
+        return;
+    };
+    let handle = asset_server.load(content_asset::talent_path(info.talent));
+    if loadout
+        .0
+        .iter()
+        .any(|existing| existing.id() == handle.id())
+    {
+        applied.0 = true;
+        return;
+    }
+    loadout.0.push(handle);
+    // `TalentLoadout` 是普通字段，重复 insert 触发 `Changed` → `sync_talents` 建实例。
+    commands.entity(player).insert(loadout.clone());
+    applied.0 = true;
+    log.push(
+        app_core::LogKind::System,
+        format!("BRANCH: {} / {}", class.label(), info.label),
+    );
+}
+/// 本局计时：只在"进行中"（未通关/未阵亡）累计固定步长时间。
 fn tick_run_timer(time: Res<Time<Fixed>>, arena: Res<ArenaState>, mut timer: ResMut<RunTimer>) {
     if arena.cleared || arena.failed {
         return;
@@ -4005,7 +4057,7 @@ mod tests {
             .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
             .map(|id| id.0.clone())
             .collect();
-        assert_eq!(ids.len(), 7, "守卫技能书 7 个：{ids:?}");
+        assert_eq!(ids.len(), 8, "守卫技能书 8 个（7 + 分支）：{ids:?}");
         for expected in ["cleave", "shield_slam", "charge", "trample"] {
             assert!(
                 ids.iter().any(|id| id == expected),
@@ -4047,7 +4099,11 @@ mod tests {
             query.iter(app.world()).next().expect("玩家")
         };
         let list = app.world().get::<TalentList>(player).expect("TalentList");
-        assert_eq!(list.collection().len(), 17, "默认仍是 17 技能的法师");
+        assert_eq!(
+            list.collection().len(),
+            18,
+            "默认法师 17 技能 + 1 条默认分支天赋"
+        );
         let name = app
             .world()
             .get::<Name>(player)
@@ -4087,7 +4143,7 @@ mod tests {
             .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
             .map(|id| id.0.clone())
             .collect();
-        assert_eq!(ids.len(), 7, "游侠技能书 7 个：{ids:?}");
+        assert_eq!(ids.len(), 8, "游侠技能书 8 个（7 + 分支）：{ids:?}");
         for expected in ["quick_shot", "aimed_shot", "hunter_mark"] {
             assert!(
                 ids.iter().any(|id| id == expected),
@@ -4183,7 +4239,7 @@ mod tests {
             .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
             .map(|id| id.0.clone())
             .collect();
-        assert_eq!(ids.len(), 7, "武僧技能书 7 个：{ids:?}");
+        assert_eq!(ids.len(), 8, "武僧技能书 8 个（7 + 分支）：{ids:?}");
         // 徒手：没有武器，只有轻甲。
         let loadout = app.world().get::<Loadout>(player);
         assert!(
@@ -4263,7 +4319,7 @@ mod tests {
             .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
             .map(|id| id.0.clone())
             .collect();
-        assert_eq!(ids.len(), 7, "祭司技能书 7 个：{ids:?}");
+        assert_eq!(ids.len(), 8, "祭司技能书 8 个（7 + 分支）：{ids:?}");
         for expected in ["smite", "mend", "judgement", "curse"] {
             assert!(
                 ids.iter().any(|id| id == expected),
@@ -4360,7 +4416,7 @@ mod tests {
             .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
             .map(|id| id.0.clone())
             .collect();
-        assert_eq!(ids.len(), 7, "咒术师技能书 7 个：{ids:?}");
+        assert_eq!(ids.len(), 8, "咒术师技能书 8 个（7 + 分支）：{ids:?}");
         for expected in ["hex_bolt", "drain_life", "plague", "curse"] {
             assert!(
                 ids.iter().any(|id| id == expected),
@@ -4412,5 +4468,89 @@ mod tests {
                 .get::<Current<Health>>(player)
                 .is_some_and(|health| health.current() > Milli::from_int(20))
         });
+    }
+
+    #[test]
+    fn class_branch_appends_signature_talent() {
+        use app_core::{BranchChoice, ClassChoice, PlayerClass};
+
+        // 法师 + 第二分支（inferno）→ 17 + 1 = 18 技能，且含 inferno_wave。
+        let mut app = test_app();
+        app.insert_resource(ClassChoice(PlayerClass::Pyromancer));
+        app.insert_resource(BranchChoice(1));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            let Some(player) = query.iter(app.world()).next() else {
+                return false;
+            };
+            app.world()
+                .get::<TalentList>(player)
+                .is_some_and(|list| list.len() >= 18)
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        let list = app.world().get::<TalentList>(player).expect("TalentList");
+        let ids: Vec<String> = list
+            .collection()
+            .iter()
+            .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
+            .map(|id| id.0.clone())
+            .collect();
+        assert_eq!(ids.len(), 18, "法师带第二分支应有 18 技能：{ids:?}");
+        assert!(
+            ids.iter().any(|id| id == "inferno_wave"),
+            "缺分支天赋：{ids:?}"
+        );
+        assert!(
+            !ids.iter().any(|id| id == "ember_burst"),
+            "不该带另一分支：{ids:?}"
+        );
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(log_text.contains("BRANCH:"), "日志应记录分支：{log_text}");
+    }
+
+    #[test]
+    fn branch_choice_defaults_to_first_branch() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            let Some(player) = query.iter(app.world()).next() else {
+                return false;
+            };
+            app.world()
+                .get::<TalentList>(player)
+                .is_some_and(|list| list.len() >= 18)
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        let list = app.world().get::<TalentList>(player).expect("TalentList");
+        let ids: Vec<String> = list
+            .collection()
+            .iter()
+            .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
+            .map(|id| id.0.clone())
+            .collect();
+        assert_eq!(ids.len(), 18, "默认分支也应 +1 技能：{ids:?}");
+        assert!(
+            ids.iter().any(|id| id == "ember_burst"),
+            "默认第一分支：{ids:?}"
+        );
     }
 }

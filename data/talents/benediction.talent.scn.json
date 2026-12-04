@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "benediction", "name": "祝福", "class_id": "priest", "branch": "mercy" },
+  "scenes": [
+    { "kind": "instant" },
+    { "timing": { "windup": 0.35, "active": 0.0, "recovery": 0.45 } },
+    { "cooldown": { "seconds": 11, "from": "windup_start", "interrupt": 3.67, "interrupt_class": "magical" } },
+    { "cost": { "kind": "mana", "base": 12, "per_level": 1.0 } },
+    { "targeting": { "mode": "self", "shape": { "kind": "point" }, "range": 0, "metric": "chebyshev" } },
+    { "execution": { "kind": "sequence", "nodes": [ { "kind": "apply", "effect": "rally", "stacks": 1 }, { "kind": "heal_self", "amount": 10 } ] } },
+    { "levels": { "max_level": 4, "damage_curve": [1.0, 1.15, 1.3, 1.45], "cooldown_curve": [1.0, 0.95, 0.9, 0.85] } }
+  ]
+}

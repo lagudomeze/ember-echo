@@ -1,0 +1,13 @@
+{
+  "meta": { "id": "palm_strike", "name": "掌击", "class_id": "monk", "branch": "fist" },
+  "scenes": [
+    { "kind": "instant" },
+    { "damage": { "type": "physical", "base": 10, "scaling": "player_dpr" } },
+    { "timing": { "windup": 0.35, "active": 0.0, "recovery": 0.45 } },
+    { "cooldown": { "seconds": 3, "from": "windup_start", "interrupt": 1, "interrupt_class": "magical" } },
+    { "cost": { "kind": "stamina", "base": 8, "per_level": 1.0 } },
+    { "targeting": { "mode": "unit", "shape": { "kind": "point" }, "range": 1, "metric": "chebyshev" } },
+    { "execution": { "kind": "sequence", "nodes": [ { "kind": "damage" }, { "kind": "knockback", "tiles": 2, "collision_damage": 6, "collision_damage_type": "physical", "collision_effect": "stagger", "collision_stacks": 1 } ] } },
+    { "levels": { "max_level": 4, "damage_curve": [1.0, 1.15, 1.3, 1.45], "cooldown_curve": [1.0, 0.95, 0.9, 0.85] } }
+  ]
+}
