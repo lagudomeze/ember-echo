@@ -4124,7 +4124,7 @@ mod tests {
     fn all_three_classes_are_selectable() {
         use app_core::PlayerClass;
 
-        assert_eq!(PlayerClass::ALL.len(), 4, "四个可玩职业");
+        assert_eq!(PlayerClass::ALL.len(), 5, "五个可玩职业");
         assert_eq!(PlayerClass::parse("ranger"), Some(PlayerClass::Ranger));
         assert_eq!(PlayerClass::parse("hunter"), Some(PlayerClass::Ranger));
         assert_eq!(PlayerClass::parse("monk"), Some(PlayerClass::Monk));
@@ -4224,5 +4224,102 @@ mod tests {
                 .map_or(0, |damage| damage.base);
             assert!(damage > 0, "{wanted} 应有基础伤害");
         }
+    }
+
+    #[test]
+    fn priest_class_heals_and_debuffs() {
+        use app_core::{ClassChoice, PlayerClass};
+
+        let mut app = test_app();
+        app.insert_resource(ClassChoice(PlayerClass::Priest));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        // 祭司：con 12 + 皮甲 2 = 14 → HP 25 + 14×3.5 = 74；法力 = 50 + 魔力(默认10)×3 + 意志14×2 = 108。
+        let hp = app
+            .world()
+            .get::<recompute::Final<resource::Max<Health>>>(player)
+            .expect("生命上限")
+            .value()
+            .to_int();
+        assert_eq!(hp, 74, "祭司生命上限");
+        let mana = app
+            .world()
+            .get::<recompute::Final<resource::Max<combat::Mana>>>(player)
+            .expect("法力上限")
+            .value()
+            .to_int();
+        assert_eq!(mana, 108, "祭司法力上限");
+        let instances = {
+            let list = app.world().get::<TalentList>(player).expect("TalentList");
+            list.collection().to_vec()
+        };
+        let ids: Vec<String> = instances
+            .iter()
+            .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
+            .map(|id| id.0.clone())
+            .collect();
+        assert_eq!(ids.len(), 7, "祭司技能书 7 个：{ids:?}");
+        for expected in ["smite", "mend", "judgement", "curse"] {
+            assert!(
+                ids.iter().any(|id| id == expected),
+                "缺技能 {expected}：{ids:?}"
+            );
+        }
+        // 治疗技能的执行树是 Heal 节点（数值 18）。
+        let mend = instances
+            .iter()
+            .find(|instance| {
+                app.world()
+                    .get::<talent::TalentId>(**instance)
+                    .is_some_and(|id| id.0 == "mend")
+            })
+            .copied()
+            .expect("mend 实例");
+        let heal_amount = {
+            let world = app.world_mut();
+            let mut query = world.query::<TalentParts>();
+            query
+                .get(world, mend)
+                .ok()
+                .and_then(|parts| parts.execution().cloned())
+                .and_then(|node| match node {
+                    talent::ExecutionNode::Heal { amount } => Some(amount),
+                    _ => None,
+                })
+        };
+        assert_eq!(heal_amount, Some(18), "治疗术应是 Heal 18");
+        // 受伤后释放治疗 → 生命回升且不超过上限。
+        {
+            let mut health = app
+                .world_mut()
+                .get_mut::<Current<Health>>(player)
+                .expect("Health");
+            *health.mut_current() = Milli::from_int(30);
+        }
+        app.world_mut()
+            .write_message(combat_rules::skill::effect::Effect::Heal(
+                combat_rules::skill::effect::HealEffect {
+                    source: Some(player),
+                    target: player,
+                    amount: Milli::from_int(18),
+                },
+            ));
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world()
+                .get::<Current<Health>>(player)
+                .is_some_and(|health| health.current() > Milli::from_int(30))
+        });
+        let hp_now = app
+            .world()
+            .get::<Current<Health>>(player)
+            .expect("Health")
+            .current()
+            .to_int();
+        assert!(hp_now <= 74, "治疗不应超过上限（{hp_now}）");
     }
 }
