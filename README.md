@@ -42,7 +42,7 @@
 │   ├── app-hud/         # 资源条、技能栏、战斗日志、波次/暂停
 │   ├── app/             # 表现层组合根：插件装配 + main + headless
 │   └── test_config/     # 配置化 BSN 示例（配置 → 私有 enum → ScenePatch）
-├── data/                # 游戏内容：90 个 .scn.json + visuals/ 像素素材 + characters/ HD 角色图集
+├── data/                # 游戏内容：106 个 .scn.json + visuals/ 像素素材 + characters/ HD 角色图集
 │                        #          + tiled/ 地图源文件（Tiled 管线，见 crates/test_tiled）
 │                        #          + scenes/ 场景配置（地图 + 出生点 + 波次）
 ├── docs/                # 设计文档（入口：docs/README.md）
@@ -128,7 +128,7 @@ cargo run -p app -- --headless --frames 600 --stg  # 半即时验收：决策槽
 - ✅ **数值/池收口（P1）**：属性块与资源池直接用 `combat::{stats,derived,pools}` +
   `adjust`/`recompute`/`resource`；`content::resource` 重复实现已删除
 - ✅ 配置化内容层：9 个数据领域 + NPC 场景生成 + 施法/反应/打断 + 体素查询 + 制造系统
-  （`data/` 87 个配置全量加载；规范见 `docs/design/配置化内容层-v1.md`）
+  （`data/` 106 个配置全量加载；规范见 `docs/design/配置化内容层-v1.md`）
 - ✅ 规则层：六项主属性 → 九项二级属性的派生链（数据只写输入）
 - ✅ 规则接线：效果豁免（`Potency`）、AoE 衰减（`Falloff`）、装备生效（`Loadout` → 装备实体 → `Adjust`）
 - 🔄 **P2 战斗规则收口**：命中/豁免/时长/衰减已切到 `combat::contest`，随机源已切到 `rng`；
