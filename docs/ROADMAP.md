@@ -401,7 +401,14 @@
       解锁写入 `MetaProfile.achievements` 并落盘，日志 `ACHIEVEMENT: ...`，HUD `ACH n/8`
 - [x] **静音开关（M）**：`AudioSettings` + 跨局记住（并入 meta 档案），HUD 显示 `SFX ON/MUTED`；
       audio 插件静音时吞消息不播音；持久化有集成测试
-- [ ] 后续：正式美术音频素材 / 本地化（M4/M5 范围）
+- [x] **跨幕/跨图读档**：`apply_pending_load` 只做"换幕 + 登记"，`apply_loaded_save` 等目标场景
+      与第 1 波就绪后应用金币/血量/技能等级/波次；跨幕读档有集成测试
+- [x] **场景拆除安全化**：`PendingDespawn` 宽限期（1s）后再 despawn，避开
+      bevy_scene 往已销毁实体挂子节点的断言（换幕/重开/读档都可能踩到）
+- [x] **本地化收尾**：`docs/术语对照.md`（战斗资源/状态/伤害类型/面板/技能/敌人 中英对照
+      + 维护约定），README/DELIVERY 都链过去
+- [ ] 后续：正式美术音频素材（需外部素材包，本机缺失）
+- [ ] 后续：正式音频素材（程序化音效已可玩，音色需人工验收）
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0` ✅
@@ -524,6 +531,7 @@
 | 2026-12-04 | **结算明细**：击杀/金币/战利品/用时/评分提示；445 tests 全绿 |
 | 2026-12-04 | **R 重开一局**：整局状态归零 + 玩家重建；446 tests 全绿 |
 | 2026-12-04 | **成就 + 静音**：8 个跨局成就、M 静音持久化；449 tests 全绿 |
+| 2026-12-04 | **跨幕读档 + 拆除安全化 + 术语对照**；450 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

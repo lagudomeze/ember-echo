@@ -9,7 +9,8 @@
 
 ## 交付与验收
 
-当前可玩版本的内容、操作、验收命令与已知限制见 [docs/DELIVERY.md](docs/DELIVERY.md)。
+当前可玩版本的内容、操作、验收命令与已知限制见 [docs/DELIVERY.md](docs/DELIVERY.md)；
+界面英文与中文设计术语的对照见 [docs/术语对照.md](docs/术语对照.md)。
 
 ## 仓库结构
 
