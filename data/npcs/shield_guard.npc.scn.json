@@ -46,7 +46,7 @@
     },
     {
       "armor_plates": [
-        { "name": "塔盾", "hp": 20, "break_effect": "sunder", "break_stacks": 2 }
+        { "name": "塔盾", "hp": 20, "break_effect": "sunder", "break_stacks": 2, "break_gold": 8 }
       ]
     },
     {
