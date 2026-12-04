@@ -1,0 +1,33 @@
+{
+  "meta": { "id": "plague", "name": "瘟疫", "class_id": "warlock", "branch": "hex" },
+  "scenes": [
+    { "kind": "channel" },
+    { "damage": { "type": "poison", "base": 6, "scaling": "player_dpr" } },
+    { "timing": { "windup": 1.1, "active": 0.1, "recovery": 0.4 } },
+    {
+      "cooldown": {
+        "seconds": 7.0,
+        "from": "windup_start",
+        "interrupt": 2.5,
+        "interrupt_class": "magical"
+      }
+    },
+    { "cost": { "kind": "mana", "base": 14, "per_level": 1.5 } },
+    {
+      "targeting": {
+        "mode": "ground",
+        "shape": { "kind": "circle", "radius": 1 },
+        "range": 7,
+        "metric": "chebyshev"
+      }
+    },
+    { "applies": [{ "effect": "weakness", "stacks": 2 }] },
+    {
+      "levels": {
+        "max_level": 5,
+        "damage_curve": [1.0, 1.2, 1.35, 1.5, 1.7],
+        "cooldown_curve": [1.0, 0.95, 0.9, 0.85, 0.8]
+      }
+    }
+  ]
+}

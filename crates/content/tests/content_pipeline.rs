@@ -182,8 +182,8 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
 
     assert_eq!(
         talent_ids.len(),
-        37,
-        "talents 数量（守卫 2 / 游侠 3 / 武僧 3 / 祭司 4 个专属）"
+        40,
+        "talents 数量（守卫 2 / 游侠 3 / 武僧 3 / 祭司 4 / 咒术师 3 个专属）"
     );
     assert_eq!(effect_ids.len(), 15, "effects 数量");
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
@@ -249,7 +249,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         let mut query = world.query::<&TalentId>();
         query.iter(world).count()
     };
-    assert_eq!(talent_id_count, 37, "37 条天赋应各生成一个实例");
+    assert_eq!(talent_id_count, 40, "40 条天赋应各生成一个实例");
 
     let execution = talent_entity(&mut app, "execution_ember");
     let fireball = talent_entity(&mut app, "fireball");

@@ -15,6 +15,7 @@
 //! | `Damage` | 本天赋伤害（调用方已算好等级/变体/形状衰减） |
 //! | `ApplyStatus` | 施加状态效果 |
 //! | `Heal` | 给目标回血（不超过上限） |
+//! | `HealSelf` | 给自己回血（吸血/自愈） |
 //!
 //! **刻意不做**：不在这里推进时间。需要"等 0.5s 再爆炸"的，属于 Process（S2）范畴。
 
@@ -116,6 +117,15 @@ pub fn execute(node: &ExecutionNode, ctx: &ExecutionContext, out: &mut Vec<Effec
                 out.push(Effect::Heal(HealEffect {
                     source: Some(ctx.actor),
                     target: ctx.target,
+                    amount: Milli::from_int(*amount),
+                }));
+            }
+        }
+        ExecutionNode::HealSelf { amount } => {
+            if *amount > 0 {
+                out.push(Effect::Heal(HealEffect {
+                    source: Some(ctx.actor),
+                    target: ctx.actor,
                     amount: Milli::from_int(*amount),
                 }));
             }
