@@ -880,6 +880,38 @@ pub fn damage_stages(
 }
 
 /// 伤害系统：命中/暴击掷骰 → `damage_stages` → 落到 `Health` → 发 `DamageApplied`。
+/// 命中方向：用攻击者相对目标的方位与目标朝向做点积判定。
+///
+/// - 目标没有 `Facing` 或攻击者没有位置（DoT/环境）→ 正面（不享受背刺）。
+/// - 点积 > 0 = 正面，= 0 = 侧面，< 0 = 背面。
+pub fn hit_side(
+    source: Option<Entity>,
+    target: Entity,
+    footprints: &Query<&Footprint>,
+    facings: &Query<&crate::components::Facing>,
+) -> crate::combat::plates::HitSide {
+    use crate::combat::plates::HitSide;
+    let Ok(facing) = facings.get(target) else {
+        return HitSide::Front;
+    };
+    let (Ok(target_footprint), Some(source)) = (footprints.get(target), source) else {
+        return HitSide::Front;
+    };
+    let Ok(source_footprint) = footprints.get(source) else {
+        return HitSide::Front;
+    };
+    let dx = source_footprint.origin.x - target_footprint.origin.x;
+    let dy = source_footprint.origin.y - target_footprint.origin.y;
+    let dot = dx * facing.dx + dy * facing.dy;
+    if dot > 0 {
+        HitSide::Front
+    } else if dot == 0 {
+        HitSide::Flank
+    } else {
+        HitSide::Back
+    }
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "伤害结算要同时读攻守双方与抗性/穿透/平减/体素，参数显式展开便于核对管线顺序"
@@ -898,9 +930,8 @@ pub fn damage_system(
     mut applied: MessageWriter<DamageApplied>,
     mut saves: Query<&mut LethalSave>,
     mut saved: MessageWriter<LethalSaved>,
-    mut plates: Query<&mut crate::combat::plates::ArmorPlates>,
-    mut plate_broken: MessageWriter<crate::combat::plates::PlateBroken>,
-    mut effects: MessageWriter<ApplyEffect>,
+    mut armor_hooks: PlateHooks,
+    facings: Query<&crate::components::Facing>,
 ) {
     for event in events.read() {
         let damage_type = event
@@ -960,6 +991,23 @@ pub fn damage_system(
             }
         };
 
+        // ⑤.4 命中方向：按目标朝向判定正面 / 侧面 / 背面（背刺加成 + 绕盾）。
+        let side = hit_side(event.source, event.target, &footprints, &facings);
+        let side_multiplier: f32 = if event.is_attack {
+            match side {
+                crate::combat::plates::HitSide::Back => 1.25,
+                crate::combat::plates::HitSide::Flank => 1.10,
+                crate::combat::plates::HitSide::Front => 1.0,
+            }
+        } else {
+            1.0
+        };
+        let incoming = if (side_multiplier - 1.0).abs() > f32::EPSILON {
+            event.amount * Factor::from_percent((side_multiplier * 100.0).round() as i32)
+        } else {
+            event.amount
+        };
+
         // 攻守数值现场组装成阶段输入（不落任何快照组件）。
         let attack = attacker.as_ref().map(|(_, knobs)| AttackProfile {
             crit_mult: knobs.crit_mult,
@@ -970,7 +1018,7 @@ pub fn damage_system(
             hardiness: knobs.hardiness,
         });
         let outcome = damage_stages(
-            event.amount,
+            incoming,
             hit,
             crit,
             event.is_attack,
@@ -983,23 +1031,24 @@ pub fn damage_system(
             cover,
             event.ignores_cover,
         );
-
         // ⑤.5 护甲板（部位）吸收：先扣板子耐久，破板溢出才进生命。
         // 与九命同层内联——跨系统往返会出现"先掉血后破甲"的错序。
         let mut outcome_amount = outcome.amount;
         if outcome.hit
-            && let Ok(mut armor) = plates.get_mut(event.target)
+            && let Ok(mut armor) = armor_hooks.plates.get_mut(event.target)
         {
-            let (overflow, broken_index) = armor.absorb(outcome_amount);
+            let (overflow, broken_index) = armor.absorb(side, outcome_amount);
             if let Some(index) = broken_index {
                 let plate = &armor.plates[index];
-                plate_broken.write(crate::combat::plates::PlateBroken {
-                    unit: event.target,
-                    name: plate.name.clone(),
-                });
+                armor_hooks
+                    .broken
+                    .write(crate::combat::plates::PlateBroken {
+                        unit: event.target,
+                        name: plate.name.clone(),
+                    });
                 // 破板施加状态（破甲/虚弱等）：走 Effect 管线统一结算。
                 if let Some(effect) = plate.break_effect.clone() {
-                    effects.write(ApplyEffect {
+                    armor_hooks.effects.write(ApplyEffect {
                         target: event.target,
                         effect,
                         stacks: plate.break_stacks,
@@ -1054,6 +1103,17 @@ pub fn damage_system(
             direct: event.is_attack,
         });
     }
+}
+
+/// 伤害结算里的护甲板相关访问（板子耐久 / 破板消息 / 破板效果）。
+///
+/// 打包成 `SystemParam` 只为把 `damage_system` 的参数压回 Bevy 的 16 上限；
+/// 这三个访问总是一起用，语义上也是一件事。
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct PlateHooks<'w, 's> {
+    plates: Query<'w, 's, &'static mut crate::combat::plates::ArmorPlates>,
+    broken: MessageWriter<'w, crate::combat::plates::PlateBroken>,
+    effects: MessageWriter<'w, ApplyEffect>,
 }
 
 /// 单次伤害达到目标最大生命的一定比例就打断其施法（"够痛就打断"）。

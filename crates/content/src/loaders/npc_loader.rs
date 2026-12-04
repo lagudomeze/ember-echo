@@ -88,6 +88,19 @@ struct PlateProps {
     /// 破碎时给击败者的额外金币（缺省 0）。
     #[serde(default)]
     break_gold: i32,
+    /// 覆盖方向：`front`（只挡正面，盾牌）/ `back` / `all`（缺省）。
+    #[serde(default)]
+    side: PlateSideProps,
+}
+
+/// 护甲板覆盖方向（JSON 形态；未知值在反序列化时报错）。
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum PlateSideProps {
+    Front,
+    Back,
+    #[default]
+    All,
 }
 
 fn default_break_stacks() -> u8 {
@@ -211,6 +224,11 @@ impl Scene for NpcComp {
                             .break_effect
                             .as_deref()
                             .map(|id| context.assets.load::<EffectAsset>(effect_path(id)));
+                        let side = match plate.side {
+                            PlateSideProps::Front => combat_rules::combat::plates::PlateSide::Front,
+                            PlateSideProps::Back => combat_rules::combat::plates::PlateSide::Back,
+                            PlateSideProps::All => combat_rules::combat::plates::PlateSide::All,
+                        };
                         Plate::with_gold(
                             plate.name,
                             plate.hp,
@@ -218,6 +236,7 @@ impl Scene for NpcComp {
                             plate.break_stacks,
                             plate.break_gold,
                         )
+                        .with_side(side)
                     })
                     .collect();
                 insert_component(scene, ArmorPlates::new(plates));

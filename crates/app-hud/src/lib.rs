@@ -2749,8 +2749,14 @@ fn update_target_line(
         .and_then(|selected| armor.get(selected).ok())
         .and_then(|plates| {
             plates.first_unbroken().map(|plate| {
+                use combat_rules::combat::plates::PlateSide;
+                let mark = match plate.side {
+                    PlateSide::Front => "[F] ",
+                    PlateSide::Back => "[B] ",
+                    PlateSide::All => "",
+                };
                 (
-                    app_core::display::display_name(&plate.name),
+                    format!("{mark}{}", app_core::display::display_name(&plate.name)),
                     plate.hp.to_int(),
                     plate.max_hp.to_int(),
                 )
@@ -3948,10 +3954,14 @@ mod tests {
             "TARGET  GOBLIN  OUT OF RANGE"
         );
         assert_eq!(target_line_text(None, false, None), "TARGET  -");
-        // 护甲板目标：附带部位名与耐久。
+        // 护甲板目标：附带部位名与耐久（正面盾带 [F] 标记）。
         assert_eq!(
-            target_line_text(Some("shield guard"), true, Some(("Tower Shield", 12, 20))),
-            "TARGET  SHIELD GUARD  IN RANGE  ARMOR Tower Shield 12/20"
+            target_line_text(
+                Some("shield guard"),
+                true,
+                Some(("[F] Tower Shield", 12, 20))
+            ),
+            "TARGET  SHIELD GUARD  IN RANGE  ARMOR [F] Tower Shield 12/20"
         );
     }
 

@@ -881,3 +881,54 @@ fn armor_plate_absorbs_damage_and_breaks_before_hp() {
     assert_eq!(broken[0].unit, target);
     assert_eq!(broken[0].name, "塔盾");
 }
+
+#[test]
+fn back_attack_bypasses_front_shield_and_deals_bonus() {
+    use combat_rules::combat::plates::{ArmorPlates, Plate, PlateSide};
+    use combat_rules::components::Facing;
+
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let physical = world
+        .resource_mut::<Assets<DamageTypeAsset>>()
+        .add(physical_type());
+    // 目标面向 +x（右侧），装备只挡正面的盾。
+    let target = world
+        .spawn((
+            fixed_health(100),
+            Footprint::single(TilePos::new(5, 5)),
+            Facing::new(1, 0),
+            ArmorPlates::new(vec![
+                Plate::new("塔盾", 20, None, 1).with_side(PlateSide::Front),
+            ]),
+        ))
+        .id();
+    // 攻击者在背面（-x 方向）。
+    let attacker = world
+        .spawn((
+            fixed_health(50),
+            Footprint::single(TilePos::new(3, 5)),
+            Facing::new(1, 0),
+        ))
+        .id();
+
+    world.write_message(DamageEvent {
+        source: Some(attacker),
+        target,
+        amount: Milli::from_int(20),
+        damage_type: Some(physical),
+        is_attack: false, // 关闭命中/暴击掷骰，专注方向与护甲板
+        ignores_cover: true,
+    });
+    step(&mut world, &mut schedule);
+    // 背面：盾不吸收 → 20 点全部进生命。
+    assert_eq!(current_hp(&world, target), 80, "背面应绕过正面盾");
+    assert!(
+        world
+            .get::<ArmorPlates>(target)
+            .expect("ArmorPlates")
+            .first_unbroken()
+            .is_some_and(|plate| plate.hp.to_int() == 20),
+        "盾耐久不应被背面攻击消耗"
+    );
+}
