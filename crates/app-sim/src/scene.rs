@@ -4058,4 +4058,97 @@ mod tests {
             "默认职业名：{name}"
         );
     }
+
+    #[test]
+    fn ranger_class_spawns_with_bow_kit() {
+        use app_core::{ClassChoice, PlayerClass};
+
+        let mut app = test_app();
+        app.insert_resource(ClassChoice(PlayerClass::Ranger));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        // 游侠：con 10 + 皮甲 2 → HP 25 + 12×3.5 = 67。
+        let hp = app
+            .world()
+            .get::<recompute::Final<resource::Max<Health>>>(player)
+            .expect("生命上限")
+            .value()
+            .to_int();
+        assert_eq!(hp, 67, "游侠生命上限");
+        let list = app.world().get::<TalentList>(player).expect("TalentList");
+        let ids: Vec<String> = list
+            .collection()
+            .iter()
+            .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
+            .map(|id| id.0.clone())
+            .collect();
+        assert_eq!(ids.len(), 7, "游侠技能书 7 个：{ids:?}");
+        for expected in ["quick_shot", "aimed_shot", "hunter_mark"] {
+            assert!(
+                ids.iter().any(|id| id == expected),
+                "缺技能 {expected}：{ids:?}"
+            );
+        }
+        // 三个新技能是投射物/印记，数据要能解析出伤害或施加效果。
+        for wanted in ["quick_shot", "aimed_shot"] {
+            let instance = list
+                .collection()
+                .iter()
+                .find(|instance| {
+                    app.world()
+                        .get::<talent::TalentId>(**instance)
+                        .is_some_and(|id| id.0 == wanted)
+                })
+                .copied()
+                .expect("技能实例");
+            let damage = app
+                .world()
+                .get::<talent::TalentDamage>(instance)
+                .map_or(0, |damage| damage.base);
+            assert!(damage > 0, "{wanted} 应有基础伤害");
+        }
+        // 弓是武器：HUD 装备行应能看到 hunter_bow。
+        let loadout = app.world().get::<Loadout>(player);
+        assert!(
+            loadout.is_some_and(|loadout| loadout.weapon.is_some()),
+            "游侠应装备弓"
+        );
+    }
+
+    #[test]
+    fn all_three_classes_are_selectable() {
+        use app_core::PlayerClass;
+
+        assert_eq!(PlayerClass::ALL.len(), 3, "三个可玩职业");
+        assert_eq!(PlayerClass::parse("ranger"), Some(PlayerClass::Ranger));
+        assert_eq!(PlayerClass::parse("hunter"), Some(PlayerClass::Ranger));
+        // 每个职业的 NPC 数据都存在且能加载。
+        let mut app = test_app();
+        let server = app.world().resource::<AssetServer>().clone();
+        let handles: Vec<_> = PlayerClass::ALL
+            .iter()
+            .map(|class| server.load(npc_path(class.npc_id())))
+            .collect();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            let server = app.world().resource::<AssetServer>();
+            handles
+                .iter()
+                .all(|handle| server.is_loaded_with_dependencies(handle))
+        });
+        for (class, handle) in PlayerClass::ALL.iter().zip(handles.iter()) {
+            assert!(
+                app.world()
+                    .resource::<Assets<ScenePatch>>()
+                    .get(handle)
+                    .is_some(),
+                "{} 的 NPC 数据缺失",
+                class.label()
+            );
+        }
+    }
 }

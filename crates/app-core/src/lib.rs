@@ -634,17 +634,24 @@ pub enum PlayerClass {
     Pyromancer,
     /// 余烬守卫：近战/格挡，7 技能。
     Warden,
+    /// 余烬游侠：远程物理，7 技能。
+    Ranger,
 }
 
 impl PlayerClass {
     /// 全部职业（HUD / 文档 / 测试遍历用）。
-    pub const ALL: [PlayerClass; 2] = [PlayerClass::Pyromancer, PlayerClass::Warden];
+    pub const ALL: [PlayerClass; 3] = [
+        PlayerClass::Pyromancer,
+        PlayerClass::Warden,
+        PlayerClass::Ranger,
+    ];
 
     /// 数据里的 NPC id（`data/npcs/{id}.npc.scn.json`）。
     pub fn npc_id(self) -> &'static str {
         match self {
             PlayerClass::Pyromancer => "player_pyromancer",
             PlayerClass::Warden => "player_warden",
+            PlayerClass::Ranger => "player_ranger",
         }
     }
 
@@ -653,6 +660,7 @@ impl PlayerClass {
         match self {
             PlayerClass::Pyromancer => "PYROMANCER",
             PlayerClass::Warden => "WARDEN",
+            PlayerClass::Ranger => "RANGER",
         }
     }
 
@@ -661,6 +669,7 @@ impl PlayerClass {
         match raw.to_ascii_lowercase().as_str() {
             "pyromancer" | "mage" | "pyro" => Some(PlayerClass::Pyromancer),
             "warden" | "guard" => Some(PlayerClass::Warden),
+            "ranger" | "hunter" | "archer" => Some(PlayerClass::Ranger),
             _ => None,
         }
     }
@@ -1259,12 +1268,14 @@ mod tests {
         assert_eq!(PlayerClass::Pyromancer.npc_id(), "player_pyromancer");
         assert_eq!(PlayerClass::Warden.npc_id(), "player_warden");
         assert_eq!(PlayerClass::Warden.label(), "WARDEN");
-        assert_eq!(PlayerClass::ALL.len(), 2);
+        assert_eq!(PlayerClass::ALL.len(), 3);
         // CLI 解析：大小写不敏感 + 常见别名 + 未知回退。
         assert_eq!(PlayerClass::parse("warden"), Some(PlayerClass::Warden));
         assert_eq!(PlayerClass::parse("WARDEN"), Some(PlayerClass::Warden));
         assert_eq!(PlayerClass::parse("guard"), Some(PlayerClass::Warden));
         assert_eq!(PlayerClass::parse("mage"), Some(PlayerClass::Pyromancer));
+        assert_eq!(PlayerClass::parse("ranger"), Some(PlayerClass::Ranger));
+        assert_eq!(PlayerClass::parse("hunter"), Some(PlayerClass::Ranger));
         assert_eq!(PlayerClass::parse("necromancer"), None);
     }
 }

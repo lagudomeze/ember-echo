@@ -1,0 +1,34 @@
+{
+  "meta": { "id": "aimed_shot", "name": "瞄准射击", "class_id": "ranger", "branch": "hunt" },
+  "scenes": [
+    { "kind": "channel" },
+    { "damage": { "type": "physical", "base": 19, "scaling": "player_dpr" } },
+    { "timing": { "windup": 1.0, "active": 0.1, "recovery": 0.5 } },
+    {
+      "cooldown": {
+        "seconds": 4.0,
+        "from": "windup_start",
+        "interrupt": 2.0,
+        "interrupt_class": "physical"
+      }
+    },
+    { "cost": { "kind": "stamina", "base": 10, "per_level": 1.0 } },
+    {
+      "targeting": {
+        "mode": "unit",
+        "shape": { "kind": "point" },
+        "range": 10,
+        "metric": "chebyshev"
+      }
+    },
+    { "projectile": { "behavior": "locked", "speed": 14.0 } },
+    { "applies": [{ "effect": "bleed", "stacks": 1 }] },
+    {
+      "levels": {
+        "max_level": 5,
+        "damage_curve": [1.0, 1.2, 1.4, 1.6, 1.85],
+        "cooldown_curve": [1.0, 0.95, 0.9, 0.9, 0.85]
+      }
+    }
+  ]
+}

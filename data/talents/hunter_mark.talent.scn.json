@@ -1,0 +1,32 @@
+{
+  "meta": { "id": "hunter_mark", "name": "猎人印记", "class_id": "ranger", "branch": "hunt" },
+  "scenes": [
+    { "kind": "instant" },
+    { "timing": { "windup": 0.2, "active": 0.0, "recovery": 0.4 } },
+    {
+      "cooldown": {
+        "seconds": 8.0,
+        "from": "windup_start",
+        "interrupt": 1.0,
+        "interrupt_class": "mental"
+      }
+    },
+    { "cost": { "kind": "stamina", "base": 6, "per_level": 0.5 } },
+    {
+      "targeting": {
+        "mode": "unit",
+        "shape": { "kind": "point" },
+        "range": 9,
+        "metric": "chebyshev"
+      }
+    },
+    { "applies": [{ "effect": "mark", "stacks": 2 }] },
+    {
+      "levels": {
+        "max_level": 3,
+        "damage_curve": [1.0, 1.0, 1.0],
+        "cooldown_curve": [1.0, 0.9, 0.8]
+      }
+    }
+  ]
+}
