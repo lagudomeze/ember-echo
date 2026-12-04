@@ -24,7 +24,7 @@ use combat_rules::combat::talent_instance::{
 use combat_rules::components::ActionGauge;
 use combat_rules::components::AiBrain;
 use combat_rules::effects::Frozen;
-use content_data::loaders::ai_loader::AiProfileAsset;
+use content_data::loaders::ai_loader::{AiProfileAsset, AiTarget};
 use resource::PoolView;
 use rng::{Chance, Random};
 use spatial::{Footprint, TilePos, chebyshev};
@@ -199,6 +199,27 @@ type EnemyAiSource<'w, 's> = Query<
     Without<Player>,
 >;
 
+/// 选一个可治疗/增益的友方（含自己）：同阵营存活单位里 HP 比例最低且低于 `threshold`、
+/// 在技能射程内的那个。
+///
+/// 纯函数便于测试：候选按 `(实体, 位置, 生命比例)` 传入（调用方已过滤存活与阵营）。
+pub fn pick_ally_target(
+    candidates: impl Iterator<Item = (Entity, TilePos, f32)>,
+    origin: TilePos,
+    range: u32,
+    threshold: f32,
+) -> Option<(Entity, TilePos)> {
+    candidates
+        .filter(|(_, pos, ratio)| chebyshev(origin, *pos) <= range.max(1) && *ratio <= threshold)
+        .min_by(|a, b| {
+            a.2.partial_cmp(&b.2)
+                .unwrap_or(core::cmp::Ordering::Equal)
+                // 比例相同时按实体序号稳定排序，保证同输入同选择。
+                .then_with(|| a.0.to_bits().cmp(&b.0.to_bits()))
+        })
+        .map(|(entity, pos, _)| (entity, pos))
+}
+
 /// 存活玩家的位置与生命（AI 的追击/施法目标）。
 type PlayerFootprints<'w, 's> =
     Query<'w, 's, (Entity, &'static Footprint, PoolView<Health>), (With<Player>, Without<Dead>)>;
@@ -239,6 +260,22 @@ fn ai_decide_system(
     let occupied: HashSet<TilePos> = footprints
         .iter()
         .map(|footprint| footprint.origin)
+        .collect();
+
+    // 友方候选（治疗/增益目标）：所有存活的敌人单位（同阵营），按 HP 比例排序用。
+    let allies: Vec<(Entity, TilePos, f32)> = enemies
+        .iter()
+        .filter_map(|(entity, _, _, health, footprint)| {
+            if health.is_empty() {
+                return None;
+            }
+            let ratio = if health.max() > Milli::ZERO {
+                health.ratio().to_f32_for_display()
+            } else {
+                0.0
+            };
+            Some((entity, footprint.origin, ratio))
+        })
         .collect();
 
     // 正在执行 action 的单位本拍不决策（权威守卫在 cast_start_system，这里只是减少无效请求）。
@@ -297,7 +334,8 @@ fn ai_decide_system(
 
         // 2) 技能：距离在实例射程内、冷却好、参数已就绪 → 取 priority 最高者。
         // 射程以实例的 `targeting.range` 为准，避免 AI 与权威侧各用一份数据。
-        let mut best_skill: Option<(usize, Entity)> = None;
+        // 选技能时同时选目标：`enemy` 打玩家，`ally` 治疗最残友方（含自己），`self` 只奶自己。
+        let mut best_skill: Option<(usize, Entity, Entity, TilePos)> = None;
         for (index, skill) in profile.skills.iter().enumerate() {
             // 档案按句柄引用技能；实例上同步写入的 `TalentSource` 是句柄映射。
             let Some(&instance) = list.collection().iter().find(|&&instance| {
@@ -310,9 +348,31 @@ fn ai_decide_system(
             let Some(parts) = talents.get(instance).ok() else {
                 continue;
             };
-            if distance > parts.targeting_spec().range.max(1) {
-                continue;
-            }
+            let range = parts.targeting_spec().range.max(1);
+            let (target, target_pos) = match skill.target {
+                AiTarget::Enemy => {
+                    if distance > range.max(1) {
+                        continue;
+                    }
+                    (player_entity, player_pos)
+                }
+                AiTarget::Ally => {
+                    // 治疗阈值 85%：满血友方不值得花技能。
+                    let Some((ally, pos)) =
+                        pick_ally_target(allies.iter().copied(), pos, range, 0.85)
+                    else {
+                        continue;
+                    };
+                    (ally, pos)
+                }
+                AiTarget::SelfOnly => {
+                    let ratio = hp_pct;
+                    if ratio > 0.85 {
+                        continue;
+                    }
+                    (entity, pos)
+                }
+            };
             if cooldowns
                 .get(instance)
                 .is_ok_and(|cooldown| cooldown.0 > 0.0)
@@ -320,17 +380,17 @@ fn ai_decide_system(
                 continue;
             }
             let better =
-                best_skill.is_none_or(|(best, _)| skill.priority > profile.skills[best].priority);
+                best_skill.is_none_or(|(best, ..)| skill.priority > profile.skills[best].priority);
             if better {
-                best_skill = Some((index, instance));
+                best_skill = Some((index, instance, target, target_pos));
             }
         }
-        if let Some((_, instance)) = best_skill {
+        if let Some((_, instance, target, target_pos)) = best_skill {
             casts.write(CastRequest {
                 actor: entity,
                 talent: instance,
-                target: Some(player_entity),
-                target_pos: Some(player_pos),
+                target: Some(target),
+                target_pos: Some(target_pos),
             });
             continue;
         }
@@ -554,5 +614,34 @@ mod tests {
             world.get::<ReactWindow>(reactor).is_none(),
             "反应窗口应被消费"
         );
+    }
+
+    #[test]
+    fn pick_ally_target_chooses_most_wounded_in_range() {
+        let world = &mut combat_rules::combat::build_world();
+        let a = world.spawn_empty().id();
+        let b = world.spawn_empty().id();
+        let c = world.spawn_empty().id();
+        let origin = TilePos::new(5, 5);
+        // a 残 30%、b 残 10% 但在射程外、c 血线 95%（高于治疗阈值）。
+        let candidates = vec![
+            (a, TilePos::new(6, 5), 0.30),
+            (b, TilePos::new(20, 20), 0.10),
+            (c, TilePos::new(5, 6), 0.95),
+        ];
+        let picked = pick_ally_target(candidates.into_iter(), origin, 2, 0.85);
+        assert_eq!(
+            picked,
+            Some((a, TilePos::new(6, 5))),
+            "应选射程内最残的友方"
+        );
+        // 没有合格目标时返回 None（不浪费治疗）。
+        let picked = pick_ally_target(
+            vec![(c, TilePos::new(5, 6), 0.95)].into_iter(),
+            origin,
+            5,
+            0.85,
+        );
+        assert_eq!(picked, None);
     }
 }

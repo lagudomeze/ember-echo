@@ -42,6 +42,7 @@
           "enemies": [
             { "npc": "goblin_archer_elite", "at": [19, 9] },
             { "npc": "ember_acolyte", "at": [10, 4] },
+            { "npc": "goblin_shaman", "at": [12, 11] },
             { "npc": "shield_guard_elite", "at": [22, 10] }
           ]
         },

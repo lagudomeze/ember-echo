@@ -1,0 +1,32 @@
+{
+  "meta": { "id": "shadow_bolt", "name": "暗影箭" },
+  "scenes": [
+    { "kind": "instant" },
+    { "damage": { "type": "mental", "base": 8, "scaling": "monster_dpr" } },
+    { "timing": { "windup": 0.5, "active": 0.0, "recovery": 0.35 } },
+    {
+      "cooldown": {
+        "seconds": 1.8,
+        "from": "windup_start",
+        "interrupt": 0.9,
+        "interrupt_class": "magical"
+      }
+    },
+    { "cost": { "kind": "mana", "base": 8, "per_level": 1.0 } },
+    {
+      "targeting": {
+        "mode": "unit",
+        "shape": { "kind": "point" },
+        "range": 7,
+        "metric": "chebyshev"
+      }
+    },
+    {
+      "levels": {
+        "max_level": 4,
+        "damage_curve": [1.0, 1.15, 1.3, 1.45],
+        "cooldown_curve": [1.0, 0.95, 0.9, 0.85]
+      }
+    }
+  ]
+}
