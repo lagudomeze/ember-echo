@@ -4124,9 +4124,10 @@ mod tests {
     fn all_three_classes_are_selectable() {
         use app_core::PlayerClass;
 
-        assert_eq!(PlayerClass::ALL.len(), 3, "三个可玩职业");
+        assert_eq!(PlayerClass::ALL.len(), 4, "四个可玩职业");
         assert_eq!(PlayerClass::parse("ranger"), Some(PlayerClass::Ranger));
         assert_eq!(PlayerClass::parse("hunter"), Some(PlayerClass::Ranger));
+        assert_eq!(PlayerClass::parse("monk"), Some(PlayerClass::Monk));
         // 每个职业的 NPC 数据都存在且能加载。
         let mut app = test_app();
         let server = app.world().resource::<AssetServer>().clone();
@@ -4149,6 +4150,79 @@ mod tests {
                 "{} 的 NPC 数据缺失",
                 class.label()
             );
+        }
+    }
+
+    #[test]
+    fn monk_class_uses_fists_and_chain_gate() {
+        use app_core::{ClassChoice, PlayerClass};
+
+        let mut app = test_app();
+        app.insert_resource(ClassChoice(PlayerClass::Monk));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        // 武僧：con 12 + 皮甲 2 = 14 → HP 25 + 14×3.5 = 74。
+        let hp = app
+            .world()
+            .get::<recompute::Final<resource::Max<Health>>>(player)
+            .expect("生命上限")
+            .value()
+            .to_int();
+        assert_eq!(hp, 74, "武僧生命上限");
+        let instances = {
+            let list = app.world().get::<TalentList>(player).expect("TalentList");
+            list.collection().to_vec()
+        };
+        let ids: Vec<String> = instances
+            .iter()
+            .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
+            .map(|id| id.0.clone())
+            .collect();
+        assert_eq!(ids.len(), 7, "武僧技能书 7 个：{ids:?}");
+        // 徒手：没有武器，只有轻甲。
+        let loadout = app.world().get::<Loadout>(player);
+        assert!(
+            loadout.is_some_and(|loadout| loadout.weapon.is_none()),
+            "武僧不拿武器"
+        );
+        // 疾风连击需要 CHAIN x3：数据层面必须带门槛。
+        let flurry = instances
+            .iter()
+            .find(|instance| {
+                app.world()
+                    .get::<talent::TalentId>(**instance)
+                    .is_some_and(|id| id.0 == "flurry")
+            })
+            .copied()
+            .expect("flurry 实例");
+        // `TalentParts` 是 QueryData 视图，不是组件：用临时查询读。
+        let mut parts_query = app.world_mut().query::<TalentParts>();
+        let chain = parts_query
+            .get(app.world(), flurry)
+            .ok()
+            .and_then(|parts| parts.requires_chain());
+        assert_eq!(chain, Some(3), "疾风连击应要求 CHAIN x3");
+        // 三个专属技能都有伤害。
+        for wanted in ["jab", "roundhouse", "flurry"] {
+            let instance = instances
+                .iter()
+                .find(|instance| {
+                    app.world()
+                        .get::<talent::TalentId>(**instance)
+                        .is_some_and(|id| id.0 == wanted)
+                })
+                .copied()
+                .expect("技能实例");
+            let damage = app
+                .world()
+                .get::<talent::TalentDamage>(instance)
+                .map_or(0, |damage| damage.base);
+            assert!(damage > 0, "{wanted} 应有基础伤害");
         }
     }
 }
