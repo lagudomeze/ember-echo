@@ -6,7 +6,7 @@
         "aggression": 0.5,
         "preferred_range": 7,
         "flee_hp_pct": 0.2,
-        "reaction_chance": 0.25
+        "reaction_chance": 0.25, "role": "back"
       }
     },
     {

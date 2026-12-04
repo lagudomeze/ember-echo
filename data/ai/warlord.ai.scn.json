@@ -1,7 +1,7 @@
 {
   "meta": { "id": "warlord", "name": "军阀（召唤）" },
   "scenes": [
-    { "behavior": { "aggression": 0.7, "preferred_range": 1, "flee_hp_pct": 0.0, "reaction_chance": 0.4 } },
+    { "behavior": { "aggression": 0.7, "preferred_range": 1, "flee_hp_pct": 0.0, "reaction_chance": 0.4, "role": "front" } },
     {
       "skills": [
         { "talent": "guard_cleave", "priority": 10, "range": 1 },
