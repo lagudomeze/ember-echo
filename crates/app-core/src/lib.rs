@@ -205,6 +205,12 @@ pub struct MetaProfile {
     /// 已购买的 meta 升级 id（`ember_heart` / `war_chest` / `vigor`）。
     #[serde(default)]
     pub upgrades: Vec<String>,
+    /// 已解锁成就 id（跨局永久）。
+    #[serde(default)]
+    pub achievements: Vec<String>,
+    /// 静音开关（记住玩家选择）。
+    #[serde(default)]
+    pub sfx_muted: bool,
 }
 
 /// 幕数 → 该幕敌人生成时的「empower」层数（纯函数；第 1-2 幕无加成）。
@@ -222,7 +228,128 @@ pub fn embers_earned(gold_earned: u32) -> u32 {
     gold_earned / 4
 }
 
-/// 由 meta 档案换算出的"本局起始加成"（纯函数，见 [`meta_bonuses`]）。
+/// 跨局成就（里程碑）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Achievement {
+    /// 首次击败余烬领主。
+    BossSlayer,
+    /// 到达第 5 幕。
+    DeepestAct,
+    /// 单局最高连击 ≥10。
+    ChainTen,
+    /// 靠九命活下来一次。
+    NineLives,
+    /// 一局内触发 3 次完美时机。
+    PerfectThree,
+    /// 单局金币收入 ≥100。
+    Greedy,
+    /// 集齐三件掉落装备。
+    FullKit,
+    /// 用 Hard 难度通关。
+    HardClear,
+}
+
+impl Achievement {
+    /// 全部成就（展示与进度统计用）。
+    pub const ALL: [Achievement; 8] = [
+        Achievement::BossSlayer,
+        Achievement::DeepestAct,
+        Achievement::ChainTen,
+        Achievement::NineLives,
+        Achievement::PerfectThree,
+        Achievement::Greedy,
+        Achievement::FullKit,
+        Achievement::HardClear,
+    ];
+
+    /// 档案里的稳定 id。
+    pub fn id(self) -> &'static str {
+        match self {
+            Achievement::BossSlayer => "boss_slayer",
+            Achievement::DeepestAct => "deepest_act",
+            Achievement::ChainTen => "chain_ten",
+            Achievement::NineLives => "nine_lives",
+            Achievement::PerfectThree => "perfect_three",
+            Achievement::Greedy => "greedy",
+            Achievement::FullKit => "full_kit",
+            Achievement::HardClear => "hard_clear",
+        }
+    }
+
+    /// HUD/日志里的短名（ASCII）。
+    pub fn label(self) -> &'static str {
+        match self {
+            Achievement::BossSlayer => "BOSS SLAYER",
+            Achievement::DeepestAct => "DEEPEST ACT",
+            Achievement::ChainTen => "CHAIN x10",
+            Achievement::NineLives => "NINE LIVES",
+            Achievement::PerfectThree => "PERFECT x3",
+            Achievement::Greedy => "GREEDY",
+            Achievement::FullKit => "FULL KIT",
+            Achievement::HardClear => "HARD CLEAR",
+        }
+    }
+
+    /// 从 id 反查（读档案时用）。
+    pub fn from_id(id: &str) -> Option<Achievement> {
+        Self::ALL.into_iter().find(|item| item.id() == id)
+    }
+}
+
+/// 成就评估输入（一局结束/过程中都可用）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AchievementInput {
+    pub best_act: u32,
+    pub best_chain: u32,
+    pub nine_lives: u32,
+    pub perfects: u32,
+    pub gold_earned: u32,
+    pub boss_killed: bool,
+    pub gear_slots: u32,
+    pub cleared: bool,
+    pub hard: bool,
+}
+
+/// 评估当前应解锁的成就（纯函数，幂等：已解锁的由调用方过滤）。
+pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
+    let mut unlocked = Vec::new();
+    if input.boss_killed {
+        unlocked.push(Achievement::BossSlayer);
+    }
+    if input.best_act >= 5 {
+        unlocked.push(Achievement::DeepestAct);
+    }
+    if input.best_chain >= 10 {
+        unlocked.push(Achievement::ChainTen);
+    }
+    if input.nine_lives >= 1 {
+        unlocked.push(Achievement::NineLives);
+    }
+    if input.perfects >= 3 {
+        unlocked.push(Achievement::PerfectThree);
+    }
+    if input.gold_earned >= 100 {
+        unlocked.push(Achievement::Greedy);
+    }
+    if input.gear_slots >= 3 {
+        unlocked.push(Achievement::FullKit);
+    }
+    if input.cleared && input.hard {
+        unlocked.push(Achievement::HardClear);
+    }
+    unlocked
+}
+
+/// 成就进度文案（纯函数）：`ACH 3/8`。
+pub fn achievement_progress(profile: &MetaProfile) -> String {
+    format!(
+        "ACH {}/{}",
+        profile.achievements.len().min(Achievement::ALL.len()),
+        Achievement::ALL.len()
+    )
+}
+
+/// 由 meta 档案换算出的"本局起始加成"（纯函数，见 [`meta_bonuses`]）。/// 由 meta 档案换算出的"本局起始加成"（纯函数，见 [`meta_bonuses`]）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct MetaBonuses {
     /// 起始金币。
@@ -285,6 +412,8 @@ pub struct MetaState {
     pub inheritance_pending: u32,
     /// 本局是否已经结算过（通关/失败只结算一次余烬收入）。
     pub run_finished: bool,
+    /// 本局是否击杀过 Boss（成就判定用）。
+    pub boss_killed: bool,
 }
 
 /// meta 商店可购买项。
@@ -493,6 +622,23 @@ impl EventOffer {
     pub fn clear(&mut self) {
         self.active = false;
         self.event = None;
+    }
+}
+/// 音频设置（窗口版用；M 键切换静音）。持久化在 meta 档案里。
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct AudioSettings {
+    pub muted: bool,
+}
+
+impl AudioSettings {
+    /// 切换静音并返回新状态（纯函数，便于测试）。
+    pub fn toggled(self) -> Self {
+        Self { muted: !self.muted }
+    }
+
+    /// HUD 文案（纯函数）：`SFX ON` / `SFX MUTED`。
+    pub fn label(self) -> &'static str {
+        if self.muted { "SFX MUTED" } else { "SFX ON" }
     }
 }
 /// 治疗药水库存（酒馆购买；F 键饮用）。
@@ -1000,5 +1146,56 @@ mod tests {
             super::event_option_line(super::EventKind::Treasure, 1),
             "2  TAKE RELIC - gain 30s empower"
         );
+    }
+
+    #[test]
+    fn achievements_unlock_from_milestones() {
+        use super::{Achievement, AchievementInput, evaluate_achievements};
+
+        let fresh = AchievementInput {
+            best_act: 1,
+            best_chain: 2,
+            nine_lives: 0,
+            perfects: 0,
+            gold_earned: 10,
+            boss_killed: false,
+            gear_slots: 0,
+            cleared: false,
+            hard: false,
+        };
+        assert!(
+            evaluate_achievements(fresh).is_empty(),
+            "新手局不该解锁成就"
+        );
+
+        let veteran = AchievementInput {
+            best_act: 5,
+            best_chain: 12,
+            nine_lives: 1,
+            perfects: 3,
+            gold_earned: 120,
+            boss_killed: true,
+            gear_slots: 3,
+            cleared: true,
+            hard: true,
+        };
+        let unlocked = evaluate_achievements(veteran);
+        assert_eq!(unlocked.len(), Achievement::ALL.len(), "全部成就都应解锁");
+        for achievement in Achievement::ALL {
+            assert!(unlocked.contains(&achievement), "{achievement:?} 未解锁");
+            assert_eq!(Achievement::from_id(achievement.id()), Some(achievement));
+        }
+        // 已解锁计数。
+        let profile = super::MetaProfile {
+            achievements: vec!["boss_slayer".into(), "chain_ten".into()],
+            ..Default::default()
+        };
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/8");
+        // 只有通关 + Hard 才给 HARD CLEAR。
+        let normal_clear = AchievementInput {
+            cleared: true,
+            ..fresh
+        };
+        assert!(!evaluate_achievements(normal_clear).contains(&Achievement::HardClear));
     }
 }
