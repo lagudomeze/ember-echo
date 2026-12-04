@@ -18,6 +18,13 @@
           "apply_effect": "weakness",
           "stacks": 1,
           "radius": 1
+        },
+        {
+          "on_element": "acid",
+          "damage": { "damage_type": "acid", "amount": 4 },
+          "apply_effect": "sunder",
+          "stacks": 1,
+          "radius": 1
         }
       ]
     }

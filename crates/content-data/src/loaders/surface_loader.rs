@@ -49,6 +49,19 @@ pub struct ReactionDamage {
     pub amount: i32,
 }
 
+/// 火势蔓延：站在这种地表上的单位/相邻可燃地表会被点燃。
+#[derive(Debug, Clone, PartialEq)]
+pub struct SurfaceSpread {
+    /// 蔓延成哪种地表：**与蔓延源相同**（火蔓延成火）。
+    ///
+    /// 不存目标句柄：`fire → fire` 会形成资产自依赖，Bevy 资产永远加载不完；
+    /// 运行时直接用蔓延源自己的 `Handle` 克隆出生新地表。
+    /// 蔓延判定间隔（秒）。
+    pub interval: f32,
+    /// 判定半径（切比雪夫；0 = 仅本格）。
+    pub radius: u8,
+}
+
 /// 站在地表上的周期伤害（火焰/带电地表会烫/电到站在上面的单位）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct SurfaceHazard {
@@ -80,6 +93,10 @@ pub struct SurfaceAsset {
     pub reactions: Vec<SurfaceReaction>,
     /// 周期伤害（`None` = 无害地表，如纯水洼）。
     pub hazard: Option<SurfaceHazard>,
+    /// 是否可燃（火势蔓延只会点燃可燃地表，如油污）。
+    pub flammable: bool,
+    /// 火势蔓延配置（`None` = 不会主动蔓延）。
+    pub spread: Option<SurfaceSpread>,
 }
 
 impl SurfaceAsset {
@@ -103,6 +120,17 @@ struct SurfaceFile {
     duration: f32,
     reactions: Vec<RawReaction>,
     hazard: Option<RawHazard>,
+    flammable: bool,
+    spread: Option<RawSpread>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct RawSpread {
+    /// 判定间隔（秒）。
+    interval: f32,
+    /// 判定半径。
+    radius: u8,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -223,6 +251,18 @@ impl SurfaceFile {
                     })
                 })
                 .transpose()?;
+        let spread = match self.spread {
+            Some(spread) => {
+                if spread.interval <= 0.0 {
+                    return Err(invalid("surface: spread.interval 必须 > 0"));
+                }
+                Some(SurfaceSpread {
+                    interval: spread.interval,
+                    radius: spread.radius.min(4),
+                })
+            }
+            None => None,
+        };
         Ok(SurfaceAsset {
             id: meta.id,
             name: meta.name,
@@ -231,6 +271,8 @@ impl SurfaceFile {
             duration: self.duration,
             reactions,
             hazard,
+            flammable: self.flammable,
+            spread,
         })
     }
 }

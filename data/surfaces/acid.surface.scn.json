@@ -1,0 +1,42 @@
+{
+  "meta": { "id": "acid", "name": "酸液" },
+  "scenes": [
+    { "color": "#9acd32" },
+    { "element": "acid" },
+    { "duration": 9.0 },
+    {
+      "reactions": [
+        {
+          "on_element": "fire",
+          "convert_to": "fire",
+          "apply_effect": "burning",
+          "stacks": 1,
+          "radius": 1
+        },
+        {
+          "on_element": "frost",
+          "convert_to": "ice",
+          "apply_effect": "frozen",
+          "stacks": 1,
+          "radius": 1
+        },
+        {
+          "on_element": "shock",
+          "damage": { "damage_type": "poison", "amount": 6 },
+          "apply_effect": "weakness",
+          "stacks": 1,
+          "radius": 1
+        }
+      ]
+    },
+    {
+      "hazard": {
+        "damage": 3,
+        "damage_type": "acid",
+        "interval": 1.0,
+        "apply_effect": "sunder",
+        "stacks": 1
+      }
+    }
+  ]
+}

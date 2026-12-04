@@ -9,8 +9,8 @@ use bevy::ecs::message::MessageRegistry;
 use bevy::prelude::*;
 use combat::time::fixed_clock;
 use combat_rules::combat::surface::{
-    Surface, SurfaceHazardTimer, cleanup_expired_surfaces, surface_hazard_system,
-    surface_reaction_system,
+    Surface, SurfaceHazardTimer, SurfaceSpreadTimer, cleanup_expired_surfaces,
+    surface_hazard_system, surface_reaction_system, surface_spread_system,
 };
 use combat_rules::combat::systems::{ApplyEffect, DamageEvent};
 use combat_rules::skill::effect::{CreateSurfaceEffect, Effect, settle_effects};
@@ -62,6 +62,8 @@ fn create_surface_effect_spawns_radius_tiles() {
             duration: 10.0,
             reactions: Vec::new(),
             hazard: None,
+            flammable: false,
+            spread: None,
         });
     app.add_systems(Update, settle_effects);
     app.world_mut()
@@ -87,6 +89,8 @@ fn shock_on_water_converts_surface_and_applies_wet() {
             duration: 6.0,
             reactions: Vec::new(),
             hazard: None,
+            flammable: false,
+            spread: None,
         });
         let wet = Handle::<EffectAsset>::default();
         let water = assets.add(SurfaceAsset {
@@ -105,6 +109,8 @@ fn shock_on_water_converts_surface_and_applies_wet() {
                 damage: None,
             }],
             hazard: None,
+            flammable: false,
+            spread: None,
         });
         (water, charged, wet)
     };
@@ -205,6 +211,8 @@ fn hazard_surface_ticks_damage_only_on_its_tile() {
             element: "fire".into(),
             duration: 5.0,
             reactions: Vec::new(),
+            flammable: false,
+            spread: None,
             hazard: Some(SurfaceHazard {
                 damage: 5,
                 damage_type: Handle::default(),
@@ -283,6 +291,8 @@ fn oil_fire_reaction_clears_surface_and_bursts() {
                 }),
             }],
             hazard: None,
+            flammable: false,
+            spread: None,
         });
         (fire_type, oil)
     };
@@ -326,4 +336,92 @@ fn oil_fire_reaction_clears_surface_and_bursts() {
         .collect();
     assert!(hit.contains(&on_tile), "命中格单位应吃爆发伤害：{hit:?}");
     assert!(hit.contains(&adjacent), "半径内相邻单位也应吃爆发：{hit:?}");
+}
+
+#[test]
+fn fire_spreads_to_flammable_surfaces() {
+    use content_data::loaders::surface_loader::SurfaceSpread;
+
+    let mut app = app();
+    let (fire, oil) = {
+        let mut assets = app.world_mut().resource_mut::<Assets<SurfaceAsset>>();
+        let fire = assets.add(SurfaceAsset {
+            id: "fire".into(),
+            name: "火焰地表".into(),
+            color: "#e06020".into(),
+            element: "fire".into(),
+            duration: 5.0,
+            reactions: Vec::new(),
+            hazard: None,
+            flammable: false,
+            spread: Some(SurfaceSpread {
+                interval: 1.0,
+                radius: 1,
+            }),
+        });
+        let oil = assets.add(SurfaceAsset {
+            id: "oil".into(),
+            name: "油污".into(),
+            color: "#3a2f22".into(),
+            element: "oil".into(),
+            duration: 12.0,
+            reactions: Vec::new(),
+            hazard: None,
+            flammable: true,
+            spread: None,
+        });
+        (fire, oil)
+    };
+    // 火焰在 (0,0)，油污在相邻 (1,0)、以及远处 (5,5)。
+    let source = app
+        .world_mut()
+        .spawn((
+            Surface {
+                asset: fire.clone(),
+                pos: TilePos::new(0, 0),
+            },
+            SurfaceSpreadTimer { remaining: 1.0 },
+        ))
+        .id();
+    let near = app
+        .world_mut()
+        .spawn(Surface {
+            asset: oil.clone(),
+            pos: TilePos::new(1, 0),
+        })
+        .id();
+    let far = app
+        .world_mut()
+        .spawn(Surface {
+            asset: oil,
+            pos: TilePos::new(5, 5),
+        })
+        .id();
+    app.add_systems(Update, surface_spread_system);
+
+    // 推进 1.1s → 一次蔓延判定：相邻油污被点燃成火，远处不受影响。
+    app.world_mut()
+        .resource_mut::<Time<Fixed>>()
+        .advance_by(core::time::Duration::from_secs_f32(1.1));
+    app.update();
+
+    assert!(
+        app.world().get_entity(near).is_err(),
+        "相邻油污应被点燃（旧实体消失）"
+    );
+    assert!(app.world().get_entity(far).is_ok(), "远处油污不应被点燃");
+    let fires: Vec<TilePos> = {
+        let mut query = app.world_mut().query::<&Surface>();
+        query
+            .iter(app.world())
+            .filter(|surface| surface.asset == fire)
+            .map(|surface| surface.pos)
+            .collect()
+    };
+    assert!(
+        fires.iter().any(|pos| *pos == TilePos::new(1, 0)),
+        "相邻格应变成火焰：{fires:?}"
+    );
+    // 蔓延源自身仍在。
+    assert!(app.world().get_entity(source).is_ok(), "蔓延源应保留");
 }

@@ -19,6 +19,13 @@
           "apply_effect": "weakness",
           "stacks": 1,
           "radius": 1
+        },
+        {
+          "on_element": "mental",
+          "damage": { "damage_type": "mental", "amount": 5 },
+          "apply_effect": "stagger",
+          "stacks": 1,
+          "radius": 1
         }
       ]
     }

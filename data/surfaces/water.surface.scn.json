@@ -26,6 +26,12 @@
           "apply_effect": "frozen",
           "stacks": 1,
           "radius": 1
+        },
+        {
+          "on_element": "acid",
+          "convert_to": "acid",
+          "damage": { "damage_type": "acid", "amount": 3 },
+          "radius": 1
         }
       ]
     }
