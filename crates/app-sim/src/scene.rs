@@ -178,6 +178,33 @@ impl Default for SavePath {
 #[derive(Resource, Debug, Default)]
 pub struct PendingLoad(pub Option<RunSave>);
 
+/// 跨幕读档：第一阶段已换幕装载新场景，等待"新场景 + 第 1 波"就绪后应用数值。
+#[derive(Resource, Debug, Default)]
+pub struct PendingLoadScene(pub Option<RunSave>);
+
+/// 待销毁实体：先隐藏、等 `SCENE_TEARDOWN_GRACE` 秒再真正 despawn。
+///
+/// 原因：单位是 `ScenePatchInstance` 装配出来的，NPC 补丁会再挂一层子场景；
+/// 子树里还有排队中的补丁时直接 `despawn()`，bevy_scene 的 `spawn_queued`
+/// 会往已销毁实体上挂子节点而 panic。等一小段时间（补丁早已落地）再销毁最安全。
+#[derive(Component, Debug)]
+pub struct PendingDespawn {
+    remaining: f32,
+}
+
+/// 场景拆除宽限期（秒）：足够让所有排队中的场景补丁落地。
+pub const SCENE_TEARDOWN_GRACE: f32 = 1.0;
+
+/// 安全拆除：先隐藏，交给 `flush_pending_despawns` 过 `SCENE_TEARDOWN_GRACE` 秒再销毁。
+fn request_teardown(commands: &mut Commands, entity: Entity) {
+    commands.entity(entity).insert((
+        PendingDespawn {
+            remaining: SCENE_TEARDOWN_GRACE,
+        },
+        Visibility::Hidden,
+    ));
+}
+
 /// 跨局 meta 档案路径（默认 `target/save/profile.json`；测试可覆盖）。
 #[derive(Resource, Debug, Clone)]
 pub struct ProfilePath(pub std::path::PathBuf);
@@ -224,6 +251,7 @@ impl Plugin for ArenaPlugin {
             .init_resource::<ShopOffer>()
             .init_resource::<SavePath>()
             .init_resource::<PendingLoad>()
+            .init_resource::<PendingLoadScene>()
             .init_resource::<MetaState>()
             .init_resource::<MetaShopOffer>()
             .init_resource::<EventOffer>()
@@ -255,6 +283,7 @@ impl Plugin for ArenaPlugin {
                         wave_progress,
                         check_scene_ready,
                         apply_pending_load,
+                        apply_loaded_save,
                     )
                         .chain()
                         .after(install_scenario),
@@ -267,6 +296,7 @@ impl Plugin for ArenaPlugin {
                     handle_save_request,
                     handle_load_request,
                     handle_toggle_mute,
+                    flush_pending_despawns,
                     track_meta_progress,
                 ),
             )
@@ -300,6 +330,20 @@ pub fn meta_shop_items(profile: &MetaProfile) -> Vec<MetaShopItem> {
         .collect()
 }
 
+/// 宽限期到点后真正销毁 `PendingDespawn` 实体。
+fn flush_pending_despawns(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut pending: Query<(Entity, &mut PendingDespawn)>,
+) {
+    let delta = time.delta_secs();
+    for (entity, mut entry) in &mut pending {
+        entry.remaining -= delta;
+        if entry.remaining <= 0.0 {
+            commands.entity(entity).despawn();
+        }
+    }
+}
 /// 重开一局：拆掉当前场景（敌人/行动/地表/玩家），把资源重置到初始值，
 /// 下一帧由 `install_scenario` 重新装载第 1 幕并生成全新玩家。
 ///
@@ -318,7 +362,7 @@ fn restart_run(
         return;
     }
     for entity in &enemies {
-        commands.entity(entity).despawn();
+        request_teardown(&mut commands, entity);
     }
     for entity in &actions {
         commands.entity(entity).despawn();
@@ -327,7 +371,7 @@ fn restart_run(
         commands.entity(entity).despawn();
     }
     for entity in &players {
-        commands.entity(entity).despawn();
+        request_teardown(&mut commands, entity);
     }
     // 场景装配状态清空 → 下一帧 install_scenario 重新装载第 1 幕。
     reset.assets.scenario = None;
@@ -399,7 +443,7 @@ fn advance_act(
         return;
     };
     for entity in &enemies {
-        commands.entity(entity).despawn();
+        request_teardown(&mut commands, entity);
     }
     for entity in &actions {
         commands.entity(entity).despawn();
@@ -903,7 +947,8 @@ fn spawn_arena(
     world: Res<VoxelWorld>,
     mut state: ResMut<ArenaState>,
     mut tracker: ResMut<WaveTracker>,
-    mut players: Query<(Entity, &mut Footprint), With<Player>>,
+    mut players: Query<(Entity, &mut Footprint), (With<Player>, Without<PendingDespawn>)>,
+    pending: Query<Entity, (With<Player>, With<PendingDespawn>)>,
     mut log: ResMut<CombatLog>,
     time: Res<Time>,
 ) {
@@ -931,6 +976,13 @@ fn spawn_arena(
     // 玩家也走 NPC 场景 loader（M1 过渡）；关键组件由 loader 补齐。
     // 幕切换时玩家实体已存在：只把它传送到新地图出生点（不重复生成，避免两个 Player）。
     let player_at = TilePos::new(scenario.player.at[0], scenario.player.at[1]);
+    // 重开时旧玩家先进入宽限期（`PendingDespawn`）：等它真正销毁后再生成新玩家，
+    // 否则会同时存在两个 `Player`，`single()` 全部失败。
+    if let Some(player) = pending.iter().next() {
+        // 把旧玩家留在原地（已隐藏），等 flush_pending_despawns 销毁后本系统再继续。
+        commands.entity(player).insert(Visibility::Hidden);
+        return;
+    }
     if let Ok((player, mut footprint)) = players.single_mut() {
         footprint.origin = player_at;
         commands.entity(player).remove::<CastState>();
@@ -1568,21 +1620,13 @@ fn handle_save_request(
 fn handle_load_request(
     mut requests: MessageReader<LoadRequest>,
     path: Res<SavePath>,
-    assets: Res<ArenaAssets>,
     mut pending: ResMut<PendingLoad>,
     mut log: ResMut<CombatLog>,
 ) {
     for _ in requests.read() {
         match read_save(&path.0) {
             Ok(save) => {
-                let current_map = assets.map_id.clone().unwrap_or_default();
-                if save.map_id != current_map {
-                    log.push(
-                        app_core::LogKind::Info,
-                        format!("LOAD: save is for map '{}'", save.map_id),
-                    );
-                    continue;
-                }
+                // 跨幕/跨图读档会在 apply_pending_load 里先切场景再应用数值。
                 pending.0 = Some(save);
                 log.push(app_core::LogKind::System, "LOAD: applying...".to_string());
             }
@@ -1591,14 +1635,44 @@ fn handle_load_request(
     }
 }
 
-/// 应用已读取的存档：恢复金币/血量/技能等级，清场并重开存档对应的下一波。
-#[expect(
-    clippy::too_many_arguments,
-    reason = "读档要同时改金币/血量/等级/波次并重生成敌人，显式展开便于核对恢复顺序"
-)]
+/// 应用已读取的存档：判断是否需要换幕，并把存档登记给 `apply_loaded_save` 应用数值。
 fn apply_pending_load(
     mut pending: ResMut<PendingLoad>,
-    assets_map: Res<ArenaAssets>,
+    mut pending_scene: ResMut<PendingLoadScene>,
+    mut pending_act: ResMut<PendingAct>,
+    ready: Res<SceneReady>,
+    assets: Res<ArenaAssets>,
+    arena: Res<ArenaState>,
+    mut log: ResMut<CombatLog>,
+) {
+    if !ready.ready {
+        return;
+    }
+    let Some(save) = pending.0.take() else {
+        return;
+    };
+    // 同一幕：登记给第二段应用即可。
+    if Some(save.map_id.clone()) == assets.map_id && save.act == arena.act {
+        pending_scene.0 = Some(save);
+        return;
+    }
+    // 跨幕/跨图：交给 advance_act 走标准换幕流程（清场/清体素/换地图），
+    // 新场景就绪后由 apply_loaded_save 覆盖金币/血量/技能等级/波次。
+    let next = save.act.saturating_sub(1) as usize;
+    log.push(
+        app_core::LogKind::System,
+        format!("LOAD: switching to act {} ({})", save.act, save.map_id),
+    );
+    pending_act.0 = Some(next);
+    pending_scene.0 = Some(save);
+}
+/// 读档第二段：目标幕的场景与第 1 波就绪后，把存档数值（金币/血量/技能等级/波次）应用上去。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "数值应用要同时改金币/血量/技能等级/波次并重生成敌人，显式展开便于核对"
+)]
+fn apply_loaded_save(
+    mut pending_scene: ResMut<PendingLoadScene>,
     ready: Res<SceneReady>,
     assets: Res<ArenaAssets>,
     mut gold: ResMut<Gold>,
@@ -1616,27 +1690,25 @@ fn apply_pending_load(
     enemies: Query<Entity, With<Enemy>>,
     mut log: ResMut<CombatLog>,
 ) {
-    if !ready.ready {
+    if !ready.ready || arena.wave == 0 {
         return;
     }
-    let Some(save) = pending.0.take() else {
+    let Some(save) = pending_scene.0.clone() else {
         return;
     };
-    if Some(save.map_id.clone()) != assets_map.map_id {
+    // 等目标场景真正装载完成（程序化地图也走这里）。
+    let Some(scenario) = assets.scenario_data.as_ref() else {
+        return;
+    };
+    if scenario.id != save.map_id {
         return;
     }
-    if save.act != arena.act {
-        log.push(
-            app_core::LogKind::Info,
-            "LOAD: cross-act load is not supported".to_string(),
-        );
-        return;
+    pending_scene.0 = None;
+    // 清掉当前波已生成的敌人，重开存档的那一波（延迟销毁，避开场景补丁队列）。
+    for entity in &enemies {
+        request_teardown(&mut commands, entity);
     }
     arena.act = save.act.max(1);
-    // 清掉当前波已生成的敌人，重开存档的下一波。
-    for entity in &enemies {
-        commands.entity(entity).despawn();
-    }
     gold.0 = save.gold;
     let max_hp = players.p0().single().ok().map(|view| view.max());
     if let Ok((list, mut health)) = players.p1().single_mut() {
@@ -1655,16 +1727,12 @@ fn apply_pending_load(
         }
     }
     let wave_index = save.wave.saturating_sub(1) as usize;
-    tracker.spawned_waves = (wave_index + 1).min(
-        assets
-            .scenario_data
-            .as_ref()
-            .map_or(1, |scenario| scenario.wave_count()),
-    );
+    tracker.spawned_waves = (wave_index + 1).min(scenario.wave_count());
     tracker.rewarded_wave = wave_index;
     tracker.shop_wave = wave_index;
     tracker.wave_started_at = Some(time.elapsed_secs());
     arena.wave = (wave_index + 1) as u32;
+    arena.total_waves = scenario.wave_count() as u32;
     arena.cleared = false;
     arena.failed = false;
     reward.clear();
@@ -1673,8 +1741,8 @@ fn apply_pending_load(
     log.push(
         app_core::LogKind::System,
         format!(
-            "LOADED: wave {} (gold {})",
-            tracker.spawned_waves, save.gold
+            "LOADED: act {} wave {} (gold {})",
+            arena.act, tracker.spawned_waves, save.gold
         ),
     );
 }
@@ -2132,7 +2200,10 @@ mod tests {
     }
 
     fn enemy_entities(app: &mut App) -> Vec<Entity> {
-        let mut query = app.world_mut().query_filtered::<Entity, With<Enemy>>();
+        // 排除待销毁实体（换幕/读档后旧波还在宽限期里，逻辑上已经清场）。
+        let mut query = app
+            .world_mut()
+            .query_filtered::<Entity, (With<Enemy>, Without<PendingDespawn>)>();
         query.iter(app.world()).collect()
     }
 
@@ -3526,18 +3597,19 @@ mod tests {
         let runs_before = app.world().resource::<MetaState>().profile.runs_started;
 
         app.world_mut().write_message(RestartRequest);
-        // 等新场景装配完成：第 1 波生成 + 新玩家的生命上限已派生。
+        // 等新场景装配完成：旧玩家已过宽限期销毁、新玩家满血且生命上限已派生。
         drive_until(&mut app, Duration::from_secs(15), |app| {
             let wave = app.world().resource::<ArenaState>().wave;
-            let player_ready = {
-                let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
-                let players: Vec<Entity> = query.iter(app.world()).collect();
-                players.iter().any(|entity| {
-                    app.world()
-                        .get::<recompute::Final<resource::Max<Health>>>(*entity)
-                        .is_some_and(|max| max.value() > Milli::ZERO)
-                })
-            };
+            let mut query = app
+                .world_mut()
+                .query_filtered::<Entity, (With<Player>, Without<PendingDespawn>)>();
+            let players: Vec<Entity> = query.iter(app.world()).collect();
+            let player_ready = players.len() == 1
+                && players[0] != player
+                && app
+                    .world()
+                    .get::<recompute::Final<resource::Max<Health>>>(players[0])
+                    .is_some_and(|max| max.value() > Milli::ZERO);
             wave == 1 && !enemy_entities(app).is_empty() && player_ready
         });
         // 新玩家实体（旧玩家已销毁）。
@@ -3688,5 +3760,87 @@ mod tests {
             !app.world().resource::<AudioSettings>().muted
         });
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn cross_act_load_switches_map_and_applies_save() {
+        use crate::gameplay::LoadRequest;
+
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let save_path = std::env::temp_dir().join(format!("ember-echo-test-cross-{unique}.json"));
+        let profile_path =
+            std::env::temp_dir().join(format!("ember-echo-test-cross-p-{unique}.json"));
+        let _ = std::fs::remove_file(&save_path);
+        let _ = std::fs::remove_file(&profile_path);
+        // 造一份"第 2 幕第 2 波"的存档（地图换成岛图）。
+        let save = RunSave {
+            map_id: "island_shallow".to_string(),
+            act: 2,
+            wave: 2,
+            gold: 37,
+            player_hp: 50,
+            talent_levels: vec![2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        };
+        std::fs::write(
+            &save_path,
+            serde_json::to_string_pretty(&save).expect("json"),
+        )
+        .expect("写存档");
+
+        let mut app = test_app();
+        app.insert_resource(RunPlan::default_acts());
+        app.insert_resource(ProfilePath(profile_path.clone()));
+        app.insert_resource(SavePath(save_path.clone()));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        assert_eq!(app.world().resource::<ArenaState>().act, 1, "初始在第 1 幕");
+        // 等第 1 波敌人装配完成再读档：场景实例还在异步 spawn 时切幕会踩 bevy_scene
+        // 的"往已销毁实体挂子节点"断言（真实操作里 F9 也是场景稳定后才按）。
+        let wave1 = enemy_entities(&mut app);
+        wait_until_alive(&mut app, &wave1);
+
+        app.world_mut().write_message(LoadRequest);
+
+        // 等切幕 + 第二段应用完成：地图变岛图、幕=2、波=2、金币=37。
+        drive_until(&mut app, Duration::from_secs(20), |app| {
+            let assets = app.world().resource::<ArenaAssets>();
+            let arena = app.world().resource::<ArenaState>();
+            assets.map_id.as_deref() == Some("island_shallow") && arena.act == 2 && arena.wave == 2
+        });
+        let arena = app.world().resource::<ArenaState>();
+        assert_eq!(arena.act, 2, "跨幕读档应切到第 2 幕");
+        assert_eq!(arena.wave, 2, "应回到存档那一波");
+        assert_eq!(app.world().resource::<Gold>().0, 37, "金币按存档恢复");
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            let players: Vec<Entity> = query.iter(app.world()).collect();
+            assert_eq!(players.len(), 1, "读档不应重复生成玩家");
+            players[0]
+        };
+        let hp = app
+            .world()
+            .get::<Current<Health>>(player)
+            .expect("Health")
+            .current()
+            .to_int();
+        assert_eq!(hp, 50, "血量按存档恢复");
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(
+            log_text.contains("LOADED: act 2 wave 2"),
+            "日志应记录跨幕读档：{log_text}"
+        );
+        let _ = std::fs::remove_file(&save_path);
+        let _ = std::fs::remove_file(&profile_path);
     }
 }
