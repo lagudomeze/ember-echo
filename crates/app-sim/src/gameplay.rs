@@ -721,6 +721,7 @@ fn track_battle_stats(
     mut saved: MessageReader<combat_rules::combat::lethal_save::LethalSaved>,
     mut perfect: MessageReader<PerfectTiming>,
     hostiles: Query<&Faction>,
+    names: Query<&Name>,
     players: Query<Entity, With<Player>>,
 ) {
     stats.nine_lives = stats.nine_lives.saturating_add(saved.read().count() as u32);
@@ -741,7 +742,22 @@ fn track_battle_stats(
                 stats.crits = stats.crits.saturating_add(1);
             }
         }
+        // 玩家承伤 + 最后一击来源（结算面板的"被谁打死"）。
+        if hostiles
+            .get(event.target)
+            .is_ok_and(|faction| *faction == Faction::Player)
+        {
+            let amount = event.amount.to_int().max(0) as u32;
+            stats.damage_taken = stats.damage_taken.saturating_add(amount);
+            stats.death_blow = event.source.and_then(|source| {
+                names
+                    .get(source)
+                    .ok()
+                    .map(|name| display_name(name.as_str()))
+            });
+        }
     }
+
     if let Ok(player) = players.single() {
         stats.casts = stats
             .casts
