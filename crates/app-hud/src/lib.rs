@@ -862,7 +862,7 @@ fn spawn_pause_overlay(root: &mut ChildSpawnerCommands<'_>) {
             panel.spawn(label(
                 13.0,
                 Color::srgba(0.82, 0.82, 0.78, 0.85),
-                "F POTION   F5 SAVE   F9 LOAD   ESC RESUME",
+                "F POTION   R NEW RUN   F5 SAVE   F9 LOAD   ESC RESUME",
             ));
         });
     });
@@ -1997,6 +1997,11 @@ fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
             column.spawn((
                 label(12.0, Color::srgba(0.82, 0.82, 0.78, 0.80), ""),
                 HudResultDetail(2),
+            ));
+            column.spawn(label(
+                13.0,
+                Color::srgba(0.95, 0.78, 0.32, 0.85),
+                "R  NEW RUN",
             ));
         });
     });

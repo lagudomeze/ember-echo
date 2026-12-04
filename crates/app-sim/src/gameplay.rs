@@ -99,6 +99,10 @@ pub struct MetaShopChoice {
 #[derive(Message, Debug, Clone, Copy)]
 pub struct UsePotion;
 
+/// 玩家请求重开一局（R 键：结算后 / 任何时候）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct RestartRequest;
+
 /// 请求存档（只在波间安全点生效）。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct SaveRequest;
@@ -174,6 +178,7 @@ impl Plugin for GameplayPlugin {
             .add_message::<EventChoice>()
             .add_message::<MetaShopChoice>()
             .add_message::<UsePotion>()
+            .add_message::<RestartRequest>()
             .add_message::<SaveRequest>()
             .add_message::<LoadRequest>()
             .configure_sets(Update, (AppSet::Input, AppSet::Pause).chain())

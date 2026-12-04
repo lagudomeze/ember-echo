@@ -20,8 +20,8 @@ use spatial::TilePos;
 
 use crate::gameplay::{
     AppSet, Dead, EventChoice, LoadRequest, MetaShopChoice, MoveRequest, PlayerCastIntent,
-    PlayerReactIntent, RewardChoiceRequest, SaveRequest, SelectNearest, ShopChoice, TogglePause,
-    UsePotion,
+    PlayerReactIntent, RestartRequest, RewardChoiceRequest, SaveRequest, SelectNearest, ShopChoice,
+    TogglePause, UsePotion,
 };
 use app_core::{EventOffer, MetaShopOffer, Player, RewardOffer, ShopOffer};
 
@@ -58,6 +58,7 @@ struct IntentWriters<'w> {
     meta_shop: MessageWriter<'w, MetaShopChoice>,
     event_choices: MessageWriter<'w, EventChoice>,
     use_potions: MessageWriter<'w, UsePotion>,
+    restarts: MessageWriter<'w, RestartRequest>,
 }
 
 pub struct InputPlugin;
@@ -197,6 +198,10 @@ fn keyboard_intent_system(
     // F：饮用药水（随时可用，不打断其它输入）。
     if keys.just_pressed(KeyCode::KeyF) {
         out.use_potions.write(UsePotion);
+    }
+    // R：重开一局（结算后/任何时候）。
+    if keys.just_pressed(KeyCode::KeyR) && !shop.is_active() && !reward.is_active() {
+        out.restarts.write(RestartRequest);
     }
 
     // 反应窗口：空格提交 content 的 ReactChoice（暂停解除由 gameplay 统一处理）。
