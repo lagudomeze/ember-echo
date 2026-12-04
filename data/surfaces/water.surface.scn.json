@@ -12,6 +12,20 @@
           "apply_effect": "wet",
           "stacks": 1,
           "radius": 1
+        },
+        {
+          "on_element": "fire",
+          "convert_to": "steam",
+          "apply_effect": "wet",
+          "stacks": 1,
+          "radius": 1
+        },
+        {
+          "on_element": "frost",
+          "convert_to": "ice",
+          "apply_effect": "frozen",
+          "stacks": 1,
+          "radius": 1
         }
       ]
     }

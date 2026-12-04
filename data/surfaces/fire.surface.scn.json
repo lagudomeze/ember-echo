@@ -5,6 +5,17 @@
     { "element": "fire" },
     { "duration": 5.0 },
     {
+      "reactions": [
+        {
+          "on_element": "frost",
+          "clear": true,
+          "apply_effect": "frozen",
+          "stacks": 1,
+          "radius": 0
+        }
+      ]
+    },
+    {
       "hazard": {
         "damage": 4,
         "damage_type": "fire",

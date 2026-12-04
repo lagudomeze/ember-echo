@@ -1,0 +1,27 @@
+{
+  "meta": { "id": "oil", "name": "油污" },
+  "scenes": [
+    { "color": "#3a2f22" },
+    { "element": "oil" },
+    { "duration": 12.0 },
+    {
+      "reactions": [
+        {
+          "on_element": "fire",
+          "clear": true,
+          "apply_effect": "burning",
+          "stacks": 1,
+          "radius": 1,
+          "damage": { "damage_type": "fire", "amount": 8 }
+        },
+        {
+          "on_element": "shock",
+          "convert_to": "charged",
+          "apply_effect": "wet",
+          "stacks": 1,
+          "radius": 1
+        }
+      ]
+    }
+  ]
+}

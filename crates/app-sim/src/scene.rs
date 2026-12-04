@@ -2127,23 +2127,24 @@ fn apply_class_branch(
     let class = class.map_or(app_core::PlayerClass::Pyromancer, |choice| choice.0);
     let branch = branch.map_or(BranchChoice(0), |choice| *choice);
     let info = branch.resolve(class);
-    if info.talent.is_empty() {
+    if info.talents.is_empty() {
         applied.0 = true;
         return;
     }
     let Ok((player, mut loadout)) = players.single_mut() else {
         return;
     };
-    let handle = asset_server.load(content_asset::talent_path(info.talent));
-    if loadout
-        .0
-        .iter()
-        .any(|existing| existing.id() == handle.id())
-    {
-        applied.0 = true;
-        return;
+    for talent in info.talents {
+        let handle = asset_server.load(content_asset::talent_path(talent));
+        if loadout
+            .0
+            .iter()
+            .any(|existing| existing.id() == handle.id())
+        {
+            continue;
+        }
+        loadout.0.push(handle);
     }
-    loadout.0.push(handle);
     // `TalentLoadout` 是普通字段，重复 insert 触发 `Changed` → `sync_talents` 建实例。
     commands.entity(player).insert(loadout.clone());
     applied.0 = true;
@@ -4134,8 +4135,8 @@ mod tests {
         let list = app.world().get::<TalentList>(player).expect("TalentList");
         assert_eq!(
             list.collection().len(),
-            18,
-            "默认法师 17 技能 + 1 条默认分支天赋"
+            19,
+            "默认法师 17 技能 + EMBER 分支 2 条天赋"
         );
         let name = app
             .world()
@@ -4580,7 +4581,7 @@ mod tests {
             .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
             .map(|id| id.0.clone())
             .collect();
-        assert_eq!(ids.len(), 18, "默认分支也应 +1 技能：{ids:?}");
+        assert_eq!(ids.len(), 19, "默认 EMBER 分支送 2 条技能：{ids:?}");
         assert!(
             ids.iter().any(|id| id == "ember_burst"),
             "默认第一分支：{ids:?}"

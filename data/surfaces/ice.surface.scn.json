@@ -1,0 +1,31 @@
+{
+  "meta": { "id": "ice", "name": "冰面" },
+  "scenes": [
+    { "color": "#b9e4f5" },
+    { "element": "ice" },
+    { "duration": 8.0 },
+    {
+      "reactions": [
+        {
+          "on_element": "fire",
+          "clear": true,
+          "apply_effect": "wet",
+          "stacks": 1,
+          "radius": 1
+        },
+        {
+          "on_element": "shock",
+          "damage": { "damage_type": "frost", "amount": 5 },
+          "radius": 0
+        }
+      ]
+    },
+    {
+      "hazard": {
+        "damage": 1,
+        "damage_type": "frost",
+        "interval": 1.5
+      }
+    }
+  ]
+}

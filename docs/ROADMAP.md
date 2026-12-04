@@ -15,7 +15,7 @@
 |---|---|---|
 | 快照 commit | 见 `git log --oneline -1` | `git rev-parse --short HEAD` |
 | 工作区测试 | 最近一次全量测量 **453 passed / 0 failed / 2 ignored**（2026-12-04） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
-| 内容配置 | 145 个 `.scn.json`（17 NPC / 52 天赋 / 15 效果 / 18 物品 / 2 场景 / 8 伤害类型 / 5 AI / 5 变体 / 4 体素 / 3 地表 / 2 片段 等） | `data/**/*.scn.json` |
+| 内容配置 | 149 个 `.scn.json`（17 NPC / 53 天赋 / **6 地表** / 15 效果 / 18 物品 / 2 场景 / 8 伤害类型 / 5 AI / 5 变体 / 4 体素 / 2 片段 等） | `data/**/*.scn.json` |
 | 代码规模 | 22 个 crate（机制 6 + 领域 8 + 表现 6 + 组合根 2），150 个 `.rs` 约 1.75 MB | `Get-ChildItem crates/*/src -Recurse` |
 | 可玩切片 | 窗口 + headless 两种模式；headless 支持 `--stg` 半即时、`--map`、`--hard`、`--screenshot` | `cargo run -p app -- --headless --frames 900 [--stg] [--map gen:7] [--hard]` |
 | CI | fmt + clippy `-D warnings` + test | `.github/workflows/ci.yml` |
@@ -62,7 +62,7 @@
 | **M2** | **重建战斗** | **在新 crate 里按 D1-D32 重写战斗，跑通"施法→命中→打断→状态"** | ✅ 2026-12-03（新 crate 管线 + 反馈/反应/地表全部落地） | 已完成 |
 | M3 | 世界 | 环境连锁 + 地图生成 + 部位 | 🟡 环境连锁（地表/反应/hazard）+ 程序化 3 布局 ✅；部位 ⬜ | 进行中 |
 | M4 | 单局 | 5 幕 + 商店 + Boss + 存档 + meta | ✅（玩法闭环完成；首通率待真人试玩） | — |
-| M5 | 1.0 | 6 职业 + 平衡 + 本地化 + 性能 | 🟡（6 职业 × 2 分支、中英术语、色盲模式已完成；18 条反应、正式素材、性能收尾未做） | 3-4 月 |
+| M5 | 1.0 | 6 职业 + 平衡 + 本地化 + 性能 | 🟡（6 职业 × 2 分支、中英术语、色盲模式、12 条元素反应已完成；18 条反应、正式素材、性能收尾未做） | 3-4 月 |
 
 ---
 
@@ -436,6 +436,10 @@
 - [x] **色盲模式（M5 无障碍）**：`ColorVision`（DEFAULT/DEUTERANOPIA/TRITANOPIA）+ `ColorMode` 资源；
       伤害数字按模式换可区分色板并追加类型字母（`12 F`），`C` 键循环、`--colorblind` 启动即生效、
       跨局记住（`MetaProfile.color_vision`，命令行优先）；HUD 显示 `COLOR ...`；有配色/文案/持久化测试
+- [x] **元素反应扩到 12 条 / 6 种地表**：反应 schema 增加 `clear`（清除）与 `damage`（爆发伤害）；
+      新地表 蒸汽/冰面/油污；油火爆炸 = 清除油污 + 半径 1 内 8 火焰伤害；
+      修复 `convert_to` 资产依赖环（冰面遇火改 clear）；`on_element` 统一为伤害类型 id；
+      新增内容锁定测试与油火运行时测试；详见 `docs/design/元素反应-v1.md`
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
@@ -571,6 +575,7 @@
 | 2026-12-05 | **第六个职业（咒术师）+ HealSelf，M5 职业数齐**；462 tests 全绿 |
 | 2026-12-05 | **职业分支 6×2 + 技能栏 18 格（O 键）**；465 tests 全绿 |
 | 2026-12-05 | **色盲模式三档 + 伤害类型字母 + 持久化**；468 tests 全绿 |
+| 2026-12-05 | **元素反应 12 条/6 地表 + 油火爆炸 + 分支多天赋（油瓶）**；470 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

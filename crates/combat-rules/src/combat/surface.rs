@@ -16,7 +16,7 @@ use spatial::{Footprint, TilePos};
 use value::Milli;
 
 use crate::combat::systems::{ApplyEffect, DamageEvent};
-use crate::skill::effect::{Effect, StatusApply};
+use crate::skill::effect::{DamageEffect, Effect, StatusApply};
 use content_data::loaders::damage_loader::PowerKind;
 
 /// 地表发生元素反应（表现层消费：转化闪光/电火花）。
@@ -187,7 +187,31 @@ pub fn surface_reaction_system(
             continue;
         };
 
-        // ① 转化：替换命中格地表（半径内也铺新地表）。
+        // ① 清除：只让原地表消失（不转化）。
+        if reaction.clear && reaction.convert_to.is_none() {
+            commands.entity(surface_entity).despawn();
+        }
+        // ① 爆发伤害：给半径内所有单位（油火爆炸等）。
+        if let Some(burst) = &reaction.damage
+            && burst.amount > 0
+        {
+            let radius = i32::from(reaction.radius);
+            for (entity, unit_footprint) in &footprints {
+                let pos = unit_footprint.origin;
+                if (pos.x - hit_pos.x).abs() <= radius && (pos.y - hit_pos.y).abs() <= radius {
+                    // 走 Effect 通道（本系统已经在读 DamageEvent，直接写会 Res/ResMut 冲突）。
+                    effects.write(Effect::Damage(DamageEffect {
+                        source: None,
+                        target: entity,
+                        amount: Milli::from_int(burst.amount),
+                        damage_type: Some(burst.damage_type.clone()),
+                        is_attack: false,
+                        ignores_cover: true,
+                    }));
+                }
+            }
+        }
+        // ② 转化：替换命中格地表（半径内也铺新地表）。
         if let Some(convert_to) = &reaction.convert_to
             && let Some(converted) = surface_assets.get(convert_to)
         {
@@ -210,10 +234,10 @@ pub fn surface_reaction_system(
 
         reacted.write(SurfaceReacted {
             pos: hit_pos,
-            converted: reaction.convert_to.is_some(),
+            converted: reaction.convert_to.is_some() || reaction.clear,
         });
 
-        // ② 施加状态：范围内所有单位（含目标）。
+        // ③ 施加状态：范围内所有单位（含目标）。
         if let Some(effect) = &reaction.apply_effect {
             let radius = i32::from(reaction.radius);
             for (entity, unit_footprint) in &footprints {

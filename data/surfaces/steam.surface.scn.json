@@ -1,0 +1,25 @@
+{
+  "meta": { "id": "steam", "name": "蒸汽" },
+  "scenes": [
+    { "color": "#cfd8dc" },
+    { "element": "steam" },
+    { "duration": 4.0 },
+    {
+      "reactions": [
+        {
+          "on_element": "frost",
+          "convert_to": "ice",
+          "apply_effect": "frozen",
+          "stacks": 1,
+          "radius": 1
+        },
+        {
+          "on_element": "shock",
+          "apply_effect": "weakness",
+          "stacks": 1,
+          "radius": 1
+        }
+      ]
+    }
+  ]
+}

@@ -101,6 +101,8 @@ fn shock_on_water_converts_surface_and_applies_wet() {
                 apply_effect: Some(wet.clone()),
                 stacks: 1,
                 radius: 0,
+                clear: false,
+                damage: None,
             }],
             hazard: None,
         });
@@ -243,4 +245,85 @@ fn hazard_surface_ticks_damage_only_on_its_tile() {
         "环境伤害不吃命中/掩体"
     );
     assert_ne!(events[0].target, off_tile);
+}
+
+#[test]
+fn oil_fire_reaction_clears_surface_and_bursts() {
+    use content_data::loaders::surface_loader::{ReactionDamage, SurfaceReaction};
+
+    let mut app = app();
+    let (fire_type, oil_asset) = {
+        let fire_type = app
+            .world_mut()
+            .resource_mut::<Assets<DamageTypeAsset>>()
+            .add(DamageTypeAsset {
+                id: "fire".into(),
+                name: "火焰".into(),
+                power_kind: content_data::loaders::damage_loader::PowerKind::Physical,
+                resist_key: None,
+                environmental: true,
+            });
+        let mut assets = app.world_mut().resource_mut::<Assets<SurfaceAsset>>();
+        let oil = assets.add(SurfaceAsset {
+            id: "oil".into(),
+            name: "油污".into(),
+            color: "#3a2f22".into(),
+            element: "oil".into(),
+            duration: 12.0,
+            reactions: vec![SurfaceReaction {
+                on_element: "fire".into(),
+                convert_to: None,
+                apply_effect: None,
+                stacks: 1,
+                radius: 1,
+                clear: true,
+                damage: Some(ReactionDamage {
+                    damage_type: fire_type.clone(),
+                    amount: 8,
+                }),
+            }],
+            hazard: None,
+        });
+        (fire_type, oil)
+    };
+    let surface = app
+        .world_mut()
+        .spawn(Surface {
+            asset: oil_asset,
+            pos: TilePos::new(2, 2),
+        })
+        .id();
+    let on_tile = app
+        .world_mut()
+        .spawn(Footprint::single(TilePos::new(2, 2)))
+        .id();
+    let adjacent = app
+        .world_mut()
+        .spawn(Footprint::single(TilePos::new(3, 2)))
+        .id();
+    app.add_systems(Update, surface_reaction_system);
+
+    app.world_mut().write_message(DamageEvent {
+        source: None,
+        target: on_tile,
+        amount: Milli::from_int(1),
+        damage_type: Some(fire_type),
+        is_attack: true,
+        ignores_cover: true,
+    });
+    app.update();
+
+    // 油污被清除。
+    assert!(app.world().get_entity(surface).is_err(), "油污应被清除");
+    // 半径 1 内的两个单位都吃爆发伤害（走 Effect::Damage）。
+    let effects = drain::<Effect>(&mut app);
+    let hit: Vec<Entity> = effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Damage(damage) => Some(damage.target),
+            _ => None,
+        })
+        .collect();
+    assert!(hit.contains(&on_tile), "命中格单位应吃爆发伤害：{hit:?}");
+    assert!(hit.contains(&adjacent), "半径内相邻单位也应吃爆发：{hit:?}");
 }

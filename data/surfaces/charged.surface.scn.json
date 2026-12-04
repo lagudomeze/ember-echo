@@ -3,6 +3,24 @@
   "scenes": [
     { "color": "#7fd7ff" },
     { "element": "charged" },
-    { "duration": 6.0 }
+    { "duration": 6.0 },
+    {
+      "reactions": [
+        {
+          "on_element": "frost",
+          "convert_to": "ice",
+          "apply_effect": "frozen",
+          "stacks": 1,
+          "radius": 1
+        },
+        {
+          "on_element": "poison",
+          "damage": { "damage_type": "poison", "amount": 4 },
+          "apply_effect": "weakness",
+          "stacks": 1,
+          "radius": 1
+        }
+      ]
+    }
   ]
 }
