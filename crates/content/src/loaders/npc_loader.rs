@@ -85,6 +85,9 @@ struct PlateProps {
     /// 破碎时施加的层数（缺省 1）。
     #[serde(default = "default_break_stacks")]
     break_stacks: u8,
+    /// 破碎时给击败者的额外金币（缺省 0）。
+    #[serde(default)]
+    break_gold: i32,
 }
 
 fn default_break_stacks() -> u8 {
@@ -208,7 +211,13 @@ impl Scene for NpcComp {
                             .break_effect
                             .as_deref()
                             .map(|id| context.assets.load::<EffectAsset>(effect_path(id)));
-                        Plate::new(plate.name, plate.hp, break_effect, plate.break_stacks)
+                        Plate::with_gold(
+                            plate.name,
+                            plate.hp,
+                            break_effect,
+                            plate.break_stacks,
+                            plate.break_gold,
+                        )
                     })
                     .collect();
                 insert_component(scene, ArmorPlates::new(plates));

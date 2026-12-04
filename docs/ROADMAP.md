@@ -584,6 +584,7 @@
 | 2026-12-05 | **元素反应 12 条/6 地表 + 油火爆炸 + 分支多天赋（油瓶）**；470 tests 全绿 |
 | 2026-12-05 | **元素反应扩到 21 条/7 地表 + 火势蔓延（酸液地表）**；471 tests 全绿 |
 | 2026-12-05 | **部位护甲（可破坏护甲板）+ BLOCK 飘字**；475 tests 全绿 |
+| 2026-12-05 | **破板联动（金币 + Boss 提前暴怒）+ HUD ARMOR 行**；476 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

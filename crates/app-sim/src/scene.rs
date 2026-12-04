@@ -305,7 +305,7 @@ impl Plugin for ArenaPlugin {
                     handle_load_request,
                     handle_toggle_mute,
                     handle_cycle_color_vision,
-                    log_plate_breaks,
+                    handle_plate_breaks,
                     flush_pending_despawns,
                     track_meta_progress,
                 ),
@@ -2177,10 +2177,18 @@ fn handle_cycle_color_vision(
         );
     }
 }
-/// 护甲板破碎 → 战斗日志（`Shield Guard 的 塔盾 破碎`）。
-fn log_plate_breaks(
+/// 护甲板破碎 → 战斗日志 + 额外金币 + Boss 提前暴怒。
+///
+/// 破板联动（2026-12-05）：
+/// 1. 数据里的 `break_gold` 直接进玩家金币（奖励"打部位"）；
+/// 2. Boss 的板子全破 → 立刻进入阶段 2（复用阶段系统的增益+召唤），
+///    形成"剥甲 = 加速进入狂暴"的取舍：不打甲可以慢磨血，打甲更快但更危险。
+fn handle_plate_breaks(
     mut broken: MessageReader<combat_rules::combat::plates::PlateBroken>,
+    plates: Query<&combat_rules::combat::plates::ArmorPlates>,
+    mut bosses: Query<&mut BossPhase, With<Boss>>,
     names: Query<&Name>,
+    mut gold: ResMut<Gold>,
     mut log: ResMut<CombatLog>,
 ) {
     for event in broken.read() {
@@ -2189,10 +2197,43 @@ fn log_plate_breaks(
             .map(|name| display_name(name.as_str()))
             .unwrap_or_else(|_| format!("{:?}", event.unit));
         let part = display_name(&event.name);
-        log.push(
-            app_core::LogKind::Interrupt,
-            format!("{owner} ARMOR BREAK: {part}"),
-        );
+        // 找这块板子的金币奖励（按名字匹配，破碎后板子已标记 broken 但仍在列表里）。
+        let reward = plates
+            .get(event.unit)
+            .ok()
+            .and_then(|armor| {
+                armor
+                    .plates
+                    .iter()
+                    .find(|plate| plate.name == event.name)
+                    .map(|plate| plate.break_gold)
+            })
+            .unwrap_or(0);
+        if reward > 0 {
+            let reward = u32::try_from(reward).unwrap_or(0);
+            gold.0 = gold.0.saturating_add(reward);
+            log.push(
+                app_core::LogKind::Kill,
+                format!("{owner} ARMOR BREAK: {part}  +{reward} GOLD"),
+            );
+        } else {
+            log.push(
+                app_core::LogKind::Interrupt,
+                format!("{owner} ARMOR BREAK: {part}"),
+            );
+        }
+        // Boss 甲壳全破 → 提前进入阶段 2。
+        let all_broken = plates.get(event.unit).is_ok_and(|armor| armor.all_broken());
+        if all_broken
+            && let Ok(mut phase) = bosses.get_mut(event.unit)
+            && phase.0 < 2
+        {
+            phase.0 = 2;
+            log.push(
+                app_core::LogKind::Crit,
+                format!("{owner} ARMOR BROKEN  RAGES!"),
+            );
+        }
     }
 }
 /// 本局计时：只在"进行中"（未通关/未阵亡）累计固定步长时间。
@@ -4662,5 +4703,65 @@ mod tests {
             .join(" | ");
         assert!(log_text.contains("COLOR:"), "日志应记录切换：{log_text}");
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn breaking_armor_plates_grants_gold_and_enrages_boss() {
+        use combat_rules::combat::plates::{ArmorPlates, Plate, PlateBroken};
+
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let boss = app
+            .world_mut()
+            .spawn((
+                Boss,
+                BossPhase(1),
+                Name::new("Ember Warlord"),
+                ArmorPlates::new(vec![Plate::with_gold("甲壳", 30, None, 3, 20)]),
+            ))
+            .id();
+        let gold_before = app.world().resource::<Gold>().0;
+        // 板子已破（模拟伤害管线已 mark broken）。
+        {
+            let mut query = app.world_mut().query::<&mut ArmorPlates>();
+            let mut armor = query.get_mut(app.world_mut(), boss).expect("ArmorPlates");
+            armor.plates[0].broken = true;
+            armor.plates[0].hp = Milli::ZERO;
+        }
+        app.world_mut().write_message(PlateBroken {
+            unit: boss,
+            name: "甲壳".to_string(),
+        });
+        let mut applied = false;
+        for _ in 0..30 {
+            app.update();
+            let gold_now = app.world().resource::<Gold>().0;
+            let phase = app.world().get::<BossPhase>(boss).map(|phase| phase.0);
+            if gold_now > gold_before && phase == Some(2) {
+                applied = true;
+                break;
+            }
+        }
+        assert!(applied, "破甲应给金币并让 Boss 进入阶段 2");
+        assert_eq!(
+            app.world().resource::<Gold>().0 - gold_before,
+            20,
+            "甲壳破碎金币 = 20"
+        );
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(
+            log_text.contains("ARMOR BREAK"),
+            "日志应记录破甲：{log_text}"
+        );
+        assert!(log_text.contains("RAGES"), "日志应记录暴怒：{log_text}");
     }
 }

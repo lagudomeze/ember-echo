@@ -27,7 +27,7 @@
     },
     {
       "armor_plates": [
-        { "name": "甲壳", "hp": 30, "break_effect": "sunder", "break_stacks": 3 }
+        { "name": "甲壳", "hp": 30, "break_effect": "sunder", "break_stacks": 3, "break_gold": 20 }
       ]
     },
     {

@@ -2690,18 +2690,23 @@ fn update_action_gauge(
     }
 }
 
-/// 目标行的射程提示文案（纯函数）：`TARGET  WOLF  IN RANGE` / `OUT OF RANGE`。
-pub fn target_line_text(name: Option<&str>, in_range: bool) -> String {
-    match name {
-        Some(name) => {
-            let name = name.to_ascii_uppercase();
-            if in_range {
-                format!("TARGET  {name}  IN RANGE")
-            } else {
-                format!("TARGET  {name}  OUT OF RANGE")
-            }
+/// 目标行的射程+护甲提示文案（纯函数）：
+/// `TARGET  WOLF  IN RANGE` / `TARGET  SHIELD GUARD  IN RANGE  ARMOR Tower Shield 20/20`。
+pub fn target_line_text(
+    name: Option<&str>,
+    in_range: bool,
+    armor: Option<(&str, i32, i32)>,
+) -> String {
+    let Some(name) = name else {
+        return "TARGET  -".to_string();
+    };
+    let name = name.to_ascii_uppercase();
+    let range = if in_range { "IN RANGE" } else { "OUT OF RANGE" };
+    match armor {
+        Some((part, current, max)) => {
+            format!("TARGET  {name}  {range}  ARMOR {part} {current}/{max}")
         }
-        None => "TARGET  -".to_string(),
+        None => format!("TARGET  {name}  {range}"),
     }
 }
 
@@ -2709,6 +2714,7 @@ pub fn target_line_text(name: Option<&str>, in_range: bool) -> String {
 fn update_target_line(
     selection: Res<app_core::Selection>,
     names: Query<&Name>,
+    armor: Query<&combat_rules::combat::plates::ArmorPlates>,
     footprints: Query<&Footprint>,
     players: Query<(Entity, &Footprint), With<Player>>,
     lists: Query<&TalentList>,
@@ -2738,7 +2744,25 @@ fn update_target_line(
             in_range = distance <= max_range;
         }
     }
-    let value = target_line_text(name.as_deref(), in_range);
+    let armor_line = selection
+        .selected
+        .and_then(|selected| armor.get(selected).ok())
+        .and_then(|plates| {
+            plates.first_unbroken().map(|plate| {
+                (
+                    app_core::display::display_name(&plate.name),
+                    plate.hp.to_int(),
+                    plate.max_hp.to_int(),
+                )
+            })
+        });
+    let value = target_line_text(
+        name.as_deref(),
+        in_range,
+        armor_line
+            .as_ref()
+            .map(|(part, current, max)| (part.as_str(), *current, *max)),
+    );
     let color = if name.is_none() {
         Color::srgba(0.78, 0.86, 0.95, 0.55)
     } else if in_range {
@@ -3916,14 +3940,19 @@ mod tests {
     #[test]
     fn target_line_reports_range_status() {
         assert_eq!(
-            target_line_text(Some("wolf"), true),
+            target_line_text(Some("wolf"), true, None),
             "TARGET  WOLF  IN RANGE"
         );
         assert_eq!(
-            target_line_text(Some("goblin"), false),
+            target_line_text(Some("goblin"), false, None),
             "TARGET  GOBLIN  OUT OF RANGE"
         );
-        assert_eq!(target_line_text(None, false), "TARGET  -");
+        assert_eq!(target_line_text(None, false, None), "TARGET  -");
+        // 护甲板目标：附带部位名与耐久。
+        assert_eq!(
+            target_line_text(Some("shield guard"), true, Some(("Tower Shield", 12, 20))),
+            "TARGET  SHIELD GUARD  IN RANGE  ARMOR Tower Shield 12/20"
+        );
     }
 
     #[test]

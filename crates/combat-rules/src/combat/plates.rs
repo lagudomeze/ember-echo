@@ -29,6 +29,8 @@ pub struct Plate {
     pub break_effect: Option<Handle<EffectAsset>>,
     /// 破碎时施加的层数。
     pub break_stacks: u8,
+    /// 破碎时给**击败者**的额外金币（0 = 无奖励）。
+    pub break_gold: i32,
 }
 
 impl Plate {
@@ -39,6 +41,17 @@ impl Plate {
         break_effect: Option<Handle<EffectAsset>>,
         break_stacks: u8,
     ) -> Self {
+        Self::with_gold(name, hp, break_effect, break_stacks, 0)
+    }
+
+    /// 带破碎金币奖励的构造（数据层用）。
+    pub fn with_gold(
+        name: impl Into<String>,
+        hp: i32,
+        break_effect: Option<Handle<EffectAsset>>,
+        break_stacks: u8,
+        break_gold: i32,
+    ) -> Self {
         let hp = Milli::from_int(hp.max(1));
         Self {
             name: name.into(),
@@ -47,6 +60,7 @@ impl Plate {
             broken: false,
             break_effect,
             break_stacks: break_stacks.max(1),
+            break_gold: break_gold.max(0),
         }
     }
 
@@ -118,6 +132,11 @@ impl ArmorPlates {
         self.plates[index].hp = Milli::ZERO;
         self.plates[index].broken = true;
         (damage - plate_hp, Some(index))
+    }
+
+    /// 是否所有板子都已破碎（破板联动的判定用；没有板子也算 false）。
+    pub fn all_broken(&self) -> bool {
+        !self.plates.is_empty() && self.plates.iter().all(|plate| plate.broken)
     }
 
     /// 全部板子的总耐久（存档/展示用）。
