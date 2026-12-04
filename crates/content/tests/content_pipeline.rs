@@ -1203,16 +1203,29 @@ fn new_surfaces_and_reaction_chains_load() {
 
     let mut app = build_app();
     let server = app.world().resource::<AssetServer>().clone();
-    let ids = ["water", "fire", "charged", "steam", "ice", "oil"];
+    let ids = ["water", "fire", "charged", "steam", "ice", "oil", "acid"];
     let handles: Vec<Handle<SurfaceAsset>> =
         ids.iter().map(|id| server.load(surface_path(id))).collect();
-    drive(&mut app, "六种地表资产装载", |app| {
+    drive(&mut app, "七种地表资产装载", |app| {
         let assets = app.world().resource::<Assets<SurfaceAsset>>();
         handles.iter().all(|handle| assets.get(handle).is_some())
     });
 
     // 一次性把需要的字段取出来，避免和后面的 &mut app 冲突。
-    let (reaction_count, to_steam_id, to_ice_id, wet, fire_frost, ignite, steam_frost, melt) = {
+    let (
+        reaction_count,
+        to_steam_id,
+        to_ice_id,
+        wet,
+        fire_frost,
+        ignite,
+        steam_frost,
+        melt,
+        acid_facts,
+        fire_spread,
+        oil_flammable,
+        total_reactions,
+    ) = {
         let assets = app.world().resource::<Assets<SurfaceAsset>>();
         let get = |index: usize| {
             assets
@@ -1257,11 +1270,30 @@ fn new_surfaces_and_reaction_chains_load() {
             steam.reaction_for("frost").is_some(),
             ice.reaction_for("fire")
                 .map(|reaction| (reaction.clear, reaction.convert_to.is_none())),
+            {
+                let acid = get(6);
+                (
+                    acid.reactions.len(),
+                    acid.hazard.as_ref().map(|hazard| hazard.damage),
+                    acid.reaction_for("shock").is_some(),
+                )
+            },
+            fire.spread
+                .as_ref()
+                .map(|spread| (spread.interval, spread.radius)),
+            oil.flammable,
+            {
+                let mut total = 0;
+                for index in 0..ids.len() {
+                    total += get(index).reactions.len();
+                }
+                total
+            },
         )
     };
 
     // 水：电→带电 / 火→蒸汽 / 冰→冰面 三条反应。
-    assert_eq!(reaction_count, 3, "水洼应有三条反应");
+    assert_eq!(reaction_count, 4, "水洼应有四条反应（电/火/冰/酸）");
     assert_eq!(to_steam_id, "steam", "水 + 火 应转成蒸汽");
     assert_eq!(to_ice_id, "ice", "水 + 冰 应转成冰面");
     // 火焰：被冰打灭（清除地面火焰）。
@@ -1277,6 +1309,16 @@ fn new_surfaces_and_reaction_chains_load() {
     let (melt_clear, melt_no_convert) = melt.expect("冰 + 火");
     assert!(melt_clear, "冰面遇火应清除");
     assert!(melt_no_convert, "冰面遇火不应转回水（避免资产依赖环）");
+    // 酸液：3 条反应 + hazard 3 酸/1s（附带破甲）。
+    let (acid_reactions, acid_hazard, acid_shock) = acid_facts;
+    assert_eq!(acid_reactions, 3, "酸液应有三条反应");
+    assert_eq!(acid_hazard, Some(3), "酸液 hazard 每跳 3 点");
+    assert!(acid_shock, "酸液 + 电应有反应");
+    // 火势蔓延：火焰每秒判定半径 1，可燃地表（油污）会被点燃。
+    assert_eq!(fire_spread, Some((1.5, 1)), "火焰应配置蔓延");
+    assert!(oil_flammable, "油污应标记可燃");
+    // 反应总数：7 种地表共 21 条（M5 目标 18 条已超过）。
+    assert_eq!(total_reactions, 21, "7 种地表应有 21 条反应");
 
     // 濡湿效果确实能加载。
     drive(&mut app, "反应效果装载", |app| {

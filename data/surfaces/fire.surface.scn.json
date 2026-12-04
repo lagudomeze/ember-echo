@@ -12,9 +12,17 @@
           "apply_effect": "frozen",
           "stacks": 1,
           "radius": 0
+        },
+        {
+          "on_element": "acid",
+          "damage": { "damage_type": "poison", "amount": 5 },
+          "apply_effect": "weakness",
+          "stacks": 1,
+          "radius": 1
         }
       ]
     },
+    { "spread": { "interval": 1.5, "radius": 1 } },
     {
       "hazard": {
         "damage": 4,

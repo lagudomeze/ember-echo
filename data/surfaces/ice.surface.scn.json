@@ -17,6 +17,13 @@
           "on_element": "shock",
           "damage": { "damage_type": "frost", "amount": 5 },
           "radius": 0
+        },
+        {
+          "on_element": "mental",
+          "clear": true,
+          "apply_effect": "weakness",
+          "stacks": 2,
+          "radius": 0
         }
       ]
     },

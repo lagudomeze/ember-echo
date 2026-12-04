@@ -34,6 +34,13 @@ pub struct SurfaceHazardTimer {
     pub remaining: f32,
 }
 
+/// 火势蔓延计时器（只有配置了 `spread` 的地表才有）。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct SurfaceSpreadTimer {
+    /// 距下一次蔓延判定还有多少秒。
+    pub remaining: f32,
+}
+
 /// 一格地表（每格一个实体）。
 #[derive(Component, Debug, Clone)]
 pub struct Surface {
@@ -82,6 +89,11 @@ pub fn spawn_surfaces(
             if let Some(hazard) = &data.hazard {
                 entity.insert(SurfaceHazardTimer {
                     remaining: hazard.interval,
+                });
+            }
+            if let Some(spread) = &data.spread {
+                entity.insert(SurfaceSpreadTimer {
+                    remaining: spread.interval,
                 });
             }
             spawned += 1;
@@ -149,6 +161,76 @@ pub fn surface_hazard_system(
         }
     }
 }
+/// 火势蔓延：可燃地表被相邻的蔓延源（火焰）点燃 → 转成蔓延目标地表 + 点燃范围内单位。
+///
+/// 只点燃 `flammable` 地表，且一次判定内同格只转一次；计时用固定步长，
+/// 与 `surface_hazard_system` 同一套节奏。转化会重新 insert 计时器，
+/// 因此链式蔓延天然是"一格一间隔"。
+pub fn surface_spread_system(
+    time: Res<Time<Fixed>>,
+    surface_assets: Res<Assets<SurfaceAsset>>,
+    mut sources: Query<(&Surface, &mut SurfaceSpreadTimer)>,
+    surfaces: Query<(Entity, &Surface)>,
+    mut commands: Commands,
+    mut reacted: MessageWriter<SurfaceReacted>,
+) {
+    let dt = time.delta_secs();
+    // 先收集本轮要点燃的格子（避免边遍历边 despawn 影响查询）。
+    let mut ignitions: Vec<(Entity, Handle<SurfaceAsset>, TilePos)> = Vec::new();
+    for (source, mut timer) in &mut sources {
+        let Some(data) = surface_assets.get(&source.asset) else {
+            continue;
+        };
+        let Some(spread) = &data.spread else {
+            continue;
+        };
+        timer.remaining -= dt;
+        if timer.remaining > 0.0 {
+            continue;
+        }
+        timer.remaining += spread.interval.max(0.05);
+        let radius = i32::from(spread.radius);
+        for (entity, surface) in &surfaces {
+            if surface.pos == source.pos {
+                continue;
+            }
+            let dx = (surface.pos.x - source.pos.x).abs();
+            let dy = (surface.pos.y - source.pos.y).abs();
+            if dx > radius || dy > radius {
+                continue;
+            }
+            let Some(target) = surface_assets.get(&surface.asset) else {
+                continue;
+            };
+            if !target.flammable {
+                continue;
+            }
+            if ignitions.iter().any(|(_, _, pos)| *pos == surface.pos) {
+                continue;
+            }
+            // 蔓延成与蔓延源相同的地表（克隆源句柄，避免资产自依赖）。
+            ignitions.push((entity, source.asset.clone(), surface.pos));
+        }
+    }
+    for (entity, to, pos) in ignitions {
+        commands.entity(entity).try_despawn();
+        let _ = spawn_surfaces(
+            &mut commands,
+            &surface_assets,
+            &[],
+            core::time::Duration::ZERO,
+            &to,
+            pos,
+            0,
+        );
+        // 点燃后的火地表自带 hazard，下一拍会烧到站在格子上的单位，这里不重复施加。
+        reacted.write(SurfaceReacted {
+            pos,
+            converted: true,
+        });
+    }
+}
+
 /// 元素反应：伤害命中带反应配置的地表 → 转化 + 范围施加效果。
 ///
 /// 同一伤害只触发一次（命中格上的第一个匹配反应）。
