@@ -14,18 +14,20 @@
 | 指标 | 值 | 怎么得到的 |
 |---|---|---|
 | 快照 commit | 见 `git log --oneline -1` | `git rev-parse --short HEAD` |
-| 工作区测试 | 最近一次全量测量 **347 passed / 0 failed / 2 ignored**（2026-12-01，`timeline`/`contest` 并入 `combat` 后） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
-| 内容配置 | 87 个 `.scn.json`（9 个领域 + 片段） | `data/**/*.scn.json` |
-| 代码规模 | 机制层 6 个 + 领域层 8 个 + 表现层 6 个 = 20 个工作区 crate（另 2 个验证 crate） | `Get-ChildItem crates/*/src -Recurse` |
-| 可玩切片 | 窗口 + headless 两种模式：连续推进（`interrupts=2 paused_frames=10`）与半即时 `--stg`（行动槽节奏：`paused_frames=10 decisions=9 casts_started=1 damage_events=1`） | `cargo run -p app -- --headless --frames 600 [--stg]` |
+| 工作区测试 | 最近一次全量测量 **453 passed / 0 failed / 2 ignored**（2026-12-04） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
+| 内容配置 | 106 个 `.scn.json`（12 NPC / 25 天赋 / 15 效果 / 18 物品 / 2 场景 / 8 伤害类型 / 5 AI / 5 变体 / 4 体素 / 3 地表 等） | `data/**/*.scn.json` |
+| 代码规模 | 22 个 crate（机制 6 + 领域 8 + 表现 6 + 组合根 2），150 个 `.rs` 约 1.75 MB | `Get-ChildItem crates/*/src -Recurse` |
+| 可玩切片 | 窗口 + headless 两种模式；headless 支持 `--stg` 半即时、`--map`、`--hard`、`--screenshot` | `cargo run -p app -- --headless --frames 900 [--stg] [--map gen:7] [--hard]` |
 | CI | fmt + clippy `-D warnings` + test | `.github/workflows/ci.yml` |
 
 > ⚠️ **测试数字只代表测量的那一刻**。**动手前先重跑一次**
 > `cargo test --workspace --offline -j 2 --no-fail-fast`，以当次结果为准。
 > 本机并发跑 `cargo test` 会 OOM，务必带 `-j 2`；也不要混用 `-p <crate>`（feature 解析不同会重编整个 Bevy）。
 
-**一句话状态**：**机制层收口完成（P0/P1 ✅，`prototype` 已删除），`combat`/`content`/`app`
-三个组合根正在按 D33 继续收口与拆小（P2 进行中，见 §3-§4）。测试保持全绿。**
+**一句话状态**：**M1–M4 玩法闭环已完成**（5 幕 × 6 波、17 技能、3 个按幕递进 Boss、随机奖励/祝福、
+商店/事件/meta 商店、装备词缀与稀有度、跨幕存档（原子写）、跨局成就、R 重开、结算复盘/死亡回顾）；
+机制层与 22 crate 分层收口完成，测试全绿。**M5 剩余**：6 职业 × 2 分支、18 条反应、中英双语与色盲模式、
+正式美术/音频素材（后两项需要外部素材与真人试玩，本机不可完成）。**
 
 > ⚠️ **下面这张能力表按可玩切片的能力口径写**，落点已随 D33 迁移更新到小 crate。
 
@@ -59,8 +61,8 @@
 | M1 | 可玩切片 | 能开窗口打一场有反应窗口的仗 | ✅ 2026-11-08 | 已完成 |
 | **M2** | **重建战斗** | **在新 crate 里按 D1-D32 重写战斗，跑通"施法→命中→打断→状态"** | ✅ 2026-12-03（新 crate 管线 + 反馈/反应/地表全部落地） | 已完成 |
 | M3 | 世界 | 环境连锁 + 地图生成 + 部位 | 🟡 环境连锁（地表/反应/hazard）+ 程序化 3 布局 ✅；部位 ⬜ | 进行中 |
-| M4 | 单局 | 5 幕 + 商店 + Boss + 存档 + meta | ⬜ | 6-8 周 |
-| M5 | 1.0 | 6 职业 + 平衡 + 本地化 + 性能 | ⬜ | 3-4 月 |
+| M4 | 单局 | 5 幕 + 商店 + Boss + 存档 + meta | ✅（玩法闭环完成；首通率待真人试玩） | — |
+| M5 | 1.0 | 6 职业 + 平衡 + 本地化 + 性能 | 🟡（术语对照/英文界面已完成；6 职业、18 反应、色盲模式未做） | 3-4 月 |
 
 ---
 
@@ -414,9 +416,10 @@
       断电/崩溃不会留下半截文件；测试断言覆盖写内容正确且不残留 `.tmp`
 - [x] **死亡回顾**：`BattleStats` 记 `damage_taken` 与 `death_blow`（来源名），
       结算面板显示 `KILLED BY Rift Warlord   DMG TAKEN 151`；纯函数 + 集成测试
-- [ ] 后续：正式美术音频素材（需外部素材包，本机缺失）
-- [ ] 后续：正式音频素材（程序化音效已可玩，音色需人工验收）
-- [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
+- [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
+      真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
+- [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
+      `DecisionSlot` 由 `app-sim::decision` 维护（有待执行/执行中工作就填槽，结束清槽）
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0` ✅
 
