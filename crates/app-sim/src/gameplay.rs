@@ -109,6 +109,17 @@ pub struct ToggleMute;
 /// 玩家请求循环色觉模式（C 键）。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct CycleColorVision;
+/// 召唤请求（AI 的 `summons` 行为）：在 `caster` 周围半径 `radius` 内召唤 `count` 个 NPC。
+#[derive(Message, Debug, Clone)]
+pub struct SummonRequest {
+    pub caster: Entity,
+    /// NPC 内容 id（日志/立绘查表用）。
+    pub npc_id: String,
+    /// NPC 场景 patch（AI 档案里已解析的句柄）。
+    pub npc: Handle<bevy::scene::ScenePatch>,
+    pub count: u8,
+    pub radius: u8,
+}
 
 /// 请求存档（只在波间安全点生效）。
 #[derive(Message, Debug, Clone, Copy)]
@@ -189,6 +200,7 @@ impl Plugin for GameplayPlugin {
             .add_message::<RestartRequest>()
             .add_message::<ToggleMute>()
             .add_message::<CycleColorVision>()
+            .add_message::<SummonRequest>()
             .add_message::<SaveRequest>()
             .add_message::<LoadRequest>()
             .configure_sets(Update, (AppSet::Input, AppSet::Pause).chain())

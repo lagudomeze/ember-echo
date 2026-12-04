@@ -13,6 +13,7 @@ use bevy::asset::{Asset, AssetLoader, Handle, LoadContext};
 use bevy::reflect::TypePath;
 use bevy::scene::ScenePatch;
 use serde::Deserialize;
+
 use std::io;
 
 /// 技能的目标类型（决定 AI 选谁当目标）。
@@ -41,6 +42,21 @@ pub struct AiSkill {
     pub target: AiTarget,
 }
 
+/// 召唤行为：每隔 `cooldown` 秒在施法者周围召唤 `count` 个 `npc`。
+#[derive(Debug, Clone)]
+pub struct AiSummon {
+    /// 要召唤的 NPC id（日志/立绘查表用）。
+    pub npc_id: String,
+    /// 要召唤的 NPC（loader 解析成场景 patch 句柄）。
+    pub npc: Handle<ScenePatch>,
+    /// 冷却（秒）。
+    pub cooldown: f32,
+    /// 一次召唤数量。
+    pub count: u8,
+    /// 召唤落点半径（切比雪夫格）。
+    pub radius: u8,
+}
+
 /// AI 档位资产（melee / ranged / defensive / support …）。
 #[derive(Asset, TypePath, Debug, Clone)]
 pub struct AiProfileAsset {
@@ -61,6 +77,8 @@ pub struct AiProfileAsset {
     pub skills: Vec<AiSkill>,
     /// 可用的反应技句柄列表。
     pub reaction_talents: Vec<Handle<ScenePatch>>,
+    /// 召唤行为（空 = 不召唤）。
+    pub summons: Vec<AiSummon>,
 }
 
 impl Default for AiProfileAsset {
@@ -74,6 +92,7 @@ impl Default for AiProfileAsset {
             reaction_chance: 0.0,
             skills: Vec::new(),
             reaction_talents: Vec::new(),
+            summons: Vec::new(),
         }
     }
 }
@@ -110,6 +129,16 @@ struct AiFile {
     behavior: Option<BehaviorGroup>,
     skills: Option<Vec<RawAiSkill>>,
     reaction_talents: Option<Vec<String>>,
+    summons: Option<Vec<RawSummon>>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct RawSummon {
+    npc: String,
+    cooldown: f32,
+    count: u8,
+    radius: u8,
 }
 
 fn default_preferred_range() -> i32 {
@@ -195,6 +224,27 @@ impl AssetLoader for AiLoader {
             .map(|id| load_context.load::<ScenePatch>(content_asset::talent_path(id)))
             .collect();
 
+        let summons = file
+            .summons
+            .unwrap_or_default()
+            .into_iter()
+            .map(|summon| {
+                if summon.cooldown <= 0.0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "ai: summon.cooldown 必须 > 0",
+                    ));
+                }
+                Ok(AiSummon {
+                    npc_id: summon.npc.clone(),
+                    npc: load_context.load::<ScenePatch>(content_asset::npc_path(&summon.npc)),
+                    cooldown: summon.cooldown,
+                    count: summon.count.max(1),
+                    radius: summon.radius.min(4),
+                })
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+
         Ok(AiProfileAsset {
             id: meta.id,
             name: meta.name,
@@ -204,6 +254,7 @@ impl AssetLoader for AiLoader {
             reaction_chance: behavior.reaction_chance,
             skills,
             reaction_talents,
+            summons,
         })
     }
 
@@ -269,5 +320,23 @@ mod tests {
         assert_eq!(skills[0].target.as_deref(), Some("ally"));
         assert_eq!(skills[1].target.as_deref(), Some("self"));
         assert_eq!(skills[2].target, None, "缺省 target = 打玩家");
+    }
+
+    #[test]
+    fn summon_entries_parse() {
+        let file: AiFile = serde_json::from_str(
+            r#"{
+                "summons": [
+                    { "npc": "wolf", "cooldown": 14.0, "count": 2, "radius": 2 }
+                ]
+            }"#,
+        )
+        .expect("JSON 应可解析");
+        let summons = file.summons.expect("summons");
+        assert_eq!(summons.len(), 1);
+        assert_eq!(summons[0].npc, "wolf");
+        assert!((summons[0].cooldown - 14.0).abs() < f32::EPSILON);
+        assert_eq!(summons[0].count, 2);
+        assert_eq!(summons[0].radius, 2);
     }
 }

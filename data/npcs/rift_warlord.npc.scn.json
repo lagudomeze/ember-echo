@@ -17,7 +17,7 @@
         "talents": ["guard_cleave", "execution_ember", "shield_bash", "block"]
       }
     },
-    { "ai_brain": { "profile": "defensive" } },
+    { "ai_brain": { "profile": "warlord" } },
     {
       "loadout": {
         "weapon": "iron_sword",
