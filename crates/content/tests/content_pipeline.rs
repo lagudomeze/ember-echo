@@ -973,3 +973,204 @@ fn object_equipment_kind_helpers() {
     assert!(!assets.get(&ore).expect("ore").is_equipment());
     assert!(assets.get(&sword).expect("sword").is_equipment());
 }
+// ---------------------------------------------------------------------------
+// 幕间内容差异 + 平衡曲线回归锁
+// ---------------------------------------------------------------------------
+
+/// 取场景每一波的敌人 id 列表（保持配置顺序）。
+fn wave_composition(scenario: &ScenarioAsset) -> Vec<Vec<String>> {
+    (0..scenario.wave_count())
+        .map(|index| {
+            scenario
+                .wave(index)
+                .map(|wave| {
+                    wave.enemies
+                        .iter()
+                        .map(|spawn| spawn.npc.clone())
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+#[test]
+fn acts_have_distinct_wave_identities() {
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let forest: Handle<ScenarioAsset> = server.load(scenario_path("forest_clearing"));
+    let island: Handle<ScenarioAsset> = server.load(scenario_path("island_shallow"));
+    drive(&mut app, "两张手写场景", |app| {
+        loaded(app, &[forest.clone(), island.clone()])
+    });
+    let scenarios = app.world().resource::<Assets<ScenarioAsset>>();
+    let forest = scenarios.get(&forest).expect("forest");
+    let island = scenarios.get(&island).expect("island");
+    let forest_waves = wave_composition(forest);
+    let island_waves = wave_composition(island);
+
+    assert_eq!(forest_waves.len(), 6, "森林应 6 波");
+    assert_eq!(island_waves.len(), 6, "岛图应 6 波");
+    // 森林：狼群 + 盾卫为主的近战压迫。
+    assert_eq!(forest_waves[0], vec!["wolf", "wolf"], "森林第 1 波：双狼");
+    assert!(
+        forest_waves[2].iter().all(|npc| npc == "wolf"),
+        "森林第 3 波：纯狼群（{:?}）",
+        forest_waves[2]
+    );
+    // 岛图：远程 / 施法压制的身份（与森林不同）。
+    assert_eq!(
+        island_waves[0],
+        vec!["goblin_archer", "wolf"],
+        "岛图第 1 波：弓手 + 狼"
+    );
+    assert!(
+        island_waves[1].iter().all(|npc| npc == "goblin_archer"),
+        "岛图第 2 波：双弓手（{:?}）",
+        island_waves[1]
+    );
+    let acolytes = island_waves
+        .iter()
+        .flatten()
+        .filter(|npc| npc.as_str() == "ember_acolyte")
+        .count();
+    assert!(acolytes >= 3, "岛图应有 ≥3 名余烬侍僧（实际 {acolytes}）");
+    assert_ne!(
+        forest_waves, island_waves,
+        "两张场景的波次编排必须不同（幕间要有变化）"
+    );
+    for (name, scenario) in [("forest", forest), ("island", island)] {
+        let last = scenario.wave(scenario.wave_count() - 1).expect("末波");
+        assert_eq!(
+            last.enemies.iter().filter(|spawn| spawn.boss).count(),
+            1,
+            "{name} 末波应有且只有一个 Boss"
+        );
+    }
+}
+
+#[test]
+fn balance_curve_is_locked() {
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let npc_ids = [
+        "player_pyromancer",
+        "wolf",
+        "goblin_archer",
+        "shield_guard",
+        "wolf_elite",
+        "goblin_archer_elite",
+        "shield_guard_elite",
+        "ember_acolyte",
+        "ember_warlord",
+    ];
+    let npcs: Vec<Handle<ScenePatch>> = npc_ids
+        .iter()
+        .map(|id| server.load(content_asset::npc_path(id)))
+        .collect();
+    drive(&mut app, "平衡数值 NPC", |app| {
+        let server = app.world().resource::<AssetServer>();
+        let patches = app.world().resource::<Assets<ScenePatch>>();
+        npcs.iter().all(|handle| {
+            server.is_loaded_with_dependencies(handle)
+                && patches
+                    .get(handle)
+                    .is_some_and(|patch| patch.resolved.is_some())
+        })
+    });
+    let actors: Vec<Entity> = npcs
+        .iter()
+        .map(|handle| {
+            app.world_mut()
+                .spawn(ScenePatchInstance(handle.clone()))
+                .id()
+        })
+        .collect();
+    drive(&mut app, "平衡数值派生链", |app| {
+        actors.iter().all(|entity| {
+            app.world().get::<Current<Health>>(*entity).is_some()
+                && app
+                    .world()
+                    .get::<Final<Max<Health>>>(*entity)
+                    .is_some_and(|max| max.value() > Milli::ZERO)
+                && instances_ready(app, *entity)
+        })
+    });
+
+    // ① 生命上限曲线：`25 + 最终体质 × 3.5`（见 `VitalsParams::default`）。
+    //
+    // 数值含装备加成：iron_sword +2 力量、leather_armor +2 体质（+7 HP）、
+    // hunter_bow +2 敏捷。想改曲线必须同时更新这里与 `docs/design/平衡曲线-v1.md`。
+    let expected_hp = [
+        ("player_pyromancer", 67),   // con 12
+        ("wolf", 46),                // con 6
+        ("goblin_archer", 46),       // con 6（弓不加体质）
+        ("shield_guard", 109),       // con 22 + 皮甲 2
+        ("wolf_elite", 60),          // con 10
+        ("goblin_archer_elite", 53), // con 8
+        ("shield_guard_elite", 137), // con 30 + 皮甲 2
+        ("ember_acolyte", 67),       // con 12
+        ("ember_warlord", 172),      // con 40 + 皮甲 2
+    ];
+    for (index, (name, hp)) in expected_hp.iter().enumerate() {
+        let actual = app
+            .world()
+            .get::<Final<Max<Health>>>(actors[index])
+            .expect("生命上限")
+            .value()
+            .to_int();
+        assert_eq!(actual, *hp, "{name} 生命上限");
+    }
+
+    // ② 玩家法力上限（派生后实测值）。
+    let mana = app
+        .world()
+        .get::<Final<Max<combat_rules::vitals::Mana>>>(actors[0])
+        .expect("法力上限")
+        .value()
+        .to_int();
+    assert_eq!(mana, 104, "玩家法力上限");
+
+    // ③ 玩家技能曲线：基础伤害 / 法力消耗。
+    let instances = app
+        .world()
+        .get::<TalentList>(actors[0])
+        .expect("玩家天赋")
+        .collection()
+        .to_vec();
+    let mut table: Vec<(String, i32, i32)> = Vec::new();
+    for instance in &instances {
+        let Some(id) = app.world().get::<TalentId>(*instance) else {
+            continue;
+        };
+        let damage = app
+            .world()
+            .get::<TalentDamage>(*instance)
+            .map_or(0, |damage| damage.base);
+        let cost = app
+            .world()
+            .get::<talent::TalentCost>(*instance)
+            .map_or(0, |cost| cost.0.base);
+        table.push((id.0.clone(), damage, cost));
+    }
+    let expect = |id: &str, damage: i32, cost: i32| {
+        let row = table
+            .iter()
+            .find(|(talent, _, _)| talent == id)
+            .unwrap_or_else(|| panic!("技能表缺少 {id}"));
+        assert_eq!((row.1, row.2), (damage, cost), "{id} 伤害/消耗");
+    };
+    expect("spark", 9, 6);
+    expect("ignite", 10, 8);
+    expect("shock", 12, 8);
+    expect("detonate", 17, 12);
+    expect("trample", 11, 9);
+    expect("charge", 16, 12);
+    expect("scorch", 11, 18);
+    expect("conflagration", 18, 22);
+    expect("fire_wall", 7, 16);
+    expect("meteor", 22, 24);
+    expect("execution_ember", 33, 20);
+    expect("magma_step", 6, 8);
+    assert_eq!(table.len(), 17, "玩家技能书 17 个");
+}

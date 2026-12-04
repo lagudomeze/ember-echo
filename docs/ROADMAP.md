@@ -379,7 +379,12 @@
       消除全量并行测试下的偶发失败（`ActScaled`/`Affixed` 标记 + `Adjust<Strength/Armor>`）
 - [x] **HUD 面板修正**：商店 3 行（含药水）+ `1-3 BUY`；暂停/结算时隐藏操作引导；
       结算面板加底板、RANK C 提亮；HUD 文案去掉缺字形的特殊符号（— → -，· → |）
-- [ ] 后续：正式美术音频素材 / 平衡与本地化（M4/M5 范围）
+- [x] **平衡曲线 v1**：`docs/design/平衡曲线-v1.md` 记录玩家基线/17 技能/9 敌人/两幕波次/
+      幕数难度缩放/经济；`balance_curve_is_locked` + `acts_have_distinct_wave_identities`
+      把数值与波次编排变成可执行回归锁
+- [x] **两幕身份差异化**：岛图改为远程/施法压制（3 名余烬侍僧、双弓手波），
+      森林保持狼群/盾卫近战压迫；两幕波次编排不再雷同
+- [ ] 后续：正式美术音频素材 / 本地化（M4/M5 范围）
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
 - **出口**：无头用例跑完"施法 → 命中 → 打断 → 状态"；`paused_frames > 0` ✅
@@ -496,6 +501,7 @@
 | 2026-12-03 | **窗口截图验证**：--screenshot 自检 + HUD 布局/HD 立绘/出生点修整；437 tests 全绿 |
 | 2026-12-04 | **UI 面板核对**：--demo 六种界面截图、修 5 个可见问题、截图基线入库 |
 | 2026-12-04 | **豁免/缩放设计修正**：增益不吃豁免、精英与幕缩放改属性修正；测试稳定全绿 |
+| 2026-12-04 | **平衡曲线 v1**：数值表 + 回归锁 + 岛图波次差异化；439 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

@@ -41,7 +41,14 @@
 | 地图 | 手写 2 张 + 程序化 3 种布局（`--map gen[:seed]`，同 seed 同地图，BFS 连通区保证可走）；**默认 5 幕**（森林→岛→gen:101/202/303），`--map` 指定则单幕 |
 | 经济/商店 | 击杀金币 + 波间商店（Heal +20 HP 5G / Might +2 STR+1 ARMOR 12G / Potion +1 库存 8G，上限 3）；HUD 右上金币计数 + 商店面板 |\n| 战利品/装备 | Boss 击杀按幕掉落装备（余烬之戒/皮甲/铁盔/铁剑/余烬之心）并自动装备到对应槽位（复用 `Loadout` → 装备属性链），日志 `LOOT: equipped ...`；HUD 右上角 `GEAR 武器 / 护甲 / 饰品` 实时显示 |\n| 存档/读档 | `RunSave`（地图/幕/当前波/金币/血量/技能等级）JSON 落盘；F5 存、F9 读；读档重打当前波（跨幕读档暂限制为同幕） |\n| 跨局 meta | `MetaProfile`（局数/通关/击杀/金币/最深幕波/余烬/已购升级）持久化到 `target/save/profile.json`；解锁起始金币与「余烬传承」；每局结束金币收入 ÷4 折算「余烬」，**幕间 meta 商店**可买永久升级（余烬之心 +1 传承 40E / 战争钱箱 起始金 +5 30E / 活力刻印 幕间回血 +10 45E）；HUD 右上显示 `RUNS/CLEARS/EMBERS/BEST` |\n| 反馈 | 顿帧、屏幕震动、受击闪白、HP 残影、伤害数字（元素配色/暴击）、状态色点、氛围粒子、技能名弹出、位移残影、地表反应电光、COUNTER 文字、RANK 评级 |
 
-## 4. 运行与验收
+## 4. 数值与平衡
+
+当前版本的完整数值表（玩家基线 / 17 技能曲线 / 9 种敌人 / 两幕波次 / 幕数与难度缩放 / 经济）
+见 [`docs/design/平衡曲线-v1.md`](design/平衡曲线-v1.md)。该文档与
+`crates/content/tests/content_pipeline.rs` 里的 `balance_curve_is_locked` 一一对应：
+改数值必须同时更新两处。
+
+## 5. 运行与验收
 
 ```powershell
 # 窗口版（需要图形环境）
@@ -67,10 +74,13 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **437 passed / 0 failed / 2 ignored**（2026-12-04 复测，连续 3 次全绿）\n- 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动（25 秒无 panic）\n- **截图自检**：`cargo run -p app -- --screenshot target/shots/game.png` 自动截屏；已用截图核对 HUD 布局（左侧状态/金币/meta/药水/装备、右上战斗日志、底部 17 技能栏、玩家 HD 立绘），并修复统计信息与战斗日志重叠、永久 buff 显示、玩家出生点被树墙遮挡等问题
+- `test --workspace` ✅ **439 passed / 0 failed / 2 ignored**（2026-12-04 复测，连续多次全绿）
+- 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动（25 秒无 panic）
+- **截图自检**：`cargo run -p app -- --screenshot target/shots/game.png` 自动截屏；已用截图核对 HUD 布局（左侧状态/金币/meta/药水/装备、右上战斗日志、底部 17 技能栏、玩家 HD 立绘），并修复统计信息与战斗日志重叠、永久 buff 显示、玩家出生点被树墙遮挡等问题
+- 视觉基线截图：`docs/screenshots/`（战斗/奖励/商店/meta 商店/结算/暂停）
 - headless 默认 / --stg / 岛图 / 岛图+--stg / `gen:0`~`gen:5`（覆盖 Cave/Arena/Rift 三种布局）✅ 共 10 次运行全部退出码 0
 
-## 5. 视觉基线（截图）
+## 6. 视觉基线（截图）
 
 用 `--demo` 注入界面状态后自动截取，作为 UI 回归参照。重新生成：
 
@@ -87,7 +97,7 @@ cargo run -p app -- --screenshot target/shots/reward.png --demo reward
 |---|---|---|
 | ![meta shop](screenshots/meta-shop.png) | ![result](screenshots/result.png) | ![pause](screenshots/pause.png) |
 
-## 6. 已知限制
+## 7. 已知限制
 
 | 限制 | 说明 |
 |---|---|
@@ -97,7 +107,7 @@ cargo run -p app -- --screenshot target/shots/reward.png --demo reward
 | 存档 / meta 进度 | 单局循环完整，无跨局存档、商店、Boss、6 职业（M4/M5 范围） |
 | 平衡 | 数值已数据化，但尚未做系统化平衡；焚城火场等组合偏强 |
 
-## 7. 代码地图（22 crates）
+## 8. 代码地图（22 crates）
 
 | 层 | crates |
 |---|---|

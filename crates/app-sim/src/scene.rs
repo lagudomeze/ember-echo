@@ -339,7 +339,7 @@ fn advance_act(
     log.push(
         app_core::LogKind::System,
         format!(
-            "ACT {}/{} — entering {} (+15 GOLD)",
+            "ACT {}/{} - entering {} (+15 GOLD)",
             next + 1,
             reset.plan.acts.len(),
             next_map
@@ -514,7 +514,7 @@ fn install_generated_scene(
                 enemies: vec![spawn("goblin_archer", 0.72), spawn("shield_guard", 0.85)],
             },
             WaveSpec {
-                log: "Wave 3: the pack circles — 3 wolves".to_string(),
+                log: "Wave 3: the pack circles - 3 wolves".to_string(),
                 enemies: vec![
                     spawn("wolf", 0.90),
                     spawn("wolf", 0.95),
@@ -530,7 +530,7 @@ fn install_generated_scene(
                 ],
             },
             WaveSpec {
-                log: "Wave 5: final guard — elites hold the line".to_string(),
+                log: "Wave 5: final guard - elites hold the line".to_string(),
                 enemies: vec![
                     spawn("shield_guard_elite", 0.60),
                     spawn("goblin_archer_elite", 0.75),
@@ -740,7 +740,7 @@ fn boss_phase_system(
                 }
                 log.push(
                     app_core::LogKind::System,
-                    format!("BOSS PHASE 2 — the warlord calls for aid! (+{summoned} archers)"),
+                    format!("BOSS PHASE 2 - the warlord calls for aid! (+{summoned} archers)"),
                 );
             }
             3 => {
@@ -753,7 +753,7 @@ fn boss_phase_system(
                 });
                 log.push(
                     app_core::LogKind::System,
-                    "BOSS PHASE 3 — ENRAGED!".to_string(),
+                    "BOSS PHASE 3 - ENRAGED!".to_string(),
                 );
             }
             _ => {}
@@ -1185,7 +1185,7 @@ fn apply_meta_start(
             *difficulty = Difficulty::Normal;
             log.push(
                 app_core::LogKind::Info,
-                "HARD locked — clear a run first (using NORMAL)".to_string(),
+                "HARD locked - clear a run first (using NORMAL)".to_string(),
             );
         }
         let bonuses = meta_bonuses(&meta.profile);
@@ -1612,7 +1612,7 @@ fn wave_progress(
             tracker.rewarded_wave = tracker.spawned_waves;
             log.push(
                 app_core::LogKind::System,
-                "WAVE CLEAR — choose reward: [1] HEAL, [2] UPGRADE, [3] EMPOWER, [4] GROWTH"
+                "WAVE CLEAR - choose reward: [1] HEAL, [2] UPGRADE, [3] EMPOWER, [4] GROWTH"
                     .to_string(),
             );
             return;
@@ -1627,7 +1627,7 @@ fn wave_progress(
                 tracker.shop_wave = tracker.spawned_waves;
                 log.push(
                     app_core::LogKind::System,
-                    format!("SHOP — GOLD {}  [1]/[2] buy, SPACE continue", gold.0),
+                    format!("SHOP - GOLD {}  [1]/[2] buy, SPACE continue", gold.0),
                 );
                 return;
             }
@@ -1658,7 +1658,7 @@ fn wave_progress(
             act.event.active = true;
             log.push(
                 app_core::LogKind::System,
-                format!("EVENT — {}  [1]/[2] choose, SPACE skip", kind.title()),
+                format!("EVENT - {}  [1]/[2] choose, SPACE skip", kind.title()),
             );
             return;
         }
@@ -1670,7 +1670,7 @@ fn wave_progress(
             log.push(
                 app_core::LogKind::System,
                 format!(
-                    "META SHOP — EMBERS {}  [1-3] buy, SPACE continue",
+                    "META SHOP - EMBERS {}  [1-3] buy, SPACE continue",
                     act.meta.profile.embers
                 ),
             );
