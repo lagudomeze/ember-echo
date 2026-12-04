@@ -43,16 +43,16 @@ use voxel::query::VoxelWorld;
 use voxel::systems::{VoxelSource, install_loaded_voxels};
 
 use crate::gameplay::{
-    AppSet, ArenaBounds, EventChoice, LoadRequest, MetaShopChoice, RewardChoiceRequest,
-    SaveRequest, ShopChoice,
+    AppSet, ArenaBounds, EventChoice, LoadRequest, MetaShopChoice, RestartRequest,
+    RewardChoiceRequest, SaveRequest, ShopChoice,
 };
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, Boss, BossPhase, CombatLog, Difficulty, Elite, EliteAffix, EventKind, EventOffer,
-    GearQuality, Gold, LootAffix, LootRarity, LootRoll, MapChoice, MetaProfile, MetaShopItem,
-    MetaShopOffer, MetaState, POTION_CAP, Player, Potions, RewardOffer, RewardOption, RunPlan,
-    RunSave, RunTimer, ShopItem, ShopOffer, UnitDefeated, act_enemy_power_stacks, elite_affix_for,
-    event_for, meta_bonuses,
+    ArenaState, BattleStats, Boss, BossPhase, CombatLog, Difficulty, Elite, EliteAffix, EventKind,
+    EventOffer, GearQuality, Gold, LootAffix, LootRarity, LootRoll, MapChoice, MetaProfile,
+    MetaShopItem, MetaShopOffer, MetaState, POTION_CAP, Player, Potions, RewardOffer, RewardOption,
+    RunPlan, RunSave, RunTimer, ShopItem, ShopOffer, UnitDefeated, act_enemy_power_stacks,
+    elite_affix_for, event_for, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -127,6 +127,27 @@ struct ActResources<'w> {
     pending_act: ResMut<'w, PendingAct>,
     potions: Res<'w, Potions>,
     random: ResMut<'w, combat::Random>,
+}
+/// 重开一局要归零的一批资源（`restart_run` 参数超 Bevy 16 上限）。
+#[derive(SystemParam)]
+struct RunReset<'w> {
+    plan: Res<'w, RunPlan>,
+    assets: ResMut<'w, ArenaAssets>,
+    tracker: ResMut<'w, WaveTracker>,
+    state: ResMut<'w, ArenaState>,
+    reward: ResMut<'w, RewardOffer>,
+    shop: ResMut<'w, ShopOffer>,
+    meta_shop: ResMut<'w, MetaShopOffer>,
+    event: ResMut<'w, EventOffer>,
+    gold: ResMut<'w, Gold>,
+    potions: ResMut<'w, Potions>,
+    quality: ResMut<'w, GearQuality>,
+    stats: ResMut<'w, BattleStats>,
+    timer: ResMut<'w, RunTimer>,
+    meta: ResMut<'w, MetaState>,
+    world: ResMut<'w, VoxelWorld>,
+    source: ResMut<'w, VoxelSource>,
+    log: ResMut<'w, CombatLog>,
 }
 /// 存档文件路径（默认 `target/save/run.json`；测试可覆盖）。
 /// 幕切换要重置的一批资源（`advance_act` 参数超 Bevy 16 上限）。
@@ -217,18 +238,26 @@ impl Plugin for ArenaPlugin {
             .add_systems(
                 Update,
                 (
-                    advance_act,
-                    install_scenario,
-                    spawn_arena.after(install_loaded_voxels),
-                    apply_meta_start,
-                    resolve_reward_choice,
-                    resolve_shop_choice,
-                    resolve_event,
-                    wave_progress,
-                    check_scene_ready,
-                    apply_pending_load,
-                )
-                    .chain(),
+                    (
+                        restart_run,
+                        advance_act,
+                        install_scenario,
+                        spawn_arena.after(install_loaded_voxels),
+                        apply_meta_start,
+                    )
+                        .chain()
+                        .before(AppSet::Decide),
+                    (
+                        resolve_reward_choice,
+                        resolve_shop_choice,
+                        resolve_event,
+                        wave_progress,
+                        check_scene_ready,
+                        apply_pending_load,
+                    )
+                        .chain()
+                        .after(install_scenario),
+                ),
             )
             .add_systems(Startup, load_meta_profile)
             .add_systems(
@@ -269,6 +298,76 @@ pub fn meta_shop_items(profile: &MetaProfile) -> Vec<MetaShopItem> {
         .collect()
 }
 
+/// 重开一局：拆掉当前场景（敌人/行动/地表/玩家），把资源重置到初始值，
+/// 下一帧由 `install_scenario` 重新装载第 1 幕并生成全新玩家。
+///
+/// 与 `advance_act` 的区别：玩家实体也一并销毁（技能等级/装备/祝福/词缀全部清空），
+/// 并重新应用 meta 起始加成（视为新的一局）。
+fn restart_run(
+    mut requests: MessageReader<RestartRequest>,
+    mut commands: Commands,
+    mut reset: RunReset,
+    enemies: Query<Entity, With<Enemy>>,
+    actions: Query<Entity, With<ActionOf>>,
+    surfaces: Query<Entity, With<Surface>>,
+    players: Query<Entity, With<Player>>,
+) {
+    if requests.read().next().is_none() {
+        return;
+    }
+    for entity in &enemies {
+        commands.entity(entity).despawn();
+    }
+    for entity in &actions {
+        commands.entity(entity).despawn();
+    }
+    for entity in &surfaces {
+        commands.entity(entity).despawn();
+    }
+    for entity in &players {
+        commands.entity(entity).despawn();
+    }
+    // 场景装配状态清空 → 下一帧 install_scenario 重新装载第 1 幕。
+    reset.assets.scenario = None;
+    reset.assets.scenario_data = None;
+    reset.assets.voxel = None;
+    reset.assets.npc_patches.clear();
+    reset.assets.player_spawned = false;
+    reset.assets.act_index = 0;
+    reset.assets.map_id = reset.plan.acts.first().cloned();
+    reset.world.clear();
+    reset.source.handles.clear();
+    reset.tracker.spawned_waves = 0;
+    reset.tracker.wave_started_at = None;
+    reset.tracker.rewarded_wave = 0;
+    reset.tracker.shop_wave = 0;
+    reset.tracker.event_act = 0;
+    reset.state.wave = 0;
+    reset.state.total_waves = 0;
+    reset.state.act = 1;
+    reset.state.act_count = reset.plan.acts.len() as u32;
+    reset.state.cleared = false;
+    reset.state.failed = false;
+    reset.reward.clear();
+    reset.shop.clear();
+    reset.meta_shop.clear();
+    reset.event.clear();
+    reset.gold.0 = 0;
+    reset.potions.0 = 0;
+    *reset.quality = GearQuality::default();
+    *reset.stats = BattleStats::default();
+    reset.timer.0 = 0.0;
+    // 视为新的一局：重新应用起始金币 / 传承，通关统计允许再记一次。
+    reset.meta.applied = false;
+    reset.meta.inheritance_pending = 0;
+    reset.meta.clear_counted = false;
+    reset.meta.run_finished = false;
+    reset.log.lines.clear();
+    reset.log.push(
+        app_core::LogKind::System,
+        "NEW RUN - restarting from act 1".to_string(),
+    );
+}
 // ---------------------------------------------------------------------------
 // 幕切换：清场 → 清体素 → 装载下一幕地图；玩家实体保留（血量/金币/等级延续）
 // ---------------------------------------------------------------------------
@@ -3321,5 +3420,85 @@ mod tests {
                         .is_some()
             });
         assert!(has_modifier, "掉落词缀应写属性修正");
+    }
+
+    #[test]
+    fn restart_request_starts_a_fresh_run() {
+        use crate::gameplay::RestartRequest;
+
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        // 造一些"打了很久"的痕迹：金币/药水/统计/计时/怪异血量。
+        app.world_mut().resource_mut::<Gold>().0 = 40;
+        app.world_mut().resource_mut::<Potions>().0 = 2;
+        app.world_mut().resource_mut::<RunTimer>().0 = 123.0;
+        app.world_mut().resource_mut::<BattleStats>().kills = 7;
+        {
+            let mut health = app
+                .world_mut()
+                .get_mut::<Current<Health>>(player)
+                .expect("Health");
+            *health.mut_current() = Milli::from_int(12);
+        }
+        let runs_before = app.world().resource::<MetaState>().profile.runs_started;
+
+        app.world_mut().write_message(RestartRequest);
+        drive_until(&mut app, Duration::from_secs(15), |app| {
+            let state = app.world().resource::<ArenaState>();
+            state.wave == 1 && !enemy_entities(app).is_empty()
+        });
+        // 新玩家实体（旧玩家已销毁）。
+        let new_player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            let players: Vec<Entity> = query.iter(app.world()).collect();
+            assert_eq!(players.len(), 1, "重开后应只有一个玩家");
+            players[0]
+        };
+        assert_ne!(new_player, player, "重开应生成全新玩家实体");
+        let (current, max) = {
+            let healths = app
+                .world()
+                .get::<recompute::Final<resource::Max<Health>>>(new_player)
+                .expect("生命上限");
+            let health = app
+                .world()
+                .get::<Current<Health>>(new_player)
+                .expect("Health");
+            (health.current(), healths.value())
+        };
+        assert_eq!(current, max, "新玩家应满血（旧血量不保留）");
+        assert_eq!(
+            app.world().resource::<Gold>().0,
+            0,
+            "金币清零（起始加成另算）"
+        );
+        assert_eq!(app.world().resource::<Potions>().0, 0, "药水清零");
+        assert_eq!(app.world().resource::<BattleStats>().kills, 0, "统计清零");
+        assert!(
+            app.world().resource::<RunTimer>().0 < 30.0,
+            "计时重新开始（实际 {}s）",
+            app.world().resource::<RunTimer>().0
+        );
+        assert_eq!(
+            app.world().resource::<MetaState>().profile.runs_started,
+            runs_before + 1,
+            "重开视为新的一局"
+        );
+        assert_eq!(app.world().resource::<ArenaState>().act, 1, "回到第 1 幕");
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(log_text.contains("NEW RUN"), "日志应提示重开：{log_text}");
     }
 }

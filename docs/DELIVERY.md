@@ -27,7 +27,10 @@
 | SPACE | 反应窗口内提交反制/闪避/反射 |
 | 1-4（奖励期间） | 选择清波奖励 |
 | ESC | 暂停（显示 `PAUSED` 遮罩） |
-| `--hard` | 启动困难难度（需先通关 1 局解锁；未解锁自动降级并提示） |\n| F5 / F9 | 存档 / 读档（`target/save/run.json`；读档从当前波重开，保留金币/血量/技能等级） |
+| `--hard` | 启动困难难度（需先通关 1 局解锁；未解锁自动降级并提示） |
+| F | 饮用治疗药水（+30 HP，库存见左侧 `POTIONS n`） |
+| R | 重开一局（清空本局进度，保留跨局 meta；结算后也可用） |
+| F5 / F9 | 存档 / 读档（`target/save/run.json`；读档从当前波重开，保留金币/血量/技能等级） |
 
 ## 3. 核心系统
 
@@ -74,7 +77,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **445 passed / 0 failed / 2 ignored**（2026-12-04 复测，连续多次全绿）
+- `test --workspace` ✅ **446 passed / 0 failed / 2 ignored**（2026-12-04 复测，连续多次全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动（25 秒无 panic）
 - **截图自检**：`cargo run -p app -- --screenshot target/shots/game.png` 自动截屏；已用截图核对 HUD 布局（左侧状态/金币/meta/药水/装备、右上战斗日志、底部 17 技能栏、玩家 HD 立绘），并修复统计信息与战斗日志重叠、永久 buff 显示、玩家出生点被树墙遮挡等问题
 - 视觉基线截图：`docs/screenshots/`（战斗/奖励/商店/meta 商店/结算/暂停）
