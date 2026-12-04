@@ -624,7 +624,53 @@ impl EventOffer {
         self.event = None;
     }
 }
-/// 音频设置（窗口版用；M 键切换静音）。持久化在 meta 档案里。
+/// 可玩职业（当前 2 个：法师 / 守卫）。
+///
+/// 职业只决定"用哪个 NPC 数据 + 哪套技能书"，规则与系统完全共用一套。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PlayerClass {
+    /// 余烬法师：远程/元素，17 技能。
+    #[default]
+    Pyromancer,
+    /// 余烬守卫：近战/格挡，7 技能。
+    Warden,
+}
+
+impl PlayerClass {
+    /// 全部职业（HUD / 文档 / 测试遍历用）。
+    pub const ALL: [PlayerClass; 2] = [PlayerClass::Pyromancer, PlayerClass::Warden];
+
+    /// 数据里的 NPC id（`data/npcs/{id}.npc.scn.json`）。
+    pub fn npc_id(self) -> &'static str {
+        match self {
+            PlayerClass::Pyromancer => "player_pyromancer",
+            PlayerClass::Warden => "player_warden",
+        }
+    }
+
+    /// CLI / 日志里的短名。
+    pub fn label(self) -> &'static str {
+        match self {
+            PlayerClass::Pyromancer => "PYROMANCER",
+            PlayerClass::Warden => "WARDEN",
+        }
+    }
+
+    /// 从命令行参数解析（`--class warden`）。
+    pub fn parse(raw: &str) -> Option<PlayerClass> {
+        match raw.to_ascii_lowercase().as_str() {
+            "pyromancer" | "mage" | "pyro" => Some(PlayerClass::Pyromancer),
+            "warden" | "guard" => Some(PlayerClass::Warden),
+            _ => None,
+        }
+    }
+}
+
+/// 玩家选择的职业（资源；默认法师，`--class` 可覆盖）。
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ClassChoice(pub PlayerClass);
+
+/// 音频设置（窗口版用；M 键切换静音）。持久化在 meta 档案里。/// 音频设置（窗口版用；M 键切换静音）。持久化在 meta 档案里。
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct AudioSettings {
     pub muted: bool,
@@ -1203,5 +1249,22 @@ mod tests {
             ..fresh
         };
         assert!(!evaluate_achievements(normal_clear).contains(&Achievement::HardClear));
+    }
+
+    #[test]
+    fn player_class_ids_labels_and_parse() {
+        use super::PlayerClass;
+
+        assert_eq!(PlayerClass::default(), PlayerClass::Pyromancer);
+        assert_eq!(PlayerClass::Pyromancer.npc_id(), "player_pyromancer");
+        assert_eq!(PlayerClass::Warden.npc_id(), "player_warden");
+        assert_eq!(PlayerClass::Warden.label(), "WARDEN");
+        assert_eq!(PlayerClass::ALL.len(), 2);
+        // CLI 解析：大小写不敏感 + 常见别名 + 未知回退。
+        assert_eq!(PlayerClass::parse("warden"), Some(PlayerClass::Warden));
+        assert_eq!(PlayerClass::parse("WARDEN"), Some(PlayerClass::Warden));
+        assert_eq!(PlayerClass::parse("guard"), Some(PlayerClass::Warden));
+        assert_eq!(PlayerClass::parse("mage"), Some(PlayerClass::Pyromancer));
+        assert_eq!(PlayerClass::parse("necromancer"), None);
     }
 }

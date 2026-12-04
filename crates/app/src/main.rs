@@ -15,6 +15,9 @@ fn main() {
     let map_id = app_core::MapChoice::from_args(&args);
     let explicit_map = args.iter().any(|arg| arg == "--map");
     let difficulty = app_core::Difficulty::from_args(&args);
+    let class = parse_arg(&args, "--class")
+        .and_then(|raw| app_core::PlayerClass::parse(&raw))
+        .unwrap_or_default();
     if args.iter().any(|arg| arg == "--headless") {
         let frames = parse_frames(&args);
         let stg = args.iter().any(|arg| arg == "--stg");
@@ -23,7 +26,7 @@ fn main() {
         } else {
             app_core::RunPlan::default_acts()
         };
-        headless::run(frames, stg, map_id.id(), plan, difficulty);
+        headless::run(frames, stg, map_id.id(), plan, difficulty, class);
     } else {
         let path = parse_screenshot_path(&args);
         let mut app = if explicit_map {
@@ -32,6 +35,7 @@ fn main() {
             app::build_windowed_app()
         };
         app.insert_resource(difficulty);
+        app.insert_resource(app_core::ClassChoice(class));
         if let Some(path) = path {
             let demo = parse_arg(&args, "--demo");
             // 截图自检用独立档案：预置一份"老兵"进度，保证截图里的 meta 数字稳定，
@@ -55,7 +59,9 @@ fn seed_demo_profile() -> Option<app_sim::scene::ProfilePath> {
   "best_act": 3,
   "best_wave": 6,
   "embers": 166,
-  "upgrades": []
+  "upgrades": [],
+  "achievements": [],
+  "sfx_muted": false
 }"#;
     let path = std::path::Path::new("target/shots/demo-profile.json");
     std::fs::create_dir_all("target/shots").ok()?;

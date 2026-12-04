@@ -16,6 +16,7 @@ rodio.workspace = true
 bevy.workspace = true
 combat = { path = "../combat" }
 combat-rules = { path = "../combat-rules" }
+talent = { path = "../talent" }
 content = { path = "../content" }
 resource = { path = "../resource" }
 spatial = { path = "../spatial" }
