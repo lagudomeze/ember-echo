@@ -36,6 +36,8 @@
 | F | 饮用治疗药水（+30 HP，库存见左侧 `POTIONS n`） |
 | R | 重开一局（清空本局进度，保留跨局 meta；结算后也可用） |
 | M | 静音开关（跨局记住，HUD 显示 `SFX ON/MUTED`） |
+| C | 色觉模式循环（DEFAULT → DEUTERANOPIA → TRITANOPIA，跨局记住，HUD 显示 `COLOR ...`） |
+| `--colorblind deu\|tri` | 启动即用色盲配色（优先于档案记忆值） |
 | F5 / F9 | 存档 / 读档（`target/save/run.json`；读档从当前波重开，保留金币/血量/技能等级） |
 
 ## 3. 核心系统
@@ -54,6 +56,7 @@
 | 存档/读档 | `RunSave`（地图/幕/当前波/金币/血量/技能等级）JSON 落盘；F5 存、F9 读；读档重打存档那一波；**跨幕/跨图读档已支持**（先换幕装载场景，再应用金币/血量/技能等级）；存档与 meta 档案都走**原子写**（临时文件 + rename），断电不丢半截文件 |
 | 跨局 meta | `MetaProfile`（局数/通关/击杀/金币/最深幕波/余烬/已购升级/**成就**/**静音**）持久化到 `target/save/profile.json`；解锁起始金币与「余烬传承」；每局结束金币收入 ÷4 折算「余烬」，**幕间 meta 商店**可买永久升级（余烬之心 +1 传承 40E / 战争钱箱 起始金 +5 30E / 活力刻印 幕间回血 +10 45E）；HUD 左侧显示 `RUNS/CLEARS/EMBERS/ACH/BEST` |
 | 反馈 | 顿帧、屏幕震动、受击闪白、HP 残影、伤害数字（元素配色/暴击）、状态色点、氛围粒子、技能名弹出、位移残影、地表反应电光、COUNTER 文字、RANK 评级 |
+| 无障碍 | **色觉模式**：DEFAULT / DEUTERANOPIA（红绿）/ TRITANOPIA（蓝黄）三档，伤害数字换可区分色板并追加类型字母（`12 F` = 火焰），`C` 键循环 + 跨局记住；`--colorblind` 可启动即生效 |
 
 ## 4. 数值与平衡
 
@@ -93,7 +96,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **465 passed / 0 failed / 2 ignored**（2026-12-05 复测，连续多次全绿）
+- `test --workspace` ✅ **468 passed / 0 failed / 2 ignored**（2026-12-05 复测，连续多次全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动（25 秒无 panic）
 - **截图自检**：`cargo run -p app -- --screenshot target/shots/game.png` 自动截屏；已用截图核对 HUD 布局（左侧状态/金币/meta/药水/装备、右上战斗日志、底部 17 技能栏、玩家 HD 立绘），并修复统计信息与战斗日志重叠、永久 buff 显示、玩家出生点被树墙遮挡等问题
 - 视觉基线截图：`docs/screenshots/`（战斗/奖励/商店/meta 商店/通关结算/阵亡结算/暂停 共 7 张）
@@ -118,9 +121,9 @@ cargo run -p app -- --screenshot target/shots/reward.png --demo reward
 `n| 守卫（`--class warden`） | 游侠（`--class ranger`） | 武僧（`--class monk`） |
 |---|---|---|
 | ![warden](screenshots/warden.png) | ![ranger](screenshots/ranger.png) | ![monk](screenshots/monk.png) |
-`n| 祭司（`--class priest`） | 咒术师（`--class warlock`） |
-|---|---|
-| ![priest](screenshots/priest.png) | ![warlock](screenshots/warlock.png) |
+`n| 祭司（`--class priest`） | 咒术师（`--class warlock`） | 色盲配色（DEUTERANOPIA） |
+|---|---|---|
+| ![priest](screenshots/priest.png) | ![warlock](screenshots/warlock.png) | ![colorblind](screenshots/colorblind.png) |
 
 ## 6.5 交付状态（M1–M5）
 

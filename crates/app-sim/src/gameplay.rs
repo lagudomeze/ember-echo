@@ -106,6 +106,9 @@ pub struct RestartRequest;
 /// 玩家请求切换静音（M 键）。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct ToggleMute;
+/// 玩家请求循环色觉模式（C 键）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct CycleColorVision;
 
 /// 请求存档（只在波间安全点生效）。
 #[derive(Message, Debug, Clone, Copy)]
@@ -184,6 +187,7 @@ impl Plugin for GameplayPlugin {
             .add_message::<UsePotion>()
             .add_message::<RestartRequest>()
             .add_message::<ToggleMute>()
+            .add_message::<CycleColorVision>()
             .add_message::<SaveRequest>()
             .add_message::<LoadRequest>()
             .configure_sets(Update, (AppSet::Input, AppSet::Pause).chain())

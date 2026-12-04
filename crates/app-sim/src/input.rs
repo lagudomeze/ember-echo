@@ -19,9 +19,9 @@ use combat_rules::combat::react::{ReactChoice, ReactWindow};
 use spatial::TilePos;
 
 use crate::gameplay::{
-    AppSet, Dead, EventChoice, LoadRequest, MetaShopChoice, MoveRequest, PlayerCastIntent,
-    PlayerReactIntent, RestartRequest, RewardChoiceRequest, SaveRequest, SelectNearest, ShopChoice,
-    ToggleMute, TogglePause, UsePotion,
+    AppSet, CycleColorVision, Dead, EventChoice, LoadRequest, MetaShopChoice, MoveRequest,
+    PlayerCastIntent, PlayerReactIntent, RestartRequest, RewardChoiceRequest, SaveRequest,
+    SelectNearest, ShopChoice, ToggleMute, TogglePause, UsePotion,
 };
 use app_core::{EventOffer, MetaShopOffer, Player, RewardOffer, ShopOffer};
 
@@ -60,6 +60,7 @@ struct IntentWriters<'w> {
     use_potions: MessageWriter<'w, UsePotion>,
     restarts: MessageWriter<'w, RestartRequest>,
     mutes: MessageWriter<'w, ToggleMute>,
+    colors: MessageWriter<'w, CycleColorVision>,
 }
 
 pub struct InputPlugin;
@@ -200,6 +201,10 @@ fn keyboard_intent_system(
     // F：饮用药水（随时可用，不打断其它输入）。
     if keys.just_pressed(KeyCode::KeyF) {
         out.use_potions.write(UsePotion);
+    }
+    // C：色觉模式循环（跨局记住）。
+    if keys.just_pressed(KeyCode::KeyC) {
+        out.colors.write(CycleColorVision);
     }
     // M：静音开关（跨局记住）。
     if keys.just_pressed(KeyCode::KeyM) {

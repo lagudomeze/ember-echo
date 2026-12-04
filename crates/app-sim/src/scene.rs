@@ -45,16 +45,17 @@ use voxel::query::VoxelWorld;
 use voxel::systems::{VoxelSource, install_loaded_voxels};
 
 use crate::gameplay::{
-    AppSet, ArenaBounds, EventChoice, LoadRequest, MetaShopChoice, RestartRequest,
-    RewardChoiceRequest, SaveRequest, ShopChoice, ToggleMute,
+    AppSet, ArenaBounds, CycleColorVision, EventChoice, LoadRequest, MetaShopChoice,
+    RestartRequest, RewardChoiceRequest, SaveRequest, ShopChoice, ToggleMute,
 };
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, AudioSettings, BattleStats, Boss, BossPhase, BranchChoice, ClassChoice, CombatLog,
-    Difficulty, Elite, EliteAffix, EventKind, EventOffer, GearQuality, Gold, LootAffix, LootRarity,
-    LootRoll, MapChoice, MetaProfile, MetaShopItem, MetaShopOffer, MetaState, POTION_CAP, Player,
-    Potions, RewardOffer, RewardOption, RunPlan, RunSave, RunTimer, ShopItem, ShopOffer,
-    UnitDefeated, act_enemy_power_stacks, elite_affix_for, event_for, meta_bonuses,
+    ArenaState, AudioSettings, BattleStats, Boss, BossPhase, BranchChoice, ClassChoice, ColorMode,
+    ColorModeOverride, CombatLog, Difficulty, Elite, EliteAffix, EventKind, EventOffer,
+    GearQuality, Gold, LootAffix, LootRarity, LootRoll, MapChoice, MetaProfile, MetaShopItem,
+    MetaShopOffer, MetaState, POTION_CAP, Player, Potions, RewardOffer, RewardOption, RunPlan,
+    RunSave, RunTimer, ShopItem, ShopOffer, UnitDefeated, act_enemy_power_stacks, elite_affix_for,
+    event_for, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -260,6 +261,7 @@ impl Plugin for ArenaPlugin {
             .init_resource::<GearQuality>()
             .init_resource::<RunTimer>()
             .init_resource::<AudioSettings>()
+            .init_resource::<ColorMode>()
             .init_resource::<ClassChoice>()
             .init_resource::<BranchChoice>()
             .init_resource::<BranchApplied>()
@@ -302,6 +304,7 @@ impl Plugin for ArenaPlugin {
                     handle_save_request,
                     handle_load_request,
                     handle_toggle_mute,
+                    handle_cycle_color_vision,
                     flush_pending_despawns,
                     track_meta_progress,
                 ),
@@ -1389,6 +1392,8 @@ fn load_meta_profile(
     path: Res<ProfilePath>,
     mut meta: ResMut<MetaState>,
     mut audio: ResMut<AudioSettings>,
+    mut color: ResMut<ColorMode>,
+    color_override: Option<Res<ColorModeOverride>>,
     mut log: ResMut<CombatLog>,
 ) {
     if meta.loaded {
@@ -1398,6 +1403,10 @@ fn load_meta_profile(
         Ok(text) => match serde_json::from_str::<MetaProfile>(&text) {
             Ok(profile) => {
                 audio.muted = profile.sfx_muted;
+                // `--colorblind` 优先于档案记忆值（命令行显式指定）。
+                color.0 = color_override
+                    .as_deref()
+                    .map_or(profile.color_vision, |over| over.0);
                 meta.profile = profile;
             }
             Err(error) => {
@@ -2142,6 +2151,29 @@ fn apply_class_branch(
         app_core::LogKind::System,
         format!("BRANCH: {} / {}", class.label(), info.label),
     );
+}
+/// 切换色觉模式：写 `ColorMode` 并同步到 meta 档案（跨局记住）。
+fn handle_cycle_color_vision(
+    mut requests: MessageReader<CycleColorVision>,
+    mut mode: ResMut<ColorMode>,
+    mut meta: ResMut<MetaState>,
+    path: Res<ProfilePath>,
+    mut log: ResMut<CombatLog>,
+) {
+    if requests.read().next().is_none() {
+        return;
+    }
+    let next = mode.0.next();
+    mode.0 = next;
+    meta.profile.color_vision = next;
+    meta.dirty = true;
+    log.push(app_core::LogKind::Info, format!("COLOR: {}", next.label()));
+    if let Err(error) = write_meta_profile(&path.0, &meta.profile) {
+        log.push(
+            app_core::LogKind::Info,
+            format!("META: save failed: {error}"),
+        );
+    }
 }
 /// 本局计时：只在"进行中"（未通关/未阵亡）累计固定步长时间。
 fn tick_run_timer(time: Res<Time<Fixed>>, arena: Res<ArenaState>, mut timer: ResMut<RunTimer>) {
@@ -3113,6 +3145,7 @@ mod tests {
             upgrades: Vec::new(),
             achievements: Vec::new(),
             sfx_muted: false,
+            color_vision: app_core::ColorVision::Default,
         };
         std::fs::write(
             &profile_path,
@@ -4552,5 +4585,62 @@ mod tests {
             ids.iter().any(|id| id == "ember_burst"),
             "默认第一分支：{ids:?}"
         );
+    }
+
+    #[test]
+    fn color_vision_cycles_and_persists() {
+        use app_core::ColorVision;
+
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let path = std::env::temp_dir().join(format!("ember-echo-test-color-{unique}.json"));
+        let _ = std::fs::remove_file(&path);
+        let mut app = test_app();
+        app.insert_resource(ProfilePath(path.clone()));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        assert_eq!(
+            app.world().resource::<ColorMode>().0,
+            ColorVision::Default,
+            "默认配色"
+        );
+        app.world_mut().write_message(CycleColorVision);
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<ColorMode>().0 == ColorVision::Deuteranopia
+        });
+        // 落盘到档案。
+        drive_until(&mut app, Duration::from_secs(5), |_| path.exists());
+        let saved = std::fs::read_to_string(&path).expect("档案");
+        let parsed: MetaProfile = serde_json::from_str(&saved).expect("档案 JSON");
+        assert_eq!(parsed.color_vision, ColorVision::Deuteranopia, "应写入档案");
+        // 新实例读档后保持。
+        let mut app2 = test_app();
+        app2.insert_resource(ProfilePath(path.clone()));
+        drive_until(&mut app2, Duration::from_secs(10), |app| {
+            app.world().resource::<MetaState>().loaded
+        });
+        assert_eq!(
+            app2.world().resource::<ColorMode>().0,
+            ColorVision::Deuteranopia,
+            "重开后应恢复色觉模式"
+        );
+        // 再切一次到 TRITANOPIA。
+        app2.world_mut().write_message(CycleColorVision);
+        drive_until(&mut app2, Duration::from_secs(5), |app| {
+            app.world().resource::<ColorMode>().0 == ColorVision::Tritanopia
+        });
+        let log_text = app2
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(log_text.contains("COLOR:"), "日志应记录切换：{log_text}");
+        let _ = std::fs::remove_file(&path);
     }
 }

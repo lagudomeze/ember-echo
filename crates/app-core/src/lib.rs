@@ -211,6 +211,9 @@ pub struct MetaProfile {
     /// 静音开关（记住玩家选择）。
     #[serde(default)]
     pub sfx_muted: bool,
+    /// 色觉模式（无障碍配色，跨局记住）。
+    #[serde(default)]
+    pub color_vision: ColorVision,
 }
 
 /// 幕数 → 该幕敌人生成时的「empower」层数（纯函数；第 1-2 幕无加成）。
@@ -841,7 +844,72 @@ pub fn class_branch_label(class: PlayerClass, choice: BranchChoice) -> String {
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ClassChoice(pub PlayerClass);
 
-/// 音频设置（窗口版用；M 键切换静音）。持久化在 meta 档案里。/// 音频设置（窗口版用；M 键切换静音）。持久化在 meta 档案里。
+/// 色觉模式（M5 无障碍）：影响伤害数字/连击/评级的配色，并给伤害数字加类型字母。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ColorVision {
+    /// 默认配色。
+    #[default]
+    Default,
+    /// 红绿色弱：红/绿/橙改用蓝-黄-白系区分。
+    Deuteranopia,
+    /// 蓝黄色弱：蓝/黄/绿改用红-青-白系区分。
+    Tritanopia,
+}
+
+impl ColorVision {
+    /// 全部模式（切换循环用）。
+    pub const ALL: [ColorVision; 3] = [
+        ColorVision::Default,
+        ColorVision::Deuteranopia,
+        ColorVision::Tritanopia,
+    ];
+
+    /// 下一个模式（`C` 键循环）。
+    pub fn next(self) -> ColorVision {
+        match self {
+            ColorVision::Default => ColorVision::Deuteranopia,
+            ColorVision::Deuteranopia => ColorVision::Tritanopia,
+            ColorVision::Tritanopia => ColorVision::Default,
+        }
+    }
+
+    /// HUD/日志里的短标签。
+    pub fn label(self) -> &'static str {
+        match self {
+            ColorVision::Default => "DEFAULT",
+            ColorVision::Deuteranopia => "DEUTERANOPIA",
+            ColorVision::Tritanopia => "TRITANOPIA",
+        }
+    }
+
+    /// 是否启用了无障碍配色（伤害数字加类型字母）。
+    pub fn assist(self) -> bool {
+        !matches!(self, ColorVision::Default)
+    }
+
+    /// 从命令行解析（`--colorblind deu|tri`）。
+    pub fn parse(raw: &str) -> Option<ColorVision> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "default" | "off" | "none" => Some(ColorVision::Default),
+            "deuteranopia" | "deu" | "deutan" | "rg" | "red-green" => {
+                Some(ColorVision::Deuteranopia)
+            }
+            "tritanopia" | "tri" | "tritan" | "by" | "blue-yellow" => Some(ColorVision::Tritanopia),
+            _ => None,
+        }
+    }
+}
+
+/// 色觉设置（资源；`C` 键循环，持久化在 meta 档案里）。
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ColorMode(pub ColorVision);
+
+/// 命令行覆盖（`--colorblind`）：存在时优先于档案里的记忆值。
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ColorModeOverride(pub ColorVision);
+
+/// 音频设置（窗口版用；M 键切换静音）。持久化在 meta 档案里。
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct AudioSettings {
     pub muted: bool,
@@ -1472,5 +1540,22 @@ mod tests {
                 class.label()
             );
         }
+    }
+
+    #[test]
+    fn color_vision_cycles_and_parses() {
+        use super::ColorVision;
+
+        assert_eq!(ColorVision::ALL.len(), 3);
+        assert_eq!(ColorVision::Default.next(), ColorVision::Deuteranopia);
+        assert_eq!(ColorVision::Deuteranopia.next(), ColorVision::Tritanopia);
+        assert_eq!(ColorVision::Tritanopia.next(), ColorVision::Default);
+        assert!(!ColorVision::Default.assist());
+        assert!(ColorVision::Deuteranopia.assist());
+        assert_eq!(ColorVision::parse("deu"), Some(ColorVision::Deuteranopia));
+        assert_eq!(ColorVision::parse("tritan"), Some(ColorVision::Tritanopia));
+        assert_eq!(ColorVision::parse("off"), Some(ColorVision::Default));
+        assert_eq!(ColorVision::parse("nope"), None);
+        assert_eq!(ColorVision::Deuteranopia.label(), "DEUTERANOPIA");
     }
 }
