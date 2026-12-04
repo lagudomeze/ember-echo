@@ -88,6 +88,7 @@ fn play_tone(device: &SfxDevice, frequency: f32, millis: u64, volume: f32) {
 )]
 fn feed_sfx(
     sfx: Option<Res<Sfx>>,
+    audio: Res<app_core::AudioSettings>,
     mut applied: MessageReader<DamageApplied>,
     mut started: MessageReader<CastStarted>,
     mut counters: MessageReader<CounterEvent>,
@@ -96,7 +97,9 @@ fn feed_sfx(
     mut reacted: MessageReader<SurfaceReacted>,
     factions: Query<&Faction>,
 ) {
-    let Some(device) = sfx.as_deref().and_then(|sfx| sfx.0.as_ref()) else {
+    // 静音：吞消息（不播、不积压）。
+    let device = sfx.as_deref().and_then(|sfx| sfx.0.as_ref());
+    let Some(device) = device.filter(|_| !audio.muted) else {
         // 静默吞掉消息，避免积压。
         applied.clear();
         started.clear();

@@ -396,6 +396,11 @@
 - [x] **重开一局（R）**：销毁玩家与场景、归零本局资源（金币/药水/装备品质/统计/计时/奖励），
       保留跨局 meta 并重新应用起始加成；`restart_run` 用 `RunReset` SystemParam 打包避免参数超限；
       结算与暂停面板都提示 `R NEW RUN`；集成测试覆盖"旧玩家销毁、新玩家满血、统计归零、局数 +1"
+- [x] **跨局成就系统**：8 个里程碑（Boss / 第 5 幕 / CHAIN x10 / 九命 / PERFECT x3 /
+      金币 ≥100 / 集齐 3 件掉落装备 / Hard 通关），纯函数 `evaluate_achievements` + 单测；
+      解锁写入 `MetaProfile.achievements` 并落盘，日志 `ACHIEVEMENT: ...`，HUD `ACH n/8`
+- [x] **静音开关（M）**：`AudioSettings` + 跨局记住（并入 meta 档案），HUD 显示 `SFX ON/MUTED`；
+      audio 插件静音时吞消息不播音；持久化有集成测试
 - [ ] 后续：正式美术音频素材 / 本地化（M4/M5 范围）
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
@@ -518,6 +523,7 @@
 | 2026-12-04 | **装备词缀/稀有度**：掉落掷品质与词缀、GEAR 显示品质；444 tests 全绿 |
 | 2026-12-04 | **结算明细**：击杀/金币/战利品/用时/评分提示；445 tests 全绿 |
 | 2026-12-04 | **R 重开一局**：整局状态归零 + 玩家重建；446 tests 全绿 |
+| 2026-12-04 | **成就 + 静音**：8 个跨局成就、M 静音持久化；449 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

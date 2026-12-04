@@ -21,7 +21,7 @@ use spatial::TilePos;
 use crate::gameplay::{
     AppSet, Dead, EventChoice, LoadRequest, MetaShopChoice, MoveRequest, PlayerCastIntent,
     PlayerReactIntent, RestartRequest, RewardChoiceRequest, SaveRequest, SelectNearest, ShopChoice,
-    TogglePause, UsePotion,
+    ToggleMute, TogglePause, UsePotion,
 };
 use app_core::{EventOffer, MetaShopOffer, Player, RewardOffer, ShopOffer};
 
@@ -59,6 +59,7 @@ struct IntentWriters<'w> {
     event_choices: MessageWriter<'w, EventChoice>,
     use_potions: MessageWriter<'w, UsePotion>,
     restarts: MessageWriter<'w, RestartRequest>,
+    mutes: MessageWriter<'w, ToggleMute>,
 }
 
 pub struct InputPlugin;
@@ -198,6 +199,10 @@ fn keyboard_intent_system(
     // F：饮用药水（随时可用，不打断其它输入）。
     if keys.just_pressed(KeyCode::KeyF) {
         out.use_potions.write(UsePotion);
+    }
+    // M：静音开关（跨局记住）。
+    if keys.just_pressed(KeyCode::KeyM) {
+        out.mutes.write(ToggleMute);
     }
     // R：重开一局（结算后/任何时候）。
     if keys.just_pressed(KeyCode::KeyR) && !shop.is_active() && !reward.is_active() {

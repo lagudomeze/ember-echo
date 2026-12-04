@@ -44,15 +44,15 @@ use voxel::systems::{VoxelSource, install_loaded_voxels};
 
 use crate::gameplay::{
     AppSet, ArenaBounds, EventChoice, LoadRequest, MetaShopChoice, RestartRequest,
-    RewardChoiceRequest, SaveRequest, ShopChoice,
+    RewardChoiceRequest, SaveRequest, ShopChoice, ToggleMute,
 };
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, BattleStats, Boss, BossPhase, CombatLog, Difficulty, Elite, EliteAffix, EventKind,
-    EventOffer, GearQuality, Gold, LootAffix, LootRarity, LootRoll, MapChoice, MetaProfile,
-    MetaShopItem, MetaShopOffer, MetaState, POTION_CAP, Player, Potions, RewardOffer, RewardOption,
-    RunPlan, RunSave, RunTimer, ShopItem, ShopOffer, UnitDefeated, act_enemy_power_stacks,
-    elite_affix_for, event_for, meta_bonuses,
+    ArenaState, AudioSettings, BattleStats, Boss, BossPhase, CombatLog, Difficulty, Elite,
+    EliteAffix, EventKind, EventOffer, GearQuality, Gold, LootAffix, LootRarity, LootRoll,
+    MapChoice, MetaProfile, MetaShopItem, MetaShopOffer, MetaState, POTION_CAP, Player, Potions,
+    RewardOffer, RewardOption, RunPlan, RunSave, RunTimer, ShopItem, ShopOffer, UnitDefeated,
+    act_enemy_power_stacks, elite_affix_for, event_for, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -229,6 +229,7 @@ impl Plugin for ArenaPlugin {
             .init_resource::<EventOffer>()
             .init_resource::<GearQuality>()
             .init_resource::<RunTimer>()
+            .init_resource::<AudioSettings>()
             .init_resource::<Potions>()
             .init_resource::<Difficulty>()
             .init_resource::<ProfilePath>()
@@ -265,6 +266,7 @@ impl Plugin for ArenaPlugin {
                 (
                     handle_save_request,
                     handle_load_request,
+                    handle_toggle_mute,
                     track_meta_progress,
                 ),
             )
@@ -362,6 +364,7 @@ fn restart_run(
     reset.meta.inheritance_pending = 0;
     reset.meta.clear_counted = false;
     reset.meta.run_finished = false;
+    reset.meta.boss_killed = false;
     reset.log.lines.clear();
     reset.log.push(
         app_core::LogKind::System,
@@ -1306,6 +1309,7 @@ fn resolve_reward_choice(
 fn load_meta_profile(
     path: Res<ProfilePath>,
     mut meta: ResMut<MetaState>,
+    mut audio: ResMut<AudioSettings>,
     mut log: ResMut<CombatLog>,
 ) {
     if meta.loaded {
@@ -1314,6 +1318,7 @@ fn load_meta_profile(
     match std::fs::read_to_string(&path.0) {
         Ok(text) => match serde_json::from_str::<MetaProfile>(&text) {
             Ok(profile) => {
+                audio.muted = profile.sfx_muted;
                 meta.profile = profile;
             }
             Err(error) => {
@@ -1390,14 +1395,60 @@ fn apply_meta_start(
 }
 
 /// 跨局进度追踪：最深幕/波、通关计数；有变化就落盘。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "跨局进度要同时看战局/战斗统计/掉落品质/难度与击杀消息，显式展开便于核对"
+)]
 fn track_meta_progress(
     path: Res<ProfilePath>,
     mut meta: ResMut<MetaState>,
     arena: Res<ArenaState>,
+    stats: Res<BattleStats>,
+    quality: Res<GearQuality>,
+    difficulty: Res<Difficulty>,
+    mut defeated: MessageReader<UnitDefeated>,
     mut log: ResMut<CombatLog>,
 ) {
     if !meta.loaded {
         return;
+    }
+    // 成就：每次击杀/阶段推进都评估一遍，新解锁的写入档案并写日志。
+    let boss_killed = defeated
+        .read()
+        .any(|event| event.hostile && event.name == "Ember Warlord");
+    if boss_killed {
+        meta.boss_killed = true;
+    }
+    let gear_slots = [quality.weapon, quality.armor, quality.accessory]
+        .into_iter()
+        .flatten()
+        .count() as u32;
+    let unlocked = app_core::evaluate_achievements(app_core::AchievementInput {
+        best_act: arena.act,
+        best_chain: stats.best_chain,
+        nine_lives: stats.nine_lives,
+        perfects: stats.perfects,
+        gold_earned: stats.gold_earned,
+        boss_killed: meta.boss_killed,
+        gear_slots,
+        cleared: arena.cleared,
+        hard: *difficulty == Difficulty::Hard,
+    });
+    for achievement in unlocked {
+        if meta
+            .profile
+            .achievements
+            .iter()
+            .any(|id| id == achievement.id())
+        {
+            continue;
+        }
+        meta.profile.achievements.push(achievement.id().to_string());
+        meta.dirty = true;
+        log.push(
+            app_core::LogKind::System,
+            format!("ACHIEVEMENT: {}", achievement.label()),
+        );
     }
     if arena.act > meta.profile.best_act {
         meta.profile.best_act = arena.act;
@@ -1922,7 +1973,31 @@ pub fn roll_loot(random: &mut combat::Random) -> LootRoll {
     let affix = LootAffix::ALL[random.choose_index(LootAffix::ALL.len())];
     LootRoll { rarity, affix }
 }
-/// 本局计时：只在"进行中"（未通关/未阵亡）累计固定步长时间。
+/// 切换静音：写 `AudioSettings` 并同步到 meta 档案（跨局记住）。
+fn handle_toggle_mute(
+    mut requests: MessageReader<ToggleMute>,
+    mut audio: ResMut<AudioSettings>,
+    mut meta: ResMut<MetaState>,
+    path: Res<ProfilePath>,
+    mut log: ResMut<CombatLog>,
+) {
+    if requests.read().next().is_none() {
+        return;
+    }
+    let next = audio.toggled();
+    *audio = next;
+    meta.profile.sfx_muted = next.muted;
+    meta.dirty = true;
+    log.push(app_core::LogKind::Info, next.label().to_string());
+    if let Err(error) = write_meta_profile(&path.0, &meta.profile) {
+        log.push(
+            app_core::LogKind::Info,
+            format!("META: save failed: {error}"),
+        );
+    }
+}
+
+/// 本局计时：只在"进行中"（未通关/未阵亡）累计固定步长时间。/// 本局计时：只在"进行中"（未通关/未阵亡）累计固定步长时间。
 fn tick_run_timer(time: Res<Time<Fixed>>, arena: Res<ArenaState>, mut timer: ResMut<RunTimer>) {
     if arena.cleared || arena.failed {
         return;
@@ -2887,6 +2962,8 @@ mod tests {
             best_wave: 6,
             embers: 100,
             upgrades: Vec::new(),
+            achievements: Vec::new(),
+            sfx_muted: false,
         };
         std::fs::write(
             &profile_path,
@@ -3449,9 +3526,19 @@ mod tests {
         let runs_before = app.world().resource::<MetaState>().profile.runs_started;
 
         app.world_mut().write_message(RestartRequest);
+        // 等新场景装配完成：第 1 波生成 + 新玩家的生命上限已派生。
         drive_until(&mut app, Duration::from_secs(15), |app| {
-            let state = app.world().resource::<ArenaState>();
-            state.wave == 1 && !enemy_entities(app).is_empty()
+            let wave = app.world().resource::<ArenaState>().wave;
+            let player_ready = {
+                let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+                let players: Vec<Entity> = query.iter(app.world()).collect();
+                players.iter().any(|entity| {
+                    app.world()
+                        .get::<recompute::Final<resource::Max<Health>>>(*entity)
+                        .is_some_and(|max| max.value() > Milli::ZERO)
+                })
+            };
+            wave == 1 && !enemy_entities(app).is_empty() && player_ready
         });
         // 新玩家实体（旧玩家已销毁）。
         let new_player = {
@@ -3500,5 +3587,106 @@ mod tests {
             .collect::<Vec<_>>()
             .join(" | ");
         assert!(log_text.contains("NEW RUN"), "日志应提示重开：{log_text}");
+    }
+
+    #[test]
+    fn achievements_unlock_and_persist_in_profile() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let path = std::env::temp_dir().join(format!("ember-echo-test-ach-{unique}.json"));
+        let _ = std::fs::remove_file(&path);
+        let mut app = test_app();
+        app.insert_resource(ProfilePath(path.clone()));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        // 造出几个成就条件：高连击 + 九命 + 完美时机 + 金币。
+        {
+            let mut stats = app.world_mut().resource_mut::<BattleStats>();
+            stats.best_chain = 11;
+            stats.nine_lives = 1;
+            stats.perfects = 3;
+            stats.gold_earned = 120;
+        }
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            let profile = &app.world().resource::<MetaState>().profile;
+            profile.achievements.len() >= 4
+        });
+        let profile = app.world().resource::<MetaState>().profile.clone();
+        for id in ["chain_ten", "nine_lives", "perfect_three", "greedy"] {
+            assert!(
+                profile.achievements.iter().any(|item| item == id),
+                "应解锁 {id}（实际 {:?}）",
+                profile.achievements
+            );
+        }
+        // 落盘后可被重新读取。
+        let saved = std::fs::read_to_string(&path).expect("档案已写");
+        let parsed: MetaProfile = serde_json::from_str(&saved).expect("档案 JSON");
+        assert!(
+            parsed.achievements.iter().any(|item| item == "chain_ten"),
+            "成就应写进存档：{saved}"
+        );
+        // 不重复解锁。
+        let count = profile.achievements.len();
+        for _ in 0..3 {
+            app.update();
+        }
+        assert_eq!(
+            app.world()
+                .resource::<MetaState>()
+                .profile
+                .achievements
+                .len(),
+            count,
+            "同一成就只记一次"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn mute_toggle_persists_across_runs() {
+        use app_core::AudioSettings;
+
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let path = std::env::temp_dir().join(format!("ember-echo-test-mute-{unique}.json"));
+        let _ = std::fs::remove_file(&path);
+        let mut app = test_app();
+        app.insert_resource(ProfilePath(path.clone()));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        assert!(!app.world().resource::<AudioSettings>().muted, "默认不静音");
+        app.world_mut().write_message(ToggleMute);
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().resource::<AudioSettings>().muted
+        });
+        // 落盘到档案。
+        drive_until(&mut app, Duration::from_secs(5), |_| path.exists());
+        let saved = std::fs::read_to_string(&path).expect("档案");
+        let parsed: MetaProfile = serde_json::from_str(&saved).expect("档案 JSON");
+        assert!(parsed.sfx_muted, "静音状态应写进档案：{saved}");
+
+        // 新一局（新 App）读档后仍静音。
+        let mut app2 = test_app();
+        app2.insert_resource(ProfilePath(path.clone()));
+        drive_until(&mut app2, Duration::from_secs(10), |app| {
+            app.world().resource::<MetaState>().loaded
+        });
+        assert!(
+            app2.world().resource::<AudioSettings>().muted,
+            "重开后应恢复静音"
+        );
+        // 再切一次恢复。
+        app2.world_mut().write_message(ToggleMute);
+        drive_until(&mut app2, Duration::from_secs(5), |app| {
+            !app.world().resource::<AudioSettings>().muted
+        });
+        let _ = std::fs::remove_file(&path);
     }
 }

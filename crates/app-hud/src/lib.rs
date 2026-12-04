@@ -107,6 +107,7 @@ impl Plugin for HudPlugin {
                     update_meta_text,
                     update_potion_text,
                     update_gear_text,
+                    update_audio_hint,
                     update_meta_shop_panel,
                     update_event_panel,
                 ),
@@ -231,6 +232,10 @@ struct HudPotionText;
 /// 已装备物品（右上，药水下方）。
 #[derive(Component)]
 struct HudGearText;
+
+/// 音频状态（左侧，装备下一行）。
+#[derive(Component)]
+struct HudAudioText;
 
 /// 幕间随机事件（默认隐藏）。
 #[derive(Component)]
@@ -428,6 +433,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_meta_counter(root);
             spawn_potion_counter(root);
             spawn_gear_counter(root);
+            spawn_audio_hint(root);
             spawn_meta_shop_panel(root);
             spawn_event_panel(root);
             spawn_cast_bar(root);
@@ -991,10 +997,11 @@ fn update_gear_text(
 }
 pub fn meta_line(profile: &app_core::MetaProfile) -> String {
     format!(
-        "RUNS {}  CLEARS {}  EMBERS {}  BEST A{}-W{}",
+        "RUNS {}  CLEARS {}  EMBERS {}  {}  BEST A{}-W{}",
         profile.runs_started,
         profile.runs_cleared,
         profile.embers,
+        app_core::achievement_progress(profile),
         profile.best_act,
         profile.best_wave
     )
@@ -1041,7 +1048,34 @@ pub fn meta_shop_line(index: usize, item: MetaShopItem) -> String {
     }
 }
 
-/// 屏幕中央：幕间随机事件面板（默认隐藏）。
+/// 左侧（装备下方）：音频状态。
+fn spawn_audio_hint(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(16.0),
+        top: Val::Px(240.0),
+        ..default()
+    })
+    .with_children(|wrap| {
+        wrap.spawn((
+            label(11.0, Color::srgba(0.70, 0.70, 0.66, 0.75), ""),
+            HudAudioText,
+        ));
+    });
+}
+
+/// 音频状态刷新：`SFX ON` / `SFX MUTED`（M 切换）。
+fn update_audio_hint(
+    audio: Option<Res<app_core::AudioSettings>>,
+    mut texts: Query<&mut Text, With<HudAudioText>>,
+) {
+    let value = audio.as_deref().copied().unwrap_or_default().label();
+    for mut text in &mut texts {
+        set_text(&mut text, value);
+    }
+}
+
+/// 屏幕中央：幕间随机事件面板（默认隐藏）。/// 屏幕中央：幕间随机事件面板（默认隐藏）。
 fn spawn_event_panel(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn((
         Node {
@@ -3915,10 +3949,12 @@ mod tests {
             best_wave: 6,
             embers: 0,
             upgrades: Vec::new(),
+            achievements: Vec::new(),
+            sfx_muted: false,
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/8  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),
