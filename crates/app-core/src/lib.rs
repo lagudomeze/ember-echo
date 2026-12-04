@@ -640,16 +640,19 @@ pub enum PlayerClass {
     Monk,
     /// 余烬祭司：心智伤害 + 治疗/减益，7 技能。
     Priest,
+    /// 余烬咒术师：持续伤害 + 吸血，7 技能。
+    Warlock,
 }
 
 impl PlayerClass {
     /// 全部职业（HUD / 文档 / 测试遍历用）。
-    pub const ALL: [PlayerClass; 5] = [
+    pub const ALL: [PlayerClass; 6] = [
         PlayerClass::Pyromancer,
         PlayerClass::Warden,
         PlayerClass::Ranger,
         PlayerClass::Monk,
         PlayerClass::Priest,
+        PlayerClass::Warlock,
     ];
 
     /// 数据里的 NPC id（`data/npcs/{id}.npc.scn.json`）。
@@ -660,6 +663,7 @@ impl PlayerClass {
             PlayerClass::Ranger => "player_ranger",
             PlayerClass::Monk => "player_monk",
             PlayerClass::Priest => "player_priest",
+            PlayerClass::Warlock => "player_warlock",
         }
     }
 
@@ -671,6 +675,7 @@ impl PlayerClass {
             PlayerClass::Ranger => "RANGER",
             PlayerClass::Monk => "MONK",
             PlayerClass::Priest => "PRIEST",
+            PlayerClass::Warlock => "WARLOCK",
         }
     }
 
@@ -682,6 +687,7 @@ impl PlayerClass {
             "ranger" | "hunter" | "archer" => Some(PlayerClass::Ranger),
             "monk" | "brawler" | "fist" => Some(PlayerClass::Monk),
             "priest" | "cleric" | "healer" => Some(PlayerClass::Priest),
+            "warlock" | "hexer" | "summoner" => Some(PlayerClass::Warlock),
             _ => None,
         }
     }
@@ -1280,7 +1286,7 @@ mod tests {
         assert_eq!(PlayerClass::Pyromancer.npc_id(), "player_pyromancer");
         assert_eq!(PlayerClass::Warden.npc_id(), "player_warden");
         assert_eq!(PlayerClass::Warden.label(), "WARDEN");
-        assert_eq!(PlayerClass::ALL.len(), 5);
+        assert_eq!(PlayerClass::ALL.len(), 6);
         // CLI 解析：大小写不敏感 + 常见别名 + 未知回退。
         assert_eq!(PlayerClass::parse("warden"), Some(PlayerClass::Warden));
         assert_eq!(PlayerClass::parse("WARDEN"), Some(PlayerClass::Warden));
@@ -1290,6 +1296,7 @@ mod tests {
         assert_eq!(PlayerClass::parse("hunter"), Some(PlayerClass::Ranger));
         assert_eq!(PlayerClass::parse("monk"), Some(PlayerClass::Monk));
         assert_eq!(PlayerClass::parse("priest"), Some(PlayerClass::Priest));
+        assert_eq!(PlayerClass::parse("warlock"), Some(PlayerClass::Warlock));
         assert_eq!(PlayerClass::parse("necromancer"), None);
     }
 }

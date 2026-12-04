@@ -4124,7 +4124,7 @@ mod tests {
     fn all_three_classes_are_selectable() {
         use app_core::PlayerClass;
 
-        assert_eq!(PlayerClass::ALL.len(), 5, "五个可玩职业");
+        assert_eq!(PlayerClass::ALL.len(), 6, "六个可玩职业");
         assert_eq!(PlayerClass::parse("ranger"), Some(PlayerClass::Ranger));
         assert_eq!(PlayerClass::parse("hunter"), Some(PlayerClass::Ranger));
         assert_eq!(PlayerClass::parse("monk"), Some(PlayerClass::Monk));
@@ -4321,5 +4321,96 @@ mod tests {
             .current()
             .to_int();
         assert!(hp_now <= 74, "治疗不应超过上限（{hp_now}）");
+    }
+
+    #[test]
+    fn warlock_class_drains_and_dots() {
+        use app_core::{ClassChoice, PlayerClass};
+
+        let mut app = test_app();
+        app.insert_resource(ClassChoice(PlayerClass::Warlock));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        // 咒术师：con 10 + 皮甲 2 = 12 → HP 25 + 12×3.5 = 67；法力 = 50 + 30 + 24 = 104。
+        let hp = app
+            .world()
+            .get::<recompute::Final<resource::Max<Health>>>(player)
+            .expect("生命上限")
+            .value()
+            .to_int();
+        assert_eq!(hp, 67, "咒术师生命上限");
+        let mana = app
+            .world()
+            .get::<recompute::Final<resource::Max<combat::Mana>>>(player)
+            .expect("法力上限")
+            .value()
+            .to_int();
+        assert_eq!(mana, 104, "咒术师法力上限");
+        let instances = {
+            let list = app.world().get::<TalentList>(player).expect("TalentList");
+            list.collection().to_vec()
+        };
+        let ids: Vec<String> = instances
+            .iter()
+            .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
+            .map(|id| id.0.clone())
+            .collect();
+        assert_eq!(ids.len(), 7, "咒术师技能书 7 个：{ids:?}");
+        for expected in ["hex_bolt", "drain_life", "plague", "curse"] {
+            assert!(
+                ids.iter().any(|id| id == expected),
+                "缺技能 {expected}：{ids:?}"
+            );
+        }
+        // 汲魂的执行树里有 HealSelf 节点。
+        let drain = instances
+            .iter()
+            .find(|instance| {
+                app.world()
+                    .get::<talent::TalentId>(**instance)
+                    .is_some_and(|id| id.0 == "drain_life")
+            })
+            .copied()
+            .expect("drain_life 实例");
+        let has_heal_self = {
+            let world = app.world_mut();
+            let mut query = world.query::<TalentParts>();
+            query
+                .get(world, drain)
+                .ok()
+                .and_then(|parts| parts.execution().cloned())
+                .is_some_and(|node| matches!(
+                    node,
+                    talent::ExecutionNode::Sequence(nodes)
+                        if nodes.iter().any(|node| matches!(node, talent::ExecutionNode::HealSelf { .. }))
+                ))
+        };
+        assert!(has_heal_self, "汲魂应带 HealSelf 节点");
+        // 受伤后放汲魂的自愈部分 → 生命回升。
+        {
+            let mut health = app
+                .world_mut()
+                .get_mut::<Current<Health>>(player)
+                .expect("Health");
+            *health.mut_current() = Milli::from_int(20);
+        }
+        app.world_mut()
+            .write_message(combat_rules::skill::effect::Effect::Heal(
+                combat_rules::skill::effect::HealEffect {
+                    source: Some(player),
+                    target: player,
+                    amount: Milli::from_int(8),
+                },
+            ));
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world()
+                .get::<Current<Health>>(player)
+                .is_some_and(|health| health.current() > Milli::from_int(20))
+        });
     }
 }

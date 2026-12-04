@@ -279,7 +279,8 @@ fn headless_driver_system(
         .or_else(|| slot("cleave"))
         .or_else(|| slot("quick_shot"))
         .or_else(|| slot("jab"))
-        .or_else(|| slot("smite"));
+        .or_else(|| slot("smite"))
+        .or_else(|| slot("hex_bolt"));
     // 远程技能的最远射程（法师/游侠 8，守卫近战 1）。
     let engage_range =
         if slot("quick_shot").is_some() || slot("ignite").is_some() || slot("smite").is_some() {
@@ -511,6 +512,22 @@ fn headless_driver_system(
         && let Some(slot) = slot("flurry")
     {
         casts.write(PlayerCastIntent { slot, at: None });
+    }
+    // 咒术师：汲魂（自愈）/ 瘟疫（地面 DoT）。
+    if distance <= 4
+        && script.frame % 300 == 90
+        && let Some(slot) = slot("drain_life")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
+    }
+    if distance <= 7
+        && script.frame % 300 == 210
+        && let Some(slot) = slot("plague")
+    {
+        casts.write(PlayerCastIntent {
+            slot,
+            at: Some(target_pos),
+        });
     }
     // 祭司：低血自疗 + 审判/诅咒。
     let hp_percent = if health.max().to_f32() > 0.0 {
