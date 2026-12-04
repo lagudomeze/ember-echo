@@ -1,0 +1,40 @@
+{
+  "meta": { "id": "rift_warlord", "name": "裂隙领主" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "裂隙领主" },
+    {
+      "attributes": {
+        "level": 6,
+        "strength": 26,
+        "dexterity": 16,
+        "constitution": 46,
+        "willpower": 16
+      }
+    },
+    {
+      "talent_book": {
+        "talents": ["guard_cleave", "execution_ember", "shield_bash", "block"]
+      }
+    },
+    { "ai_brain": { "profile": "defensive" } },
+    {
+      "loadout": {
+        "weapon": "iron_sword",
+        "armor": "leather_armor",
+        "accessory": null
+      }
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.60,
+        "crit_chance": 0.12,
+        "crit_mult": 1.9,
+        "speed": 1.0,
+        "armor_pen": 0
+      }
+    },
+    { "damage_reduction": [{ "key": "physical", "value": 6 }] },
+    { "penetrations": [{ "key": "physical", "percent": 0.30 }] }
+  ]
+}

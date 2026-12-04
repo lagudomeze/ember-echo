@@ -626,7 +626,9 @@ fn install_generated_scene(
     let spawn = |npc: &str, fraction: f32| SpawnSpec {
         npc: npc.to_string(),
         at: at(pick(fraction)),
-        boss: false,
+        // 生成地图第 6 波用 `*_warlord` 当 Boss：按 id 后缀标记，
+        // 避免以后换 Boss 时忘了改 boss 标记。
+        boss: npc.ends_with("_warlord"),
     };
 
     // 岸边水洼：贴着液体格的可走格自动铺「water」地表（上限 16 处），
@@ -653,6 +655,10 @@ fn install_generated_scene(
     voxel_source.handles.push(handle.clone());
     assets.voxel = Some(handle);
 
+    // 程序化地图从第 3 幕开始（1/2 幕是手写图）：Boss 按幕升级。
+    // 第 3 幕起换成裂隙领主（更高血量/护甲/穿透），呼应"越深越难"。
+    let boss_id = "rift_warlord";
+    let boss_title = "RIFT WARLORD";
     // 5 波递增难度：狼群 → 弓手/盾卫 → 混合，最后一波 4 个敌人。
     let scenario = ScenarioAsset {
         id: format!("gen:{seed}"),
@@ -698,9 +704,9 @@ fn install_generated_scene(
                 ],
             },
             WaveSpec {
-                log: "Wave 6: the EMBER WARLORD rises".to_string(),
+                log: format!("Wave 6: the {} rises", boss_title),
                 enemies: vec![
-                    spawn("ember_warlord", 0.70),
+                    spawn(boss_id, 0.70),
                     spawn("goblin_archer_elite", 0.50),
                     spawn("shield_guard_elite", 0.95),
                 ],
@@ -736,7 +742,8 @@ fn look_for_npc(npc_id: &str) -> UnitLook {
         "player_pyromancer" => UnitLook::Player,
         "wolf" | "wolf_elite" => UnitLook::Wolf,
         "goblin_archer" | "goblin_archer_elite" | "ember_acolyte" => UnitLook::GoblinArcher,
-        "shield_guard" | "shield_guard_elite" | "ember_warlord" => UnitLook::ShieldGuard,
+        "shield_guard" | "shield_guard_elite" | "ember_warlord" | "tide_warlord"
+        | "rift_warlord" => UnitLook::ShieldGuard,
         _ => UnitLook::TrainingDummy,
     }
 }
@@ -1465,9 +1472,7 @@ fn track_meta_progress(
         return;
     }
     // 成就：每次击杀/阶段推进都评估一遍，新解锁的写入档案并写日志。
-    let boss_killed = defeated
-        .read()
-        .any(|event| event.hostile && event.name == "Ember Warlord");
+    let boss_killed = defeated.read().any(|event| event.hostile && event.boss);
     if boss_killed {
         meta.boss_killed = true;
     }
@@ -1999,7 +2004,7 @@ fn check_scene_ready(
 
 /// 待检查阵亡的敌人：实体 + 生命池 + 显示名。
 type DefeatedEnemies<'w, 's> =
-    Query<'w, 's, (Entity, PoolView<Health>, Option<&'static Name>), With<Enemy>>;
+    Query<'w, 's, (Entity, PoolView<Health>, Option<&'static Name>, Has<Boss>), With<Enemy>>;
 
 /// 敌人 HP 归零 → 写日志并 despawn（玩家死亡由 gameplay 的 `handle_player_death` 处理）。
 fn despawn_defeated_enemies(
@@ -2009,7 +2014,7 @@ fn despawn_defeated_enemies(
     mut log: ResMut<CombatLog>,
     mut defeated: MessageWriter<UnitDefeated>,
 ) {
-    for (entity, health, name) in &enemies {
+    for (entity, health, name, is_boss) in &enemies {
         if !health.is_empty() {
             continue;
         }
@@ -2021,6 +2026,7 @@ fn despawn_defeated_enemies(
                 unit: entity,
                 pos: footprint.origin,
                 hostile: true,
+                boss: is_boss,
                 name: display_name(&name),
             });
         }
@@ -2090,7 +2096,7 @@ fn grant_boss_loot(
     mut log: ResMut<CombatLog>,
 ) {
     for event in defeated.read() {
-        if event.name != "Ember Warlord" {
+        if !event.boss {
             continue;
         }
         if assets.loot_pool.is_empty() {
@@ -3522,6 +3528,7 @@ mod tests {
             unit: boss,
             pos: TilePos::new(10, 10),
             hostile: true,
+            boss: true,
             name: "Ember Warlord".to_string(),
         });
         drive_until(&mut app, Duration::from_secs(10), |app| {
@@ -3842,5 +3849,31 @@ mod tests {
         );
         let _ = std::fs::remove_file(&save_path);
         let _ = std::fs::remove_file(&profile_path);
+    }
+
+    #[test]
+    fn generated_maps_use_the_rift_boss() {
+        let mut app = test_app();
+        app.insert_resource(RunPlan::single("gen:7"));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let assets = app.world().resource::<ArenaAssets>();
+        let scenario = assets.scenario_data.as_ref().expect("生成场景");
+        assert_eq!(scenario.wave_count(), 6, "生成地图也应有 6 波");
+        let last = scenario.wave(5).expect("第 6 波");
+        let boss = last
+            .enemies
+            .iter()
+            .find(|enemy| enemy.boss)
+            .unwrap_or_else(|| panic!("生成地图第 6 波应有 Boss：{:?}", last.enemies));
+        assert_eq!(boss.npc, "rift_warlord", "第 3 幕起的程序化地图用裂隙领主");
+        // Boss 波要带护卫，且只有一个 boss 标记。
+        assert_eq!(
+            last.enemies.iter().filter(|enemy| enemy.boss).count(),
+            1,
+            "Boss 波只应有一个 Boss"
+        );
+        assert!(last.enemies.len() >= 3, "Boss 波应带护卫");
     }
 }

@@ -44,7 +44,7 @@
 | 技能组合 | JSON 执行树：Sequence / Parallel / Conditional / Repeat / Damage / ApplyStatus / Charge / Knockback / Surface |
 | 17 个玩家技能 | 火花、火球、引燃、拦截（反制）、战吼、冲锋、猛踹、造水术、电击、引爆、灼烧、火种、焚城、火墙、陨石（CHAIN x3）、处决·烬（CHAIN x3）、熔岩步（移动型：向落点踏步 1~2 格） |
 | 状态/元素 | 燃烧、冻结、濡湿、专注、破甲、虚弱、标记、硬直、流血、赋能、永久成长；水洼↔电击→带电地表；火焰地表周期伤害 |
-| 敌人 | 7 种 NPC（3 普通 + 3 精英 + **Boss「余烬领主」**）；击杀掉金币（普通 3 / 精英 8 / Boss 25），波间商店消费；AI 会走位、施法、按档案概率格挡/闪避/反射（COUNTER! 演出）；Boss 波 HUD 顶部显示专属血条 |
+| 敌人 | 11 种 NPC（3 普通 + 3 精英 + 1 施法 + **3 个按幕递进的 Boss**：余烬领主/潮汐领主/裂隙领主）；击杀掉金币（普通 3 / 精英 8 / Boss 25）；AI 会走位、施法、按档案概率格挡/闪避/反射（COUNTER! 演出）；Boss 波 HUD 顶部显示专属血条，Boss 判定用 `Boss` 组件而不是名字 |
 | 地图 | 手写 2 张 + 程序化 3 种布局（`--map gen[:seed]`，同 seed 同地图，BFS 连通区保证可走）；**默认 5 幕**（森林→岛→gen:101/202/303），`--map` 指定则单幕 |
 | 经济/商店 | 击杀金币 + 波间商店（Heal +20 HP 5G / Might +2 STR+1 ARMOR 12G / Potion +1 库存 8G，上限 3）；HUD 左侧金币计数 + 商店面板 |
 | 战利品/装备 | Boss 击杀按幕掉落装备并自动装备（复用 `Loadout` → 装备属性链），每件掷**稀有度 + 词缀**（COMMON/RARE/EPIC × 体质/力量/敏捷/法强，+1/+2/+3，权重 60/30/10%），日志 `LOOT: equipped iron_sword [EPIC] +3 MIGHT`；HUD `GEAR 武器[E] / 护甲[R] / 饰品` 实时显示品质 |
@@ -88,7 +88,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **450 passed / 0 failed / 2 ignored**（2026-12-04 复测，连续多次全绿）
+- `test --workspace` ✅ **451 passed / 0 failed / 2 ignored**（2026-12-04 复测，连续多次全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动（25 秒无 panic）
 - **截图自检**：`cargo run -p app -- --screenshot target/shots/game.png` 自动截屏；已用截图核对 HUD 布局（左侧状态/金币/meta/药水/装备、右上战斗日志、底部 17 技能栏、玩家 HD 立绘），并修复统计信息与战斗日志重叠、永久 buff 显示、玩家出生点被树墙遮挡等问题
 - 视觉基线截图：`docs/screenshots/`（战斗/奖励/商店/meta 商店/结算/暂停）
