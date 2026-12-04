@@ -273,6 +273,17 @@ fn headless_driver_system(
         })
         .unwrap_or_default();
     let slot = |wanted: &str| slot_of(&slot_ids, wanted);
+    // 通用普攻：法师火花 / 引燃、守卫横扫、游侠速射 —— 谁的技能书里有就用谁。
+    let basic = slot("spark")
+        .or_else(|| slot("ignite"))
+        .or_else(|| slot("cleave"))
+        .or_else(|| slot("quick_shot"));
+    // 远程技能的最远射程（法师/游侠 8，守卫近战 1）。
+    let engage_range = if slot("quick_shot").is_some() || slot("ignite").is_some() {
+        8
+    } else {
+        1
+    };
 
     // 反应窗口：等几帧后按空格（intercept 打断敌人的前摇）。
     if let Some(window) = react_window {
@@ -310,7 +321,7 @@ fn headless_driver_system(
         script.decisions += 1;
         // 行动槽节奏下每 1s 才有一个决策点，走位比旧模式慢很多：
         // 进入技能射程就先打（法师 5 格 / 守卫近战 1 格），别等到贴身。
-        let reach = if slot("ignite").is_some() { 6 } else { 1 };
+        let reach = engage_range;
         if distance > reach {
             let desired = bounds
                 .as_deref()
@@ -338,9 +349,7 @@ fn headless_driver_system(
             // 贴身：轮换 引燃(2) → 火花(0) → 火球(1)，覆盖 DoT/直接伤害/投射物三条管线。
             // 每 5 个决策一次战吼（自施法 buff），其余用火花保证有输出——
             // 行动槽节奏下决策点少，必须用 0 冷却的伤害技能打底，否则验收拿不到伤害。
-            let main = slot("ignite")
-                .or_else(|| slot("cleave"))
-                .or_else(|| slot_ids.iter().position(Option::is_some));
+            let main = basic.or_else(|| slot_ids.iter().position(Option::is_some));
             let Some(main) = main else {
                 return;
             };
@@ -485,6 +494,19 @@ fn headless_driver_system(
             slot,
             at: Some(target_pos),
         });
+    }
+    // 游侠：瞄准射击（远距离高伤）/ 猎人印记（上标记）。
+    if distance <= 10
+        && script.frame % 300 == 150
+        && let Some(slot) = slot("aimed_shot")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
+    }
+    if distance <= 9
+        && script.frame % 300 == 240
+        && let Some(slot) = slot("hunter_mark")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
     }
     // 守卫近战连招：只在技能书里有对应技能时触发（换职业共用同一套脚本）。
     if distance <= 1

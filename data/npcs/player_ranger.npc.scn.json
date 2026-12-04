@@ -1,0 +1,63 @@
+{
+  "meta": { "id": "player_ranger", "name": "余烬游侠" },
+  "scenes": [
+    { "name": "余烬游侠" },
+    {
+      "attributes": {
+        "level": 1,
+        "strength": 10,
+        "dexterity": 16,
+        "constitution": 10,
+        "willpower": 10
+      }
+    },
+    { "faction": { "kind": "player" } },
+    {
+      "talent_book": {
+        "talents": [
+          "quick_shot",
+          "aimed_shot",
+          "hunter_mark",
+          "trample",
+          "warcry",
+          "intercept",
+          "magma_step"
+        ]
+      }
+    },
+    { "lethal_save": { "min_hp": 1, "max_hp": 4 } },
+    {
+      "triggers": [
+        {
+          "on": "miss",
+          "effect": "focus",
+          "target": "self_unit",
+          "direct_only": true,
+          "internal_cooldown": 0.5
+        },
+        {
+          "on": "hit",
+          "remove": "focus",
+          "target": "self_unit",
+          "direct_only": true
+        }
+      ]
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.25,
+        "crit_chance": 0.18,
+        "crit_mult": 1.7,
+        "speed": 1.15,
+        "armor_pen": 0
+      }
+    },
+    {
+      "loadout": {
+        "weapon": "hunter_bow",
+        "armor": "leather_armor",
+        "accessory": null
+      }
+    }
+  ]
+}
