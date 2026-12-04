@@ -913,7 +913,7 @@ fn enemy_npcs_carry_reaction_talents() {
 }
 
 // ---------------------------------------------------------------------------
-// Boss 波：场景数据里有 boss 标记 + ember_warlord 引用
+// Boss 波：场景数据里有 boss 标记 + 按幕不同的 Boss 引用（森林余烬 / 岛图潮汐）
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -929,7 +929,10 @@ fn boss_wave_is_defined_in_both_scenarios() {
         assets.get(&forest).is_some() && assets.get(&island).is_some()
     });
     let assets = app.world().resource::<Assets<ScenarioAsset>>();
-    for (name, handle) in [("forest_clearing", &forest), ("island_shallow", &island)] {
+    for (name, handle, expected_boss) in [
+        ("forest_clearing", &forest, "ember_warlord"),
+        ("island_shallow", &island, "tide_warlord"),
+    ] {
         let scenario = assets.get(handle).expect("场景");
         assert_eq!(scenario.wave_count(), 6, "{name} 应扩到 6 波");
         let last = scenario.wave(5).expect("第 6 波");
@@ -938,7 +941,7 @@ fn boss_wave_is_defined_in_both_scenarios() {
             .iter()
             .find(|enemy| enemy.boss)
             .unwrap_or_else(|| panic!("{name} 第 6 波应有 Boss 标记"));
-        assert_eq!(boss.npc, "ember_warlord", "{name} Boss 应是 ember_warlord");
+        assert_eq!(boss.npc, expected_boss, "{name} Boss 应是 {expected_boss}");
         assert!(
             last.enemies.iter().filter(|enemy| enemy.boss).count() == 1,
             "{name} 第 6 波应只有一个 Boss"
@@ -1039,6 +1042,17 @@ fn acts_have_distinct_wave_identities() {
         forest_waves, island_waves,
         "两张场景的波次编排必须不同（幕间要有变化）"
     );
+    let forest_boss = forest_waves[5]
+        .iter()
+        .find(|npc| npc.as_str() == "ember_warlord");
+    let island_boss = island_waves[5]
+        .iter()
+        .find(|npc| npc.as_str() == "tide_warlord");
+    assert!(forest_boss.is_some(), "森林末波 Boss 应是余烬领主");
+    assert!(
+        island_boss.is_some(),
+        "岛图末波 Boss 应是潮汐领主（换 Boss 而不只是换小怪）"
+    );
     for (name, scenario) in [("forest", forest), ("island", island)] {
         let last = scenario.wave(scenario.wave_count() - 1).expect("末波");
         assert_eq!(
@@ -1063,6 +1077,8 @@ fn balance_curve_is_locked() {
         "shield_guard_elite",
         "ember_acolyte",
         "ember_warlord",
+        "tide_warlord",
+        "rift_warlord",
     ];
     let npcs: Vec<Handle<ScenePatch>> = npc_ids
         .iter()
@@ -1111,6 +1127,8 @@ fn balance_curve_is_locked() {
         ("shield_guard_elite", 137), // con 30 + 皮甲 2
         ("ember_acolyte", 67),       // con 12
         ("ember_warlord", 172),      // con 40 + 皮甲 2
+        ("tide_warlord", 158),       // con 36 + 皮甲 2
+        ("rift_warlord", 193),       // con 46 + 皮甲 2
     ];
     for (index, (name, hp)) in expected_hp.iter().enumerate() {
         let actual = app

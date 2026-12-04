@@ -625,6 +625,7 @@ fn handle_player_death(
                 unit: entity,
                 pos: footprint.origin,
                 hostile: false,
+                boss: false,
                 name: "PYROMANCER".to_string(),
             });
         }
@@ -696,7 +697,7 @@ fn grant_kill_gold(
         if !event.hostile {
             continue;
         }
-        let reward = if event.name == "Ember Warlord" {
+        let reward = if event.boss {
             25
         } else if event.name.starts_with("Elite") {
             8

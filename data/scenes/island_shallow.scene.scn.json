@@ -57,7 +57,7 @@
         {
           "log": "Wave 6: the EMBER WARLORD rises from the tide",
           "enemies": [
-            { "npc": "ember_warlord", "at": [12, 9], "boss": true },
+            { "npc": "tide_warlord", "at": [12, 9], "boss": true },
             { "npc": "ember_acolyte", "at": [10, 10] },
             { "npc": "goblin_archer_elite", "at": [13, 12] }
           ]

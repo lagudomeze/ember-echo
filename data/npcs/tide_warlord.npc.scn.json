@@ -1,0 +1,39 @@
+{
+  "meta": { "id": "tide_warlord", "name": "潮汐领主" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "潮汐领主" },
+    {
+      "attributes": {
+        "level": 5,
+        "strength": 20,
+        "dexterity": 14,
+        "constitution": 36,
+        "willpower": 18
+      }
+    },
+    {
+      "talent_book": {
+        "talents": ["guard_cleave", "shield_bash", "block", "reflect"]
+      }
+    },
+    { "ai_brain": { "profile": "defensive" } },
+    {
+      "loadout": {
+        "weapon": "iron_sword",
+        "armor": "leather_armor",
+        "accessory": null
+      }
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.50,
+        "crit_chance": 0.08,
+        "crit_mult": 1.7,
+        "speed": 0.90,
+        "armor_pen": 0
+      }
+    },
+    { "damage_reduction": [{ "key": "physical", "value": 4 }] }
+  ]
+}

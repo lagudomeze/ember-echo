@@ -775,6 +775,8 @@ pub struct UnitDefeated {
     pub pos: TilePos,
     /// 是否敌对单位（敌人才播爆散/击倒提示）。
     pub hostile: bool,
+    /// 是否 Boss（金币奖励 / 掉落 / 成就都按这个判定，不靠名字）。
+    pub boss: bool,
     /// 显示名（已做 ASCII 兜底）。
     pub name: String,
 }
