@@ -277,7 +277,8 @@ fn headless_driver_system(
     let basic = slot("spark")
         .or_else(|| slot("ignite"))
         .or_else(|| slot("cleave"))
-        .or_else(|| slot("quick_shot"));
+        .or_else(|| slot("quick_shot"))
+        .or_else(|| slot("jab"));
     // 远程技能的最远射程（法师/游侠 8，守卫近战 1）。
     let engage_range = if slot("quick_shot").is_some() || slot("ignite").is_some() {
         8
@@ -494,6 +495,20 @@ fn headless_driver_system(
             slot,
             at: Some(target_pos),
         });
+    }
+    // 武僧：回旋踢（击退）/ 疾风连击（CHAIN x3 门槛）。
+    if distance <= 1
+        && script.frame % 240 == 80
+        && let Some(slot) = slot("roundhouse")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
+    }
+    if chain >= 3
+        && distance <= 1
+        && script.frame % 120 == 40
+        && let Some(slot) = slot("flurry")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
     }
     // 游侠：瞄准射击（远距离高伤）/ 猎人印记（上标记）。
     if distance <= 10
