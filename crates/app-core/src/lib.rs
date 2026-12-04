@@ -469,9 +469,41 @@ pub enum RewardOption {
     Empower { seconds: u32 },
     /// 永久成长（本局有效）：力量/护甲各 +N。
     Growth { strength: i32, armor: i32 },
+    /// 永久祝福（本局有效，可叠加）。
+    Boon { boon: BoonKind },
 }
 
-/// 当前待选奖励（空 = 没有奖励在进行中）。
+/// 清波奖励里的"永久祝福"（本局有效，可叠加）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoonKind {
+    /// 生机：生命上限 +15%。
+    Vigor,
+    /// 专注：法术强度 +10%、命中 +2。
+    Focus,
+}
+
+impl BoonKind {
+    /// 全部祝福（奖励池用）。
+    pub const ALL: [BoonKind; 2] = [BoonKind::Vigor, BoonKind::Focus];
+
+    /// 数据里的效果 id（`data/effects/{id}.effect.scn.json`）。
+    pub fn effect_id(self) -> &'static str {
+        match self {
+            BoonKind::Vigor => "boon_vigor",
+            BoonKind::Focus => "boon_focus",
+        }
+    }
+
+    /// 奖励行文案（ASCII）。
+    pub fn label(self) -> &'static str {
+        match self {
+            BoonKind::Vigor => "VIGOR  +3 CON (+10 HP)",
+            BoonKind::Focus => "FOCUS  +10% SPELL, +2 ACCURACY",
+        }
+    }
+}
+
+/// 当前待选奖励（空 = 没有奖励在进行中）。/// 当前待选奖励（空 = 没有奖励在进行中）。
 ///
 /// `app-sim` 在清波后写入，玩家用数字键 1/2 选择；`app-hud` 只读渲染。
 #[derive(Resource, Debug, Default, Clone)]

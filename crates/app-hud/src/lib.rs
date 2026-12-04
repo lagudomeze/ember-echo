@@ -1295,6 +1295,11 @@ pub fn reward_growth_line(index: usize, strength: i32, armor: i32) -> String {
     format!("{}  GROWTH  +{strength} STR / +{armor} ARMOR", index + 1)
 }
 
+/// 祝福奖励行文案（纯函数）：`3  BOON: VIGOR  +15% MAX HP`。
+pub fn reward_boon_line(index: usize, boon: app_core::BoonKind) -> String {
+    format!("{}  BOON: {}", index + 1, boon.label())
+}
+
 /// 屏幕中央偏下：清波奖励二选一面板（默认隐藏）。
 fn spawn_reward_panel(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn((
@@ -1362,6 +1367,9 @@ fn update_reward_panel(
             }
             RewardOption::Growth { strength, armor } => {
                 texts[index] = reward_growth_line(index, *strength, *armor);
+            }
+            RewardOption::Boon { boon } => {
+                texts[index] = reward_boon_line(index, *boon);
             }
             RewardOption::UpgradeTalent { talent } => {
                 let name = talents.get(*talent).map_or_else(

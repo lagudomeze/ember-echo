@@ -1,0 +1,10 @@
+{
+  "meta": { "id": "boon_vigor", "name": "生机祝福" },
+  "scenes": [
+    { "timing": { "duration": 99999.0 } },
+    { "stacking": { "rule": "stack", "max": 3 } },
+    { "tick": { "kind": "none" } },
+    { "resistible": false },
+    { "modifiers": [ { "stat": "constitution", "op": "add", "value": 3 } ] }
+  ]
+}

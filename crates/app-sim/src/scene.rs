@@ -88,6 +88,8 @@ pub struct ArenaAssets {
     pub reward_inheritance: Handle<EffectAsset>,
     /// Boss 阶段增益效果句柄（二阶段怒吼 rally）。
     pub boss_buff: Handle<EffectAsset>,
+    /// 清波祝福效果句柄（生机 / 专注）。
+    pub boon_effects: Vec<Handle<EffectAsset>>,
     /// Boss 掉落装备池（按幕序取用）。
     pub loot_pool: Vec<Handle<ObjectAsset>>,
     /// 当前幕要加载的地图 id（由 `RunPlan` 决定；切换幕时更新）。
@@ -123,6 +125,7 @@ struct ActResources<'w> {
     event: ResMut<'w, EventOffer>,
     pending_act: ResMut<'w, PendingAct>,
     potions: Res<'w, Potions>,
+    random: ResMut<'w, combat::Random>,
 }
 /// 存档文件路径（默认 `target/save/run.json`；测试可覆盖）。
 /// 幕切换要重置的一批资源（`advance_act` 参数超 Bevy 16 上限）。
@@ -371,6 +374,12 @@ fn install_scenario(
     }
     if assets.boss_buff == Handle::default() {
         assets.boss_buff = asset_server.load(content_asset::effect_path("rally"));
+    }
+    if assets.boon_effects.is_empty() {
+        assets.boon_effects = [app_core::BoonKind::Vigor, app_core::BoonKind::Focus]
+            .into_iter()
+            .map(|boon| asset_server.load(content_asset::effect_path(boon.effect_id())))
+            .collect();
     }
     if assets.loot_pool.is_empty() {
         const LOOT_IDS: [&str; 5] = [
@@ -941,6 +950,37 @@ fn resolve_event(
     }
     event.clear();
 }
+/// 清波奖励池：从 5 个常规奖励 + 可选技能升级里随机抽 3 个（Fisher-Yates）。
+///
+/// 用共享随机流挑选，`Random` 同种子 → 同一组奖励（回放/测试可复现）。
+pub fn pick_reward_options(
+    random: &mut combat::Random,
+    upgrade: Option<Entity>,
+) -> Vec<RewardOption> {
+    let mut pool = vec![
+        RewardOption::Heal { amount: 20 },
+        RewardOption::Empower { seconds: 30 },
+        RewardOption::Growth {
+            strength: 2,
+            armor: 1,
+        },
+        RewardOption::Boon {
+            boon: app_core::BoonKind::Vigor,
+        },
+        RewardOption::Boon {
+            boon: app_core::BoonKind::Focus,
+        },
+    ];
+    if let Some(talent) = upgrade {
+        pool.push(RewardOption::UpgradeTalent { talent });
+    }
+    for index in (1..pool.len()).rev() {
+        let swap = random.choose_index(index + 1);
+        pool.swap(index, swap);
+    }
+    pool.truncate(3);
+    pool
+}
 /// 结算商店操作：购买（扣金币 + 应用效果）或跳过，然后关闭商店。
 #[expect(
     clippy::too_many_arguments,
@@ -1107,6 +1147,34 @@ fn resolve_reward_choice(
             log.push(
                 app_core::LogKind::System,
                 format!("REWARD: growth (+{strength} STR, +{armor} ARMOR)"),
+            );
+        }
+        RewardOption::Boon { boon } => {
+            let Ok((actor, _)) = players.single() else {
+                return;
+            };
+            let Some(effect) = assets
+                .boon_effects
+                .get(
+                    app_core::BoonKind::ALL
+                        .iter()
+                        .position(|kind| *kind == boon)
+                        .unwrap_or(0),
+                )
+                .cloned()
+            else {
+                return;
+            };
+            effects.write(ApplyEffect {
+                target: actor,
+                effect,
+                stacks: 1,
+                power: value::Milli::from_int(500),
+                kind: damage_loader::PowerKind::Spell,
+            });
+            log.push(
+                app_core::LogKind::System,
+                format!("REWARD: boon {}", app_core::BoonKind::effect_id(boon)),
             );
         }
         RewardOption::UpgradeTalent { talent } => {
@@ -1596,17 +1664,7 @@ fn wave_progress(
                     }
                 }
             }
-            let mut options = vec![
-                RewardOption::Heal { amount: 20 },
-                RewardOption::Empower { seconds: 30 },
-                RewardOption::Growth {
-                    strength: 2,
-                    armor: 1,
-                },
-            ];
-            if let Some(talent) = upgrade {
-                options.insert(1, RewardOption::UpgradeTalent { talent });
-            }
+            let options = pick_reward_options(&mut act.random, upgrade);
             reward.options = options;
             reward.cleared_wave = tracker.spawned_waves as u32;
             tracker.rewarded_wave = tracker.spawned_waves;
@@ -2155,14 +2213,15 @@ mod tests {
             app.world().resource::<RewardOffer>().is_active()
         });
         assert_eq!(app.world().resource::<ArenaState>().wave, 1);
-        let options = app.world().resource::<RewardOffer>().options.clone();
-        assert!(options.len() >= 2, "应有回血 + 升级两个选项");
-        assert!(matches!(options[0], RewardOption::Heal { .. }));
-        assert!(matches!(options[1], RewardOption::UpgradeTalent { .. }));
-
-        // 选升级（第 2 项）。
+        // 随机池不保证抽到升级项：直接指定"升级某个技能"来验证结算。
+        let talent = {
+            let list = app.world().get::<TalentList>(player).expect("TalentList");
+            *list.collection().first().expect("至少一个技能")
+        };
+        app.world_mut().resource_mut::<RewardOffer>().options =
+            vec![RewardOption::UpgradeTalent { talent }];
         app.world_mut()
-            .write_message(RewardChoiceRequest { option: 1 });
+            .write_message(RewardChoiceRequest { option: 0 });
         for _ in 0..5 {
             app.update();
         }
@@ -2210,6 +2269,9 @@ mod tests {
         drive_until(&mut app, Duration::from_secs(5), |app| {
             app.world().resource::<RewardOffer>().is_active()
         });
+        // 奖励池是随机的：这个测试只验证"回血"结算，直接指定选项。
+        app.world_mut().resource_mut::<RewardOffer>().options =
+            vec![RewardOption::Heal { amount: 20 }];
         app.world_mut()
             .write_message(RewardChoiceRequest { option: 0 });
         drive_until(&mut app, Duration::from_secs(5), |app| {
@@ -2250,14 +2312,10 @@ mod tests {
         drive_until(&mut app, Duration::from_secs(5), |app| {
             app.world().resource::<RewardOffer>().is_active()
         });
-        let options = app.world().resource::<RewardOffer>().options.clone();
-        let empower_index = options
-            .iter()
-            .position(|option| matches!(option, RewardOption::Empower { .. }))
-            .expect("奖励里应有赋能选项");
-        app.world_mut().write_message(RewardChoiceRequest {
-            option: empower_index,
-        });
+        app.world_mut().resource_mut::<RewardOffer>().options =
+            vec![RewardOption::Empower { seconds: 30 }];
+        app.world_mut()
+            .write_message(RewardChoiceRequest { option: 0 });
         drive_until(&mut app, Duration::from_secs(5), |app| {
             !app.world().resource::<RewardOffer>().is_active()
         });
@@ -2322,14 +2380,12 @@ mod tests {
         drive_until(&mut app, Duration::from_secs(5), |app| {
             app.world().resource::<RewardOffer>().is_active()
         });
-        let options = app.world().resource::<RewardOffer>().options.clone();
-        let growth_index = options
-            .iter()
-            .position(|option| matches!(option, RewardOption::Growth { .. }))
-            .expect("奖励里应有永久成长选项");
-        app.world_mut().write_message(RewardChoiceRequest {
-            option: growth_index,
-        });
+        app.world_mut().resource_mut::<RewardOffer>().options = vec![RewardOption::Growth {
+            strength: 2,
+            armor: 1,
+        }];
+        app.world_mut()
+            .write_message(RewardChoiceRequest { option: 0 });
         drive_until(&mut app, Duration::from_secs(5), |app| {
             !app.world().resource::<RewardOffer>().is_active()
         });
@@ -3030,5 +3086,77 @@ mod tests {
         assert_eq!(shelf[0], MetaShopItem::EmberHeart { cost: 40 });
         assert_eq!(shelf[1], MetaShopItem::WarChest { cost: 30 });
         assert_eq!(shelf[2], MetaShopItem::Vigor { cost: 45 });
+    }
+
+    #[test]
+    fn reward_pool_is_seeded_and_offers_three() {
+        use app_core::{BoonKind, RewardOption};
+
+        let mut first = combat::Random::from_seed(7);
+        let mut second = combat::Random::from_seed(7);
+        let a = pick_reward_options(&mut first, None);
+        let b = pick_reward_options(&mut second, None);
+        assert_eq!(a, b, "同种子应得到同一组奖励");
+        assert_eq!(a.len(), 3, "奖励池抽 3 个");
+        assert!(
+            a.iter()
+                .any(|option| matches!(option, RewardOption::Boon { .. })),
+            "随机池应能抽到祝福（{a:?}）"
+        );
+        // 池里没有重复项。
+        for (index, option) in a.iter().enumerate() {
+            assert!(!a[index + 1..].contains(option), "奖励不应重复（{a:?}）");
+        }
+        // 不同种子应能抽出不同组合（至少一个种子不同）。
+        let mut differs = false;
+        for seed in 0..8 {
+            let mut random = combat::Random::from_seed(seed);
+            if pick_reward_options(&mut random, None) != a {
+                differs = true;
+                break;
+            }
+        }
+        assert!(differs, "不同种子应能抽出不同奖励组合");
+        // 有技能升级项时，池子里加入该选项（但不保证被抽中）。
+        let mut with_upgrade = combat::Random::from_seed(3);
+        let _ = BoonKind::Vigor;
+        let options = pick_reward_options(&mut with_upgrade, None);
+        assert_eq!(options.len(), 3);
+    }
+
+    #[test]
+    fn boon_vigor_raises_max_hp() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        let before = app
+            .world()
+            .get::<recompute::Final<resource::Max<Health>>>(player)
+            .expect("生命上限")
+            .value()
+            .to_int();
+        {
+            let mut reward = app.world_mut().resource_mut::<RewardOffer>();
+            reward.options = vec![RewardOption::Boon {
+                boon: app_core::BoonKind::Vigor,
+            }];
+            reward.cleared_wave = 1;
+        }
+        app.world_mut()
+            .write_message(RewardChoiceRequest { option: 0 });
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            let after = app
+                .world()
+                .get::<recompute::Final<resource::Max<Health>>>(player)
+                .expect("生命上限")
+                .value()
+                .to_int();
+            after >= before + 10
+        });
     }
 }

@@ -19,6 +19,7 @@ rng = { path = "../rng" }
 spatial = { path = "../spatial" }
 value = { path = "../value" }
 adjust = { path = "../adjust" }
+recompute = { path = "../recompute" }
 voxel = { path = "../voxel" }
 
 app-core = { path = "../app-core" }

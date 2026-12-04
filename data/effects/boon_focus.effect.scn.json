@@ -1,0 +1,15 @@
+{
+  "meta": { "id": "boon_focus", "name": "专注祝福" },
+  "scenes": [
+    { "timing": { "duration": 99999.0 } },
+    { "stacking": { "rule": "stack", "max": 3 } },
+    { "tick": { "kind": "none" } },
+    { "resistible": false },
+    {
+      "modifiers": [
+        { "stat": "spell_power", "op": "mul", "value": 1.1 },
+        { "stat": "accuracy", "op": "add", "value": 2 }
+      ]
+    }
+  ]
+}

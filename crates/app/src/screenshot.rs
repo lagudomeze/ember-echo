@@ -127,7 +127,9 @@ fn inject_demo(
             commands.insert_resource(RewardOffer {
                 options: vec![
                     RewardOption::Heal { amount: 20 },
-                    RewardOption::Empower { seconds: 30 },
+                    RewardOption::Boon {
+                        boon: app_core::BoonKind::Vigor,
+                    },
                     RewardOption::Growth {
                         strength: 2,
                         armor: 1,
