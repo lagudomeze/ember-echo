@@ -41,6 +41,7 @@ fn stun_effect(world: &mut World) -> Handle<EffectAsset> {
             duration: 60.0,
             modifiers: vec![],
             consumed_by: None,
+            resistible: true,
         })
 }
 
@@ -61,6 +62,7 @@ fn bleed_effect(world: &mut World) -> Handle<EffectAsset> {
             duration: 6.0,
             modifiers: vec![],
             consumed_by: None,
+            resistible: true,
         })
 }
 

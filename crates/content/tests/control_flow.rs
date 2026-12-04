@@ -34,6 +34,7 @@ fn frozen_effect(duration: f32) -> EffectAsset {
         duration,
         modifiers: vec![],
         consumed_by: None,
+        resistible: true,
     }
 }
 

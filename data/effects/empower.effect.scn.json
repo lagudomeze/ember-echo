@@ -7,6 +7,7 @@
     { "timing": { "duration": 30.0 } },
     { "stacking": { "rule": "refresh", "max": 1 } },
     { "tick": { "kind": "none" } },
+  { "resistible": false },
     {
       "modifiers": [
         { "stat": "strength", "op": "add", "value": 2 },

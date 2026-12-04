@@ -25,24 +25,53 @@ fn main() {
         };
         headless::run(frames, stg, map_id.id(), plan, difficulty);
     } else {
-        let screenshot_path = parse_screenshot_path(&args);
+        let path = parse_screenshot_path(&args);
         let mut app = if explicit_map {
             build_windowed_app_with_map(map_id.id())
         } else {
             app::build_windowed_app()
         };
         app.insert_resource(difficulty);
-        if let Some(path) = screenshot_path {
-            app.add_plugins(ScreenshotPlugin::new(path));
+        if let Some(path) = path {
+            let demo = parse_arg(&args, "--demo");
+            // 截图自检用独立档案：预置一份"老兵"进度，保证截图里的 meta 数字稳定，
+            // 且不会污染玩家真实 profile。
+            if let Some(profile) = seed_demo_profile() {
+                app.insert_resource(profile);
+            }
+            app.add_plugins(ScreenshotPlugin::new(path).with_demo(demo));
         }
         app.run();
     }
 }
 
+/// 截图自检专用档案：每次重写一份固定进度的 profile，返回路径资源。
+fn seed_demo_profile() -> Option<app_sim::scene::ProfilePath> {
+    const DEMO_PROFILE: &str = r#"{
+  "runs_started": 7,
+  "runs_cleared": 2,
+  "kills": 91,
+  "gold_earned": 240,
+  "best_act": 3,
+  "best_wave": 6,
+  "embers": 166,
+  "upgrades": []
+}"#;
+    let path = std::path::Path::new("target/shots/demo-profile.json");
+    std::fs::create_dir_all("target/shots").ok()?;
+    std::fs::write(path, DEMO_PROFILE).ok()?;
+    Some(app_sim::scene::ProfilePath(path.to_path_buf()))
+}
+
 /// `--screenshot <path>`：窗口版截图自检。
 fn parse_screenshot_path(args: &[String]) -> Option<String> {
+    parse_arg(args, "--screenshot")
+}
+
+/// `<flag> <value>` 形式的参数取值。
+fn parse_arg(args: &[String], flag: &str) -> Option<String> {
     args.iter()
-        .position(|arg| arg == "--screenshot")
+        .position(|arg| arg == flag)
         .and_then(|index| args.get(index + 1).cloned())
 }
 

@@ -369,6 +369,16 @@
       玩家出生点移到场地中央（原出生点被底部树墙遮挡）、HD 立绘缩放 0.5→0.7、
       移除左下常驻操作说明（并入暂停覆盖层）、清掉场景/ meta 开发日志噪声；
       幕数缩放/精英词缀改为"资产未就绪则重试"（去掉对 `Added` 时序的依赖）
+- [x] **UI 面板截图核对**：`--demo pause/reward/shop/metashop/result/defeat` 注入状态截图；
+      修复：商店只显示 2 行（第 3 件药水看不到）、操作引导压住暂停/结算弹窗、
+      RANK C 颜色过暗、结算面板无底板、HUD 文案里的特殊字符（—/·）字体缺字形显示为方框；
+      截图基线入库 `docs/screenshots/`（战斗/奖励/商店/meta 商店/结算）
+- [x] **增益类效果不再吃豁免**：`EffectAsset.resistible`（默认 true；empower/rally/inheritance 写 false），
+      修掉"友方增益被目标豁免挡掉、表现为时有时无"的设计缺陷
+- [x] **幕数缩放 / 精英词缀改为直接属性修正**：不再挂计时状态、不依赖效果资产加载，
+      消除全量并行测试下的偶发失败（`ActScaled`/`Affixed` 标记 + `Adjust<Strength/Armor>`）
+- [x] **HUD 面板修正**：商店 3 行（含药水）+ `1-3 BUY`；暂停/结算时隐藏操作引导；
+      结算面板加底板、RANK C 提亮；HUD 文案去掉缺字形的特殊符号（— → -，· → |）
 - [ ] 后续：正式美术音频素材 / 平衡与本地化（M4/M5 范围）
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
@@ -484,6 +494,8 @@
 | 2026-12-03 | **治疗药水**：商店购买/库存/F 键饮用 + HUD 计数；435 tests 全绿 |
 | 2026-12-03 | **装备 HUD + 价格锁**：GEAR 行、经济回归测试；437 tests 全绿 |
 | 2026-12-03 | **窗口截图验证**：--screenshot 自检 + HUD 布局/HD 立绘/出生点修整；437 tests 全绿 |
+| 2026-12-04 | **UI 面板核对**：--demo 六种界面截图、修 5 个可见问题、截图基线入库 |
+| 2026-12-04 | **豁免/缩放设计修正**：增益不吃豁免、精英与幕缩放改属性修正；测试稳定全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

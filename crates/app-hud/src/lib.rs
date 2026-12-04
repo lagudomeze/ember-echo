@@ -773,10 +773,20 @@ fn spawn_onboarding(root: &mut ChildSpawnerCommands<'_>) {
 }
 
 /// 引导计时：默认 14s；玩家第一次施法后 2s 内收起（不打断战斗）。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "引导显隐要同时看计时、首施法与四类面板/结算状态"
+)]
 fn update_onboarding(
     real: Res<Time<Real>>,
     mut anim: ResMut<HudAnim>,
     mut cast: MessageReader<combat_rules::combat::cast::CastStarted>,
+    reward: Option<Res<RewardOffer>>,
+    shop: Option<Res<ShopOffer>>,
+    meta_shop: Option<Res<MetaShopOffer>>,
+    event: Option<Res<EventOffer>>,
+    arena: Option<Res<ArenaState>>,
+    paused: Option<Res<UserPaused>>,
     mut roots: Query<&mut Node, With<HudOnboardingRoot>>,
     mut texts: Query<&mut TextColor, With<HudOnboardingText>>,
 ) {
@@ -786,8 +796,17 @@ fn update_onboarding(
     anim.onboarding_timer = (anim.onboarding_timer - real.delta_secs()).max(0.0);
     let timer = anim.onboarding_timer;
     let alpha = onboarding_alpha(timer);
+    // 有面板/结算时隐藏引导，避免文字压住弹窗。
+    let modal = reward.as_deref().is_some_and(RewardOffer::is_active)
+        || shop.as_deref().is_some_and(ShopOffer::is_active)
+        || meta_shop.as_deref().is_some_and(MetaShopOffer::is_active)
+        || event.as_deref().is_some_and(EventOffer::is_active);
+    let finished = arena
+        .as_deref()
+        .is_some_and(|arena| arena.cleared || arena.failed);
+    let paused = paused.as_deref().is_some_and(|paused| paused.0);
     for mut root in &mut roots {
-        let display = if timer > 0.0 {
+        let display = if timer > 0.0 && !modal && !finished && !paused {
             Display::Flex
         } else {
             Display::None
@@ -1059,7 +1078,7 @@ fn update_event_panel(
     let Some(kind) = event.as_deref().and_then(|event| event.event) else {
         return;
     };
-    let title = format!("EVENT — {}", kind.title());
+    let title = format!("EVENT - {}", kind.title());
     for mut text in &mut titles {
         set_text(&mut text, &title);
     }
@@ -1130,7 +1149,7 @@ fn update_meta_shop_panel(
         return;
     };
     let embers = meta.as_deref().map_or(0, |meta| meta.profile.embers);
-    let title = format!("META SHOP — EMBERS {embers}");
+    let title = format!("META SHOP - EMBERS {embers}");
     for mut text in &mut titles {
         set_text(&mut text, &title);
     }
@@ -1192,10 +1211,11 @@ fn spawn_shop_panel(root: &mut ChildSpawnerCommands<'_>) {
             panel.spawn((label(17.0, GOLD, ""), HudShopTitle));
             panel.spawn((label(15.0, WHITE, ""), HudShopLine(0)));
             panel.spawn((label(15.0, WHITE, ""), HudShopLine(1)));
+            panel.spawn((label(15.0, WHITE, ""), HudShopLine(2)));
             panel.spawn(label(
                 12.0,
                 Color::srgba(0.82, 0.82, 0.78, 0.82),
-                "1/2 BUY    SPACE CONTINUE",
+                "1-3 BUY    SPACE CONTINUE",
             ));
         });
     });
@@ -1235,7 +1255,7 @@ fn update_shop_panel(
     let Some(shop) = shop.as_deref() else {
         return;
     };
-    let gold_text = format!("SHOP — GOLD {}", gold.as_deref().map_or(0, |gold| gold.0));
+    let gold_text = format!("SHOP - GOLD {}", gold.as_deref().map_or(0, |gold| gold.0));
     for mut title in &mut titles {
         set_text(&mut title, &gold_text);
     }
@@ -1302,7 +1322,7 @@ fn spawn_reward_panel(root: &mut ChildSpawnerCommands<'_>) {
             BorderColor::all(GOLD),
         ))
         .with_children(|panel| {
-            panel.spawn(label(17.0, GOLD, "WAVE CLEAR — CHOOSE REWARD"));
+            panel.spawn(label(17.0, GOLD, "WAVE CLEAR - CHOOSE REWARD"));
             panel.spawn((label(15.0, WHITE, ""), HudRewardLine(0)));
             panel.spawn((label(15.0, WHITE, ""), HudRewardLine(1)));
             panel.spawn((label(15.0, WHITE, ""), HudRewardLine(2)));
@@ -1923,12 +1943,18 @@ fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
         HudResultRoot,
     ))
     .with_children(|wrap| {
-        wrap.spawn(Node {
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: Val::Px(6.0),
-            ..default()
-        })
+        wrap.spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(6.0),
+                padding: UiRect::axes(Val::Px(30.0), Val::Px(14.0)),
+                border: UiRect::all(Val::Px(2.0)),
+                ..default()
+            },
+            BackgroundColor(HUD_PANEL),
+            BorderColor::all(GOLD),
+        ))
         .with_children(|column| {
             column.spawn((label(64.0, GOLD, "CLEAR!"), HudResultText));
             column.spawn((label(30.0, GOLD, ""), HudRankText));
@@ -2051,7 +2077,7 @@ pub fn format_status_line(entries: &[(String, u8, f32)]) -> String {
     if entries.len() > MAX_SHOWN {
         parts.push(format!("+{}", entries.len() - MAX_SHOWN));
     }
-    parts.join("  ·  ")
+    parts.join("  |  ")
 }
 
 /// 玩家身上的状态效果：名称（ASCII id）+ 层数 + 剩余秒数；被控制时整行变红。
@@ -2808,7 +2834,7 @@ impl BattleRank {
             BattleRank::S => GOLD,
             BattleRank::A => Color::srgb(0.55, 0.95, 0.50),
             BattleRank::B => Color::srgb(0.60, 0.82, 1.0),
-            BattleRank::C => DIM,
+            BattleRank::C => Color::srgb(0.80, 0.80, 0.76),
         }
     }
 }
@@ -3382,7 +3408,7 @@ mod tests {
             ("BURNING".to_string(), 2, 2.14),
             ("WET".to_string(), 1, 1.5),
         ]);
-        assert_eq!(line, "BURNING x2 2.1s  ·  WET 1.5s");
+        assert_eq!(line, "BURNING x2 2.1s  |  WET 1.5s");
     }
 
     #[test]
