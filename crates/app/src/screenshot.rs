@@ -167,6 +167,22 @@ fn inject_demo(
             });
         }
         Some("result") => {
+            commands.insert_resource(app_core::BattleStats {
+                damage_to_enemies: 412,
+                crits: 7,
+                casts: 54,
+                best_chain: 9,
+                nine_lives: 1,
+                perfects: 3,
+                kills: 14,
+                gold_earned: 86,
+            });
+            commands.insert_resource(app_core::RunTimer(754.0));
+            commands.insert_resource(app_core::GearQuality {
+                weapon: Some(app_core::LootRarity::Epic),
+                armor: Some(app_core::LootRarity::Rare),
+                accessory: Some(app_core::LootRarity::Common),
+            });
             if let Some(arena) = arena {
                 arena.cleared = true;
             }

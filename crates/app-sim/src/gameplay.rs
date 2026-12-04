@@ -679,6 +679,7 @@ fn drink_potion(
 fn grant_kill_gold(
     mut gold: ResMut<Gold>,
     mut meta: ResMut<MetaState>,
+    mut stats: ResMut<BattleStats>,
     mut defeated: MessageReader<UnitDefeated>,
 ) {
     for event in defeated.read() {
@@ -696,6 +697,8 @@ fn grant_kill_gold(
         meta.profile.kills = meta.profile.kills.saturating_add(1);
         meta.profile.gold_earned = meta.profile.gold_earned.saturating_add(reward);
         meta.dirty = true;
+        stats.kills = stats.kills.saturating_add(1);
+        stats.gold_earned = stats.gold_earned.saturating_add(reward);
     }
 }
 /// 本局战斗统计（结算面板用）：伤害/暴击/施法/连击/九命/完美时机。

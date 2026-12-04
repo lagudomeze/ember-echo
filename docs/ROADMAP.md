@@ -390,6 +390,9 @@
 - [x] **装备词缀 / 稀有度**：Boss 掉落掷 COMMON/RARE/EPIC（60/30/10%）+ 词缀
       （体质/力量/敏捷/法强，+1/+2/+3），永久写进本局属性；HUD `GEAR 武器[E]` 显示品质；
       权重与确定性掷骰有回归测试
+- [x] **结算明细**：`BattleStats` 增加击杀/金币收入，新增 `RunTimer` 本局计时；
+      结算面板四行：战斗统计（含九命/完美时机）、击杀/金币/连击、战利品品质/用时、
+      评分与下一档提示（`battle_score` / `rank_progress_text` / `format_run_time` 纯函数 + 单测）
 - [ ] 后续：正式美术音频素材 / 本地化（M4/M5 范围）
 - [ ] M2：action 实体化（行动 = 实体，填/清 `DecisionSlot`），玩家决策从"按键直接施法"
       切到"排一个 action"；这是 M2 "半即时 + 反制"的主线
@@ -510,6 +513,7 @@
 | 2026-12-04 | **平衡曲线 v1**：数值表 + 回归锁 + 岛图波次差异化；439 tests 全绿 |
 | 2026-12-04 | **随机奖励 + 祝福**：池抽 3、生机/专注叠加、可复现随机；442 tests 全绿 |
 | 2026-12-04 | **装备词缀/稀有度**：掉落掷品质与词缀、GEAR 显示品质；444 tests 全绿 |
+| 2026-12-04 | **结算明细**：击杀/金币/战利品/用时/评分提示；445 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

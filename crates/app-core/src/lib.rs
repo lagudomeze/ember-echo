@@ -684,6 +684,21 @@ pub struct BattleStats {
     pub nine_lives: u32,
     /// 完美时机次数。
     pub perfects: u32,
+    /// 本局击杀数。
+    pub kills: u32,
+    /// 本局金币总收入（含起始与幕间奖励）。
+    pub gold_earned: u32,
+}
+
+/// 本局计时（固定步长累计；结算界面显示用）。
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq)]
+pub struct RunTimer(pub f32);
+
+impl RunTimer {
+    /// 追加一段固定步长。
+    pub fn advance(&mut self, seconds: f32) {
+        self.0 = (self.0 + seconds).max(0.0);
+    }
 }
 
 /// 连击状态（表现层激励；**不改变任何战斗数值**）。
