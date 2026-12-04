@@ -33,6 +33,7 @@ use bevy::time::Fixed;
 
 use combat::Health;
 use combat::Mana;
+use combat::Stamina;
 use combat::time::{DecisionSlot, ExpiresAt};
 use combat_rules::action::ActionOf;
 use combat_rules::combat::cast::{CastPhase, CastState};
@@ -49,7 +50,6 @@ use content_data::loaders::object_loader::ObjectAsset;
 use resource::PoolView;
 use spatial::{Footprint, chebyshev};
 use talent::TalentParts;
-use value::Milli;
 
 use app_core::tile_to_world;
 use app_core::{
@@ -108,6 +108,7 @@ impl Plugin for HudPlugin {
                     update_potion_text,
                     update_gear_text,
                     update_audio_hint,
+                    update_class_title,
                     update_meta_shop_panel,
                     update_event_panel,
                 ),
@@ -232,6 +233,10 @@ struct HudPotionText;
 /// 已装备物品（右上，药水下方）。
 #[derive(Component)]
 struct HudGearText;
+
+/// 左上角职业标题（`WARDEN  Lv.1`）。
+#[derive(Component)]
+struct HudClassTitle;
 
 /// 音频状态（左侧，装备下一行）。
 #[derive(Component)]
@@ -471,7 +476,7 @@ fn spawn_status_panel(root: &mut ChildSpawnerCommands<'_>) {
         Name::new("hud_status_panel"),
     ))
     .with_children(|panel| {
-        panel.spawn(label(14.0, GOLD, "PYROMANCER  Lv.1"));
+        panel.spawn((label(14.0, GOLD, ""), HudClassTitle));
         // HP 条
         panel
             .spawn((
@@ -1064,7 +1069,19 @@ fn spawn_audio_hint(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
-/// 音频状态刷新：`SFX ON` / `SFX MUTED`（M 切换）。
+/// 职业标题刷新：`WARDEN  Lv.1`（`--class` 或默认职业）。
+fn update_class_title(
+    choice: Option<Res<app_core::ClassChoice>>,
+    mut texts: Query<&mut Text, With<HudClassTitle>>,
+) {
+    let class = choice.map_or(app_core::PlayerClass::Pyromancer, |choice| choice.0);
+    let value = format!("{}  Lv.1", class.label());
+    for mut text in &mut texts {
+        set_text(&mut text, &value);
+    }
+}
+
+/// 音频状态刷新：`SFX ON` / `SFX MUTED`（M 切换）。/// 音频状态刷新：`SFX ON` / `SFX MUTED`（M 切换）。
 fn update_audio_hint(
     audio: Option<Res<app_core::AudioSettings>>,
     mut texts: Query<&mut Text, With<HudAudioText>>,
@@ -2348,6 +2365,7 @@ fn slot_state_of(
 /// 底部技能栏：真图标（PixelForge `icons/*.png`）+ 冷却；图标不可用时回退技能名文字。
 fn update_skill_bar(
     player: Query<(Entity, &TalentList, PoolView<Mana>), With<Player>>,
+    staminas: Query<PoolView<Stamina>, With<Player>>,
     gauges: Query<&ActionGauge>,
     talents: Query<TalentParts>,
     levels: Query<&TalentLevel>,
@@ -2372,7 +2390,7 @@ fn update_skill_bar(
         });
     // 先把玩家的天赋实例解析成槽位数据，避免在查询循环里反复借列表/assets。
     let mut slots: [Option<SkillSlotData>; SKILL_SLOTS] = std::array::from_fn(|_| None);
-    if let Ok((_, list, mana)) = player.single() {
+    if let Ok((entity, list, mana)) = player.single() {
         for (slot, data) in slots.iter_mut().enumerate() {
             let Some(&instance) = list.collection().get(slot) else {
                 continue;
@@ -2389,9 +2407,15 @@ fn update_skill_bar(
                 || "...".to_string(),
                 |parts| safe_label(parts.name(), parts.id()),
             );
+            // 资源判定要把法力与体力都传进去：守卫技能全吃体力，
+            // 只传法力会让所有近战技能永远显示 `NO RES`。
+            // 没有体力池的实体（测试里的最小玩家）按"体力充足"处理。
+            let stamina_current = staminas
+                .get(entity)
+                .map_or_else(|_| value::Milli::from_int(9_999), |pool| pool.current());
             let affordable = parts
                 .as_ref()
-                .is_none_or(|parts| parts.affordable(mana.current(), Milli::ZERO, level));
+                .is_none_or(|parts| parts.affordable(mana.current(), stamina_current, level));
             *data = Some(SkillSlotData {
                 name,
                 cooldown_remaining: cooldowns.get(instance).map_or(0.0, |cooldown| cooldown.0),

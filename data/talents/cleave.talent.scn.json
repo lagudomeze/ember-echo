@@ -1,0 +1,33 @@
+{
+  "meta": { "id": "cleave", "name": "横扫", "class_id": "warden", "branch": "iron" },
+  "scenes": [
+    { "kind": "instant" },
+    { "damage": { "type": "physical", "base": 14, "scaling": "player_dpr" } },
+    { "timing": { "windup": 0.35, "active": 0.0, "recovery": 0.45 } },
+    {
+      "cooldown": {
+        "seconds": 3.5,
+        "from": "windup_start",
+        "interrupt": 1.6,
+        "interrupt_class": "physical"
+      }
+    },
+    { "cost": { "kind": "stamina", "base": 10, "per_level": 1.0 } },
+    {
+      "targeting": {
+        "mode": "unit",
+        "shape": { "kind": "point" },
+        "range": 1,
+        "metric": "chebyshev"
+      }
+    },
+    { "applies": [{ "effect": "sunder", "stacks": 1 }] },
+    {
+      "levels": {
+        "max_level": 5,
+        "damage_curve": [1.0, 1.2, 1.4, 1.6, 1.8],
+        "cooldown_curve": [1.0, 0.95, 0.9, 0.9, 0.85]
+      }
+    }
+  ]
+}

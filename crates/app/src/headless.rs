@@ -27,7 +27,7 @@ use voxel::query::VoxelWorld;
 use crate::ai::next_path_step;
 use crate::gameplay::{
     AppSet, ArenaBounds, Dead, EventChoice, MetaShopChoice, MoveRequest, PlayerCastIntent,
-    PlayerReactIntent, RewardChoiceRequest, SelectNearest, ShopChoice, direction_toward,
+    PlayerReactIntent, RewardChoiceRequest, ShopChoice, direction_toward,
 };
 use crate::scene::{ArenaAssets, Enemy, SceneReady};
 use crate::{ArenaState, CombatLog, Player};
@@ -85,6 +85,7 @@ pub fn run(
     map_id: &str,
     plan: app_core::RunPlan,
     difficulty: app_core::Difficulty,
+    class: app_core::PlayerClass,
 ) {
     let mut app = App::new();
     app.add_plugins((
@@ -120,6 +121,7 @@ pub fn run(
     );
     app.insert_resource(plan);
     app.insert_resource(difficulty);
+    app.insert_resource(app_core::ClassChoice(class));
     app.finish();
     app.cleanup();
 
@@ -199,6 +201,10 @@ pub fn run(
     }
 }
 
+/// 按技能 id 查槽位（技能书顺序无关，换职业不用改脚本）。
+fn slot_of(ids: &[Option<String>], wanted: &str) -> Option<usize> {
+    ids.iter().position(|id| id.as_deref() == Some(wanted))
+}
 /// 存活玩家及其位置/生命/反应窗口（无头脚本据此决定下一步意图）。
 type PlayerScriptState<'w, 's> = Query<
     'w,
@@ -223,9 +229,10 @@ fn headless_driver_system(
     ready: Res<SceneReady>,
     virtual_time: Res<Time<Virtual>>,
     players: PlayerScriptState,
+    talents: Query<&combat_rules::combat::talent_instance::TalentList>,
+    talent_ids: Query<&talent::TalentId>,
     slots: Query<&DecisionSlot>,
     enemies: Query<(Entity, &Footprint), With<Enemy>>,
-    footprints: Query<&Footprint>,
     world: Res<VoxelWorld>,
     bounds: Option<Res<ArenaBounds>>,
     combo: Option<Res<app_core::ComboState>>,
@@ -233,7 +240,6 @@ fn headless_driver_system(
     mut casts: MessageWriter<PlayerCastIntent>,
     mut reacts: MessageWriter<PlayerReactIntent>,
     mut choices: MessageWriter<ReactChoice>,
-    mut selects: MessageWriter<SelectNearest>,
 ) {
     script.frame += 1;
     if virtual_time.is_paused() {
@@ -256,6 +262,17 @@ fn headless_driver_system(
     if health.is_empty() {
         return;
     }
+    // 技能书 → `[slot] = skill id`：脚本按 id 选技能，法师/守卫共用同一套脚本。
+    let slot_ids: Vec<Option<String>> = talents
+        .get(actor)
+        .map(|list| {
+            list.collection()
+                .iter()
+                .map(|instance| talent_ids.get(*instance).ok().map(|id| id.0.clone()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let slot = |wanted: &str| slot_of(&slot_ids, wanted);
 
     // 反应窗口：等几帧后按空格（intercept 打断敌人的前摇）。
     if let Some(window) = react_window {
@@ -271,10 +288,6 @@ fn headless_driver_system(
         return;
     }
     script.react_hold = 0;
-
-    if script.frame.is_multiple_of(90) {
-        selects.write(SelectNearest);
-    }
 
     let mut nearest: Option<(Entity, TilePos, u32)> = None;
     for (entity, enemy_footprint) in &enemies {
@@ -296,15 +309,18 @@ fn headless_driver_system(
         }
         script.decisions += 1;
         // 行动槽节奏下每 1s 才有一个决策点，走位比旧模式慢很多：
-        // 进入施法射程（≤5）就先打，别等到贴身。
-        if distance > 6 {
+        // 进入技能射程就先打（法师 5 格 / 守卫近战 1 格），别等到贴身。
+        let reach = if slot("ignite").is_some() { 6 } else { 1 };
+        if distance > reach {
             let desired = bounds
                 .as_deref()
                 .and_then(|bounds| {
-                    let mut walls: HashSet<TilePos> = footprints
+                    // 墙 = 所有单位格（玩家自己与目标去掉），敌人查询已含位置。
+                    let mut walls: HashSet<TilePos> = enemies
                         .iter()
-                        .map(|footprint| footprint.origin)
+                        .map(|(_, footprint)| footprint.origin)
                         .collect();
+                    walls.insert(pos);
                     walls.remove(&pos);
                     walls.remove(&target_pos);
                     next_path_step(pos, target_pos, *bounds, &world, &walls)
@@ -322,13 +338,21 @@ fn headless_driver_system(
             // 贴身：轮换 引燃(2) → 火花(0) → 火球(1)，覆盖 DoT/直接伤害/投射物三条管线。
             // 每 5 个决策一次战吼（自施法 buff），其余用火花保证有输出——
             // 行动槽节奏下决策点少，必须用 0 冷却的伤害技能打底，否则验收拿不到伤害。
-            let slot = if script.decisions.is_multiple_of(5) {
-                4
-            } else {
-                0
+            let main = slot("ignite")
+                .or_else(|| slot("cleave"))
+                .or_else(|| slot_ids.iter().position(Option::is_some));
+            let Some(main) = main else {
+                return;
             };
-            let at = (slot == 1).then_some(target_pos);
-            casts.write(PlayerCastIntent { slot, at });
+            let chosen = if script.decisions.is_multiple_of(5) {
+                slot("warcry").unwrap_or(main)
+            } else {
+                main
+            };
+            casts.write(PlayerCastIntent {
+                slot: chosen,
+                at: None,
+            });
         }
         return;
     }
@@ -340,10 +364,12 @@ fn headless_driver_system(
             bounds
                 .as_deref()
                 .and_then(|bounds| {
-                    let mut walls: HashSet<TilePos> = footprints
+                    // 墙 = 所有单位格（玩家自己与目标去掉），敌人查询已含位置。
+                    let mut walls: HashSet<TilePos> = enemies
                         .iter()
-                        .map(|footprint| footprint.origin)
+                        .map(|(_, footprint)| footprint.origin)
                         .collect();
+                    walls.insert(pos);
                     walls.remove(&pos);
                     walls.remove(&target_pos);
                     next_path_step(pos, target_pos, *bounds, &world, &walls)
@@ -363,69 +389,122 @@ fn headless_driver_system(
     }
 
     // 施法优先级：引燃（DoT 伤害/法力比最高）→ 火花补刀 → 偶尔火球覆盖投射物管线。
-    if distance <= 5 && script.frame % 30 == 30 {
-        casts.write(PlayerCastIntent { slot: 2, at: None });
+    if distance <= 5
+        && script.frame % 30 == 30
+        && let Some(slot) = slot("ignite")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
     }
     // S5 新技能 smoke：中距离冲锋（槽位 5）、贴身猛踹（槽位 6）。
-    if (2..=6).contains(&distance) && script.frame % 300 == 60 {
-        casts.write(PlayerCastIntent { slot: 5, at: None });
+    if (2..=6).contains(&distance)
+        && script.frame % 300 == 60
+        && let Some(slot) = slot("charge")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
     }
-    if distance <= 1 && script.frame % 300 == 150 {
-        casts.write(PlayerCastIntent { slot: 6, at: None });
+    if distance <= 1
+        && script.frame % 300 == 150
+        && let Some(slot) = slot("trample")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
     }
     // S6b 地表/元素反应 smoke：造水术（地面点）→ 电击（触发转化 + 濡湿）。
-    if distance <= 6 && script.frame % 300 == 90 {
+    if distance <= 6
+        && script.frame % 300 == 90
+        && let Some(slot) = slot("water_jet")
+    {
         casts.write(PlayerCastIntent {
-            slot: 7,
+            slot,
             at: Some(target_pos),
         });
     }
-    if distance <= 6 && script.frame % 300 == 210 {
-        casts.write(PlayerCastIntent { slot: 8, at: None });
+    if distance <= 6
+        && script.frame % 300 == 210
+        && let Some(slot) = slot("shock")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
     }
     // 扩展技能 smoke：引爆（槽位 10）/ 灼烧（槽位 11，地面点）。
-    if distance <= 6 && script.frame % 300 == 240 {
-        casts.write(PlayerCastIntent { slot: 9, at: None });
+    if distance <= 6
+        && script.frame % 300 == 240
+        && let Some(slot) = slot("detonate")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
     }
-    if distance <= 6 && script.frame % 300 == 270 {
+    if distance <= 6
+        && script.frame % 300 == 270
+        && let Some(slot) = slot("scorch")
+    {
         casts.write(PlayerCastIntent {
-            slot: 10,
+            slot,
             at: Some(target_pos),
         });
     }
     // 高级技能 smoke：焚城（大 AoE）/ 火墙（线形地面）。
-    if distance <= 9 && script.frame % 450 == 330 {
+    if distance <= 9
+        && script.frame % 450 == 330
+        && let Some(slot) = slot("conflagration")
+    {
         casts.write(PlayerCastIntent {
-            slot: 12,
+            slot,
             at: Some(target_pos),
         });
     }
-    if distance <= 6 && script.frame % 450 == 420 {
+    if distance <= 6
+        && script.frame % 450 == 420
+        && let Some(slot) = slot("fire_wall")
+    {
         casts.write(PlayerCastIntent {
-            slot: 13,
+            slot,
             at: Some(target_pos),
         });
     }
     // 陨石：需要 CHAIN x3 才能放，脚本在连击够了才尝试。
     let chain = combo.as_deref().map_or(0, |combo| combo.count);
-    if chain >= 3 && distance <= 10 && script.frame % 450 == 60 {
+    if chain >= 3
+        && distance <= 10
+        && script.frame % 450 == 60
+        && let Some(slot) = slot("meteor")
+    {
         casts.write(PlayerCastIntent {
-            slot: 14,
+            slot,
             at: Some(target_pos),
         });
     }
-    if distance <= 6 && script.frame % 30 == 15 {
-        casts.write(PlayerCastIntent { slot: 0, at: None });
+    if distance <= 6
+        && script.frame % 30 == 15
+        && let Some(slot) = slot("spark")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
     }
-    if distance <= 8 && script.frame % 300 == 120 {
+    if distance <= 8
+        && script.frame % 300 == 120
+        && let Some(slot) = slot("fireball")
+    {
         casts.write(PlayerCastIntent {
-            slot: 1,
+            slot,
             at: Some(target_pos),
         });
+    }
+    // 守卫近战连招：只在技能书里有对应技能时触发（换职业共用同一套脚本）。
+    if distance <= 1
+        && script.frame % 40 == 20
+        && let Some(slot) = slot("cleave")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
+    }
+    if distance <= 1
+        && script.frame % 240 == 100
+        && let Some(slot) = slot("shield_slam")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
     }
     // 偶尔战吼（自施法 buff）：验证 buff → 数值变化在真实战斗里跑通。
-    if distance <= 3 && script.frame % 240 == 60 {
-        casts.write(PlayerCastIntent { slot: 4, at: None });
+    if distance <= 3
+        && script.frame % 240 == 60
+        && let Some(slot) = slot("warcry")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
     }
 }
 

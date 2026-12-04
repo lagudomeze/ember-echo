@@ -1,0 +1,64 @@
+{
+  "meta": { "id": "player_warden", "name": "余烬守卫" },
+  "scenes": [
+    { "name": "余烬守卫" },
+    {
+      "attributes": {
+        "level": 1,
+        "strength": 14,
+        "dexterity": 10,
+        "constitution": 14,
+        "willpower": 10
+      }
+    },
+    { "faction": { "kind": "player" } },
+    {
+      "talent_book": {
+        "talents": [
+          "cleave",
+          "shield_slam",
+          "charge",
+          "trample",
+          "warcry",
+          "intercept",
+          "magma_step"
+        ]
+      }
+    },
+    { "lethal_save": { "min_hp": 1, "max_hp": 4 } },
+    {
+      "triggers": [
+        {
+          "on": "miss",
+          "effect": "focus",
+          "target": "self_unit",
+          "direct_only": true,
+          "internal_cooldown": 0.5
+        },
+        {
+          "on": "hit",
+          "remove": "focus",
+          "target": "self_unit",
+          "direct_only": true
+        }
+      ]
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.45,
+        "crit_chance": 0.08,
+        "crit_mult": 1.7,
+        "speed": 0.95,
+        "armor_pen": 0
+      }
+    },
+    { "damage_reduction": [{ "key": "physical", "value": 2 }] },
+    {
+      "loadout": {
+        "weapon": "iron_sword",
+        "armor": "leather_armor",
+        "accessory": null
+      }
+    }
+  ]
+}

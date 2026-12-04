@@ -180,7 +180,11 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     let recipe_ids = ids_in("crafting/recipes", ".recipe.scn.json");
     let workbench_ids = ids_in("crafting/workbenches", ".workbench.scn.json");
 
-    assert_eq!(talent_ids.len(), 25, "talents 数量");
+    assert_eq!(
+        talent_ids.len(),
+        27,
+        "talents 数量（含守卫的 cleave / shield_slam）"
+    );
     assert_eq!(effect_ids.len(), 15, "effects 数量");
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
     assert_eq!(ai_ids.len(), 5, "ai 数量");
@@ -245,7 +249,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         let mut query = world.query::<&TalentId>();
         query.iter(world).count()
     };
-    assert_eq!(talent_id_count, 25, "25 条天赋应各生成一个实例");
+    assert_eq!(talent_id_count, 27, "27 条天赋应各生成一个实例");
 
     let execution = talent_entity(&mut app, "execution_ember");
     let fireball = talent_entity(&mut app, "fireball");

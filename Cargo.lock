@@ -274,6 +274,7 @@ dependencies = [
  "resource",
  "rodio",
  "spatial",
+ "talent",
  "voxel",
 ]
 

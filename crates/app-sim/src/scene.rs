@@ -48,8 +48,8 @@ use crate::gameplay::{
 };
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, AudioSettings, BattleStats, Boss, BossPhase, CombatLog, Difficulty, Elite,
-    EliteAffix, EventKind, EventOffer, GearQuality, Gold, LootAffix, LootRarity, LootRoll,
+    ArenaState, AudioSettings, BattleStats, Boss, BossPhase, ClassChoice, CombatLog, Difficulty,
+    Elite, EliteAffix, EventKind, EventOffer, GearQuality, Gold, LootAffix, LootRarity, LootRoll,
     MapChoice, MetaProfile, MetaShopItem, MetaShopOffer, MetaState, POTION_CAP, Player, Potions,
     RewardOffer, RewardOption, RunPlan, RunSave, RunTimer, ShopItem, ShopOffer, UnitDefeated,
     act_enemy_power_stacks, elite_affix_for, event_for, meta_bonuses,
@@ -258,6 +258,7 @@ impl Plugin for ArenaPlugin {
             .init_resource::<GearQuality>()
             .init_resource::<RunTimer>()
             .init_resource::<AudioSettings>()
+            .init_resource::<ClassChoice>()
             .init_resource::<Potions>()
             .init_resource::<Difficulty>()
             .init_resource::<ProfilePath>()
@@ -719,7 +720,13 @@ fn install_generated_scene(
 
 /// 把场景引用的 NPC 全部加入加载表（玩家 + 每波敌人，同 id 只加载一次）。
 fn load_scene_npcs(asset_server: &AssetServer, scenario: &ScenarioAsset, assets: &mut ArenaAssets) {
+    // 场景默认职业 + 所有可选职业都先加载（`--class` 换职业时不用等第二次加载）。
     let mut npc_ids: Vec<&str> = vec![scenario.player.npc.as_str()];
+    npc_ids.extend(
+        app_core::PlayerClass::ALL
+            .iter()
+            .map(|class| class.npc_id()),
+    );
     for wave in &scenario.waves {
         for spawn in &wave.enemies {
             npc_ids.push(spawn.npc.as_str());
@@ -956,6 +963,7 @@ fn spawn_arena(
     mut tracker: ResMut<WaveTracker>,
     mut players: Query<(Entity, &mut Footprint), (With<Player>, Without<PendingDespawn>)>,
     pending: Query<Entity, (With<Player>, With<PendingDespawn>)>,
+    choice: Option<Res<ClassChoice>>,
     mut log: ResMut<CombatLog>,
     time: Res<Time>,
 ) {
@@ -965,7 +973,10 @@ fn spawn_arena(
     let Some(scenario) = assets.scenario_data.clone() else {
         return;
     };
-    let Some(player_patch) = assets.npc(&scenario.player.npc) else {
+    // 职业决定用哪个玩家 NPC 数据（场景里的 player.npc 只是默认值）。
+    let class = choice.map_or(app_core::PlayerClass::Pyromancer, |choice| choice.0);
+    let player_npc = class.npc_id().to_string();
+    let Some(player_patch) = assets.npc(&player_npc) else {
         return;
     };
 
@@ -3963,5 +3974,88 @@ mod tests {
         let killer = stats.death_blow.clone().unwrap_or_default();
         assert!(!killer.is_empty(), "应记录最后一击来源");
         assert_ne!(killer, "unit", "来源名应是可读英文名");
+    }
+
+    #[test]
+    fn warden_class_spawns_with_its_own_kit() {
+        use app_core::{ClassChoice, PlayerClass};
+
+        let mut app = test_app();
+        app.insert_resource(ClassChoice(PlayerClass::Warden));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        // 守卫：str 14 / con 14 + 皮甲 2 → HP 25 + 16×3.5 = 81；体力 100 + 意志10×2 = 120。
+        let hp = app
+            .world()
+            .get::<recompute::Final<resource::Max<Health>>>(player)
+            .expect("生命上限")
+            .value()
+            .to_int();
+        assert_eq!(hp, 81, "守卫生命上限");
+        // 技能书是守卫自己的 7 个技能（含两个专属）。
+        let list = app.world().get::<TalentList>(player).expect("TalentList");
+        let ids: Vec<String> = list
+            .collection()
+            .iter()
+            .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
+            .map(|id| id.0.clone())
+            .collect();
+        assert_eq!(ids.len(), 7, "守卫技能书 7 个：{ids:?}");
+        for expected in ["cleave", "shield_slam", "charge", "trample"] {
+            assert!(
+                ids.iter().any(|id| id == expected),
+                "缺技能 {expected}：{ids:?}"
+            );
+        }
+        assert!(
+            !ids.iter().any(|id| id == "spark"),
+            "守卫不该拿法师的火花：{ids:?}"
+        );
+        // 新技能有伤害/消耗数据。
+        for wanted in ["cleave", "shield_slam"] {
+            let instance = list
+                .collection()
+                .iter()
+                .find(|instance| {
+                    app.world()
+                        .get::<talent::TalentId>(**instance)
+                        .is_some_and(|id| id.0 == wanted)
+                })
+                .copied()
+                .expect("技能实例");
+            let damage = app
+                .world()
+                .get::<talent::TalentDamage>(instance)
+                .map_or(0, |damage| damage.base);
+            assert!(damage > 0, "{wanted} 应有基础伤害");
+        }
+    }
+
+    #[test]
+    fn class_choice_defaults_to_pyromancer() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        let list = app.world().get::<TalentList>(player).expect("TalentList");
+        assert_eq!(list.collection().len(), 17, "默认仍是 17 技能的法师");
+        let name = app
+            .world()
+            .get::<Name>(player)
+            .map(|name| name.as_str().to_string())
+            .unwrap_or_default();
+        assert!(
+            name.contains("余烬法师") || name.contains("Pyromancer"),
+            "默认职业名：{name}"
+        );
     }
 }
