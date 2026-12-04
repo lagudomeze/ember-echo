@@ -182,8 +182,8 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
 
     assert_eq!(
         talent_ids.len(),
-        52,
-        "talents 数量（玩家技能 + 6 职业 × 2 分支的签名天赋）"
+        53,
+        "talents 数量（玩家技能 + 6 职业 × 2 分支 + 油瓶）"
     );
     assert_eq!(effect_ids.len(), 15, "effects 数量");
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
@@ -249,7 +249,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         let mut query = world.query::<&TalentId>();
         query.iter(world).count()
     };
-    assert_eq!(talent_id_count, 52, "52 条天赋应各生成一个实例");
+    assert_eq!(talent_id_count, 53, "53 条天赋应各生成一个实例");
 
     let execution = talent_entity(&mut app, "execution_ember");
     let fireball = talent_entity(&mut app, "fireball");
@@ -1195,4 +1195,124 @@ fn balance_curve_is_locked() {
     expect("execution_ember", 33, 20);
     expect("magma_step", 6, 8);
     assert_eq!(table.len(), 17, "玩家技能书 17 个");
+}
+
+#[test]
+fn new_surfaces_and_reaction_chains_load() {
+    use content_data::loaders::surface_loader::{SurfaceAsset, surface_path};
+
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let ids = ["water", "fire", "charged", "steam", "ice", "oil"];
+    let handles: Vec<Handle<SurfaceAsset>> =
+        ids.iter().map(|id| server.load(surface_path(id))).collect();
+    drive(&mut app, "六种地表资产装载", |app| {
+        let assets = app.world().resource::<Assets<SurfaceAsset>>();
+        handles.iter().all(|handle| assets.get(handle).is_some())
+    });
+
+    // 一次性把需要的字段取出来，避免和后面的 &mut app 冲突。
+    let (reaction_count, to_steam_id, to_ice_id, wet, fire_frost, ignite, steam_frost, melt) = {
+        let assets = app.world().resource::<Assets<SurfaceAsset>>();
+        let get = |index: usize| {
+            assets
+                .get(&handles[index])
+                .unwrap_or_else(|| panic!("地表 {} 缺失", ids[index]))
+        };
+        let water = get(0);
+        let fire = get(1);
+        let steam = get(3);
+        let ice = get(4);
+        let oil = get(5);
+        let surface_id = |handle: &Handle<SurfaceAsset>| {
+            assets
+                .get(handle)
+                .map(|asset| asset.id.clone())
+                .unwrap_or_default()
+        };
+        let to_steam = water.reaction_for("fire").expect("水 + 火");
+        let to_ice = water.reaction_for("frost").expect("水 + 冰");
+        (
+            water.reactions.len(),
+            to_steam
+                .convert_to
+                .as_ref()
+                .map(surface_id)
+                .unwrap_or_default(),
+            to_ice
+                .convert_to
+                .as_ref()
+                .map(surface_id)
+                .unwrap_or_default(),
+            to_steam.apply_effect.clone().expect("反应应施加濡湿"),
+            fire.reaction_for("frost").is_some(),
+            oil.reaction_for("fire").map(|reaction| {
+                (
+                    reaction.clear,
+                    reaction.convert_to.is_none(),
+                    reaction.damage.as_ref().map(|burst| burst.amount),
+                    reaction.radius,
+                )
+            }),
+            steam.reaction_for("frost").is_some(),
+            ice.reaction_for("fire")
+                .map(|reaction| (reaction.clear, reaction.convert_to.is_none())),
+        )
+    };
+
+    // 水：电→带电 / 火→蒸汽 / 冰→冰面 三条反应。
+    assert_eq!(reaction_count, 3, "水洼应有三条反应");
+    assert_eq!(to_steam_id, "steam", "水 + 火 应转成蒸汽");
+    assert_eq!(to_ice_id, "ice", "水 + 冰 应转成冰面");
+    // 火焰：被冰打灭（清除地面火焰）。
+    assert!(fire_frost, "火焰地表应可被冰打灭");
+    // 油火爆炸：清除油污 + 半径 1 爆发 8 点火焰伤害。
+    let (clear, no_convert, burst, radius) = ignite.expect("油 + 火");
+    assert!(clear, "油火应清除油污");
+    assert!(no_convert, "油火不应转化成别的地表");
+    assert_eq!(burst, Some(8), "油火应有 8 点爆发伤害");
+    assert_eq!(radius, 1, "油火爆发半径 1");
+    // 蒸汽遇冰 → 冰面；冰面遇火 → 清除 + 濡湿（不形成资产依赖环）。
+    assert!(steam_frost, "蒸汽遇冰应成冰面");
+    let (melt_clear, melt_no_convert) = melt.expect("冰 + 火");
+    assert!(melt_clear, "冰面遇火应清除");
+    assert!(melt_no_convert, "冰面遇火不应转回水（避免资产依赖环）");
+
+    // 濡湿效果确实能加载。
+    drive(&mut app, "反应效果装载", |app| {
+        app.world()
+            .resource::<Assets<EffectAsset>>()
+            .get(&wet)
+            .is_some()
+    });
+
+    // 全部反应的 on_element 都是已存在的伤害类型 id。
+    let damage_ids = ids_in("damage_types", ".damage.scn.json");
+    let reactions: Vec<(String, Vec<String>)> = {
+        let assets = app.world().resource::<Assets<SurfaceAsset>>();
+        ids.iter()
+            .zip(&handles)
+            .filter_map(|(id, handle)| {
+                assets.get(handle).map(|asset| {
+                    (
+                        (*id).to_string(),
+                        asset
+                            .reactions
+                            .iter()
+                            .map(|reaction| reaction.on_element.clone())
+                            .collect(),
+                    )
+                })
+            })
+            .collect()
+    };
+    assert_eq!(reactions.len(), ids.len(), "六种地表都应加载");
+    for (surface, elements) in reactions {
+        for element in elements {
+            assert!(
+                damage_ids.iter().any(|id| id == &element),
+                "{surface} 的反应元素 {element} 不是已知伤害类型"
+            );
+        }
+    }
 }

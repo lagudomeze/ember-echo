@@ -36,6 +36,17 @@ pub struct SurfaceReaction {
     pub stacks: u8,
     /// 反应影响半径（切比雪夫；0 = 仅命中格）。
     pub radius: u8,
+    /// 是否清除原地表（不转化时也可以直接消失，如火焰被水浇灭）。
+    pub clear: bool,
+    /// 反应爆发的伤害（给半径内单位；`None` = 无爆发伤害）。
+    pub damage: Option<ReactionDamage>,
+}
+
+/// 元素反应的爆发伤害（如油火爆炸）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReactionDamage {
+    pub damage_type: Handle<DamageTypeAsset>,
+    pub amount: i32,
 }
 
 /// 站在地表上的周期伤害（火焰/带电地表会烫/电到站在上面的单位）。
@@ -115,6 +126,17 @@ struct RawReaction {
     apply_effect: Option<String>,
     stacks: u8,
     radius: u8,
+    /// 清除原地表（不转化时用）。
+    clear: bool,
+    /// 爆发伤害 `{ "damage_type": "fire", "amount": 8 }`。
+    damage: Option<RawReactionDamage>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct RawReactionDamage {
+    damage_type: Option<String>,
+    amount: i32,
 }
 
 impl SurfaceFile {
@@ -138,12 +160,33 @@ impl SurfaceFile {
                     .apply_effect
                     .as_deref()
                     .map(|id| load_context.load::<EffectAsset>(content_asset::effect_path(id)));
+                let damage = match reaction.damage {
+                    Some(raw) => {
+                        let Some(damage_type) = raw.damage_type.as_deref() else {
+                            return Err(invalid(format!(
+                                "surface: 反应 {} 的 damage 必须指定 damage_type",
+                                reaction.on_element
+                            )));
+                        };
+                        if raw.amount < 0 {
+                            return Err(invalid("surface: 反应 damage.amount 不能为负"));
+                        }
+                        Some(ReactionDamage {
+                            damage_type: load_context
+                                .load::<DamageTypeAsset>(content_asset::damage_path(damage_type)),
+                            amount: raw.amount,
+                        })
+                    }
+                    None => None,
+                };
                 Ok(SurfaceReaction {
                     on_element: reaction.on_element,
                     convert_to,
                     apply_effect,
                     stacks: reaction.stacks.max(1),
                     radius: reaction.radius,
+                    clear: reaction.clear,
+                    damage,
                 })
             })
             .collect::<io::Result<Vec<_>>>()?;

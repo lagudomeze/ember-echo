@@ -706,8 +706,8 @@ pub struct BranchInfo {
     pub id: &'static str,
     /// HUD 标签。
     pub label: &'static str,
-    /// 该分支送的签名天赋 id（`data/talents/{id}.talent.scn.json`）。
-    pub talent: &'static str,
+    /// 该分支送的签名天赋 id 列表（`data/talents/{id}.talent.scn.json`）。
+    pub talents: &'static [&'static str],
 }
 
 /// 全部分支（6 职业 × 2）。
@@ -716,73 +716,73 @@ pub const BRANCHES: [BranchInfo; 12] = [
         class: PlayerClass::Pyromancer,
         id: "ember",
         label: "EMBER",
-        talent: "ember_burst",
+        talents: &["ember_burst", "oil_flask"],
     },
     BranchInfo {
         class: PlayerClass::Pyromancer,
         id: "inferno",
         label: "INFERNO",
-        talent: "inferno_wave",
+        talents: &["inferno_wave"],
     },
     BranchInfo {
         class: PlayerClass::Warden,
         id: "iron",
         label: "IRON",
-        talent: "iron_guard",
+        talents: &["iron_guard"],
     },
     BranchInfo {
         class: PlayerClass::Warden,
         id: "bulwark",
         label: "BULWARK",
-        talent: "shield_wall",
+        talents: &["shield_wall"],
     },
     BranchInfo {
         class: PlayerClass::Ranger,
         id: "hunt",
         label: "HUNT",
-        talent: "piercing_arrow",
+        talents: &["piercing_arrow"],
     },
     BranchInfo {
         class: PlayerClass::Ranger,
         id: "trapper",
         label: "TRAPPER",
-        talent: "snare_trap",
+        talents: &["snare_trap"],
     },
     BranchInfo {
         class: PlayerClass::Monk,
         id: "fist",
         label: "FIST",
-        talent: "palm_strike",
+        talents: &["palm_strike"],
     },
     BranchInfo {
         class: PlayerClass::Monk,
         id: "flow",
         label: "FLOW",
-        talent: "flowing_water",
+        talents: &["flowing_water"],
     },
     BranchInfo {
         class: PlayerClass::Priest,
         id: "ash",
         label: "ASH",
-        talent: "ash_ward",
+        talents: &["ash_ward"],
     },
     BranchInfo {
         class: PlayerClass::Priest,
         id: "mercy",
         label: "MERCY",
-        talent: "benediction",
+        talents: &["benediction"],
     },
     BranchInfo {
         class: PlayerClass::Warlock,
         id: "hex",
         label: "HEX",
-        talent: "soul_rot",
+        talents: &["soul_rot"],
     },
     BranchInfo {
         class: PlayerClass::Warlock,
         id: "soul",
         label: "SOUL",
-        talent: "soul_harvest",
+        talents: &["soul_harvest"],
     },
 ];
 
@@ -793,7 +793,7 @@ impl PlayerClass {
             class: self,
             id: "",
             label: "",
-            talent: "",
+            talents: &[],
         }; 2];
         let mut index = 0;
         for branch in BRANCHES {
@@ -1525,7 +1525,7 @@ mod tests {
             assert_eq!(branches[1].class, class);
             // 每个分支都要有一条签名天赋 id。
             for branch in branches {
-                assert!(!branch.talent.is_empty(), "{} 分支缺天赋", branch.id);
+                assert!(!branch.talents.is_empty(), "{} 分支缺天赋", branch.id);
                 assert!(!branch.label.is_empty());
             }
             // 解析：id / 序号，未知返回 None。
