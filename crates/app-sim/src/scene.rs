@@ -305,6 +305,7 @@ impl Plugin for ArenaPlugin {
                     handle_load_request,
                     handle_toggle_mute,
                     handle_cycle_color_vision,
+                    log_plate_breaks,
                     flush_pending_despawns,
                     track_meta_progress,
                 ),
@@ -2173,6 +2174,24 @@ fn handle_cycle_color_vision(
         log.push(
             app_core::LogKind::Info,
             format!("META: save failed: {error}"),
+        );
+    }
+}
+/// 护甲板破碎 → 战斗日志（`Shield Guard 的 塔盾 破碎`）。
+fn log_plate_breaks(
+    mut broken: MessageReader<combat_rules::combat::plates::PlateBroken>,
+    names: Query<&Name>,
+    mut log: ResMut<CombatLog>,
+) {
+    for event in broken.read() {
+        let owner = names
+            .get(event.unit)
+            .map(|name| display_name(name.as_str()))
+            .unwrap_or_else(|_| format!("{:?}", event.unit));
+        let part = display_name(&event.name);
+        log.push(
+            app_core::LogKind::Interrupt,
+            format!("{owner} ARMOR BREAK: {part}"),
         );
     }
 }

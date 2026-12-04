@@ -45,6 +45,11 @@
       }
     },
     {
+      "armor_plates": [
+        { "name": "塔盾", "hp": 20, "break_effect": "sunder", "break_stacks": 2 }
+      ]
+    },
+    {
       "combat_stats": {
         "hardiness": 0.45,
         "crit_chance": 0.05,

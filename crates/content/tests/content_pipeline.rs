@@ -1358,3 +1358,47 @@ fn new_surfaces_and_reaction_chains_load() {
         }
     }
 }
+
+#[test]
+fn shield_guard_and_bosses_spawn_with_armor_plates() {
+    use combat_rules::combat::plates::ArmorPlates;
+
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let cases = [
+        ("shield_guard", "塔盾", 20),
+        ("ember_warlord", "甲壳", 30),
+        ("tide_warlord", "甲壳", 30),
+        ("rift_warlord", "甲壳", 30),
+    ];
+    let mut spawned = Vec::new();
+    for (id, _, _) in cases {
+        let handle: Handle<ScenePatch> = server.load(content_asset::npc_path(id));
+        spawned.push((id, app.world_mut().spawn(ScenePatchInstance(handle)).id()));
+    }
+    drive(&mut app, "NPC 护甲板组件应用", |app| {
+        spawned
+            .iter()
+            .all(|(_, entity)| app.world().get::<ArmorPlates>(*entity).is_some())
+    });
+    for (id, name, hp) in cases {
+        let entity = spawned
+            .iter()
+            .find(|(case_id, _)| *case_id == id)
+            .map(|(_, entity)| *entity)
+            .expect("entity");
+        let plates = app.world().get::<ArmorPlates>(entity).expect("ArmorPlates");
+        let plate = plates.first_unbroken().expect("至少一块护甲板");
+        assert_eq!(plate.name, name, "{id} 部位名");
+        assert_eq!(plate.max_hp.to_int(), hp, "{id} 部位耐久");
+        assert!((plate.percent() - 1.0).abs() < 1e-6, "{id} 生成时满耐久");
+        // 破甲效果句柄在资产里存在（`sunder`）。
+        let effect = plate.break_effect.as_ref().expect("破甲效果");
+        let loaded = app
+            .world()
+            .resource::<Assets<EffectAsset>>()
+            .get(effect)
+            .map(|asset| asset.id.as_str());
+        assert_eq!(loaded, Some("sunder"), "{id} 破甲效果应为 sunder");
+    }
+}

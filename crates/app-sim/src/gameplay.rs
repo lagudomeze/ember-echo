@@ -175,6 +175,7 @@ impl Plugin for GameplayPlugin {
             .init_resource::<UserPaused>()
             .add_message::<UnitDefeated>()
             .add_message::<combat_rules::combat::lethal_save::LethalSaved>()
+            .add_message::<combat_rules::combat::plates::PlateBroken>()
             .add_message::<MoveRequest>()
             .add_message::<PlayerCastIntent>()
             .add_message::<PlayerReactIntent>()

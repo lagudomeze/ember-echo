@@ -26,6 +26,11 @@
       }
     },
     {
+      "armor_plates": [
+        { "name": "甲壳", "hp": 30, "break_effect": "sunder", "break_stacks": 3 }
+      ]
+    },
+    {
       "combat_stats": {
         "hardiness": 0.50,
         "crit_chance": 0.08,
