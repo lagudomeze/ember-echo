@@ -14,6 +14,37 @@ use bevy::prelude::*;
 use content_data::loaders::effect_loader::EffectAsset;
 use value::Milli;
 
+/// 命中方向（相对目标朝向）：正面 / 侧面 / 背面。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HitSide {
+    Front,
+    Flank,
+    Back,
+}
+
+/// 护甲板覆盖的方向。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PlateSide {
+    /// 只挡正面（盾牌）。
+    Front,
+    /// 只挡背面（背甲）。
+    Back,
+    /// 全向覆盖（甲壳）。
+    #[default]
+    All,
+}
+
+impl PlateSide {
+    /// 这块板子是否覆盖该命中方向（侧面只有全向甲能挡）。
+    pub fn covers(self, side: HitSide) -> bool {
+        match self {
+            PlateSide::All => true,
+            PlateSide::Front => side == HitSide::Front,
+            PlateSide::Back => side == HitSide::Back,
+        }
+    }
+}
+
 /// 一块护甲板（部位）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Plate {
@@ -31,6 +62,8 @@ pub struct Plate {
     pub break_stacks: u8,
     /// 破碎时给**击败者**的额外金币（0 = 无奖励）。
     pub break_gold: i32,
+    /// 覆盖方向（默认全向）。
+    pub side: PlateSide,
 }
 
 impl Plate {
@@ -61,7 +94,15 @@ impl Plate {
             break_effect,
             break_stacks: break_stacks.max(1),
             break_gold: break_gold.max(0),
+            side: PlateSide::All,
         }
+    }
+
+    /// 只覆盖指定方向的护甲板（盾牌只挡正面、背甲只挡背面）。
+    #[must_use]
+    pub fn with_side(mut self, side: PlateSide) -> Self {
+        self.side = side;
+        self
     }
 
     /// 剩余耐久比例（0..=1）。
@@ -113,14 +154,15 @@ impl ArmorPlates {
     ///
     /// 单次伤害只会打碎**一块**板子：溢出部分继续结算到生命，不做跨板连续吸收，
     /// 这样"一击破盾 + 掉血"的节奏可预期（多段小伤害则逐段磨盾）。
-    pub fn absorb(&mut self, damage: Milli) -> (Milli, Option<usize>) {
+    pub fn absorb(&mut self, side: HitSide, damage: Milli) -> (Milli, Option<usize>) {
         if damage <= Milli::ZERO {
             return (damage, None);
         }
+        // 只挡该方向（或全向）的板子才能吸收：打背面会绕过正面盾。
         let Some(index) = self
             .plates
             .iter()
-            .position(|plate| !plate.broken && plate.hp > Milli::ZERO)
+            .position(|plate| !plate.broken && plate.hp > Milli::ZERO && plate.side.covers(side))
         else {
             return (damage, None);
         };
@@ -156,18 +198,18 @@ mod tests {
     fn absorb_damage_into_plate_then_overflow() {
         let mut armor = ArmorPlates::new(vec![Plate::new("盾牌", 20, None, 1)]);
         // 小伤害：全部被盾吸收。
-        let (overflow, broken) = armor.absorb(Milli::from_int(12));
+        let (overflow, broken) = armor.absorb(HitSide::Front, Milli::from_int(12));
         assert_eq!(overflow, Milli::ZERO);
         assert_eq!(broken, None, "12 < 20 不应破盾");
         assert!(armor.has_armor());
         assert_eq!(armor.first_unbroken().map(Plate::percent), Some(0.4));
         // 第二击 15：打穿盾（剩 8），溢出 7 到生命。
-        let (overflow, broken) = armor.absorb(Milli::from_int(15));
+        let (overflow, broken) = armor.absorb(HitSide::Front, Milli::from_int(15));
         assert_eq!(overflow, Milli::from_int(7), "溢出应继续结算");
         assert_eq!(broken, Some(0), "第一块板破碎");
         assert!(!armor.has_armor(), "破盾后没有护甲");
         // 之后的伤害全部穿透。
-        let (overflow, broken) = armor.absorb(Milli::from_int(9));
+        let (overflow, broken) = armor.absorb(HitSide::Front, Milli::from_int(9));
         assert_eq!(overflow, Milli::from_int(9));
         assert_eq!(broken, None);
     }
@@ -175,15 +217,44 @@ mod tests {
     #[test]
     fn absorb_ignores_zero_and_empty() {
         let mut armor = ArmorPlates::new(vec![Plate::new("甲壳", 5, None, 1)]);
-        assert_eq!(armor.absorb(Milli::ZERO), (Milli::ZERO, None));
         assert_eq!(
-            armor.absorb(Milli::from_int(-3)),
+            armor.absorb(HitSide::Front, Milli::ZERO),
+            (Milli::ZERO, None)
+        );
+        assert_eq!(
+            armor.absorb(HitSide::Front, Milli::from_int(-3)),
             (Milli::from_int(-3), None)
         );
         let mut empty = ArmorPlates::default();
         assert_eq!(
-            empty.absorb(Milli::from_int(10)),
+            empty.absorb(HitSide::Front, Milli::from_int(10)),
             (Milli::from_int(10), None)
+        );
+    }
+
+    #[test]
+    fn side_gated_absorption_lets_back_attacks_bypass_front_shield() {
+        use super::{HitSide, PlateSide};
+        let mut armor = ArmorPlates::new(vec![
+            Plate::new("塔盾", 20, None, 1).with_side(PlateSide::Front),
+        ]);
+        // 正面：盾吸收。
+        let (overflow, broken) = armor.absorb(HitSide::Front, Milli::from_int(12));
+        assert_eq!((overflow, broken), (Milli::ZERO, None));
+        assert_eq!(armor.first_unbroken().map(Plate::percent), Some(0.4));
+        // 背面：绕过正面盾，直接穿透（盾耐久不变）。
+        let (overflow, broken) = armor.absorb(HitSide::Back, Milli::from_int(15));
+        assert_eq!(overflow, Milli::from_int(15), "背面应直接穿透");
+        assert_eq!(broken, None);
+        assert_eq!(armor.first_unbroken().map(Plate::percent), Some(0.4));
+        // 侧面：只有全向甲能挡；这里也穿透。
+        let (overflow, _) = armor.absorb(HitSide::Flank, Milli::from_int(5));
+        assert_eq!(overflow, Milli::from_int(5));
+        // 全向甲（默认）挡一切方向。
+        let mut any = ArmorPlates::new(vec![Plate::new("甲壳", 10, None, 1)]);
+        assert_eq!(
+            any.absorb(HitSide::Back, Milli::from_int(4)),
+            (Milli::ZERO, None)
         );
     }
 }

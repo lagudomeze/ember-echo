@@ -454,6 +454,9 @@
       每 14s 召 2 只狼；有纯函数/loader/数据/系统集成四层测试
 - [x] **成组协同站位**：AI 档案 `behavior.role`（front/back）；`pick_protect_target` 让前排在后排
       被逼近（≤4 格）时插到"后排 ↔ 玩家"之间挡线，后排维持站位距离；7 个档位都声明了 role
+- [x] **部位定向打击**：`hit_side`（朝向点积）→ 背刺 ×1.25 / 侧击 ×1.10；
+      护甲板 `side` 只挡对应方向（打背面绕过正面盾）；盾卫塔盾=front、Boss 甲壳=all；
+      `damage_system` 参数达上限，护甲板访问打包成 `PlateHooks`（`SystemParam`）
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
@@ -596,6 +599,7 @@
 | 2026-12-05 | **敌人 AI 目标类型 + 治疗后排（哥布林萨满）**；479 tests 全绿 |
 | 2026-12-05 | **AI 召唤行为 + 军阀召狼群**；483 tests 全绿 |
 | 2026-12-05 | **成组协同站位（front/back + 前排挡线）**；486 tests 全绿 |
+| 2026-12-05 | **部位定向（正面盾/背刺/侧击 + 方向门控护甲板）**；488 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

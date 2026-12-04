@@ -1370,13 +1370,13 @@ fn shield_guard_and_bosses_spawn_with_armor_plates() {
     let mut app = build_app();
     let server = app.world().resource::<AssetServer>().clone();
     let cases = [
-        ("shield_guard", "塔盾", 20, 8),
-        ("ember_warlord", "甲壳", 30, 20),
-        ("tide_warlord", "甲壳", 30, 20),
-        ("rift_warlord", "甲壳", 30, 20),
+        ("shield_guard", "塔盾", 20, 8, "front"),
+        ("ember_warlord", "甲壳", 30, 20, "all"),
+        ("tide_warlord", "甲壳", 30, 20, "all"),
+        ("rift_warlord", "甲壳", 30, 20, "all"),
     ];
     let mut spawned = Vec::new();
-    for (id, _, _, _) in cases {
+    for (id, _, _, _, _) in cases {
         let handle: Handle<ScenePatch> = server.load(content_asset::npc_path(id));
         spawned.push((id, app.world_mut().spawn(ScenePatchInstance(handle)).id()));
     }
@@ -1385,7 +1385,7 @@ fn shield_guard_and_bosses_spawn_with_armor_plates() {
             .iter()
             .all(|(_, entity)| app.world().get::<ArmorPlates>(*entity).is_some())
     });
-    for (id, name, hp, gold) in cases {
+    for (id, name, hp, gold, side) in cases {
         let entity = spawned
             .iter()
             .find(|(case_id, _)| *case_id == id)
@@ -1396,6 +1396,12 @@ fn shield_guard_and_bosses_spawn_with_armor_plates() {
         assert_eq!(plate.name, name, "{id} 部位名");
         assert_eq!(plate.max_hp.to_int(), hp, "{id} 部位耐久");
         assert_eq!(plate.break_gold, gold, "{id} 破板金币奖励");
+        let expected_side = match side {
+            "front" => combat_rules::combat::plates::PlateSide::Front,
+            "back" => combat_rules::combat::plates::PlateSide::Back,
+            _ => combat_rules::combat::plates::PlateSide::All,
+        };
+        assert_eq!(plate.side, expected_side, "{id} 护甲板覆盖方向");
         assert!((plate.percent() - 1.0).abs() < 1e-6, "{id} 生成时满耐久");
         // 破甲效果句柄在资产里存在（`sunder`）。
         let effect = plate.break_effect.as_ref().expect("破甲效果");

@@ -8,6 +8,11 @@
     { "ai_brain": { "profile": "defensive" } },
     { "loadout": { "weapon": "iron_sword", "armor": "leather_armor", "accessory": null } },
     {
+      "armor_plates": [
+        { "name": "塔盾", "hp": 28, "break_effect": "sunder", "break_stacks": 2, "break_gold": 12, "side": "front" }
+      ]
+    },
+    {
       "combat_stats": {
         "hardiness": 0.55,
         "crit_chance": 0.05,
