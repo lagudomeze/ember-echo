@@ -1,0 +1,13 @@
+{
+  "meta": { "id": "soul_harvest", "name": "收割灵魂", "class_id": "warlock", "branch": "soul" },
+  "scenes": [
+    { "kind": "instant" },
+    { "damage": { "type": "mental", "base": 9, "scaling": "player_dpr" } },
+    { "timing": { "windup": 0.35, "active": 0.0, "recovery": 0.45 } },
+    { "cooldown": { "seconds": 6, "from": "windup_start", "interrupt": 2, "interrupt_class": "magical" } },
+    { "cost": { "kind": "mana", "base": 12, "per_level": 1.0 } },
+    { "targeting": { "mode": "unit", "shape": { "kind": "point" }, "range": 3, "metric": "chebyshev" } },
+    { "execution": { "kind": "sequence", "nodes": [ { "kind": "damage" }, { "kind": "heal_self", "amount": 10 } ] } },
+    { "levels": { "max_level": 4, "damage_curve": [1.0, 1.15, 1.3, 1.45], "cooldown_curve": [1.0, 0.95, 0.9, 0.85] } }
+  ]
+}

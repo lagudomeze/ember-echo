@@ -86,6 +86,7 @@ pub fn run(
     plan: app_core::RunPlan,
     difficulty: app_core::Difficulty,
     class: app_core::PlayerClass,
+    branch: usize,
 ) {
     let mut app = App::new();
     app.add_plugins((
@@ -122,6 +123,7 @@ pub fn run(
     app.insert_resource(plan);
     app.insert_resource(difficulty);
     app.insert_resource(app_core::ClassChoice(class));
+    app.insert_resource(app_core::BranchChoice(branch));
     app.finish();
     app.cleanup();
 

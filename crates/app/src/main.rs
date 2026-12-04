@@ -18,6 +18,9 @@ fn main() {
     let class = parse_arg(&args, "--class")
         .and_then(|raw| app_core::PlayerClass::parse(&raw))
         .unwrap_or_default();
+    let branch = parse_arg(&args, "--branch")
+        .and_then(|raw| app_core::parse_branch(class, &raw))
+        .unwrap_or(0);
     if args.iter().any(|arg| arg == "--headless") {
         let frames = parse_frames(&args);
         let stg = args.iter().any(|arg| arg == "--stg");
@@ -26,7 +29,7 @@ fn main() {
         } else {
             app_core::RunPlan::default_acts()
         };
-        headless::run(frames, stg, map_id.id(), plan, difficulty, class);
+        headless::run(frames, stg, map_id.id(), plan, difficulty, class, branch);
     } else {
         let path = parse_screenshot_path(&args);
         let mut app = if explicit_map {
@@ -36,6 +39,7 @@ fn main() {
         };
         app.insert_resource(difficulty);
         app.insert_resource(app_core::ClassChoice(class));
+        app.insert_resource(app_core::BranchChoice(branch));
         if let Some(path) = path {
             let demo = parse_arg(&args, "--demo");
             // 截图自检用独立档案：预置一份"老兵"进度，保证截图里的 meta 数字稳定，

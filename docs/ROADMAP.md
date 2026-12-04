@@ -15,7 +15,7 @@
 |---|---|---|
 | 快照 commit | 见 `git log --oneline -1` | `git rev-parse --short HEAD` |
 | 工作区测试 | 最近一次全量测量 **453 passed / 0 failed / 2 ignored**（2026-12-04） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
-| 内容配置 | 133 个 `.scn.json`（17 NPC / 40 天赋 / 15 效果 / 18 物品 / 2 场景 / 8 伤害类型 / 5 AI / 5 变体 / 4 体素 / 3 地表 / 2 片段 等） | `data/**/*.scn.json` |
+| 内容配置 | 145 个 `.scn.json`（17 NPC / 52 天赋 / 15 效果 / 18 物品 / 2 场景 / 8 伤害类型 / 5 AI / 5 变体 / 4 体素 / 3 地表 / 2 片段 等） | `data/**/*.scn.json` |
 | 代码规模 | 22 个 crate（机制 6 + 领域 8 + 表现 6 + 组合根 2），150 个 `.rs` 约 1.75 MB | `Get-ChildItem crates/*/src -Recurse` |
 | 可玩切片 | 窗口 + headless 两种模式；headless 支持 `--stg` 半即时、`--map`、`--hard`、`--screenshot` | `cargo run -p app -- --headless --frames 900 [--stg] [--map gen:7] [--hard]` |
 | CI | fmt + clippy `-D warnings` + test | `.github/workflows/ci.yml` |
@@ -62,7 +62,7 @@
 | **M2** | **重建战斗** | **在新 crate 里按 D1-D32 重写战斗，跑通"施法→命中→打断→状态"** | ✅ 2026-12-03（新 crate 管线 + 反馈/反应/地表全部落地） | 已完成 |
 | M3 | 世界 | 环境连锁 + 地图生成 + 部位 | 🟡 环境连锁（地表/反应/hazard）+ 程序化 3 布局 ✅；部位 ⬜ | 进行中 |
 | M4 | 单局 | 5 幕 + 商店 + Boss + 存档 + meta | ✅（玩法闭环完成；首通率待真人试玩） | — |
-| M5 | 1.0 | 6 职业 + 平衡 + 本地化 + 性能 | 🟡（6/6 职业、术语对照/英文界面已完成；职业分支、18 反应、色盲模式未做） | 3-4 月 |
+| M5 | 1.0 | 6 职业 + 平衡 + 本地化 + 性能 | 🟡（6 职业 × 2 分支、术语对照/英文界面已完成；18 反应、色盲模式未做） | 3-4 月 |
 
 ---
 
@@ -430,6 +430,9 @@
 - [x] **第六个可玩职业（咒术师）+ HealSelf 执行节点**：`PlayerClass` 到 6 个（M5 职业数齐）；
       新增 `ExecutionNode::HealSelf`（吸血/自愈，目标恒为施法者），`drain_life` 一次结算
       "伤害 + 虚弱 + 自愈"；`hex_bolt`/`plague` 覆盖燃烧与毒素 DoT；有职业数据与执行树测试
+- [x] **职业分支（6 职业 × 2）**：`BranchInfo` 表 + `--branch` + `BranchChoice`；开局把所选分支的
+      签名天赋追加到 `TalentLoadout`（走 `sync_talents` 增量对账），12 条分支天赋数据；
+      技能栏扩到 18 格（新键 `O`），HUD 标题显示 `职业 / 分支`；分支解析与追加均有测试
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
@@ -563,6 +566,7 @@
 | 2026-12-04 | **第四个职业（武僧）**：徒手 + CHAIN 门槛技能；459 tests 全绿 |
 | 2026-12-05 | **第五个职业（祭司）+ Heal 执行节点**；461 tests 全绿 |
 | 2026-12-05 | **第六个职业（咒术师）+ HealSelf，M5 职业数齐**；462 tests 全绿 |
+| 2026-12-05 | **职业分支 6×2 + 技能栏 18 格（O 键）**；465 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

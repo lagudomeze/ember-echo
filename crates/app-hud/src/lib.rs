@@ -135,7 +135,7 @@ const SLOT_BORDER: Color = Color::srgba(0.62, 0.50, 0.22, 0.85);
 /// 战斗日志 HUD 显示的行数。
 const LOG_LINES: usize = 6;
 /// 技能栏格子数（1..9 / 0 / Q / E / R / T / Y / U / I）。
-const SKILL_SLOTS: usize = 17;
+const SKILL_SLOTS: usize = 18;
 
 // ---------------------------------------------------------------------------
 // 标记组件（HUD 内部）
@@ -1072,10 +1072,12 @@ fn spawn_audio_hint(root: &mut ChildSpawnerCommands<'_>) {
 /// 职业标题刷新：`WARDEN  Lv.1`（`--class` 或默认职业）。
 fn update_class_title(
     choice: Option<Res<app_core::ClassChoice>>,
+    branch: Option<Res<app_core::BranchChoice>>,
     mut texts: Query<&mut Text, With<HudClassTitle>>,
 ) {
     let class = choice.map_or(app_core::PlayerClass::Pyromancer, |choice| choice.0);
-    let value = format!("{}  Lv.1", class.label());
+    let branch = branch.map_or(app_core::BranchChoice(0), |choice| *choice);
+    let value = format!("{}  Lv.1", app_core::class_branch_label(class, branch));
     for mut text in &mut texts {
         set_text(&mut text, &value);
     }
@@ -1843,7 +1845,7 @@ fn spawn_skill_tooltip(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
-/// 技能槽 → 按键标签（1..9 / 0 / Q / E）。
+/// 技能槽 → 按键标签（1..9 / 0 / Q / E / R / T / Y / U / I / O）。
 pub fn skill_key_label(slot: usize) -> String {
     match slot {
         0..=8 => (slot + 1).to_string(),
@@ -1855,6 +1857,7 @@ pub fn skill_key_label(slot: usize) -> String {
         14 => "Y".to_string(),
         15 => "U".to_string(),
         16 => "I".to_string(),
+        17 => "O".to_string(),
         _ => "-".to_string(),
     }
 }
@@ -3954,7 +3957,8 @@ mod tests {
         assert_eq!(skill_key_label(14), "Y");
         assert_eq!(skill_key_label(15), "U");
         assert_eq!(skill_key_label(16), "I");
-        assert_eq!(skill_key_label(17), "-");
+        assert_eq!(skill_key_label(17), "O");
+        assert_eq!(skill_key_label(18), "-");
     }
 
     #[test]

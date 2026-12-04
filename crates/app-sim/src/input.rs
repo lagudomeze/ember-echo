@@ -76,7 +76,7 @@ impl Plugin for InputPlugin {
 }
 
 /// 技能键顺序 → `TalentList` 下标（…/detonate/scorch/fire_seed/conflagration/fire_wall）。
-fn skill_keys() -> [KeyCode; 17] {
+fn skill_keys() -> [KeyCode; 18] {
     [
         KeyCode::Digit1,
         KeyCode::Digit2,
@@ -95,6 +95,7 @@ fn skill_keys() -> [KeyCode; 17] {
         KeyCode::KeyY,
         KeyCode::KeyU,
         KeyCode::KeyI,
+        KeyCode::KeyO,
     ]
 }
 

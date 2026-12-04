@@ -693,7 +693,151 @@ impl PlayerClass {
     }
 }
 
-/// 玩家选择的职业（资源；默认法师，`--class` 可覆盖）。
+/// 职业分支：每个职业两条（M5 "6 职业 × 2 分支"）。
+///
+/// 分支只决定"额外送哪条签名天赋"（追加到技能书末尾），不引入新的规则系统。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BranchInfo {
+    pub class: PlayerClass,
+    /// 稳定 id（CLI `--branch <id>` / 日志用）。
+    pub id: &'static str,
+    /// HUD 标签。
+    pub label: &'static str,
+    /// 该分支送的签名天赋 id（`data/talents/{id}.talent.scn.json`）。
+    pub talent: &'static str,
+}
+
+/// 全部分支（6 职业 × 2）。
+pub const BRANCHES: [BranchInfo; 12] = [
+    BranchInfo {
+        class: PlayerClass::Pyromancer,
+        id: "ember",
+        label: "EMBER",
+        talent: "ember_burst",
+    },
+    BranchInfo {
+        class: PlayerClass::Pyromancer,
+        id: "inferno",
+        label: "INFERNO",
+        talent: "inferno_wave",
+    },
+    BranchInfo {
+        class: PlayerClass::Warden,
+        id: "iron",
+        label: "IRON",
+        talent: "iron_guard",
+    },
+    BranchInfo {
+        class: PlayerClass::Warden,
+        id: "bulwark",
+        label: "BULWARK",
+        talent: "shield_wall",
+    },
+    BranchInfo {
+        class: PlayerClass::Ranger,
+        id: "hunt",
+        label: "HUNT",
+        talent: "piercing_arrow",
+    },
+    BranchInfo {
+        class: PlayerClass::Ranger,
+        id: "trapper",
+        label: "TRAPPER",
+        talent: "snare_trap",
+    },
+    BranchInfo {
+        class: PlayerClass::Monk,
+        id: "fist",
+        label: "FIST",
+        talent: "palm_strike",
+    },
+    BranchInfo {
+        class: PlayerClass::Monk,
+        id: "flow",
+        label: "FLOW",
+        talent: "flowing_water",
+    },
+    BranchInfo {
+        class: PlayerClass::Priest,
+        id: "ash",
+        label: "ASH",
+        talent: "ash_ward",
+    },
+    BranchInfo {
+        class: PlayerClass::Priest,
+        id: "mercy",
+        label: "MERCY",
+        talent: "benediction",
+    },
+    BranchInfo {
+        class: PlayerClass::Warlock,
+        id: "hex",
+        label: "HEX",
+        talent: "soul_rot",
+    },
+    BranchInfo {
+        class: PlayerClass::Warlock,
+        id: "soul",
+        label: "SOUL",
+        talent: "soul_harvest",
+    },
+];
+
+impl PlayerClass {
+    /// 该职业的两条分支（顺序即 `--branch` 索引）。
+    pub fn branches(self) -> [BranchInfo; 2] {
+        let mut out = [BranchInfo {
+            class: self,
+            id: "",
+            label: "",
+            talent: "",
+        }; 2];
+        let mut index = 0;
+        for branch in BRANCHES {
+            if branch.class == self && index < 2 {
+                out[index] = branch;
+                index += 1;
+            }
+        }
+        out
+    }
+}
+
+/// 玩家选择的分支（资源；0/1 索引，默认分支 A）。
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct BranchChoice(pub usize);
+
+impl BranchChoice {
+    /// 取该职业下选中的分支信息（越界回退到 0）。
+    pub fn resolve(self, class: PlayerClass) -> BranchInfo {
+        let branches = class.branches();
+        branches[self.0.min(branches.len() - 1)]
+    }
+}
+
+/// 解析 `--branch`：接受分支 id / 序号（`0`/`1`）。未知返回 `None`。
+pub fn parse_branch(class: PlayerClass, raw: &str) -> Option<usize> {
+    let raw = raw.trim().to_ascii_lowercase();
+    if raw == "0" {
+        return Some(0);
+    }
+    if raw == "1" {
+        return Some(1);
+    }
+    class.branches().iter().position(|branch| branch.id == raw)
+}
+
+/// HUD 标题用：`PYROMANCER / EMBER`（分支缺失时只显示职业）。
+pub fn class_branch_label(class: PlayerClass, choice: BranchChoice) -> String {
+    let branch = choice.resolve(class);
+    if branch.label.is_empty() {
+        class.label().to_string()
+    } else {
+        format!("{} / {}", class.label(), branch.label)
+    }
+}
+
+/// 玩家选择的职业（资源；默认法师，`--class` 可覆盖）。/// 玩家选择的职业（资源；默认法师，`--class` 可覆盖）。
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ClassChoice(pub PlayerClass);
 
@@ -1298,5 +1442,35 @@ mod tests {
         assert_eq!(PlayerClass::parse("priest"), Some(PlayerClass::Priest));
         assert_eq!(PlayerClass::parse("warlock"), Some(PlayerClass::Warlock));
         assert_eq!(PlayerClass::parse("necromancer"), None);
+    }
+
+    #[test]
+    fn branches_cover_every_class_and_parse() {
+        use super::{BRANCHES, BranchChoice, PlayerClass, class_branch_label, parse_branch};
+
+        assert_eq!(BRANCHES.len(), 12, "6 职业 × 2 分支");
+        for class in PlayerClass::ALL {
+            let branches = class.branches();
+            assert_eq!(branches.len(), 2, "{} 应有两条分支", class.label());
+            assert_ne!(branches[0].id, branches[1].id, "分支 id 不能相同");
+            assert_eq!(branches[0].class, class);
+            assert_eq!(branches[1].class, class);
+            // 每个分支都要有一条签名天赋 id。
+            for branch in branches {
+                assert!(!branch.talent.is_empty(), "{} 分支缺天赋", branch.id);
+                assert!(!branch.label.is_empty());
+            }
+            // 解析：id / 序号，未知返回 None。
+            let first = branches[0].id;
+            assert_eq!(parse_branch(class, first), Some(0));
+            assert_eq!(parse_branch(class, "1"), Some(1));
+            assert_eq!(parse_branch(class, "not-a-branch"), None);
+            // HUD 标签带分支。
+            assert!(
+                class_branch_label(class, BranchChoice(1)).contains(branches[1].label),
+                "{} 的标题应包含分支标签",
+                class.label()
+            );
+        }
     }
 }
