@@ -87,6 +87,7 @@ pub fn run(
     difficulty: app_core::Difficulty,
     class: app_core::PlayerClass,
     branch: usize,
+    color_vision: app_core::ColorVision,
 ) {
     let mut app = App::new();
     app.add_plugins((
@@ -124,6 +125,8 @@ pub fn run(
     app.insert_resource(difficulty);
     app.insert_resource(app_core::ClassChoice(class));
     app.insert_resource(app_core::BranchChoice(branch));
+    app.insert_resource(app_core::ColorMode(color_vision));
+    app.insert_resource(app_core::ColorModeOverride(color_vision));
     app.finish();
     app.cleanup();
 

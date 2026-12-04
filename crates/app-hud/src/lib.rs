@@ -108,6 +108,7 @@ impl Plugin for HudPlugin {
                     update_potion_text,
                     update_gear_text,
                     update_audio_hint,
+                    update_color_hint,
                     update_class_title,
                     update_meta_shop_panel,
                     update_event_panel,
@@ -241,6 +242,10 @@ struct HudClassTitle;
 /// 音频状态（左侧，装备下一行）。
 #[derive(Component)]
 struct HudAudioText;
+
+/// 色觉模式状态（左侧，音频下一行）。
+#[derive(Component)]
+struct HudColorText;
 
 /// 幕间随机事件（默认隐藏）。
 #[derive(Component)]
@@ -439,6 +444,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_potion_counter(root);
             spawn_gear_counter(root);
             spawn_audio_hint(root);
+            spawn_color_hint(root);
             spawn_meta_shop_panel(root);
             spawn_event_panel(root);
             spawn_cast_bar(root);
@@ -1083,7 +1089,35 @@ fn update_class_title(
     }
 }
 
-/// 音频状态刷新：`SFX ON` / `SFX MUTED`（M 切换）。/// 音频状态刷新：`SFX ON` / `SFX MUTED`（M 切换）。
+/// 左侧（音频下方）：色觉模式。
+fn spawn_color_hint(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(16.0),
+        top: Val::Px(254.0),
+        ..default()
+    })
+    .with_children(|wrap| {
+        wrap.spawn((
+            label(11.0, Color::srgba(0.70, 0.70, 0.66, 0.75), ""),
+            HudColorText,
+        ));
+    });
+}
+
+/// 色觉模式刷新：`COLOR DEFAULT` / `COLOR DEUTERANOPIA`（C 切换）。
+fn update_color_hint(
+    mode: Option<Res<app_core::ColorMode>>,
+    mut texts: Query<&mut Text, With<HudColorText>>,
+) {
+    let vision = mode.map_or(app_core::ColorVision::Default, |mode| mode.0);
+    let value = format!("COLOR {}", vision.label());
+    for mut text in &mut texts {
+        set_text(&mut text, &value);
+    }
+}
+
+/// 音频状态刷新：`SFX ON` / `SFX MUTED`（M 切换）。
 fn update_audio_hint(
     audio: Option<Res<app_core::AudioSettings>>,
     mut texts: Query<&mut Text, With<HudAudioText>>,
@@ -1094,7 +1128,7 @@ fn update_audio_hint(
     }
 }
 
-/// 屏幕中央：幕间随机事件面板（默认隐藏）。/// 屏幕中央：幕间随机事件面板（默认隐藏）。
+/// 屏幕中央：幕间随机事件面板（默认隐藏）。
 fn spawn_event_panel(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn((
         Node {
@@ -3437,6 +3471,7 @@ fn spawn_damage_texts(
     mut messages: MessageReader<DamageApplied>,
     footprints: Query<&Footprint>,
     damage_types: Res<Assets<DamageTypeAsset>>,
+    vision: Option<Res<app_core::ColorMode>>,
     mut counter: Local<u32>,
 ) {
     for applied in messages.read() {
@@ -3453,19 +3488,25 @@ fn spawn_damage_texts(
             .as_ref()
             .and_then(|handle| damage_types.get(handle))
             .map(|asset| asset.id.as_str());
+        let vision = vision
+            .as_deref()
+            .map_or(app_core::ColorVision::Default, |mode| mode.0);
         let (value, size, color) = if !applied.hit {
             ("MISS".to_string(), 18.0, Color::srgb(0.78, 0.78, 0.82))
         } else if applied.crit {
             (
-                format!("CRIT {}!", applied.amount),
+                damage_number_text(vision, applied.amount.to_int(), element, true),
                 30.0,
-                damage_number_color(element, true),
+                damage_number_color_for(vision, element, true),
             )
         } else {
             (
-                format!("-{}", applied.amount),
+                format!(
+                    "-{}",
+                    damage_number_text(vision, applied.amount.to_int(), element, false)
+                ),
                 20.0,
-                damage_number_color(element, false),
+                damage_number_color_for(vision, element, false),
             )
         };
         commands.spawn((
@@ -3489,15 +3530,78 @@ fn spawn_damage_texts(
 ///
 /// 元素 id 来自伤害类型资产（`fire`/`frost`/`shock`/...；`physical` 用暖白）。
 pub fn damage_number_color(element: Option<&str>, crit: bool) -> Color {
-    let base = match element {
-        Some("fire") => Color::srgb(1.0, 0.55, 0.22),
-        Some("frost") => Color::srgb(0.55, 0.85, 1.0),
-        Some("shock") => Color::srgb(0.78, 0.72, 1.0),
-        Some("poison") => Color::srgb(0.62, 1.0, 0.45),
-        Some("acid") => Color::srgb(0.78, 1.0, 0.30),
-        Some("mental") => Color::srgb(1.0, 0.55, 0.85),
-        Some("true") => Color::srgb(0.95, 0.95, 1.0),
-        _ => Color::srgb(1.0, 0.62, 0.45),
+    damage_number_color_for(app_core::ColorVision::Default, element, crit)
+}
+
+/// 伤害类型字母（色盲辅助用）：`12 F` 里的那个字母。
+pub fn damage_type_letter(element: Option<&str>) -> &'static str {
+    match element {
+        Some("fire") => "F",
+        Some("frost") => "I",
+        Some("shock") => "S",
+        Some("poison") => "N",
+        Some("acid") => "A",
+        Some("mental") => "M",
+        Some("true") => "T",
+        _ => "P",
+    }
+}
+
+/// 伤害数字文案（纯函数）：色盲模式下追加类型字母，默认模式只显示数字。
+pub fn damage_number_text(
+    vision: app_core::ColorVision,
+    amount: i32,
+    element: Option<&str>,
+    crit: bool,
+) -> String {
+    match (crit, vision.assist()) {
+        (true, true) => format!("CRIT {amount}! {}", damage_type_letter(element)),
+        (true, false) => format!("CRIT {amount}!"),
+        (false, true) => format!("{amount} {}", damage_type_letter(element)),
+        (false, false) => format!("{amount}"),
+    }
+}
+
+/// 按色觉模式取伤害数字颜色（红绿色弱 / 蓝黄色弱各有一套可区分色板）。
+pub fn damage_number_color_for(
+    vision: app_core::ColorVision,
+    element: Option<&str>,
+    crit: bool,
+) -> Color {
+    use app_core::ColorVision;
+    let base = match vision {
+        ColorVision::Default => match element {
+            Some("fire") => Color::srgb(1.0, 0.55, 0.22),
+            Some("frost") => Color::srgb(0.55, 0.85, 1.0),
+            Some("shock") => Color::srgb(0.78, 0.72, 1.0),
+            Some("poison") => Color::srgb(0.62, 1.0, 0.45),
+            Some("acid") => Color::srgb(0.78, 1.0, 0.30),
+            Some("mental") => Color::srgb(1.0, 0.55, 0.85),
+            Some("true") => Color::srgb(0.95, 0.95, 1.0),
+            _ => Color::srgb(1.0, 0.62, 0.45),
+        },
+        // 红绿色弱：火光=亮橙（保留唯一暖色），冰/毒/酸/精神全部走蓝→青→白梯度。
+        ColorVision::Deuteranopia => match element {
+            Some("fire") => Color::srgb(1.0, 0.62, 0.15),
+            Some("frost") => Color::srgb(0.65, 0.90, 1.0),
+            Some("shock") => Color::srgb(0.85, 0.85, 1.0),
+            Some("poison") => Color::srgb(0.55, 0.80, 1.0),
+            Some("acid") => Color::srgb(0.70, 0.95, 1.0),
+            Some("mental") => Color::srgb(0.92, 0.70, 1.0),
+            Some("true") => Color::srgb(0.98, 0.98, 1.0),
+            _ => Color::srgb(1.0, 0.80, 0.45),
+        },
+        // 蓝黄色弱：绿/蓝退成青灰，用红/橙/白梯度区分。
+        ColorVision::Tritanopia => match element {
+            Some("fire") => Color::srgb(1.0, 0.40, 0.30),
+            Some("frost") => Color::srgb(0.95, 0.85, 0.95),
+            Some("shock") => Color::srgb(1.0, 0.95, 0.80),
+            Some("poison") => Color::srgb(1.0, 0.75, 0.55),
+            Some("acid") => Color::srgb(1.0, 0.85, 0.40),
+            Some("mental") => Color::srgb(1.0, 0.60, 0.75),
+            Some("true") => Color::srgb(0.98, 0.98, 0.98),
+            _ => Color::srgb(1.0, 0.70, 0.55),
+        },
     };
     if crit {
         let srgb = base.to_srgba();
@@ -4002,6 +4106,7 @@ mod tests {
             upgrades: Vec::new(),
             achievements: Vec::new(),
             sfx_muted: false,
+            color_vision: app_core::ColorVision::Default,
         };
         assert_eq!(
             meta_line(&profile),
@@ -4127,5 +4232,39 @@ mod tests {
         );
         assert_eq!(rank_text(battle_rank(0, 0, 0, 0.0, false)), "RANK C");
         assert!(battle_score(600, 8, 12, 0.9, true) >= 105.0);
+    }
+
+    #[test]
+    fn colorblind_palette_changes_and_marks_text() {
+        use app_core::ColorVision;
+
+        // 不同色觉模式下同一元素应换配色。
+        for element in ["fire", "poison", "acid", "frost"] {
+            assert_ne!(
+                damage_number_color_for(ColorVision::Default, Some(element), false),
+                damage_number_color_for(ColorVision::Deuteranopia, Some(element), false),
+                "{element} 在红绿色弱下应换色"
+            );
+            assert_ne!(
+                damage_number_color_for(ColorVision::Deuteranopia, Some(element), false),
+                damage_number_color_for(ColorVision::Tritanopia, Some(element), false),
+                "{element} 在两种色弱下应可区分"
+            );
+        }
+        // 默认模式不加字母；色盲模式追加类型字母。
+        assert_eq!(
+            damage_number_text(ColorVision::Default, 12, Some("fire"), false),
+            "12"
+        );
+        assert_eq!(
+            damage_number_text(ColorVision::Deuteranopia, 12, Some("fire"), false),
+            "12 F"
+        );
+        assert_eq!(
+            damage_number_text(ColorVision::Tritanopia, 12, Some("poison"), true),
+            "CRIT 12! N"
+        );
+        assert_eq!(damage_type_letter(Some("frost")), "I");
+        assert_eq!(damage_type_letter(None), "P");
     }
 }
