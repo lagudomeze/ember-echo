@@ -367,10 +367,10 @@ impl EventKind {
 /// 事件两个选项的文案（纯函数，ASCII）。
 pub fn event_option_line(kind: EventKind, index: usize) -> String {
     match (kind, index) {
-        (EventKind::Shrine, 0) => "1  PRAY  — gain 30s empower".to_string(),
-        (EventKind::Shrine, _) => "2  TRIBUTE — +20 GOLD".to_string(),
-        (EventKind::Treasure, 0) => "1  TAKE COINS — +25 GOLD".to_string(),
-        (EventKind::Treasure, _) => "2  TAKE RELIC — gain 30s empower".to_string(),
+        (EventKind::Shrine, 0) => "1  PRAY  - gain 30s empower".to_string(),
+        (EventKind::Shrine, _) => "2  TRIBUTE - +20 GOLD".to_string(),
+        (EventKind::Treasure, 0) => "1  TAKE COINS - +25 GOLD".to_string(),
+        (EventKind::Treasure, _) => "2  TAKE RELIC - gain 30s empower".to_string(),
     }
 }
 
@@ -853,11 +853,11 @@ mod tests {
         assert_eq!(super::event_for(9), None);
         assert_eq!(
             super::event_option_line(super::EventKind::Shrine, 0),
-            "1  PRAY  — gain 30s empower"
+            "1  PRAY  - gain 30s empower"
         );
         assert_eq!(
             super::event_option_line(super::EventKind::Treasure, 1),
-            "2  TAKE RELIC — gain 30s empower"
+            "2  TAKE RELIC - gain 30s empower"
         );
     }
 }

@@ -1376,7 +1376,7 @@ fn update_reward_panel(
     for (line, mut text, mut color) in &mut lines {
         let content = texts.get(line.0).cloned().unwrap_or_default();
         if content.is_empty() {
-            set_text(&mut text, "—");
+            set_text(&mut text, "-");
         } else {
             set_text(&mut text, &content);
         }

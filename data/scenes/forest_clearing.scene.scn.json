@@ -30,7 +30,7 @@
           ]
         },
         {
-          "log": "Wave 3: the pack circles — 3 wolves",
+          "log": "Wave 3: the pack circles - 3 wolves",
           "enemies": [
             { "npc": "wolf", "at": [16, 12] },
             { "npc": "wolf", "at": [18, 12] },
@@ -46,7 +46,7 @@
           ]
         },
         {
-          "log": "Wave 5: final guard — elites hold the line",
+          "log": "Wave 5: final guard - elites hold the line",
           "enemies": [
             { "npc": "shield_guard_elite", "at": [14, 13] },
             { "npc": "goblin_archer_elite", "at": [16, 2] },
