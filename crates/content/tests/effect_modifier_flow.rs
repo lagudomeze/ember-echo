@@ -62,6 +62,7 @@ fn rally_effect(duration: f32) -> EffectAsset {
             },
         ],
         consumed_by: None,
+        resistible: true,
     }
 }
 
@@ -304,6 +305,7 @@ fn stat_modifier_tick_changes_finals_until_expiry() {
             duration: 4.0,
             modifiers: vec![],
             consumed_by: None,
+            resistible: true,
         });
     world.write_message(ApplyEffect {
         target: unit,
@@ -351,6 +353,7 @@ fn focus_effect() -> EffectAsset {
             value: 2.0,
         }],
         consumed_by: None,
+        resistible: true,
     }
 }
 

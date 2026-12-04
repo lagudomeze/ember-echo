@@ -4,6 +4,7 @@
     { "timing": { "duration": 9999.0 } },
     { "stacking": { "rule": "stack", "max": 5 } },
     { "tick": { "kind": "none" } },
+  { "resistible": false },
     {
       "modifiers": [
         { "stat": "strength", "op": "add", "value": 1 },

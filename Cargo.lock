@@ -325,6 +325,7 @@ dependencies = [
 name = "app-sim"
 version = "0.1.0"
 dependencies = [
+ "adjust",
  "app-core",
  "app-visuals",
  "bevy",

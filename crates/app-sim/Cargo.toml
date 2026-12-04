@@ -18,6 +18,7 @@ serde_json.workspace = true
 rng = { path = "../rng" }
 spatial = { path = "../spatial" }
 value = { path = "../value" }
+adjust = { path = "../adjust" }
 voxel = { path = "../voxel" }
 
 app-core = { path = "../app-core" }

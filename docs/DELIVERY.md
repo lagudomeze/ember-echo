@@ -67,10 +67,27 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **437 passed / 0 failed / 2 ignored**（2026-12-03 复测）\n- 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动（25 秒无 panic）\n- **截图自检**：`cargo run -p app -- --screenshot target/shots/game.png` 自动截屏；已用截图核对 HUD 布局（左侧状态/金币/meta/药水/装备、右上战斗日志、底部 17 技能栏、玩家 HD 立绘），并修复统计信息与战斗日志重叠、永久 buff 显示、玩家出生点被树墙遮挡等问题
+- `test --workspace` ✅ **437 passed / 0 failed / 2 ignored**（2026-12-04 复测，连续 3 次全绿）\n- 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动（25 秒无 panic）\n- **截图自检**：`cargo run -p app -- --screenshot target/shots/game.png` 自动截屏；已用截图核对 HUD 布局（左侧状态/金币/meta/药水/装备、右上战斗日志、底部 17 技能栏、玩家 HD 立绘），并修复统计信息与战斗日志重叠、永久 buff 显示、玩家出生点被树墙遮挡等问题
 - headless 默认 / --stg / 岛图 / 岛图+--stg / `gen:0`~`gen:5`（覆盖 Cave/Arena/Rift 三种布局）✅ 共 10 次运行全部退出码 0
 
-## 5. 已知限制
+## 5. 视觉基线（截图）
+
+用 `--demo` 注入界面状态后自动截取，作为 UI 回归参照。重新生成：
+
+```bash
+cargo run -p app -- --screenshot target/shots/combat.png
+cargo run -p app -- --screenshot target/shots/reward.png --demo reward
+```
+
+| 战斗 | 清波奖励 | 波间商店 |
+|---|---|---|
+| ![combat](screenshots/combat.png) | ![reward](screenshots/reward.png) | ![shop](screenshots/shop.png) |
+
+| 幕间 meta 商店 | 结算评级 | 暂停（完整操作说明） |
+|---|---|---|
+| ![meta shop](screenshots/meta-shop.png) | ![result](screenshots/result.png) | ![pause](screenshots/pause.png) |
+
+## 6. 已知限制
 
 | 限制 | 说明 |
 |---|---|
@@ -80,7 +97,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 | 存档 / meta 进度 | 单局循环完整，无跨局存档、商店、Boss、6 职业（M4/M5 范围） |
 | 平衡 | 数值已数据化，但尚未做系统化平衡；焚城火场等组合偏强 |
 
-## 6. 代码地图（22 crates）
+## 7. 代码地图（22 crates）
 
 | 层 | crates |
 |---|---|

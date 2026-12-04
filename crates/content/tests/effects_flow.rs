@@ -54,6 +54,7 @@ fn dot_effect(id: &str, amount: i32, duration: f32, max_stacks: u8) -> EffectAss
         duration,
         modifiers: vec![],
         consumed_by: None,
+        resistible: true,
     }
 }
 

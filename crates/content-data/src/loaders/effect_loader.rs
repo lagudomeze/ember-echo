@@ -123,6 +123,8 @@ pub struct EffectAsset {
     pub modifiers: Vec<EffectModifier>,
     /// 被哪个技能消耗（talent id）；`null` = 不会被消耗。
     pub consumed_by: Option<String>,
+    /// 是否吃目标的豁免检定。减益/控制类 `true`（默认）；友方增益/难度缩放写 `false`。
+    pub resistible: bool,
 }
 
 impl Default for EffectAsset {
@@ -136,6 +138,7 @@ impl Default for EffectAsset {
             duration: 0.0,
             modifiers: Vec::new(),
             consumed_by: None,
+            resistible: true,
         }
     }
 }
@@ -188,6 +191,7 @@ struct EffectFile {
     tick: RawEffectTick,
     modifiers: Option<Vec<EffectModifier>>,
     consumed_by: Option<String>,
+    resistible: Option<bool>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -247,6 +251,7 @@ impl EffectFile {
             duration: timing.duration,
             modifiers: self.modifiers.unwrap_or_default(),
             consumed_by: self.consumed_by,
+            resistible: self.resistible.unwrap_or(true),
         })
     }
 }

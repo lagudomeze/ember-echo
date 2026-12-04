@@ -59,6 +59,7 @@ fn burning(world: &mut World, fire: Handle<DamageTypeAsset>) -> Handle<EffectAss
             duration: 4.0,
             modifiers: vec![],
             consumed_by: None,
+            resistible: true,
         })
 }
 

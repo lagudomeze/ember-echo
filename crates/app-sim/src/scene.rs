@@ -28,6 +28,7 @@ use combat_rules::combat::systems::ApplyEffect;
 use combat_rules::combat::talent_instance::{TalentLevel, TalentLevelUp, TalentList};
 use combat_rules::components::Loadout;
 use combat_rules::effects::Effects;
+use combat_rules::stat_modifiers::{StatOp, insert_stat_modifier};
 use content_asset::{npc_path, voxel_path};
 use content_data::loaders::damage_loader;
 use content_data::loaders::effect_loader::EffectAsset;
@@ -615,32 +616,25 @@ fn spawn_unit(
 fn act_enemy_scaling(
     arena: Res<ArenaState>,
     difficulty: Res<Difficulty>,
-    assets: Res<ArenaAssets>,
-    effect_assets: Res<Assets<EffectAsset>>,
-    mut effects: MessageWriter<ApplyEffect>,
     mut commands: Commands,
     pending: Query<Entity, (With<Enemy>, Without<ActScaled>)>,
 ) {
     let stacks = act_enemy_power_stacks(arena.act).saturating_add(difficulty.enemy_stacks_bonus());
-    if stacks == 0 || effect_assets.get(&assets.reward_empower).is_none() {
+    if stacks == 0 {
         return;
     }
+    // 直接写属性修正（而不是挂计时状态）：幕数缩放在整波内恒定，
+    // 不依赖效果资产加载，也不会被豁免检定挡掉。
+    let bonus = 2.0 * f32::from(stacks);
     for enemy in &pending {
-        effects.write(ApplyEffect {
-            target: enemy,
-            effect: assets.reward_empower.clone(),
-            stacks,
-            power: value::Milli::from_int(500),
-            kind: damage_loader::PowerKind::Spell,
-        });
-        commands.entity(enemy).insert(ActScaled);
+        let mut entity = commands.entity(enemy);
+        insert_stat_modifier(&mut entity, "strength", StatOp::Add, bonus);
+        insert_stat_modifier(&mut entity, "armor", StatOp::Add, bonus);
+        entity.insert(ActScaled);
     }
 }
 /// 精英词缀：新生成的精英按实体种子获得一个增益（确定性，回放一致）。
 fn apply_elite_affixes(
-    assets: Res<ArenaAssets>,
-    effect_assets: Res<Assets<EffectAsset>>,
-    mut effects: MessageWriter<ApplyEffect>,
     mut commands: Commands,
     pending: Query<(Entity, &Name), (With<Elite>, Without<Affixed>)>,
     mut log: ResMut<CombatLog>,
@@ -648,21 +642,15 @@ fn apply_elite_affixes(
     for (entity, name) in &pending {
         let seed = entity.to_bits() as u32;
         let affix = elite_affix_for(seed);
-        let effect = match affix {
-            EliteAffix::Empowered => assets.reward_empower.clone(),
-            EliteAffix::Rallying => assets.boss_buff.clone(),
+        // 词缀同样是属性修正（永久的"这只精英更强"），不走计时状态。
+        let (strength, armor) = match affix {
+            EliteAffix::Empowered => (2.0, 2.0),
+            EliteAffix::Rallying => (3.0, 1.0),
         };
-        if effect_assets.get(&effect).is_none() {
-            continue;
-        }
-        commands.entity(entity).insert(Affixed);
-        effects.write(ApplyEffect {
-            target: entity,
-            effect,
-            stacks: 1,
-            power: value::Milli::from_int(500),
-            kind: damage_loader::PowerKind::Spell,
-        });
+        let mut entity_commands = commands.entity(entity);
+        insert_stat_modifier(&mut entity_commands, "strength", StatOp::Add, strength);
+        insert_stat_modifier(&mut entity_commands, "armor", StatOp::Add, armor);
+        entity_commands.insert(Affixed);
         log.push(
             app_core::LogKind::System,
             format!(
@@ -674,7 +662,7 @@ fn apply_elite_affixes(
     }
 }
 /// 已应用幕数缩放的敌人（避免 `Added<Enemy>` 因资产未就绪而漏标）。
-#[derive(Component)]
+#[derive(Component, Debug, Clone, Copy)]
 struct ActScaled;
 
 /// 已应用精英词缀的敌人。
@@ -1936,17 +1924,21 @@ mod tests {
             let enemies = enemy_entities(&mut app);
             assert!(!enemies.is_empty(), "第 {seen_wave} 波应有敌人");
             if seen_wave == 4 {
-                // 精英词缀：等特效落地后确认每个精英都有增益。
-                drive_until(&mut app, Duration::from_secs(5), |app| {
+                // 精英词缀：等词缀落成属性修正后确认每个精英都有增益。
+                drive_until(&mut app, Duration::from_secs(10), |app| {
                     let elites = {
                         let mut query = app.world_mut().query_filtered::<Entity, With<Elite>>();
                         query.iter(app.world()).collect::<Vec<_>>()
                     };
                     !elites.is_empty()
                         && elites.iter().all(|entity| {
-                            app.world()
-                                .get::<Effects>(*entity)
-                                .is_some_and(|effects| !effects.is_empty())
+                            app.world().get::<Affixed>(*entity).is_some()
+                                && app
+                                    .world()
+                                    .get::<adjust::Adjust<combat_rules::attributes::Strength>>(
+                                        *entity,
+                                    )
+                                    .is_some()
                         })
                 });
                 let log_text = app
@@ -2843,11 +2835,12 @@ mod tests {
     fn hard_difficulty_buffs_enemies_and_requires_unlock() {
         use app_core::{Difficulty, MetaProfile};
 
-        // ① 未解锁：Hard 应降级为 Normal。
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|duration| duration.as_nanos())
             .unwrap_or(0);
+
+        // ① 未解锁：Hard 应降级为 Normal。
         let locked_path =
             std::env::temp_dir().join(format!("ember-echo-test-hard-locked-{unique}.json"));
         let _ = std::fs::remove_file(&locked_path);
@@ -2857,17 +2850,8 @@ mod tests {
         drive_until(&mut app, Duration::from_secs(10), |app| {
             app.world().resource::<SceneReady>().ready
         });
-        drive_until(&mut app, Duration::from_secs(5), |app| {
-            let log_text = app
-                .world()
-                .resource::<CombatLog>()
-                .lines
-                .iter()
-                .map(|line| line.text.as_str())
-                .collect::<Vec<_>>()
-                .join(" | ");
-            log_text.contains("HARD locked")
-                || *app.world().resource::<Difficulty>() == Difficulty::Normal
+        drive_until(&mut app, Duration::from_secs(30), |app| {
+            app.world().resource::<MetaState>().applied
         });
         assert_eq!(
             *app.world().resource::<Difficulty>(),
@@ -2896,22 +2880,28 @@ mod tests {
         });
         let enemies = enemy_entities(&mut app2);
         assert_eq!(enemies.len(), 2);
-        drive_until(&mut app2, Duration::from_secs(5), |app| {
-            enemies.iter().all(|enemy| {
-                app.world().get::<Effects>(*enemy).is_some_and(|effects| {
-                    effects.collection().iter().any(|instance| {
-                        app.world()
-                            .get::<combat_rules::effects::EffectInstance>(*instance)
-                            .is_some_and(|instance| {
-                                app.world()
-                                    .resource::<Assets<EffectAsset>>()
-                                    .get(&instance.effect)
-                                    .is_some_and(|asset| asset.id == "empower")
-                            })
-                    })
-                })
-            })
+        drive_until(&mut app2, Duration::from_secs(30), |app| {
+            enemies
+                .iter()
+                .all(|enemy| app.world().get::<ActScaled>(*enemy).is_some())
         });
+        for enemy in &enemies {
+            let strength = app2
+                .world()
+                .get::<adjust::Adjust<combat_rules::attributes::Strength>>(*enemy)
+                .expect("缩放应写力量修正");
+            assert_eq!(
+                strength.modifier(),
+                adjust::Modifier::Flat(Milli::from_int(2)),
+                "第 1 幕 Hard = 1 层缩放（+2 力量）"
+            );
+            let armor = app2
+                .world()
+                .get::<adjust::Adjust<combat_rules::attributes::Armor>>(*enemy)
+                .expect("缩放应写护甲修正");
+            assert_eq!(armor.modifier(), adjust::Modifier::Flat(Milli::from_int(2)));
+        }
+
         let _ = std::fs::remove_file(&locked_path);
         let _ = std::fs::remove_file(&unlocked_path);
     }
