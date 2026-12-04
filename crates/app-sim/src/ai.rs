@@ -13,6 +13,7 @@
 use core::time::Duration;
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use combat::Health;
 use combat_rules::action::ActionOf;
@@ -32,7 +33,7 @@ use talent::TalentParts;
 use value::Milli;
 use voxel::query::VoxelWorld;
 
-use crate::gameplay::{AppSet, ArenaBounds, Dead, MoveRequest, direction_toward};
+use crate::gameplay::{AppSet, ArenaBounds, Dead, MoveRequest, SummonRequest, direction_toward};
 use app_core::Player;
 
 /// AI 决策间隔（秒）。任务约定 0.5s。
@@ -53,6 +54,8 @@ pub struct AiTimers {
     pub detour: HashMap<Entity, (TilePos, u32)>,
     /// 每个单位已经对哪个反应窗口掷过骰（`source_cast` + 到期时刻，避免同一窗口逐帧重复判定）。
     pub react_attempted: HashMap<Entity, (Entity, Duration)>,
+    /// 每个召唤者的下次可召唤时刻（绝对仿真时刻）。
+    pub next_summon: HashMap<Entity, f32>,
 }
 
 pub struct AiPlugin;
@@ -220,6 +223,14 @@ pub fn pick_ally_target(
         .map(|(entity, pos, _)| (entity, pos))
 }
 
+/// AI 写意图的三类消息（打包成一个参数：Bevy 单系统参数上限 16）。
+#[derive(SystemParam)]
+struct AiIntents<'w> {
+    moves: MessageWriter<'w, MoveRequest>,
+    casts: MessageWriter<'w, CastRequest>,
+    summons: MessageWriter<'w, SummonRequest>,
+}
+
 /// 存活玩家的位置与生命（AI 的追击/施法目标）。
 type PlayerFootprints<'w, 's> =
     Query<'w, 's, (Entity, &'static Footprint, PoolView<Health>), (With<Player>, Without<Dead>)>;
@@ -244,8 +255,7 @@ fn ai_decide_system(
     world: Res<VoxelWorld>,
     bounds: Option<Res<ArenaBounds>>,
     footprints: Query<&Footprint>,
-    mut moves: MessageWriter<MoveRequest>,
-    mut casts: MessageWriter<CastRequest>,
+    mut intents: AiIntents,
 ) {
     let now = time.elapsed_secs();
     let Ok((player_entity, player_footprint, player_health)) = players.single() else {
@@ -327,7 +337,7 @@ fn ai_decide_system(
         if profile.flee_hp_pct > 0.0 && hp_pct <= profile.flee_hp_pct {
             let away = direction_toward(player_pos, pos);
             if away != TilePos::new(0, 0) {
-                issue_move(&mut timers, &mut moves, entity, pos, away);
+                issue_move(&mut timers, &mut intents.moves, entity, pos, away);
             }
             continue;
         }
@@ -386,13 +396,31 @@ fn ai_decide_system(
             }
         }
         if let Some((_, instance, target, target_pos)) = best_skill {
-            casts.write(CastRequest {
+            intents.casts.write(CastRequest {
                 actor: entity,
                 talent: instance,
                 target: Some(target),
                 target_pos: Some(target_pos),
             });
             continue;
+        }
+
+        // 2.5) 召唤：档案配了召唤且冷却好了 → 发召唤请求（本拍不移动）。
+        if let Some(summon) = profile.summons.first() {
+            let ready_at = timers.next_summon.get(&entity).copied().unwrap_or(0.0);
+            if now >= ready_at {
+                timers
+                    .next_summon
+                    .insert(entity, now + summon.cooldown.max(1.0));
+                intents.summons.write(SummonRequest {
+                    caster: entity,
+                    npc_id: summon.npc_id.clone(),
+                    npc: summon.npc.clone(),
+                    count: summon.count,
+                    radius: summon.radius,
+                });
+                continue;
+            }
         }
 
         // 3) 走位：追击 / 拉开距离 / 原地待机。
@@ -440,7 +468,7 @@ fn ai_decide_system(
             dir = detour_dir;
         }
         if dir != TilePos::new(0, 0) {
-            issue_move(&mut timers, &mut moves, entity, pos, dir);
+            issue_move(&mut timers, &mut intents.moves, entity, pos, dir);
         }
     }
 }
@@ -580,6 +608,7 @@ mod tests {
                 reaction_chance: 1.0,
                 skills: vec![],
                 reaction_talents: vec![block_handle],
+                summons: Vec::new(),
             });
         world.entity_mut(reactor).insert(AiBrain { profile });
 

@@ -189,8 +189,8 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
     assert_eq!(
         ai_ids.len(),
-        6,
-        "ai 数量（melee/ranged/defensive/caster/support/healer）"
+        7,
+        "ai 数量（melee/ranged/defensive/caster/support/healer/warlord）"
     );
     assert!(object_ids.len() >= 18, "objects 数量");
 
@@ -1455,4 +1455,53 @@ fn goblin_shaman_heals_allies_with_healer_profile() {
     });
     let brain = app.world().get::<AiBrain>(shaman).expect("AiBrain");
     assert_eq!(brain.profile.id(), profile.id(), "萨满应使用 healer 档案");
+}
+
+#[test]
+fn warlord_profile_summons_wolves_and_bosses_use_it() {
+    use content_data::loaders::ai_loader::AiProfileAsset;
+
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let profile: Handle<AiProfileAsset> = server.load(ai_path("warlord"));
+    let boss_npc: Handle<ScenePatch> = server.load(content_asset::npc_path("ember_warlord"));
+    drive(&mut app, "warlord AI 档位", |app| {
+        let profiles = app.world().resource::<Assets<AiProfileAsset>>();
+        let patches = app.world().resource::<Assets<ScenePatch>>();
+        profiles.get(&profile).is_some()
+            && patches
+                .get(&boss_npc)
+                .is_some_and(|patch| patch.resolved.is_some())
+    });
+    let warlord = app
+        .world()
+        .resource::<Assets<AiProfileAsset>>()
+        .get(&profile)
+        .expect("warlord 档案")
+        .clone();
+    assert_eq!(warlord.summons.len(), 1, "军阀应有一条召唤配置");
+    let summon = &warlord.summons[0];
+    assert_eq!(summon.npc_id, "wolf");
+    assert_eq!(summon.count, 2);
+    assert!((summon.cooldown - 14.0).abs() < f32::EPSILON);
+    assert!((summon.radius as i32 - 2).abs() == 0);
+    // 召唤目标 patch 已加载。
+    let patches = app.world().resource::<Assets<ScenePatch>>();
+    assert!(patches.get(&summon.npc).is_some(), "召唤 NPC patch 应加载");
+    // 三位 Boss 的 ai_brain 都指向 warlord。
+    let bosses = ["ember_warlord", "tide_warlord", "rift_warlord"];
+    let mut spawned = Vec::new();
+    for id in bosses {
+        let handle: Handle<ScenePatch> = server.load(content_asset::npc_path(id));
+        spawned.push(app.world_mut().spawn(ScenePatchInstance(handle)).id());
+    }
+    drive(&mut app, "Boss AI 组件应用", |app| {
+        spawned
+            .iter()
+            .all(|entity| app.world().get::<AiBrain>(*entity).is_some())
+    });
+    for entity in spawned {
+        let brain = app.world().get::<AiBrain>(entity).expect("AiBrain");
+        assert_eq!(brain.profile.id(), profile.id(), "Boss 应使用 warlord 档位");
+    }
 }

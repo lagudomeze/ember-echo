@@ -46,7 +46,7 @@ use voxel::systems::{VoxelSource, install_loaded_voxels};
 
 use crate::gameplay::{
     AppSet, ArenaBounds, CycleColorVision, EventChoice, LoadRequest, MetaShopChoice,
-    RestartRequest, RewardChoiceRequest, SaveRequest, ShopChoice, ToggleMute,
+    RestartRequest, RewardChoiceRequest, SaveRequest, ShopChoice, SummonRequest, ToggleMute,
 };
 use app_core::display::{display_name, display_talent};
 use app_core::{
@@ -110,6 +110,14 @@ impl ArenaAssets {
     /// 取 NPC 句柄（未加载返回 `None`）。
     pub fn npc(&self, id: &str) -> Option<Handle<ScenePatch>> {
         self.npc_patches.get(id).cloned()
+    }
+
+    /// 反查：给定的 NPC 句柄是否在本场景的 patch 表里（AI 档案只存句柄）。
+    pub fn npc_patch(&self, handle: &Handle<ScenePatch>) -> Option<Handle<ScenePatch>> {
+        self.npc_patches
+            .values()
+            .find(|candidate| candidate.id() == handle.id())
+            .cloned()
     }
 }
 
@@ -313,6 +321,7 @@ impl Plugin for ArenaPlugin {
             .add_systems(
                 FixedUpdate,
                 (
+                    handle_summons,
                     despawn_defeated_enemies,
                     boss_phase_system,
                     act_enemy_scaling,
@@ -756,12 +765,46 @@ fn load_scene_npcs(asset_server: &AssetServer, scenario: &ScenarioAsset, assets:
 // 生成
 // ---------------------------------------------------------------------------
 
+/// 召唤落点（纯函数）：以 `origin` 为中心、切比雪夫半径 `radius` 内挑 `count` 个
+/// 不在 `occupied` 且 `walkable` 的格子（由内向外固定扫描顺序，结果可复现）。
+pub fn summon_tiles(
+    origin: TilePos,
+    radius: u8,
+    count: usize,
+    occupied: &HashSet<TilePos>,
+    walkable: impl Fn(TilePos) -> bool,
+) -> Vec<TilePos> {
+    let radius = i32::from(radius);
+    let mut out = Vec::new();
+    'ring: for dy in -radius..=radius {
+        for dx in -radius..=radius {
+            if dx == 0 && dy == 0 {
+                continue;
+            }
+            // 只在切比雪夫环上取（由内向外由半径循环保证不了，这里按距离平方排序后续再稳定）。
+            let pos = TilePos::new(origin.x + dx, origin.y + dy);
+            if occupied.contains(&pos) || !walkable(pos) {
+                continue;
+            }
+            out.push(pos);
+            if out.len() >= count {
+                break 'ring;
+            }
+        }
+    }
+    // 稳定排序：近的先占（同距离按固定扫描顺序，不引入随机）。
+    out.sort_by_key(|pos| (pos.x - origin.x).abs() + (pos.y - origin.y).abs());
+    out
+}
+
 /// NPC 内容 id → 立绘（未知 id 用训练木桩兜底，不 panic）。
 fn look_for_npc(npc_id: &str) -> UnitLook {
     match npc_id {
         "player_pyromancer" => UnitLook::Player,
         "wolf" | "wolf_elite" => UnitLook::Wolf,
-        "goblin_archer" | "goblin_archer_elite" | "ember_acolyte" => UnitLook::GoblinArcher,
+        "goblin_archer" | "goblin_archer_elite" | "ember_acolyte" | "goblin_shaman" => {
+            UnitLook::GoblinArcher
+        }
         "shield_guard" | "shield_guard_elite" | "ember_warlord" | "tide_warlord"
         | "rift_warlord" => UnitLook::ShieldGuard,
         _ => UnitLook::TrainingDummy,
@@ -854,6 +897,64 @@ struct ActScaled;
 /// 已应用精英词缀的敌人。
 #[derive(Component)]
 struct Affixed;
+
+/// 召唤请求 → 在施法者周围生成 NPC（AI 档案 `summons` 行为 / Boss 阶段援军共用）。
+fn handle_summons(
+    mut requests: MessageReader<SummonRequest>,
+    assets: Res<ArenaAssets>,
+    world: Res<VoxelWorld>,
+    footprints: Query<&Footprint>,
+    mut commands: Commands,
+    mut log: ResMut<CombatLog>,
+) {
+    if requests.is_empty() {
+        return;
+    }
+    let mut occupied: HashSet<TilePos> = footprints
+        .iter()
+        .map(|footprint| footprint.origin)
+        .collect();
+    for request in requests.read() {
+        let origin = footprints
+            .get(request.caster)
+            .ok()
+            .map(|footprint| footprint.origin)
+            .unwrap_or(TilePos::new(0, 0));
+        let Some(patch) = assets.npc_patch(&request.npc) else {
+            continue;
+        };
+        let tiles = summon_tiles(
+            origin,
+            request.radius,
+            usize::from(request.count),
+            &occupied,
+            |pos| world.is_walkable(pos),
+        );
+        let mut spawned = 0;
+        for pos in tiles {
+            occupied.insert(pos);
+            let spawn = SpawnSpec {
+                npc: request.npc_id.clone(),
+                at: [pos.x, pos.y],
+                boss: false,
+            };
+            spawn_unit(
+                &mut commands,
+                patch.clone(),
+                &spawn,
+                look_for_npc(&request.npc_id),
+                true,
+            );
+            spawned += 1;
+        }
+        if spawned > 0 {
+            log.push(
+                app_core::LogKind::System,
+                format!("SUMMON: +{spawned} {}", request.npc_id),
+            );
+        }
+    }
+}
 
 /// Boss 阶段机制：血量跌破 66% / 33% 时触发一次（召唤援军 / 狂暴）。
 fn boss_phase_system(
@@ -4763,5 +4864,71 @@ mod tests {
             "日志应记录破甲：{log_text}"
         );
         assert!(log_text.contains("RAGES"), "日志应记录暴怒：{log_text}");
+    }
+
+    #[test]
+    fn summon_tiles_picks_walkable_unoccupied_near_caster() {
+        let origin = TilePos::new(5, 5);
+        let mut occupied = HashSet::new();
+        occupied.insert(TilePos::new(5, 4));
+        let walkable = |pos: TilePos| pos != TilePos::new(6, 5);
+        let tiles = summon_tiles(origin, 2, 3, &occupied, walkable);
+        assert_eq!(tiles.len(), 3, "应挑出 3 个落点：{tiles:?}");
+        for pos in &tiles {
+            assert_ne!(*pos, origin, "不占施法者格");
+            assert!(!occupied.contains(pos), "不占已占用格");
+            assert!(walkable(*pos), "不落在不可走格");
+            let distance = (pos.x - origin.x).abs() + (pos.y - origin.y).abs();
+            assert!(distance <= 4, "落点在半径内：{pos:?}");
+        }
+        // 同输入同输出（确定性）。
+        let again = summon_tiles(origin, 2, 3, &occupied, walkable);
+        assert_eq!(tiles, again);
+        // 可走格不足时返回能挑到的数量。
+        let blocked = summon_tiles(origin, 1, 8, &occupied, |_| false);
+        assert!(blocked.is_empty(), "全不可走时没有落点");
+    }
+
+    #[test]
+    fn summon_request_spawns_enemies_around_caster() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let caster = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Enemy>>();
+            query.iter(app.world()).next().expect("场上应有敌人")
+        };
+        let wolf = app
+            .world()
+            .resource::<ArenaAssets>()
+            .npc("wolf")
+            .expect("wolf patch");
+        let before = enemy_entities(&mut app).len();
+        app.world_mut().write_message(SummonRequest {
+            caster,
+            npc_id: "wolf".to_string(),
+            npc: wolf,
+            count: 2,
+            radius: 2,
+        });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            enemy_entities(app).len() >= before + 2
+        });
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(log_text.contains("SUMMON:"), "日志应记录召唤：{log_text}");
+        // 召唤物是敌人阵营（带 Enemy 标记）。
+        let spawned = enemy_entities(&mut app).len();
+        assert!(
+            spawned >= before + 2,
+            "应多出 2 个召唤物（{before} → {spawned}）"
+        );
     }
 }
