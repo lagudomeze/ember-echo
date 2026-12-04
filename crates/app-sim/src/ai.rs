@@ -25,7 +25,7 @@ use combat_rules::combat::talent_instance::{
 use combat_rules::components::ActionGauge;
 use combat_rules::components::AiBrain;
 use combat_rules::effects::Frozen;
-use content_data::loaders::ai_loader::{AiProfileAsset, AiTarget};
+use content_data::loaders::ai_loader::{AiProfileAsset, AiRole, AiTarget};
 use resource::PoolView;
 use rng::{Chance, Random};
 use spatial::{Footprint, TilePos, chebyshev};
@@ -202,6 +202,31 @@ type EnemyAiSource<'w, 's> = Query<
     Without<Player>,
 >;
 
+/// 前排保护后排：找"离玩家最近且被威胁（距离玩家 ≤ `threat_range`）"的后排友方，
+/// 且自己比它更远离玩家（需要上前挡线）时返回它。
+///
+/// 纯函数便于测试：候选 `(实体, 位置, 是否后排)`。
+pub fn pick_protect_target(
+    candidates: impl Iterator<Item = (Entity, TilePos, bool)>,
+    self_pos: TilePos,
+    player_pos: TilePos,
+    threat_range: u32,
+) -> Option<(Entity, TilePos)> {
+    let self_distance = chebyshev(self_pos, player_pos);
+    candidates
+        .filter(|(_, pos, back)| {
+            *back
+                && chebyshev(*pos, player_pos) <= threat_range
+                && chebyshev(*pos, player_pos) < self_distance
+        })
+        .min_by(|a, b| {
+            chebyshev(a.1, player_pos)
+                .cmp(&chebyshev(b.1, player_pos))
+                .then_with(|| a.0.to_bits().cmp(&b.0.to_bits()))
+        })
+        .map(|(entity, pos, _)| (entity, pos))
+}
+
 /// 选一个可治疗/增益的友方（含自己）：同阵营存活单位里 HP 比例最低且低于 `threshold`、
 /// 在技能射程内的那个。
 ///
@@ -272,10 +297,10 @@ fn ai_decide_system(
         .map(|footprint| footprint.origin)
         .collect();
 
-    // 友方候选（治疗/增益目标）：所有存活的敌人单位（同阵营），按 HP 比例排序用。
-    let allies: Vec<(Entity, TilePos, f32)> = enemies
+    // 友方候选（治疗/增益目标 + 前排保护对象）：所有存活的敌人单位（同阵营）。
+    let allies: Vec<(Entity, TilePos, f32, AiRole)> = enemies
         .iter()
-        .filter_map(|(entity, _, _, health, footprint)| {
+        .filter_map(|(entity, brain, _, health, footprint)| {
             if health.is_empty() {
                 return None;
             }
@@ -284,7 +309,10 @@ fn ai_decide_system(
             } else {
                 0.0
             };
-            Some((entity, footprint.origin, ratio))
+            let role = profiles
+                .get(&brain.profile)
+                .map_or(AiRole::Any, |profile| profile.role);
+            Some((entity, footprint.origin, ratio, role))
         })
         .collect();
 
@@ -368,9 +396,14 @@ fn ai_decide_system(
                 }
                 AiTarget::Ally => {
                     // 治疗阈值 85%：满血友方不值得花技能。
-                    let Some((ally, pos)) =
-                        pick_ally_target(allies.iter().copied(), pos, range, 0.85)
-                    else {
+                    let Some((ally, pos)) = pick_ally_target(
+                        allies
+                            .iter()
+                            .map(|(entity, pos, ratio, _)| (*entity, *pos, *ratio)),
+                        pos,
+                        range,
+                        0.85,
+                    ) else {
                         continue;
                     };
                     (ally, pos)
@@ -423,8 +456,44 @@ fn ai_decide_system(
             }
         }
 
+        // 2.8) 前排保护：后排友方被玩家逼近时，前排主动插到"后排 ↔ 玩家"之间。
+        let protected = if profile.role == AiRole::Front {
+            pick_protect_target(
+                allies
+                    .iter()
+                    .map(|(entity, pos, _, role)| (*entity, *pos, *role == AiRole::Back)),
+                pos,
+                player_pos,
+                4,
+            )
+        } else {
+            None
+        };
+
         // 3) 走位：追击 / 拉开距离 / 原地待机。
         let preferred = profile.preferred_range.max(0) as u32;
+        if let Some((_, ally_pos)) = protected {
+            // 站到后排友方靠玩家的一侧：目标格 = 友方位置方向往玩家挪一格。
+            let dir = direction_toward(ally_pos, player_pos);
+            let stand = TilePos::new(ally_pos.x + dir.x, ally_pos.y + dir.y);
+            let goal = if stand == player_pos { ally_pos } else { stand };
+            let dir = bounds
+                .as_deref()
+                .and_then(|bounds| {
+                    let mut walls = occupied.clone();
+                    walls.remove(&pos);
+                    walls.remove(&goal);
+                    walls.remove(&player_pos);
+                    next_path_step(pos, goal, *bounds, &world, &walls)
+                        .map(|next| direction_toward(pos, next))
+                })
+                .filter(|dir| *dir != TilePos::new(0, 0))
+                .unwrap_or_else(|| direction_toward(pos, goal));
+            if dir != TilePos::new(0, 0) {
+                issue_move(&mut timers, &mut intents.moves, entity, pos, dir);
+            }
+            continue;
+        }
         let desired = if distance > preferred {
             // BFS 路径；没有边界资源（极早期帧）或找不到路时退回贪心。
             bounds
@@ -606,6 +675,7 @@ mod tests {
                 preferred_range: 1,
                 flee_hp_pct: 0.0,
                 reaction_chance: 1.0,
+                role: AiRole::Any,
                 skills: vec![],
                 reaction_talents: vec![block_handle],
                 summons: Vec::new(),
@@ -670,6 +740,44 @@ mod tests {
             origin,
             5,
             0.85,
+        );
+        assert_eq!(picked, None);
+    }
+
+    #[test]
+    fn pick_protect_target_interposes_for_threatened_backline() {
+        let world = &mut combat_rules::combat::build_world();
+        let tank = world.spawn_empty().id();
+        let healer = world.spawn_empty().id();
+        let far_healer = world.spawn_empty().id();
+        let player = TilePos::new(0, 0);
+        let self_pos = TilePos::new(6, 6);
+        // 治疗在后排被逼近（距玩家 2），另一名后排离得远（距玩家 8）不救。
+        let candidates = vec![
+            (healer, TilePos::new(2, 0), true),
+            (far_healer, TilePos::new(0, 8), true),
+            (tank, TilePos::new(3, 3), false),
+        ];
+        let picked = pick_protect_target(candidates.into_iter(), self_pos, player, 4);
+        assert_eq!(
+            picked,
+            Some((healer, TilePos::new(2, 0))),
+            "应保护被威胁的后排"
+        );
+        // 自己已经比后排更靠近玩家：不需要挡线。
+        let picked = pick_protect_target(
+            vec![(healer, TilePos::new(2, 0), true)].into_iter(),
+            TilePos::new(1, 0),
+            player,
+            4,
+        );
+        assert_eq!(picked, None, "已在更前面时不抢位");
+        // 没有后排：不触发。
+        let picked = pick_protect_target(
+            vec![(tank, TilePos::new(2, 0), false)].into_iter(),
+            self_pos,
+            player,
+            4,
         );
         assert_eq!(picked, None);
     }

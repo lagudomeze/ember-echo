@@ -42,6 +42,19 @@ pub struct AiSkill {
     pub target: AiTarget,
 }
 
+/// 站位角色（成组协同）：前排会主动挡在"后排友方 ↔ 玩家"之间。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AiRole {
+    /// 无所谓（默认）。
+    #[default]
+    Any,
+    /// 前排：挡住威胁后排的路线。
+    Front,
+    /// 后排：保持距离，由前排保护。
+    Back,
+}
+
 /// 召唤行为：每隔 `cooldown` 秒在施法者周围召唤 `count` 个 `npc`。
 #[derive(Debug, Clone)]
 pub struct AiSummon {
@@ -73,6 +86,8 @@ pub struct AiProfileAsset {
     pub flee_hp_pct: f32,
     /// 使用反应技的概率（0.0..=1.0）。
     pub reaction_chance: f32,
+    /// 站位角色（成组协同：前排挡线 / 后排保持距离）。
+    pub role: AiRole,
     /// 技能优先级列表。
     pub skills: Vec<AiSkill>,
     /// 可用的反应技句柄列表。
@@ -90,6 +105,7 @@ impl Default for AiProfileAsset {
             preferred_range: 1,
             flee_hp_pct: 0.0,
             reaction_chance: 0.0,
+            role: AiRole::Any,
             skills: Vec::new(),
             reaction_talents: Vec::new(),
             summons: Vec::new(),
@@ -153,6 +169,8 @@ struct BehaviorGroup {
     preferred_range: i32,
     flee_hp_pct: f32,
     reaction_chance: f32,
+    #[serde(default)]
+    role: AiRole,
 }
 
 impl Default for BehaviorGroup {
@@ -162,6 +180,7 @@ impl Default for BehaviorGroup {
             preferred_range: default_preferred_range(),
             flee_hp_pct: 0.0,
             reaction_chance: 0.0,
+            role: AiRole::Any,
         }
     }
 }
@@ -252,6 +271,7 @@ impl AssetLoader for AiLoader {
             preferred_range: behavior.preferred_range,
             flee_hp_pct: behavior.flee_hp_pct,
             reaction_chance: behavior.reaction_chance,
+            role: behavior.role,
             skills,
             reaction_talents,
             summons,
@@ -338,5 +358,25 @@ mod tests {
         assert!((summons[0].cooldown - 14.0).abs() < f32::EPSILON);
         assert_eq!(summons[0].count, 2);
         assert_eq!(summons[0].radius, 2);
+    }
+
+    #[test]
+    fn behavior_role_parses_front_and_back() {
+        let file: AiFile = serde_json::from_str(
+            r#"{
+                "behavior": { "role": "front", "preferred_range": 1, "aggression": 0.8 },
+                "summons": []
+            }"#,
+        )
+        .expect("JSON 应可解析");
+        let behavior = file.behavior.expect("behavior");
+        assert_eq!(behavior.role, AiRole::Front);
+        let file: AiFile =
+            serde_json::from_str(r#"{ "behavior": { "role": "back" } }"#).expect("JSON 应可解析");
+        assert_eq!(file.behavior.expect("behavior").role, AiRole::Back);
+        // 缺省 = Any。
+        let file: AiFile = serde_json::from_str("{}").expect("空对象");
+        assert_eq!(BehaviorGroup::default().role, AiRole::Any);
+        assert!(file.behavior.is_none());
     }
 }

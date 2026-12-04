@@ -1505,3 +1505,49 @@ fn warlord_profile_summons_wolves_and_bosses_use_it() {
         assert_eq!(brain.profile.id(), profile.id(), "Boss 应使用 warlord 档位");
     }
 }
+
+#[test]
+fn ai_profiles_declare_front_and_back_roles() {
+    use content_data::loaders::ai_loader::{AiProfileAsset, AiRole};
+
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let ids = ids_in("ai", ".ai.scn.json");
+    let handles: Vec<Handle<AiProfileAsset>> =
+        ids.iter().map(|id| server.load(ai_path(id))).collect();
+    drive(&mut app, "AI 档位 role 字段", |app| {
+        loaded(app, &handles)
+    });
+    let assets = app.world().resource::<Assets<AiProfileAsset>>();
+    let mut front = Vec::new();
+    let mut back = Vec::new();
+    for handle in &handles {
+        let profile = assets.get(handle).expect("AI 档案");
+        match profile.role {
+            AiRole::Front => front.push(profile.id.clone()),
+            AiRole::Back => back.push(profile.id.clone()),
+            AiRole::Any => panic!("{} 未声明 role（成组协同需要前/后排）", profile.id),
+        }
+    }
+    // 前排：近战/防御/军阀；后排：远程/施法/辅助/治疗。
+    assert!(
+        front.contains(&"melee".to_string()),
+        "近战应为前排：{front:?}"
+    );
+    assert!(
+        front.contains(&"defensive".to_string()),
+        "防御守点应为前排：{front:?}"
+    );
+    assert!(
+        back.contains(&"healer".to_string()),
+        "治疗应为后排：{back:?}"
+    );
+    assert!(
+        back.contains(&"caster".to_string()),
+        "施法应为后排：{back:?}"
+    );
+    assert!(
+        !front.is_empty() && !back.is_empty(),
+        "应同时有前/后排（front={front:?} back={back:?}）"
+    );
+}

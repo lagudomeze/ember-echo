@@ -1,7 +1,7 @@
 {
   "meta": { "id": "healer", "name": "治疗后排" },
   "scenes": [
-    { "behavior": { "aggression": 0.35, "preferred_range": 6, "flee_hp_pct": 0.3, "reaction_chance": 0.2 } },
+    { "behavior": { "aggression": 0.35, "preferred_range": 6, "flee_hp_pct": 0.3, "reaction_chance": 0.2, "role": "back" } },
     {
       "skills": [
         { "talent": "field_medic", "priority": 20, "range": 5, "target": "ally" },
