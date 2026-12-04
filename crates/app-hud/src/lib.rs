@@ -292,6 +292,10 @@ struct HudResultStats;
 #[derive(Component)]
 struct HudRankText;
 
+/// 结算明细行：0 = 击杀/金币/连击，1 = 战利品/用时，2 = 评级进度提示。
+#[derive(Component, Debug, Clone, Copy)]
+struct HudResultDetail(usize);
+
 /// 连击计数（右侧，`CHAIN xN`）。
 #[derive(Component)]
 struct HudChainRoot;
@@ -1985,6 +1989,15 @@ fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
             column.spawn((label(64.0, GOLD, "CLEAR!"), HudResultText));
             column.spawn((label(30.0, GOLD, ""), HudRankText));
             column.spawn((label(18.0, WHITE, ""), HudResultStats));
+            column.spawn((label(18.0, WHITE, ""), HudResultDetail(0)));
+            column.spawn((
+                label(14.0, Color::srgba(0.80, 0.88, 0.95, 0.95), ""),
+                HudResultDetail(1),
+            ));
+            column.spawn((
+                label(12.0, Color::srgba(0.82, 0.82, 0.78, 0.80), ""),
+                HudResultDetail(2),
+            ));
         });
     });
 }
@@ -2876,14 +2889,7 @@ pub fn battle_rank(
     hp_percent: f32,
     cleared: bool,
 ) -> BattleRank {
-    let mut score = 0.0f32;
-    if cleared {
-        score += 20.0;
-    }
-    score += (damage as f32 / 12.0).min(40.0);
-    score += (crits as f32 * 3.0).min(15.0);
-    score += (best_chain as f32 * 5.0).min(20.0);
-    score += hp_percent.clamp(0.0, 1.0) * 25.0;
+    let score = battle_score(damage, crits, best_chain, hp_percent, cleared);
     if score >= 105.0 {
         BattleRank::S
     } else if score >= 80.0 {
@@ -2918,7 +2924,73 @@ pub fn result_stats_text(
     text
 }
 
-/// 完美时机提示：蓄满后立刻出手 → `PERFECT` 弹出放大后淡出。
+/// 本局评分（纯函数）：结算评级与进度提示共用一份公式。
+pub fn battle_score(
+    damage: u32,
+    crits: u32,
+    best_chain: u32,
+    hp_percent: f32,
+    cleared: bool,
+) -> f32 {
+    let mut score = 0.0f32;
+    if cleared {
+        score += 20.0;
+    }
+    score += (damage as f32 / 12.0).min(40.0);
+    score += (crits as f32 * 3.0).min(15.0);
+    score += (best_chain as f32 * 5.0).min(20.0);
+    score += hp_percent.clamp(0.0, 1.0) * 25.0;
+    score
+}
+
+/// 评级进度提示（纯函数）：`SCORE 88 / NEXT A AT 105`（已最高档提示 `S`）。
+pub fn rank_progress_text(rank: BattleRank, score: f32) -> String {
+    let (next, threshold) = match rank {
+        BattleRank::S => return format!("SCORE {score:.0} / MAX RANK S"),
+        BattleRank::A => ("S", 105.0),
+        BattleRank::B => ("A", 80.0),
+        BattleRank::C => ("B", 50.0),
+    };
+    format!("SCORE {score:.0} / NEXT {next} AT {threshold:.0}")
+}
+
+/// 用时格式（纯函数）：`12:34`（超过 1 小时显示 `h:mm:ss`）。
+pub fn format_run_time(seconds: f32) -> String {
+    let total = seconds.max(0.0) as u32;
+    let hours = total / 3600;
+    let minutes = (total % 3600) / 60;
+    let secs = total % 60;
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{secs:02}")
+    } else {
+        format!("{minutes:02}:{secs:02}")
+    }
+}
+
+/// 结算第二行（纯函数）：`KILLS 12   GOLD 87   CHAIN x9`。
+pub fn result_stats_text2(kills: u32, gold_earned: u32, best_chain: u32) -> String {
+    format!("KILLS {kills}   GOLD {gold_earned}   CHAIN x{best_chain}")
+}
+
+/// 结算第三行（纯函数）：`LOOT E1 R2 C0   TIME 12:34`。
+pub fn result_loot_text(quality: app_core::GearQuality, seconds: f32) -> String {
+    let count = |rarity: app_core::LootRarity| {
+        [quality.weapon, quality.armor, quality.accessory]
+            .into_iter()
+            .flatten()
+            .filter(|slot| *slot == rarity)
+            .count()
+    };
+    format!(
+        "LOOT E{} R{} C{}   TIME {}",
+        count(app_core::LootRarity::Epic),
+        count(app_core::LootRarity::Rare),
+        count(app_core::LootRarity::Common),
+        format_run_time(seconds)
+    )
+}
+
+/// 完美时机提示：蓄满后立刻出手 → `PERFECT` 弹出放大后淡出。/// 完美时机提示：蓄满后立刻出手 → `PERFECT` 弹出放大后淡出。
 fn update_perfect_toast(
     real: Res<Time<Real>>,
     mut anim: ResMut<HudAnim>,
@@ -3148,9 +3220,15 @@ fn update_defeat_toast(
 }
 
 /// 中央胜负横幅。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "结算面板要同时读战局/统计/计时/品质并把 4 行文本写回，拆开会丢同一帧一致性"
+)]
 fn update_result_banner(
     arena: Option<Res<ArenaState>>,
     stats: Option<Res<app_core::BattleStats>>,
+    timer: Option<Res<app_core::RunTimer>>,
+    gear_quality: Option<Res<app_core::GearQuality>>,
     players: Query<PoolView<Health>, With<Player>>,
     mut roots: Query<&mut Node, With<HudResultRoot>>,
     mut texts: Query<
@@ -3159,6 +3237,7 @@ fn update_result_banner(
             With<HudResultText>,
             Without<HudRankText>,
             Without<HudResultStats>,
+            Without<HudResultDetail>,
         ),
     >,
     mut rank_texts: Query<
@@ -3167,12 +3246,22 @@ fn update_result_banner(
             With<HudRankText>,
             Without<HudResultText>,
             Without<HudResultStats>,
+            Without<HudResultDetail>,
         ),
     >,
     mut stat_texts: Query<
         &mut Text,
         (
             With<HudResultStats>,
+            Without<HudResultText>,
+            Without<HudRankText>,
+            Without<HudResultDetail>,
+        ),
+    >,
+    mut detail_texts: Query<
+        (&HudResultDetail, &mut Text),
+        (
+            Without<HudResultStats>,
             Without<HudResultText>,
             Without<HudRankText>,
         ),
@@ -3233,6 +3322,22 @@ fn update_result_banner(
         for (mut text, mut color) in &mut rank_texts {
             set_text(&mut text, &rank_text(rank));
             color.0 = rank.color();
+        }
+        // 结算明细：击杀/金币、战利品与用时、评级进度提示。
+        let (kills, gold_earned) = stats
+            .as_deref()
+            .map_or((0, 0), |stats| (stats.kills, stats.gold_earned));
+        let seconds = timer.map_or(0.0, |timer| timer.0);
+        let quality = gear_quality.as_deref().copied().unwrap_or_default();
+        let score = battle_score(damage, crits, best_chain, hp_percent, arena.cleared);
+        let lines = [
+            result_stats_text2(kills, gold_earned, best_chain),
+            result_loot_text(quality, seconds),
+            rank_progress_text(rank, score),
+        ];
+        for (line, mut text) in &mut detail_texts {
+            let value = lines.get(line.0).cloned().unwrap_or_default();
+            set_text(&mut text, &value);
         }
     }
 }
@@ -3882,5 +3987,46 @@ mod tests {
         assert!(battle_rank(900, 20, 20, 0.0, false) <= BattleRank::A);
         assert_eq!(rank_text(BattleRank::S), "RANK S");
         assert_eq!(BattleRank::S.label(), "S");
+    }
+
+    #[test]
+    fn settlement_lines_are_informative() {
+        use app_core::{GearQuality, LootRarity};
+
+        // 用时格式。
+        assert_eq!(format_run_time(0.0), "00:00");
+        assert_eq!(format_run_time(65.4), "01:05");
+        assert_eq!(format_run_time(3725.0), "1:02:05");
+        // 评级进度提示。
+        assert_eq!(
+            rank_progress_text(BattleRank::C, 42.0),
+            "SCORE 42 / NEXT B AT 50"
+        );
+        assert_eq!(
+            rank_progress_text(BattleRank::S, 120.0),
+            "SCORE 120 / MAX RANK S"
+        );
+        // 二/三行。
+        assert_eq!(
+            result_stats_text2(12, 87, 9),
+            "KILLS 12   GOLD 87   CHAIN x9"
+        );
+        let quality = GearQuality {
+            weapon: Some(LootRarity::Epic),
+            armor: Some(LootRarity::Rare),
+            accessory: Some(LootRarity::Common),
+        };
+        assert_eq!(
+            result_loot_text(quality, 754.0),
+            "LOOT E1 R1 C1   TIME 12:34"
+        );
+        // 评级公式与阈值一致。
+        assert_eq!(
+            battle_rank(600, 8, 12, 0.9, true),
+            BattleRank::S,
+            "高分应 S"
+        );
+        assert_eq!(rank_text(battle_rank(0, 0, 0, 0.0, false)), "RANK C");
+        assert!(battle_score(600, 8, 12, 0.9, true) >= 105.0);
     }
 }

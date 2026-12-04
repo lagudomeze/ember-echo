@@ -51,8 +51,8 @@ use app_core::{
     ArenaState, Boss, BossPhase, CombatLog, Difficulty, Elite, EliteAffix, EventKind, EventOffer,
     GearQuality, Gold, LootAffix, LootRarity, LootRoll, MapChoice, MetaProfile, MetaShopItem,
     MetaShopOffer, MetaState, POTION_CAP, Player, Potions, RewardOffer, RewardOption, RunPlan,
-    RunSave, ShopItem, ShopOffer, UnitDefeated, act_enemy_power_stacks, elite_affix_for, event_for,
-    meta_bonuses,
+    RunSave, RunTimer, ShopItem, ShopOffer, UnitDefeated, act_enemy_power_stacks, elite_affix_for,
+    event_for, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -207,6 +207,7 @@ impl Plugin for ArenaPlugin {
             .init_resource::<MetaShopOffer>()
             .init_resource::<EventOffer>()
             .init_resource::<GearQuality>()
+            .init_resource::<RunTimer>()
             .init_resource::<Potions>()
             .init_resource::<Difficulty>()
             .init_resource::<ProfilePath>()
@@ -246,6 +247,7 @@ impl Plugin for ArenaPlugin {
                     act_enemy_scaling,
                     apply_elite_affixes,
                     grant_boss_loot,
+                    tick_run_timer,
                 )
                     .in_set(AppSet::Observe),
             );
@@ -1821,6 +1823,14 @@ pub fn roll_loot(random: &mut combat::Random) -> LootRoll {
     let affix = LootAffix::ALL[random.choose_index(LootAffix::ALL.len())];
     LootRoll { rarity, affix }
 }
+/// 本局计时：只在"进行中"（未通关/未阵亡）累计固定步长时间。
+fn tick_run_timer(time: Res<Time<Fixed>>, arena: Res<ArenaState>, mut timer: ResMut<RunTimer>) {
+    if arena.cleared || arena.failed {
+        return;
+    }
+    timer.advance(time.delta_secs());
+}
+
 /// Boss 击杀掉落：按当前幕从装备池取一件，按大类装进玩家对应槽位。
 #[expect(
     clippy::too_many_arguments,
