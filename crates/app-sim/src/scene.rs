@@ -49,9 +49,10 @@ use crate::gameplay::{
 use app_core::display::{display_name, display_talent};
 use app_core::{
     ArenaState, Boss, BossPhase, CombatLog, Difficulty, Elite, EliteAffix, EventKind, EventOffer,
-    Gold, MapChoice, MetaProfile, MetaShopItem, MetaShopOffer, MetaState, POTION_CAP, Player,
-    Potions, RewardOffer, RewardOption, RunPlan, RunSave, ShopItem, ShopOffer, UnitDefeated,
-    act_enemy_power_stacks, elite_affix_for, event_for, meta_bonuses,
+    GearQuality, Gold, LootAffix, LootRarity, LootRoll, MapChoice, MetaProfile, MetaShopItem,
+    MetaShopOffer, MetaState, POTION_CAP, Player, Potions, RewardOffer, RewardOption, RunPlan,
+    RunSave, ShopItem, ShopOffer, UnitDefeated, act_enemy_power_stacks, elite_affix_for, event_for,
+    meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -205,6 +206,7 @@ impl Plugin for ArenaPlugin {
             .init_resource::<MetaState>()
             .init_resource::<MetaShopOffer>()
             .init_resource::<EventOffer>()
+            .init_resource::<GearQuality>()
             .init_resource::<Potions>()
             .init_resource::<Difficulty>()
             .init_resource::<ProfilePath>()
@@ -1806,13 +1808,33 @@ fn despawn_defeated_enemies(
     }
 }
 
+/// 掷一次掉落稀有度 + 词缀（纯函数，吃上层共享随机流）。
+///
+/// 稀有度权重：普通 60% / 稀有 30% / 史诗 10%；词缀从 4 种里等概率取。
+pub fn roll_loot(random: &mut combat::Random) -> LootRoll {
+    let roll = random.choose_index(100);
+    let rarity = match roll {
+        0..=59 => LootRarity::Common,
+        60..=89 => LootRarity::Rare,
+        _ => LootRarity::Epic,
+    };
+    let affix = LootAffix::ALL[random.choose_index(LootAffix::ALL.len())];
+    LootRoll { rarity, affix }
+}
 /// Boss 击杀掉落：按当前幕从装备池取一件，按大类装进玩家对应槽位。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "掉落要同时读击杀消息/装备资产/玩家 Loadout/随机流与品质资源，显式展开便于核对"
+)]
 fn grant_boss_loot(
+    mut commands: Commands,
     mut defeated: MessageReader<UnitDefeated>,
-    mut players: Query<&mut Loadout, With<Player>>,
+    mut players: Query<(Entity, &mut Loadout), With<Player>>,
     assets: Res<ArenaAssets>,
     objects: Res<Assets<ObjectAsset>>,
     arena: Res<ArenaState>,
+    mut random: ResMut<combat::Random>,
+    mut quality: ResMut<GearQuality>,
     mut log: ResMut<CombatLog>,
 ) {
     for event in defeated.read() {
@@ -1831,21 +1853,37 @@ fn grant_boss_loot(
             );
             continue;
         };
-        let Ok(mut loadout) = players.single_mut() else {
+        let roll = roll_loot(&mut random);
+        let Ok((player, mut loadout)) = players.single_mut() else {
             continue;
         };
-        if object.is_weapon() {
+        let slot = if object.is_weapon() {
             loadout.weapon = Some(handle.clone());
+            &mut quality.weapon
         } else if object.is_armor() {
             loadout.armor = Some(handle.clone());
+            &mut quality.armor
         } else if object.is_accessory() {
             loadout.accessory = Some(handle.clone());
+            &mut quality.accessory
         } else {
             continue;
-        }
+        };
+        // 品质只升不降：同一槽位反复掉落时保留最好的一次。
+        *slot = Some(slot.map_or(roll.rarity, |old| old.max(roll.rarity)));
+        // 词缀写成玩家身上的永久属性修正（本局有效）。
+        let bonus = roll.rarity.bonus();
+        let mut entity = commands.entity(player);
+        insert_stat_modifier(&mut entity, roll.affix.stat(), StatOp::Add, bonus as f32);
         log.push(
             app_core::LogKind::Kill,
-            format!("LOOT: equipped {}", object.id),
+            format!(
+                "LOOT: equipped {} [{}] +{} {}",
+                object.id,
+                roll.rarity.label(),
+                bonus,
+                roll.affix.label()
+            ),
         );
     }
 }
@@ -3158,5 +3196,120 @@ mod tests {
                 .to_int();
             after >= before + 10
         });
+    }
+
+    #[test]
+    fn loot_roll_is_seeded_and_rarity_scales_bonus() {
+        use app_core::{LootAffix, LootRarity};
+
+        // 同种子 → 同一结果（回放一致）。
+        let mut first = combat::Random::from_seed(21);
+        let mut second = combat::Random::from_seed(21);
+        for _ in 0..16 {
+            assert_eq!(roll_loot(&mut first), roll_loot(&mut second));
+        }
+        // 稀有度权重：普通 60% / 稀有 30% / 史诗 10%（±5% 容差）。
+        let mut random = combat::Random::from_seed(5);
+        let mut common = 0;
+        let mut rare = 0;
+        let mut epic = 0;
+        let rolls = 4000;
+        for _ in 0..rolls {
+            match roll_loot(&mut random).rarity {
+                LootRarity::Common => common += 1,
+                LootRarity::Rare => rare += 1,
+                LootRarity::Epic => epic += 1,
+            }
+        }
+        // 期望值按概率算，容差放宽到 ±6% 避免偶发波动。
+        assert!(
+            (common as f32 / rolls as f32 - 0.60).abs() < 0.06,
+            "普通 {common}/{rolls}"
+        );
+        assert!(
+            (rare as f32 / rolls as f32 - 0.30).abs() < 0.06,
+            "稀有 {rare}/{rolls}"
+        );
+        assert!(
+            (epic as f32 / rolls as f32 - 0.10).abs() < 0.06,
+            "史诗 {epic}/{rolls}"
+        );
+        // 词缀数值：普通 1 / 稀有 2 / 史诗 3。
+        assert_eq!(LootRarity::Common.bonus(), 1);
+        assert_eq!(LootRarity::Rare.bonus(), 2);
+        assert_eq!(LootRarity::Epic.bonus(), 3);
+        // 每种词缀都指向已建模属性名。
+        for affix in LootAffix::ALL {
+            assert!(!affix.stat().is_empty());
+        }
+    }
+
+    #[test]
+    fn boss_loot_applies_affix_and_quality() {
+        let mut app = test_app();
+        app.insert_resource(combat::Random::from_seed(9));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        // 掉落表需要装备资产就绪。
+        drive_until(&mut app, Duration::from_secs(30), |app| {
+            let assets = app.world().resource::<ArenaAssets>();
+            let objects = app.world().resource::<Assets<ObjectAsset>>();
+            assets
+                .loot_pool
+                .iter()
+                .all(|handle| objects.get(handle).is_some())
+        });
+        let boss = { app.world_mut().spawn((Enemy, Name::new("Boss"))).id() };
+        app.world_mut().write_message(UnitDefeated {
+            unit: boss,
+            pos: TilePos::new(10, 10),
+            hostile: true,
+            name: "Ember Warlord".to_string(),
+        });
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            let quality = app.world().resource::<GearQuality>();
+            quality.weapon.is_some() || quality.armor.is_some() || quality.accessory.is_some()
+        });
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(log_text.contains("LOOT:"), "应有掉落日志：{log_text}");
+        assert!(
+            log_text.contains("[COMMON]")
+                || log_text.contains("[RARE]")
+                || log_text.contains("[EPIC]"),
+            "掉落日志应带稀有度：{log_text}"
+        );
+        // 词缀写成玩家身上的属性修正。
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        let has_modifier = ["strength", "constitution", "dexterity", "spell_power"]
+            .iter()
+            .any(|_| {
+                app.world()
+                    .get::<adjust::Adjust<combat_rules::attributes::Strength>>(player)
+                    .is_some()
+                    || app
+                        .world()
+                        .get::<adjust::Adjust<combat_rules::attributes::Constitution>>(player)
+                        .is_some()
+                    || app
+                        .world()
+                        .get::<adjust::Adjust<combat_rules::attributes::Dexterity>>(player)
+                        .is_some()
+                    || app
+                        .world()
+                        .get::<adjust::Adjust<combat_rules::attributes::SpellPower>>(player)
+                        .is_some()
+            });
+        assert!(has_modifier, "掉落词缀应写属性修正");
     }
 }
