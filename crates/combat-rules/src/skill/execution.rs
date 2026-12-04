@@ -14,6 +14,7 @@
 //! | `Repeat` | 重复 `times` 次（解释器夹到 [`MAX_REPEAT`] 防数据刷爆） |
 //! | `Damage` | 本天赋伤害（调用方已算好等级/变体/形状衰减） |
 //! | `ApplyStatus` | 施加状态效果 |
+//! | `Heal` | 给目标回血（不超过上限） |
 //!
 //! **刻意不做**：不在这里推进时间。需要"等 0.5s 再爆炸"的，属于 Process（S2）范畴。
 
@@ -23,7 +24,8 @@ use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use value::Milli;
 
 use crate::skill::effect::{
-    CreateSurfaceEffect, DamageEffect, DisplaceEffect, DisplaceMode, Effect, StatusApply,
+    CreateSurfaceEffect, DamageEffect, DisplaceEffect, DisplaceMode, Effect, HealEffect,
+    StatusApply,
 };
 use spatial::TilePos;
 use talent::{ExecutionCondition, ExecutionNode};
@@ -108,6 +110,15 @@ pub fn execute(node: &ExecutionNode, ctx: &ExecutionContext, out: &mut Vec<Effec
                 effect: effect.clone(),
                 stacks: (*stacks).max(1),
             }));
+        }
+        ExecutionNode::Heal { amount } => {
+            if *amount > 0 {
+                out.push(Effect::Heal(HealEffect {
+                    source: Some(ctx.actor),
+                    target: ctx.target,
+                    amount: Milli::from_int(*amount),
+                }));
+            }
         }
         ExecutionNode::Surface { surface, radius } => {
             if let Some(center) = ctx.target_pos {

@@ -1,0 +1,32 @@
+{
+  "meta": { "id": "curse", "name": "诅咒", "class_id": "priest", "branch": "ash" },
+  "scenes": [
+    { "kind": "instant" },
+    { "timing": { "windup": 0.3, "active": 0.0, "recovery": 0.4 } },
+    {
+      "cooldown": {
+        "seconds": 5.0,
+        "from": "windup_start",
+        "interrupt": 1.5,
+        "interrupt_class": "mental"
+      }
+    },
+    { "cost": { "kind": "mana", "base": 9, "per_level": 1.0 } },
+    {
+      "targeting": {
+        "mode": "unit",
+        "shape": { "kind": "point" },
+        "range": 8,
+        "metric": "chebyshev"
+      }
+    },
+    { "applies": [{ "effect": "weakness", "stacks": 2 }] },
+    {
+      "levels": {
+        "max_level": 4,
+        "damage_curve": [1.0, 1.0, 1.0, 1.0],
+        "cooldown_curve": [1.0, 0.95, 0.9, 0.85]
+      }
+    }
+  ]
+}

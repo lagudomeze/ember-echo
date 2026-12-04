@@ -1,0 +1,63 @@
+{
+  "meta": { "id": "player_priest", "name": "余烬祭司" },
+  "scenes": [
+    { "name": "余烬祭司" },
+    {
+      "attributes": {
+        "level": 1,
+        "strength": 8,
+        "dexterity": 10,
+        "constitution": 12,
+        "willpower": 14
+      }
+    },
+    { "faction": { "kind": "player" } },
+    {
+      "talent_book": {
+        "talents": [
+          "smite",
+          "mend",
+          "judgement",
+          "curse",
+          "warcry",
+          "intercept",
+          "magma_step"
+        ]
+      }
+    },
+    { "lethal_save": { "min_hp": 1, "max_hp": 4 } },
+    {
+      "triggers": [
+        {
+          "on": "miss",
+          "effect": "focus",
+          "target": "self_unit",
+          "direct_only": true,
+          "internal_cooldown": 0.5
+        },
+        {
+          "on": "hit",
+          "remove": "focus",
+          "target": "self_unit",
+          "direct_only": true
+        }
+      ]
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.35,
+        "crit_chance": 0.06,
+        "crit_mult": 1.5,
+        "speed": 0.95,
+        "armor_pen": 0
+      }
+    },
+    {
+      "loadout": {
+        "weapon": null,
+        "armor": "leather_armor",
+        "accessory": null
+      }
+    }
+  ]
+}

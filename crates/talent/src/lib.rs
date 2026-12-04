@@ -376,6 +376,8 @@ pub enum ExecutionNode {
         effect: Handle<EffectAsset>,
         stacks: u8,
     },
+    /// 治疗：给目标回 `amount` 点生命（不超过上限；只对同类/自己有效由数据决定）。
+    Heal { amount: i32 },
     /// 冲锋：施法者朝目标冲 `max_tiles` 格，停在目标相邻格（撞墙即停，不踩目标格）。
     Charge { max_tiles: u8 },
     /// 在目标格铺地表（造水术等）。
@@ -663,6 +665,9 @@ enum ExecutionProps {
         #[serde(default)]
         radius: u8,
     },
+    Heal {
+        amount: i32,
+    },
     Knockback {
         tiles: u8,
         #[serde(default)]
@@ -732,6 +737,9 @@ impl ExecutionProps {
                 stacks,
             },
             ExecutionProps::Charge { max_tiles } => ExecutionNode::Charge { max_tiles },
+            ExecutionProps::Heal { amount } => ExecutionNode::Heal {
+                amount: amount.max(0),
+            },
             ExecutionProps::Surface { surface, radius } => ExecutionNode::Surface {
                 surface: context.assets.load(surface_path(&surface)),
                 radius: radius.min(4),
@@ -775,7 +783,9 @@ impl ExecutionProps {
                 }
             }
             ExecutionProps::Repeat { node, .. } => node.register_dependencies(dependencies),
-            ExecutionProps::Damage | ExecutionProps::Charge { .. } => {}
+            ExecutionProps::Damage
+            | ExecutionProps::Charge { .. }
+            | ExecutionProps::Heal { .. } => {}
             ExecutionProps::Surface { surface, .. } => {
                 dependencies.register::<SurfaceAsset>(surface_path(surface));
             }
@@ -938,6 +948,11 @@ fn validate_execution(props: &ExecutionProps) -> Result<(), String> {
             }
             if *radius > 4 {
                 return Err(format!("执行树 Surface.radius 不能超过 4，实际 {radius}"));
+            }
+        }
+        ExecutionProps::Heal { amount } => {
+            if !(1..=500).contains(amount) {
+                return Err(format!("执行树 Heal.amount 必须在 1..=500，实际 {amount}"));
             }
         }
         ExecutionProps::Charge { max_tiles } => {

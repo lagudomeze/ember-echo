@@ -31,7 +31,7 @@
 | 1-4（奖励期间） | 选择清波奖励 |
 | ESC | 暂停（显示 `PAUSED` 遮罩） |
 | `--hard` | 启动困难难度（需先通关 1 局解锁；未解锁自动降级并提示） |
-| `--class warden\|ranger\|monk` | 用守卫（近战/格挡）、游侠（远程物理）或武僧（徒手连击）开局；默认 `pyromancer` 法师 |
+| `--class warden\|ranger\|monk\|priest` | 用守卫（近战/格挡）、游侠（远程物理）、武僧（徒手连击）或祭司（心智/治疗）开局；默认 `pyromancer` 法师 |
 | F | 饮用治疗药水（+30 HP，库存见左侧 `POTIONS n`） |
 | R | 重开一局（清空本局进度，保留跨局 meta；结算后也可用） |
 | M | 静音开关（跨局记住，HUD 显示 `SFX ON/MUTED`） |
@@ -43,7 +43,7 @@
 |---|---|
 | 战斗管线 | `CastStart → React → CastTick → TalentEffect → Projectile → Settle → Status → Damage → Trigger → Interact`，固定 60Hz |
 | 技能组合 | JSON 执行树：Sequence / Parallel / Conditional / Repeat / Damage / ApplyStatus / Charge / Knockback / Surface |
-| 玩家职业 | **4 个可玩职业**：余烬法师（17 技能，远程/元素，吃法力）/ 余烬守卫（7 技能，近战/格挡 + `cleave`/`shield_slam`）/ 余烬游侠（7 技能，远程物理 + `quick_shot`/`aimed_shot`/`hunter_mark`）/ 余烬武僧（7 技能，徒手 + `jab`/`roundhouse`/`flurry`，疾风连击需 CHAIN x3）；`--class` 切换，HUD 左上显示职业名 |
+| 玩家职业 | **5 个可玩职业**：法师（17，远程/元素）/ 守卫（7，近战格挡）/ 游侠（7，远程物理）/ 武僧（7，徒手连击）/ 祭司（7，心智伤害 + **治疗术**）；`--class` 切换，HUD 左上显示职业名 |
 | 17 个玩家技能 | 火花、火球、引燃、拦截（反制）、战吼、冲锋、猛踹、造水术、电击、引爆、灼烧、火种、焚城、火墙、陨石（CHAIN x3）、处决·烬（CHAIN x3）、熔岩步（移动型：向落点踏步 1~2 格） |
 | 状态/元素 | 燃烧、冻结、濡湿、专注、破甲、虚弱、标记、硬直、流血、赋能、永久成长；水洼↔电击→带电地表；火焰地表周期伤害 |
 | 敌人 | 11 种 NPC（3 普通 + 3 精英 + 1 施法 + **3 个按幕递进的 Boss**：余烬领主/潮汐领主/裂隙领主）；击杀掉金币（普通 3 / 精英 8 / Boss 25）；AI 会走位、施法、按档案概率格挡/闪避/反射（COUNTER! 演出）；Boss 波 HUD 顶部显示专属血条，Boss 判定用 `Boss` 组件而不是名字 |
@@ -92,7 +92,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **459 passed / 0 failed / 2 ignored**（2026-12-04 复测，连续多次全绿）
+- `test --workspace` ✅ **461 passed / 0 failed / 2 ignored**（2026-12-05 复测，连续多次全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动（25 秒无 panic）
 - **截图自检**：`cargo run -p app -- --screenshot target/shots/game.png` 自动截屏；已用截图核对 HUD 布局（左侧状态/金币/meta/药水/装备、右上战斗日志、底部 17 技能栏、玩家 HD 立绘），并修复统计信息与战斗日志重叠、永久 buff 显示、玩家出生点被树墙遮挡等问题
 - 视觉基线截图：`docs/screenshots/`（战斗/奖励/商店/meta 商店/通关结算/阵亡结算/暂停 共 7 张）
@@ -114,9 +114,9 @@ cargo run -p app -- --screenshot target/shots/reward.png --demo reward
 | 幕间 meta 商店 | 结算（通关） | 结算（阵亡，含死亡回顾） |
 |---|---|---|
 | ![meta shop](screenshots/meta-shop.png) | ![result](screenshots/result.png) | ![defeat](screenshots/defeat.png) |
-`n| 守卫（`--class warden`） | 游侠（`--class ranger`） | 武僧（`--class monk`） |
-|---|---|---|
-| ![warden](screenshots/warden.png) | ![ranger](screenshots/ranger.png) | ![monk](screenshots/monk.png) |
+`n| 守卫（`--class warden`） | 游侠（`--class ranger`） | 武僧（`--class monk`） | 祭司（`--class priest`） |
+|---|---|---|---|
+| ![warden](screenshots/warden.png) | ![ranger](screenshots/ranger.png) | ![monk](screenshots/monk.png) | ![priest](screenshots/priest.png) |
 
 ## 6.5 交付状态（M1–M5）
 

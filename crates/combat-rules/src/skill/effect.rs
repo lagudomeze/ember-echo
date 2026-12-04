@@ -7,6 +7,7 @@
 //! |---|---|---|
 //! | [`Effect::Damage`] | `DamageEvent` | `damage_system`（命中/暴击/护甲/抗性/平减） |
 //! | [`Effect::ApplyStatus`] | `ApplyEffect` | `apply_effects_system`（强度对抗/叠层） |
+//! | [`Effect::Heal`] | 直接写 `Current<Health>` | 治疗（按 `Final<Max<Health>>` 截断） |
 //!
 //! 这样"伤害公式"仍只有一条（`damage_stages`），Effect 只是**入口数据**。
 
@@ -26,6 +27,9 @@ use content_data::loaders::effect_loader::EffectAsset;
 
 use crate::combat::systems::{ApplyEffect, DamageEvent};
 use crate::effects::{EffectInstance, EffectOf};
+use combat::Health;
+use recompute::Final;
+use resource::{Current, Max};
 
 /// 一次「对目标造成伤害」的结算请求（伤害公式在 `damage_system` 里）。
 #[derive(Debug, Clone)]
@@ -108,6 +112,18 @@ pub enum Effect {
     Displace(DisplaceEffect),
     /// 在目标格铺地表（造水术等）。
     CreateSurface(CreateSurfaceEffect),
+    /// 治疗目标（不超过生命上限）。
+    Heal(HealEffect),
+}
+
+/// 一次「治疗」请求：只回生命，不改状态。
+#[derive(Debug, Clone)]
+pub struct HealEffect {
+    /// 治疗来源（日志/归因；可为 `None` 表示环境/自身回复）。
+    pub source: Option<Entity>,
+    pub target: Entity,
+    /// 回复量（定点；实际结算按上限截断）。
+    pub amount: Milli,
 }
 
 /// 一次「铺地表」请求。
@@ -134,6 +150,7 @@ pub fn settle_effects(
     mut footprints: Query<(Entity, &mut Footprint)>,
     mut facings: Query<&mut Facing>,
     surface_assets: Option<Res<Assets<SurfaceAsset>>>,
+    mut healths: Query<(&mut Current<Health>, &Final<Max<Health>>)>,
     surfaces: Query<(Entity, &crate::combat::surface::Surface)>,
     time: Option<Res<Time<Fixed>>>,
     mut displaced: MessageWriter<DisplacementApplied>,
@@ -183,6 +200,13 @@ pub fn settle_effects(
                     create.center,
                     create.radius,
                 );
+            }
+            Effect::Heal(heal) => {
+                let Ok((mut current, max)) = healths.get_mut(heal.target) else {
+                    continue;
+                };
+                let healed = (current.current() + heal.amount).min(max.value());
+                *current.mut_current() = healed;
             }
             Effect::Displace(displace) => {
                 settle_displace(
@@ -407,5 +431,39 @@ mod tests {
         };
         assert!(!effect.is_attack);
         assert!(effect.ignores_cover);
+    }
+    #[test]
+    fn heal_effect_restores_and_clamps_to_max() {
+        let mut world = World::new();
+        MessageRegistry::register_message::<Effect>(&mut world);
+        MessageRegistry::register_message::<DamageEvent>(&mut world);
+        MessageRegistry::register_message::<ApplyEffect>(&mut world);
+        MessageRegistry::register_message::<super::DisplacementApplied>(&mut world);
+        world.init_resource::<Settled>();
+
+        // 单位：当前 30、上限 74。
+        let unit = world
+            .spawn((
+                resource::Current::<combat::Health>::new(Milli::from_int(30)),
+                recompute::Final::<resource::Max<combat::Health>>::new(Milli::from_int(74)),
+            ))
+            .id();
+        let mut schedule = Schedule::default();
+        schedule.add_systems(settle_effects);
+        // 第一次回 18 → 48；第二次回 100 → 截到 74。
+        for amount in [18, 100] {
+            world.write_message(Effect::Heal(super::HealEffect {
+                source: None,
+                target: unit,
+                amount: Milli::from_int(amount),
+            }));
+            schedule.run(&mut world);
+        }
+        let current = world
+            .get::<resource::Current<combat::Health>>(unit)
+            .expect("Health")
+            .current()
+            .to_int();
+        assert_eq!(current, 74, "治疗应截到生命上限");
     }
 }

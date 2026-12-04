@@ -1,0 +1,33 @@
+{
+  "meta": { "id": "judgement", "name": "审判", "class_id": "priest", "branch": "ash" },
+  "scenes": [
+    { "kind": "channel" },
+    { "damage": { "type": "mental", "base": 17, "scaling": "player_dpr" } },
+    { "timing": { "windup": 0.9, "active": 0.1, "recovery": 0.4 } },
+    {
+      "cooldown": {
+        "seconds": 6.0,
+        "from": "windup_start",
+        "interrupt": 2.5,
+        "interrupt_class": "mental"
+      }
+    },
+    { "cost": { "kind": "mana", "base": 12, "per_level": 1.5 } },
+    {
+      "targeting": {
+        "mode": "unit",
+        "shape": { "kind": "point" },
+        "range": 8,
+        "metric": "chebyshev"
+      }
+    },
+    { "applies": [{ "effect": "mark", "stacks": 2 }] },
+    {
+      "levels": {
+        "max_level": 5,
+        "damage_curve": [1.0, 1.2, 1.35, 1.5, 1.7],
+        "cooldown_curve": [1.0, 0.95, 0.9, 0.85, 0.8]
+      }
+    }
+  ]
+}

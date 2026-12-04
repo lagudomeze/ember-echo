@@ -278,13 +278,15 @@ fn headless_driver_system(
         .or_else(|| slot("ignite"))
         .or_else(|| slot("cleave"))
         .or_else(|| slot("quick_shot"))
-        .or_else(|| slot("jab"));
+        .or_else(|| slot("jab"))
+        .or_else(|| slot("smite"));
     // 远程技能的最远射程（法师/游侠 8，守卫近战 1）。
-    let engage_range = if slot("quick_shot").is_some() || slot("ignite").is_some() {
-        8
-    } else {
-        1
-    };
+    let engage_range =
+        if slot("quick_shot").is_some() || slot("ignite").is_some() || slot("smite").is_some() {
+            8
+        } else {
+            1
+        };
 
     // 反应窗口：等几帧后按空格（intercept 打断敌人的前摇）。
     if let Some(window) = react_window {
@@ -507,6 +509,30 @@ fn headless_driver_system(
         && distance <= 1
         && script.frame % 120 == 40
         && let Some(slot) = slot("flurry")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
+    }
+    // 祭司：低血自疗 + 审判/诅咒。
+    let hp_percent = if health.max().to_f32() > 0.0 {
+        health.current().to_f32() / health.max().to_f32()
+    } else {
+        1.0
+    };
+    if hp_percent < 0.6
+        && script.frame % 90 == 30
+        && let Some(slot) = slot("mend")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
+    }
+    if distance <= 8
+        && script.frame % 300 == 180
+        && let Some(slot) = slot("judgement")
+    {
+        casts.write(PlayerCastIntent { slot, at: None });
+    }
+    if distance <= 8
+        && script.frame % 300 == 60
+        && let Some(slot) = slot("curse")
     {
         casts.write(PlayerCastIntent { slot, at: None });
     }
