@@ -2347,11 +2347,11 @@ fn spawn_profile_panel(root: &mut ChildSpawnerCommands<'_>) {
         Node {
             position_type: PositionType::Absolute,
             left: Val::Px(250.0),
-            top: Val::Px(28.0),
+            top: Val::Px(18.0),
             width: Val::Px(620.0),
             flex_direction: FlexDirection::Column,
-            padding: UiRect::all(Val::Px(14.0)),
-            row_gap: Val::Px(2.0),
+            padding: UiRect::all(Val::Px(10.0)),
+            row_gap: Val::Px(1.0),
             border: UiRect::all(Val::Px(2.0)),
             ..default()
         },
@@ -4186,11 +4186,11 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/22");
-        // 4 行头 + 空行 + 22 条成就 + 空行 + HISTORY + NO RUNS YET。
-        assert_eq!(lines.len(), 30);
-        assert_eq!(lines[28], "HISTORY");
-        assert_eq!(lines[29], "NO RUNS YET");
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/25");
+        // 4 行头 + 空行 + 25 条成就 + 空行 + HISTORY + NO RUNS YET。
+        assert_eq!(lines.len(), 33);
+        assert_eq!(lines[31], "HISTORY");
+        assert_eq!(lines[32], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
@@ -4736,13 +4736,14 @@ mod tests {
             upgrades: Vec::new(),
             achievements: Vec::new(),
             history: Vec::new(),
+            cleared_themes: Vec::new(),
             sfx_muted: false,
             color_vision: app_core::ColorVision::Default,
             boss_kills: 0,
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/22  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/25  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),

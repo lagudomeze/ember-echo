@@ -2309,6 +2309,21 @@ fn track_meta_progress(
         consumables_used: stats.consumables_used,
         curses_equipped: stats.curses_equipped,
         clear_hp_percent: stats.clear_hp_percent,
+        ember_cleared: meta
+            .profile
+            .cleared_themes
+            .iter()
+            .any(|theme| theme == "EMBER"),
+        frost_cleared: meta
+            .profile
+            .cleared_themes
+            .iter()
+            .any(|theme| theme == "FROST"),
+        ruin_cleared: meta
+            .profile
+            .cleared_themes
+            .iter()
+            .any(|theme| theme == "RUIN"),
     });
     for achievement in unlocked {
         if meta
@@ -2360,6 +2375,14 @@ fn track_meta_progress(
         meta.dirty = true;
     }
     if arena.cleared && !meta.clear_counted {
+        // 记录通关主题（成就 & 档案展示；同一主题只记一次）。
+        let cleared_theme = theme_for_act(arena.act.saturating_sub(1) as usize)
+            .label()
+            .to_string();
+        if !meta.profile.cleared_themes.contains(&cleared_theme) {
+            meta.profile.cleared_themes.push(cleared_theme);
+            meta.dirty = true;
+        }
         meta.profile.runs_cleared = meta.profile.runs_cleared.saturating_add(1);
         meta.clear_counted = true;
         meta.dirty = true;
@@ -4290,6 +4313,7 @@ mod tests {
             upgrades: Vec::new(),
             achievements: Vec::new(),
             history: Vec::new(),
+            cleared_themes: Vec::new(),
             sfx_muted: false,
             color_vision: app_core::ColorVision::Default,
             boss_kills: 0,
@@ -6453,6 +6477,40 @@ mod tests {
                 && !early_ids.contains(&"goblin_shaman"),
             "第 1 幕程序化地图不应有主题变体：{early_ids:?}"
         );
+    }
+
+    #[test]
+    fn clearing_a_run_records_cleared_theme() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let profile_path =
+            std::env::temp_dir().join(format!("ember-echo-test-theme-{unique}.json"));
+        let _ = std::fs::remove_file(&profile_path);
+        let mut app = test_app();
+        app.insert_resource(ProfilePath(profile_path.clone()));
+        app.insert_resource(RunPlan::single("gen:7"));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        {
+            let mut arena = app.world_mut().resource_mut::<ArenaState>();
+            arena.act = 3; // 第 3 幕 = EMBER 火山主题
+            arena.wave = 6;
+            arena.cleared = true;
+        }
+        for _ in 0..10 {
+            app.update();
+        }
+        let meta = app.world().resource::<MetaState>();
+        assert_eq!(
+            meta.profile.cleared_themes,
+            vec!["EMBER".to_string()],
+            "通关火山主题应记录到档案"
+        );
+        assert_eq!(meta.profile.runs_cleared, 1);
+        let _ = std::fs::remove_file(&profile_path);
     }
 
     #[test]
