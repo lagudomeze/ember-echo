@@ -1184,19 +1184,33 @@ fn third_boss_for(primary: &str, second: &str) -> &'static str {
     "ruin_colossus"
 }
 
+/// 玩家职业 → 外观：Warden 用 HD 骑士，其余职业继续用法师。
+fn player_look(class: app_core::PlayerClass) -> UnitLook {
+    match class {
+        app_core::PlayerClass::Warden => UnitLook::PlayerKnight,
+        _ => UnitLook::Player,
+    }
+}
+
 /// NPC 内容 id → 立绘（未知 id 用训练木桩兜底，不 panic）。
 fn look_for_npc(npc_id: &str) -> UnitLook {
     match npc_id {
-        "player_pyromancer" => UnitLook::Player,
+        "player_warden" => UnitLook::PlayerKnight,
+        "player_pyromancer" | "player_ranger" | "player_monk" | "player_priest"
+        | "player_warlock" => UnitLook::Player,
         "wolf" | "wolf_elite" | "ember_hound" => UnitLook::Wolf,
         "goblin_archer"
         | "goblin_archer_elite"
         | "ember_acolyte"
         | "goblin_shaman"
-        | "frost_wisp"
-        | "glacier_matron" => UnitLook::GoblinArcher,
-        "ember_sovereign" | "rift_warlord" => UnitLook::ShieldGuard,
-        "frost_matron" | "venom_mother" => UnitLook::GoblinArcher,
+        | "frost_wisp" => UnitLook::GoblinArcher,
+        // 主题 Boss 用 Spell of Mastery 的 128px 怪物立绘（含主分支新增的 3 个 Boss）。
+        "glacier_matron" => UnitLook::SpellWraith,
+        "rift_warlord" => UnitLook::SpellGolem,
+        "ember_sovereign" | "cinder_tyrant" => UnitLook::SpellIfrit,
+        "frost_matron" => UnitLook::SpellWraith,
+        "ruin_colossus" => UnitLook::SpellGolem,
+        "venom_mother" => UnitLook::GoblinArcher,
         "shield_guard" | "shield_guard_elite" | "ember_warlord" | "tide_warlord" => {
             UnitLook::ShieldGuard
         }
@@ -1647,7 +1661,7 @@ fn spawn_arena(
             &mut commands,
             player_patch,
             &scenario.player,
-            UnitLook::Player,
+            player_look(class),
             false,
         );
         commands.entity(player).insert(Player);
@@ -7279,5 +7293,26 @@ mod tests {
                 "act_index {act_index} 的 Boss 波护卫数应为 {expected}"
             );
         }
+    }
+
+    #[test]
+    fn player_and_boss_visual_mapping_uses_new_assets() {
+        assert_eq!(
+            player_look(app_core::PlayerClass::Warden),
+            UnitLook::PlayerKnight,
+            "Warden 应使用 HD 骑士"
+        );
+        assert_eq!(
+            player_look(app_core::PlayerClass::Pyromancer),
+            UnitLook::Player,
+            "其他职业仍用法师"
+        );
+        assert_eq!(look_for_npc("rift_warlord"), UnitLook::SpellGolem);
+        assert_eq!(look_for_npc("ember_sovereign"), UnitLook::SpellIfrit);
+        assert_eq!(look_for_npc("frost_matron"), UnitLook::SpellWraith);
+        assert_eq!(look_for_npc("glacier_matron"), UnitLook::SpellWraith);
+        assert_eq!(look_for_npc("cinder_tyrant"), UnitLook::SpellIfrit);
+        assert_eq!(look_for_npc("ruin_colossus"), UnitLook::SpellGolem);
+        assert_eq!(look_for_npc("player_warden"), UnitLook::PlayerKnight);
     }
 }

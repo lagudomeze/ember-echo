@@ -1715,7 +1715,7 @@ mod tests {
             let layouts = app.world().resource::<Assets<TextureAtlasLayout>>();
             let expected = [
                 (UnitLook::Player, (344, 132)),
-                (UnitLook::Wolf, (528, 132)),
+                (UnitLook::Wolf, (256, 256)),
                 (UnitLook::GoblinArcher, (448, 198)),
                 (UnitLook::ShieldGuard, (472, 132)),
             ];
