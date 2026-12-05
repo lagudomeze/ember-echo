@@ -528,11 +528,15 @@ pub enum Achievement {
     ThemeTrio,
     /// 单局结算 10 个幕间事件。
     EventSage,
+    /// 通关且未被打碎任何护甲板。
+    ShieldlessClear,
+    /// 通关且未装备任何诅咒装备。
+    NoCurseClear,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 40] = [
+    pub const ALL: [Achievement; 42] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -573,6 +577,8 @@ impl Achievement {
         Achievement::AbyssTrialClear,
         Achievement::ThemeTrio,
         Achievement::EventSage,
+        Achievement::ShieldlessClear,
+        Achievement::NoCurseClear,
     ];
 
     /// 档案里的稳定 id。
@@ -618,6 +624,8 @@ impl Achievement {
             Achievement::AbyssTrialClear => "abyss_trial_clear",
             Achievement::ThemeTrio => "theme_trio",
             Achievement::EventSage => "event_sage",
+            Achievement::ShieldlessClear => "shieldless_clear",
+            Achievement::NoCurseClear => "no_curse_clear",
         }
     }
 
@@ -664,6 +672,8 @@ impl Achievement {
             Achievement::AbyssTrialClear => "ABYSS TRIAL",
             Achievement::ThemeTrio => "THEME TRIO",
             Achievement::EventSage => "EVENT SAGE",
+            Achievement::ShieldlessClear => "SHIELDLESS",
+            Achievement::NoCurseClear => "NO CURSES",
         }
     }
 
@@ -849,6 +859,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.events_resolved >= 10 {
         unlocked.push(Achievement::EventSage);
+    }
+    if input.cleared && input.shields_broken == 0 {
+        unlocked.push(Achievement::ShieldlessClear);
+    }
+    if input.cleared && input.curses_equipped == 0 {
+        unlocked.push(Achievement::NoCurseClear);
     }
     unlocked
 }
@@ -2470,17 +2486,45 @@ mod tests {
             bosses_killed: 2,
         };
         let unlocked = evaluate_achievements(veteran);
-        assert_eq!(unlocked.len(), Achievement::ALL.len(), "全部成就都应解锁");
+        // 两条"零条件"成就在同一份输入里和 CURSE MASTER/SHIELD BREAKER 互斥，单独验证。
+        assert_eq!(
+            unlocked.len(),
+            Achievement::ALL.len() - 2,
+            "除零条件成就外全部解锁"
+        );
         for achievement in Achievement::ALL {
+            if matches!(
+                achievement,
+                Achievement::ShieldlessClear | Achievement::NoCurseClear
+            ) {
+                continue;
+            }
             assert!(unlocked.contains(&achievement), "{achievement:?} 未解锁");
             assert_eq!(Achievement::from_id(achievement.id()), Some(achievement));
         }
+        assert!(
+            evaluate_achievements(AchievementInput {
+                cleared: true,
+                shields_broken: 0,
+                curses_equipped: 0,
+                ..fresh
+            })
+            .contains(&Achievement::ShieldlessClear)
+        );
+        assert!(
+            evaluate_achievements(AchievementInput {
+                cleared: true,
+                curses_equipped: 0,
+                ..fresh
+            })
+            .contains(&Achievement::NoCurseClear)
+        );
         // 已解锁计数。
         let profile = super::MetaProfile {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/40");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/42");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -2688,7 +2732,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/40"));
+        assert!(text.contains("ACHIEVEMENTS 1/42"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
