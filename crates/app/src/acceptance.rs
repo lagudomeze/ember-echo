@@ -80,6 +80,18 @@ fn player_pos(app: &mut App, player: Entity) -> Option<spatial::TilePos> {
     app.world().get::<Footprint>(player).map(|fp| fp.origin)
 }
 
+/// 清掉场上全部敌人（资源类验收步骤前调用，保证回血/金币断言不受偶发伤害影响）。
+fn clear_enemies(app: &mut App) {
+    let entities: Vec<Entity> = {
+        let mut query = app
+            .world_mut()
+            .query_filtered::<Entity, With<crate::scene::Enemy>>();
+        query.iter(app.world()).collect()
+    };
+    for entity in entities {
+        app.world_mut().entity_mut(entity).despawn();
+    }
+}
 fn player_health(app: &mut App, player: Entity) -> Option<(i64, i64)> {
     let mut query = app
         .world_mut()
@@ -197,6 +209,10 @@ pub fn run_acceptance() -> AcceptanceReport {
         traps_left == 0 && traps >= 1,
         format!("traps_left={traps_left} placed={traps}"),
     );
+
+    // ⑥-⑨ 资源类检查：先清场，避免残余敌人伤害干扰"回血/金币"断言（帧数少、非战斗验收）。
+    clear_enemies(&mut app);
+    advance(&mut app, 2);
 
     // ⑥ 药水：先压血再喝，生命回升且库存 -1。
     set_health(&mut app, 20);
