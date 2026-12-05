@@ -3270,6 +3270,43 @@ fn handle_export_result(
             format!("EXPORT: write failed: {error}"),
         ),
     }
+    match copy_to_clipboard(&text) {
+        Ok(()) => log.push(
+            app_core::LogKind::System,
+            "EXPORT: copied to clipboard".to_string(),
+        ),
+        Err(error) => log.push(
+            app_core::LogKind::Info,
+            format!("EXPORT: clipboard unavailable ({error})"),
+        ),
+    }
+}
+
+/// 把文本写进系统剪贴板（尽力而为：Windows 用 `clip`，其它平台返回不支持）。
+fn copy_to_clipboard(text: &str) -> Result<(), String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    if cfg!(target_os = "windows") {
+        let mut child = Command::new("clip")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| error.to_string())?;
+        if let Some(stdin) = child.stdin.as_mut() {
+            stdin
+                .write_all(text.as_bytes())
+                .map_err(|error| error.to_string())?;
+        }
+        let status = child.wait().map_err(|error| error.to_string())?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(format!("clip exited {status}"))
+        }
+    } else {
+        Err("unsupported platform".to_string())
+    }
 }
 
 /// 挑战词条：开局按 `ChallengeChoice` 加载资产并汇总成 [`ChallengeMods`]。
