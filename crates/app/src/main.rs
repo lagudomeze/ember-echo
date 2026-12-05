@@ -11,6 +11,37 @@ mod screenshot;
 ///
 /// 全部确定性（固定步长 + 固定种子），用于人工复盘与文档基线；不是 CI 门禁（跑得久）。
 /// `--balance --branches`：21 条职业分支 × Normal（每职业 3 条），用于分支平衡复盘。
+/// `--balance --matrix`：7 职业 × 3 难度（Normal/Hard/Abyss），用于难度阶梯复盘。
+fn balance_matrix_grid(
+    frames: u32,
+    stg: bool,
+    map_id: &str,
+    color_vision: app_core::ColorVision,
+) -> Vec<headless::RunSetup> {
+    let mut setups = Vec::new();
+    for class in app_core::PlayerClass::ALL {
+        for difficulty in [
+            app_core::Difficulty::Normal,
+            app_core::Difficulty::Hard,
+            app_core::Difficulty::Abyss,
+        ] {
+            setups.push(headless::RunSetup {
+                frames,
+                stg,
+                map_id: map_id.to_string(),
+                plan: app_core::RunPlan::default_acts(),
+                difficulty,
+                class,
+                branch: 0,
+                color_vision,
+                challenges: app_core::ChallengeChoice::default(),
+                endless: false,
+                stress_enemies: 0,
+            });
+        }
+    }
+    setups
+}
 fn balance_branch_grid(
     frames: u32,
     stg: bool,
@@ -177,6 +208,8 @@ fn main() {
         } else if args.iter().any(|arg| arg == "--balance") {
             let setups = if args.iter().any(|arg| arg == "--branches") {
                 balance_branch_grid(frames, stg, map_id.id(), color_vision)
+            } else if args.iter().any(|arg| arg == "--matrix") {
+                balance_matrix_grid(frames, stg, map_id.id(), color_vision)
             } else {
                 balance_grid(
                     frames,

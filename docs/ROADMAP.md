@@ -599,6 +599,9 @@
 - [x] **结算徽章行**：`ArenaState.theme` 由场景安装时写入（手写图 VERDANT / 生成图按幕），
       结算新增 `BADGES  HARD  RUIN  TRIALS 1`（难度/主题/词条）并压缩世界行为 `WORLD A5/5`；
       结算面板重排（top 22%/row_gap 3）避免第 8 行溢出；result 截图重拍；测试 543 全绿
+- [x] **三难度平衡矩阵**：`--headless --balance --matrix --frames 900`（7 职业 × Normal/Hard/Abyss = 21 配置），
+      `BalanceRow.branch/difficulty` 由 CI 测试锁定；记录三难度矩阵 v7（全 OPEN，
+      法师 67→20/20 体现硬档损耗；部分职业读数一致属取样窗口限制，已注明需人工复核）；544 全绿
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
