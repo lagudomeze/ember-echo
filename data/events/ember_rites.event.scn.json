@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "ember_rites", "name": "余烬仪式", "title": "EMBER RITES", "body": "The deep acts burn. Ash priests offer their rites." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "EMBER BAPTISM", "detail": "lose 12 HP, +2 STRENGTH/+2 WILLPOWER", "hp_cost": 12, "modifiers": [ { "stat": "strength", "op": "add", "value": 2 }, { "stat": "willpower", "op": "add", "value": 2 } ] },
+        { "label": "ASH TOKEN", "detail": "+1 POTION", "potions": 1 },
+        { "label": "WALK AWAY", "detail": "+15 GOLD", "gold": 15 }
+      ]
+    }
+  ]
+}

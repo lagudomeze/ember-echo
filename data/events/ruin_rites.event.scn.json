@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "ruin_rites", "name": "废墟仪式", "title": "RUIN RITES", "body": "The deep acts crumble. Broken altars still answer." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "RUIN BAPTISM", "detail": "equip tower_helm, lose 10 HP", "grant": "tower_helm", "hp_cost": 10 },
+        { "label": "SALVAGE RUNE", "detail": "+20 GOLD", "gold": 20 },
+        { "label": "PRAY", "detail": "heal 10 HP", "heal": 10 }
+      ]
+    }
+  ]
+}
