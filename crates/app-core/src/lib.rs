@@ -532,11 +532,15 @@ pub enum Achievement {
     ShieldlessClear,
     /// 通关且未装备任何诅咒装备。
     NoCurseClear,
+    /// 无尽模式到达第 40 幕（虚空长跑）。
+    VoidForty,
+    /// 单局击碎 4 块护甲板。
+    ShieldVeteran,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 42] = [
+    pub const ALL: [Achievement; 44] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -579,6 +583,8 @@ impl Achievement {
         Achievement::EventSage,
         Achievement::ShieldlessClear,
         Achievement::NoCurseClear,
+        Achievement::VoidForty,
+        Achievement::ShieldVeteran,
     ];
 
     /// 档案里的稳定 id。
@@ -626,6 +632,8 @@ impl Achievement {
             Achievement::EventSage => "event_sage",
             Achievement::ShieldlessClear => "shieldless_clear",
             Achievement::NoCurseClear => "no_curse_clear",
+            Achievement::VoidForty => "void_forty",
+            Achievement::ShieldVeteran => "shield_veteran",
         }
     }
 
@@ -674,6 +682,8 @@ impl Achievement {
             Achievement::EventSage => "EVENT SAGE",
             Achievement::ShieldlessClear => "SHIELDLESS",
             Achievement::NoCurseClear => "NO CURSES",
+            Achievement::VoidForty => "VOID 40",
+            Achievement::ShieldVeteran => "SHIELD VETERAN",
         }
     }
 
@@ -865,6 +875,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.cleared && input.curses_equipped == 0 {
         unlocked.push(Achievement::NoCurseClear);
+    }
+    if input.endless && input.best_act >= 40 {
+        unlocked.push(Achievement::VoidForty);
+    }
+    if input.shields_broken >= 4 {
+        unlocked.push(Achievement::ShieldVeteran);
     }
     unlocked
 }
@@ -2457,7 +2473,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 30,
+            best_act: 40,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -2469,7 +2485,7 @@ mod tests {
             endless: true,
             challenges: 2,
             boss_kills: 12,
-            shields_broken: 2,
+            shields_broken: 4,
             events_resolved: 10,
             consumables_used: 5,
             curses_equipped: 4,
@@ -2524,7 +2540,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/42");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/44");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -2561,7 +2577,7 @@ mod tests {
         );
         assert!(
             evaluate_achievements(AchievementInput {
-                shields_broken: 2,
+                shields_broken: 4,
                 ..fresh
             })
             .contains(&Achievement::ShieldBreaker)
@@ -2732,7 +2748,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/42"));
+        assert!(text.contains("ACHIEVEMENTS 1/44"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
