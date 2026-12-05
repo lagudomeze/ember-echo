@@ -273,6 +273,7 @@ fn ai_decide_system(
     actions: Query<&ActionOf>,
     gauges: Query<&ActionGauge>,
     frozen: Query<(), With<Frozen>>,
+    phases: Query<&app_core::BossPhase>,
     profiles: Res<Assets<AiProfileAsset>>,
     talents: Query<TalentParts>,
     sources: Query<&TalentSource>,
@@ -374,7 +375,12 @@ fn ai_decide_system(
         // 射程以实例的 `targeting.range` 为准，避免 AI 与权威侧各用一份数据。
         // 选技能时同时选目标：`enemy` 打玩家，`ally` 治疗最残友方（含自己），`self` 只奶自己。
         let mut best_skill: Option<(usize, Entity, Entity, TilePos)> = None;
-        for (index, skill) in profile.skills.iter().enumerate() {
+        // Boss 分阶段技能：阶段越高解锁越多（普通单位阶段固定 1，行为不变）。
+        let phase = phases.get(entity).map_or(1, |phase| phase.0);
+        let candidates: Vec<&content_data::loaders::ai_loader::AiSkill> =
+            profile.skills_for_phase(phase).collect();
+        for (index, skill) in candidates.iter().enumerate() {
+            let skill = *skill;
             // 档案按句柄引用技能；实例上同步写入的 `TalentSource` 是句柄映射。
             let Some(&instance) = list.collection().iter().find(|&&instance| {
                 sources
@@ -423,7 +429,7 @@ fn ai_decide_system(
                 continue;
             }
             let better =
-                best_skill.is_none_or(|(best, ..)| skill.priority > profile.skills[best].priority);
+                best_skill.is_none_or(|(best, ..)| skill.priority > candidates[best].priority);
             if better {
                 best_skill = Some((index, instance, target, target_pos));
             }
@@ -677,6 +683,7 @@ mod tests {
                 reaction_chance: 1.0,
                 role: AiRole::Any,
                 skills: vec![],
+                phase_skills: Vec::new(),
                 reaction_talents: vec![block_handle],
                 summons: Vec::new(),
             });

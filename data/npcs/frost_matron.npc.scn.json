@@ -14,7 +14,7 @@
     },
     {
       "talent_book": {
-        "talents": ["water_jet", "shock", "snare_trap", "block"]
+        "talents": ["water_jet", "shock", "snare_trap", "block", "shatter_storm", "absolute_zero"]
       }
     },
     { "ai_brain": { "profile": "frost_matron" } },

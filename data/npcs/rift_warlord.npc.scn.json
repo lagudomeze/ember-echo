@@ -14,7 +14,7 @@
     },
     {
       "talent_book": {
-        "talents": ["guard_cleave", "execution_ember", "shield_bash", "block"]
+        "talents": ["guard_cleave", "execution_ember", "shield_bash", "block", "shield_slam", "cleave"]
       }
     },
     { "ai_brain": { "profile": "warlord" } },
