@@ -140,6 +140,7 @@ struct ActResources<'w> {
     event: ResMut<'w, EventOffer>,
     pending_act: ResMut<'w, PendingAct>,
     potions: Res<'w, Potions>,
+    consumables: Res<'w, app_core::Consumables>,
     random: ResMut<'w, combat::Random>,
 }
 /// 重开一局要归零的一批资源（`restart_run` 参数超 Bevy 16 上限）。
@@ -1375,7 +1376,7 @@ fn scenario_display_name(scenario: &ScenarioAsset) -> String {
 /// 波次推进：当前波清空（或超时）→ 下一波；最后一波清空 → CLEAR。
 /// 结算玩家选择的清波奖励：回血或给指定技能 +1 级，然后清空奖励（下一帧恢复刷波）。
 /// 按当前金币生成商店货架（买得起才上架；空 = 不开店）。
-fn shop_items_for(gold: u32, potions: u32) -> Vec<ShopItem> {
+fn shop_items_for(gold: u32, potions: u32, consumables: app_core::Consumables) -> Vec<ShopItem> {
     let mut items = Vec::new();
     if gold >= 5 {
         items.push(ShopItem::Heal {
@@ -1392,6 +1393,12 @@ fn shop_items_for(gold: u32, potions: u32) -> Vec<ShopItem> {
     }
     if gold >= 8 && potions < POTION_CAP {
         items.push(ShopItem::Potion { count: 1, cost: 8 });
+    }
+    if gold >= 9 && consumables.fire_flasks < app_core::CONSUMABLE_CAP {
+        items.push(ShopItem::FireFlask { cost: 9 });
+    }
+    if gold >= 10 && consumables.traps < app_core::CONSUMABLE_CAP {
+        items.push(ShopItem::Trap { cost: 10 });
     }
     items
 }
@@ -1581,6 +1588,7 @@ fn resolve_shop_choice(
     mut shop: ResMut<ShopOffer>,
     mut gold: ResMut<Gold>,
     mut potions: ResMut<Potions>,
+    mut consumables: ResMut<app_core::Consumables>,
     assets: Res<ArenaAssets>,
     players_q: Query<Entity, With<Player>>,
     mut healths: ParamSet<(
@@ -1655,6 +1663,26 @@ fn resolve_shop_choice(
                 format!(
                     "BOUGHT: might +{strength} STR/+{armor} ARMOR (gold {})",
                     gold.0
+                ),
+            );
+        }
+        ShopItem::FireFlask { .. } => {
+            consumables.fire_flasks = (consumables.fire_flasks + 1).min(app_core::CONSUMABLE_CAP);
+            log.push(
+                app_core::LogKind::System,
+                format!(
+                    "BOUGHT: fire flask x1 ({} held, gold {})",
+                    consumables.fire_flasks, gold.0
+                ),
+            );
+        }
+        ShopItem::Trap { .. } => {
+            consumables.traps = (consumables.traps + 1).min(app_core::CONSUMABLE_CAP);
+            log.push(
+                app_core::LogKind::System,
+                format!(
+                    "BOUGHT: trap x1 ({} held, gold {})",
+                    consumables.traps, gold.0
                 ),
             );
         }
@@ -2370,7 +2398,7 @@ fn wave_progress(
 
         // 清完一波且奖励已领：按金币开波间商店（买得起才有）。
         if tracker.spawned_waves >= 1 && tracker.shop_wave < tracker.spawned_waves {
-            let items = shop_items_for(economy.gold.0, act.potions.0);
+            let items = shop_items_for(economy.gold.0, act.potions.0, *act.consumables);
             if !items.is_empty() {
                 economy.shop.items = items;
                 economy.shop.cleared_wave = tracker.spawned_waves as u32;
@@ -4164,20 +4192,39 @@ mod tests {
     #[test]
     fn economy_prices_are_locked() {
         // 波间商店：金币门槛与价格（回归锁定）。
-        assert!(shop_items_for(0, 0).is_empty(), "0 金币不启商店");
-        let five = shop_items_for(5, 0);
+        assert!(
+            shop_items_for(0, 0, app_core::Consumables::default()).is_empty(),
+            "0 金币不启商店"
+        );
+        let five = shop_items_for(5, 0, app_core::Consumables::default());
         assert_eq!(five.len(), 1, "5G 只买得起治疗");
         assert_eq!(five[0].cost(), 5);
-        let eight = shop_items_for(8, 0);
+        let eight = shop_items_for(8, 0, app_core::Consumables::default());
         assert!(
             eight
                 .iter()
                 .any(|item| matches!(item, ShopItem::Potion { cost: 8, .. })),
             "8G 应出现药水"
         );
-        let twelve = shop_items_for(12, 0);
-        assert_eq!(twelve.len(), 3, "12G 三种都上架（治疗/成长/药水）");
-        let full = shop_items_for(100, POTION_CAP);
+        let twelve = shop_items_for(12, 0, app_core::Consumables::default());
+        assert_eq!(
+            twelve.len(),
+            5,
+            "12G 五种都上架（治疗/成长/药水/火焰瓶/陷阱）"
+        );
+        assert!(
+            twelve
+                .iter()
+                .any(|item| matches!(item, ShopItem::FireFlask { cost: 9 })),
+            "9G 火焰瓶应上架"
+        );
+        assert!(
+            twelve
+                .iter()
+                .any(|item| matches!(item, ShopItem::Trap { cost: 10 })),
+            "10G 陷阱应上架"
+        );
+        let full = shop_items_for(100, POTION_CAP, app_core::Consumables::default());
         assert!(
             !full
                 .iter()
@@ -5753,6 +5800,95 @@ mod tests {
             armor_after,
             armor_before.map(|armor| armor + 3),
             "军械库选项应永久 +3 护甲（{armor_before:?} → {armor_after:?}）"
+        );
+    }
+
+    #[test]
+    fn consumables_spawn_surface_and_trap_then_trigger() {
+        use crate::gameplay::{PlaceTrap, ThrowFireFlask, Trap};
+        use combat_rules::combat::surface::Surface;
+
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world().get::<Footprint>(player).is_some()
+        });
+        let pos = app
+            .world()
+            .get::<Footprint>(player)
+            .expect("玩家位置")
+            .origin;
+        // 给两件道具。
+        {
+            let mut consumables = app.world_mut().resource_mut::<app_core::Consumables>();
+            consumables.fire_flasks = 1;
+            consumables.traps = 1;
+        }
+        // 火焰瓶：目标格生成火地表 + 消耗 1。
+        app.world_mut()
+            .write_message(ThrowFireFlask { at: Some(pos) });
+        for _ in 0..10 {
+            app.update();
+        }
+        assert_eq!(
+            app.world().resource::<app_core::Consumables>().fire_flasks,
+            0,
+            "火焰瓶应消耗"
+        );
+        let surfaces = {
+            let mut query = app.world_mut().query::<&Surface>();
+            query.iter(app.world()).count()
+        };
+        assert!(surfaces >= 1, "应生成火地表");
+        // 陷阱：先放置，再让敌人走到陷阱上触发。
+        app.world_mut().write_message(PlaceTrap {
+            at: Some(TilePos::new(pos.x + 1, pos.y)),
+        });
+        for _ in 0..10 {
+            app.update();
+        }
+        assert_eq!(
+            app.world().resource::<app_core::Consumables>().traps,
+            0,
+            "陷阱应消耗"
+        );
+        let trap_entity = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Trap>>();
+            query.iter(app.world()).next().expect("陷阱实体")
+        };
+        // 把一个敌人放到陷阱格上（直接改 Footprint）→ 触发后陷阱应被移除。
+        let enemy = enemy_entities(&mut app).into_iter().next().expect("敌人");
+        if let Some(mut footprint) = app.world_mut().get_mut::<Footprint>(enemy) {
+            footprint.origin = TilePos::new(pos.x + 1, pos.y);
+        }
+        for _ in 0..15 {
+            app.update();
+        }
+        assert!(
+            app.world().get::<Trap>(trap_entity).is_none(),
+            "敌人踩中后陷阱应消失"
+        );
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(
+            log_text.contains("FLASK: fire"),
+            "应有火焰瓶日志：{log_text}"
+        );
+        assert!(
+            log_text.contains("TRAP: triggered"),
+            "应有陷阱日志：{log_text}"
         );
     }
 }
