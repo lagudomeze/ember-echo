@@ -572,6 +572,9 @@
 - [x] **无尽排行榜增强**：`RunRecord` 增加 `class/theme/trials`（旧档 serde 默认值兼容），回合结束时从
       `ClassChoice`/`theme_for_act`/`ChallengeChoice` 写入；档案面板/`--summary` 显示 `职业 主题 词条`；
       `PlayerClass::id()` 新增；面板字号/位置微调容纳 22 成就 + 历史；535 全绿，profile 截图重拍
+- [x] **主题通关成就 ×3**：火山/冰窟/废墟各一条（`EMBER/FROST/RUIN CLEAR`，25 条成就）；
+      通关时把当前主题写入 `MetaProfile.cleared_themes`（跨局永久、同主题去重），成就判定按三个独立门槛；
+      `--summary` 增加 `THEMES` 行；档案面板重新排版容纳 25 成就 + 历史；536 全绿，profile 截图重拍
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），

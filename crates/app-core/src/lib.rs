@@ -240,6 +240,14 @@ pub fn profile_summary_text(profile: &MetaProfile) -> String {
             Achievement::ALL.len(),
             profile.gold_earned
         ),
+        format!(
+            "THEMES {}",
+            if profile.cleared_themes.is_empty() {
+                "-".to_string()
+            } else {
+                profile.cleared_themes.join(" ")
+            }
+        ),
         "HISTORY".to_string(),
     ];
     if profile.history.is_empty() {
@@ -317,6 +325,9 @@ pub struct MetaProfile {
     /// 本地历史最佳前 5 局（新→旧按分数排序；档案面板展示）。
     #[serde(default)]
     pub history: Vec<RunRecord>,
+    /// 已通关过的地图主题（`VERDANT` / `EMBER` / `FROST` / `RUIN`，跨局永久）。
+    #[serde(default)]
+    pub cleared_themes: Vec<String>,
     /// 静音开关（记住玩家选择）。
     #[serde(default)]
     pub sfx_muted: bool,
@@ -413,11 +424,17 @@ pub enum Achievement {
     ChainTwenty,
     /// 无尽模式到达第 20 幕（深渊之下）。
     AbyssTwenty,
+    /// 在火山主题（EMBER）地图通关。
+    ThemeEmberClear,
+    /// 在冰窟主题（FROST）地图通关。
+    ThemeFrostClear,
+    /// 在废墟主题（RUIN）地图通关。
+    ThemeRuinClear,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 22] = [
+    pub const ALL: [Achievement; 25] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -440,6 +457,9 @@ impl Achievement {
         Achievement::EventLegend,
         Achievement::ChainTwenty,
         Achievement::AbyssTwenty,
+        Achievement::ThemeEmberClear,
+        Achievement::ThemeFrostClear,
+        Achievement::ThemeRuinClear,
     ];
 
     /// 档案里的稳定 id。
@@ -467,6 +487,9 @@ impl Achievement {
             Achievement::EventLegend => "event_legend",
             Achievement::ChainTwenty => "chain_twenty",
             Achievement::AbyssTwenty => "abyss_twenty",
+            Achievement::ThemeEmberClear => "theme_ember_clear",
+            Achievement::ThemeFrostClear => "theme_frost_clear",
+            Achievement::ThemeRuinClear => "theme_ruin_clear",
         }
     }
 
@@ -495,6 +518,9 @@ impl Achievement {
             Achievement::EventLegend => "EVENT LEGEND",
             Achievement::ChainTwenty => "CHAIN x20",
             Achievement::AbyssTwenty => "ABYSS 20",
+            Achievement::ThemeEmberClear => "EMBER CLEAR",
+            Achievement::ThemeFrostClear => "FROST CLEAR",
+            Achievement::ThemeRuinClear => "RUIN CLEAR",
         }
     }
 
@@ -536,6 +562,12 @@ pub struct AchievementInput {
     pub curses_equipped: u32,
     /// 通关时的生命百分比 0-100（未通关为 0；用于 `untouched`）。
     pub clear_hp_percent: u32,
+    /// 是否在火山主题地图通关。
+    pub ember_cleared: bool,
+    /// 是否在冰窟主题地图通关。
+    pub frost_cleared: bool,
+    /// 是否在废墟主题地图通关。
+    pub ruin_cleared: bool,
 }
 
 /// 评估当前应解锁的成就（纯函数，幂等：已解锁的由调用方过滤）。
@@ -606,6 +638,15 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.endless && input.best_act >= 20 {
         unlocked.push(Achievement::AbyssTwenty);
+    }
+    if input.ember_cleared {
+        unlocked.push(Achievement::ThemeEmberClear);
+    }
+    if input.frost_cleared {
+        unlocked.push(Achievement::ThemeFrostClear);
+    }
+    if input.ruin_cleared {
+        unlocked.push(Achievement::ThemeRuinClear);
     }
     unlocked
 }
@@ -2023,6 +2064,9 @@ mod tests {
             consumables_used: 0,
             curses_equipped: 0,
             clear_hp_percent: 0,
+            ember_cleared: false,
+            frost_cleared: false,
+            ruin_cleared: false,
         };
         assert!(
             evaluate_achievements(fresh).is_empty(),
@@ -2047,6 +2091,9 @@ mod tests {
             consumables_used: 5,
             curses_equipped: 2,
             clear_hp_percent: 90,
+            ember_cleared: true,
+            frost_cleared: true,
+            ruin_cleared: true,
         };
         let unlocked = evaluate_achievements(veteran);
         assert_eq!(unlocked.len(), Achievement::ALL.len(), "全部成就都应解锁");
@@ -2059,7 +2106,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/22");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/25");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -2250,6 +2297,7 @@ mod tests {
             embers: 166,
             boss_kills: 2,
             achievements: vec!["boss_slayer".into()],
+            cleared_themes: vec!["EMBER".into(), "FROST".into()],
             history: vec![RunRecord {
                 act: 12,
                 wave: 4,
@@ -2266,7 +2314,8 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/22"));
+        assert!(text.contains("ACHIEVEMENTS 1/25"));
+        assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
         // 空档案也有稳定输出。
