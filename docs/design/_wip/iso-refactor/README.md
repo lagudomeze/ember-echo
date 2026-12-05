@@ -23,8 +23,8 @@ cargo run -p app --offline -- --screenshot target/shots/iso-gen42-notrees.png --
 
 已知（Phase 2 处理）：
 
-- 单位 HD/静态 sprite 仍按旧 `TILE=32` 偏移与 `HD_SCALE=0.7`，在 64×32 等距格上偏小；
 - **树暂时移除**：`tree` 体积只渲染脚下草地，树素材统一后再接；岩石已改用 scrabling 53–67；
 - 地面 y-sort 已用每格 `x+y` z 偏移模拟；没有使用 `bevy_ecs_tiled` 的 chunk y-sort；
+- 单位已改为 `HD_SCALE=1.0`、脚底对齐等距格中心，HD 朝向按投影后的屏幕方向选行；
 - 投射物/命中环/telegraph/surface/danger 仍是 32px 方形/圆形，未按菱形重调；
 - HUD 世界文字会跟随新投影，但抬升偏移未重调。
