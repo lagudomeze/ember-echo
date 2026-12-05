@@ -1216,6 +1216,54 @@ fn boss_phase_system(
         }
     }
 }
+/// 压力测试用：在玩家周围空地生成 `count` 个敌人（狼），返回实际生成数。
+///
+/// 只给 `--stress` 用；正常游玩不会调用。生成失败（资产未加载/找不到空地）返回 0。
+pub fn spawn_stress_enemies(
+    commands: &mut Commands,
+    assets: &ArenaAssets,
+    world: &VoxelWorld,
+    players: &[TilePos],
+    count: u32,
+) -> usize {
+    let Some(patch) = assets.npc("wolf") else {
+        return 0;
+    };
+    let center = players.first().copied().unwrap_or(TilePos::new(0, 0));
+    // 地图包围盒（体素已有格子范围），避免刷到地图外。
+    let mut min = TilePos::new(i32::MAX, i32::MAX);
+    let mut max = TilePos::new(i32::MIN, i32::MIN);
+    for (pos, _) in world.cells() {
+        min = TilePos::new(min.x.min(pos.x), min.y.min(pos.y));
+        max = TilePos::new(max.x.max(pos.x), max.y.max(pos.y));
+    }
+    let occupied: HashSet<TilePos> = players.iter().copied().collect();
+    // 半径逐圈放大，直到凑够数量或扫完地图。
+    let mut spawned = 0;
+    let mut radius = 2u8;
+    while spawned < count as usize && radius <= 12 {
+        let want = count as usize - spawned;
+        let tiles = summon_tiles(center, radius, want, &occupied, |pos| {
+            pos.x >= min.x
+                && pos.y >= min.y
+                && pos.x <= max.x
+                && pos.y <= max.y
+                && world.is_walkable(pos)
+        });
+        for pos in tiles {
+            let spawn = SpawnSpec {
+                npc: "wolf".to_string(),
+                at: [pos.x, pos.y],
+                boss: false,
+            };
+            spawn_unit(commands, patch.clone(), &spawn, UnitLook::Wolf, true);
+            spawned += 1;
+        }
+        radius += 2;
+    }
+    spawned
+}
+
 /// 生成一波敌人（`wave_index` 0 起）。
 fn spawn_wave(
     commands: &mut Commands,

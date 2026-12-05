@@ -31,6 +31,7 @@ fn balance_grid(
             color_vision,
             challenges: challenges.clone(),
             endless: false,
+            stress_enemies: 0,
         });
     }
     // 对照点：Hard 难度 + 挑战词条（验证难度/词条杠杆方向）。
@@ -59,6 +60,7 @@ fn balance_grid(
             color_vision,
             challenges,
             endless: false,
+            stress_enemies: 0,
         });
     }
     setups
@@ -93,7 +95,27 @@ fn main() {
         } else {
             app_core::RunPlan::default_acts()
         };
-        if args.iter().any(|arg| arg == "--balance") {
+        if let Some(index) = args.iter().position(|arg| arg == "--stress") {
+            // `--stress [count]`：不给数量默认 60 个额外敌人。
+            let enemies = args
+                .get(index + 1)
+                .and_then(|raw| raw.parse::<u32>().ok())
+                .unwrap_or(60);
+            let setup = headless::RunSetup {
+                frames,
+                stg,
+                map_id: map_id.id().to_string(),
+                plan,
+                difficulty,
+                class,
+                branch,
+                color_vision,
+                challenges,
+                endless: args.iter().any(|arg| arg == "--endless"),
+                stress_enemies: enemies,
+            };
+            headless::print_stress(&headless::run_stress(setup, enemies));
+        } else if args.iter().any(|arg| arg == "--balance") {
             headless::print_balance(&headless::run_balance(&balance_grid(
                 frames,
                 stg,
