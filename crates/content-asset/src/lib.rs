@@ -85,6 +85,12 @@ asset_path_helper!(
     "scene.scn.json"
 );
 asset_path_helper!(
+    /// `challenges/{id}.challenge.scn.json`（挑战词条：全局增益/代价）
+    challenge_path,
+    "challenges",
+    "challenge.scn.json"
+);
+asset_path_helper!(
     /// `surfaces/{id}.surface.scn.json`（地表：水洼/火焰/带电地表…）
     surface_path,
     "surfaces",

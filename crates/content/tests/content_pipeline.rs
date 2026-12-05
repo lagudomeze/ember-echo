@@ -1595,3 +1595,30 @@ fn cursed_objects_load_with_negative_modifiers() {
         .collect();
     assert!(kinds.iter().all(|ok| *ok));
 }
+
+#[test]
+fn challenges_load_with_modifiers() {
+    use content_data::loaders::challenge_loader::{ChallengeAsset, challenge_path};
+
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let ids = ["glass_cannon", "swarm", "frenzy", "iron_hide", "blood_pact"];
+    let handles: Vec<Handle<ChallengeAsset>> = ids
+        .iter()
+        .map(|id| server.load(challenge_path(id)))
+        .collect();
+    drive(&mut app, "挑战词条加载", |app| {
+        let assets = app.world().resource::<Assets<ChallengeAsset>>();
+        handles.iter().all(|handle| assets.get(handle).is_some())
+    });
+    let assets = app.world().resource::<Assets<ChallengeAsset>>();
+    let glass = assets.get(&handles[0]).expect("glass_cannon");
+    assert!((glass.player_damage_mult - 1.3).abs() < 1e-6);
+    assert!((glass.player_hp_mult - 0.7).abs() < 1e-6);
+    assert!((glass.ember_bonus - 0.25).abs() < 1e-6);
+    let swarm = assets.get(&handles[1]).expect("swarm");
+    assert_eq!(swarm.extra_enemies, 2);
+    let hide = assets.get(&handles[3]).expect("iron_hide");
+    assert!((hide.enemy_hp_mult - 1.4).abs() < 1e-6);
+    assert!((hide.gold_mult - 1.3).abs() < 1e-6);
+}

@@ -1,0 +1,17 @@
+{
+  "meta": { "id": "glass_cannon", "name": "玻璃大炮" },
+  "scenes": [
+    {
+      "behavior": {
+        "description": "伤害 +30%，但生命 -30%。",
+        "player_damage_mult": 1.3,
+        "player_hp_mult": 0.7,
+        "enemy_hp_mult": 1,
+        "enemy_damage_mult": 1,
+        "extra_enemies": 0,
+        "gold_mult": 1,
+        "ember_bonus": 0.25
+      }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "meta": { "id": "frenzy", "name": "狂暴之敌" },
+  "scenes": [
+    {
+      "behavior": {
+        "description": "敌人伤害 +25%。",
+        "player_damage_mult": 1,
+        "player_hp_mult": 1,
+        "enemy_hp_mult": 1,
+        "enemy_damage_mult": 1.25,
+        "extra_enemies": 0,
+        "gold_mult": 1,
+        "ember_bonus": 0.2
+      }
+    }
+  ]
+}

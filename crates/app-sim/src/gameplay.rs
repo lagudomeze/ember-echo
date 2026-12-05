@@ -708,19 +708,25 @@ fn grant_kill_gold(
     mut gold: ResMut<Gold>,
     mut meta: ResMut<MetaState>,
     mut stats: ResMut<BattleStats>,
+    challenge: Option<Res<crate::scene::ChallengeMods>>,
     mut defeated: MessageReader<UnitDefeated>,
 ) {
     for event in defeated.read() {
         if !event.hostile {
             continue;
         }
-        let reward = if event.boss {
+        let base = if event.boss {
             25
         } else if event.name.starts_with("Elite") {
             8
         } else {
             3
         };
+        // 挑战词条「金币倍率」（如血契 +50%）。
+        let mult = challenge
+            .as_deref()
+            .map_or(1.0, |mods| mods.gold_mult.max(0.0));
+        let reward = (base as f32 * mult).round() as u32;
         gold.0 = gold.0.saturating_add(reward);
         meta.profile.kills = meta.profile.kills.saturating_add(1);
         meta.profile.gold_earned = meta.profile.gold_earned.saturating_add(reward);
