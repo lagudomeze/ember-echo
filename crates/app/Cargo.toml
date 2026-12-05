@@ -26,6 +26,7 @@ spatial = { path = "../spatial" }
 voxel = { path = "../voxel" }
 
 app-core = { path = "../app-core" }
+serde_json.workspace = true
 app-hud = { path = "../app-hud" }
 app-render = { path = "../app-render" }
 app-sim = { path = "../app-sim" }

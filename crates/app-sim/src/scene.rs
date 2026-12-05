@@ -2853,6 +2853,20 @@ fn wave_progress(
                 .map(|option| (option.label.clone(), option.detail.clone()))
                 .collect();
             act.event.tones = event.options.iter().map(event_option_tone).collect();
+            act.event.icons = event
+                .options
+                .iter()
+                .map(|option| {
+                    app_core::event_option_icon(
+                        option.gold,
+                        option.potions,
+                        option.heal,
+                        option.hp_cost,
+                        option.object.is_some(),
+                        option.spawn.is_some() || option.gamble,
+                    )
+                })
+                .collect();
             act.event.active = true;
             log.push(
                 app_core::LogKind::System,

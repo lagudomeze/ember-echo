@@ -1195,3 +1195,23 @@ fn build_report(app: &mut App, frames: u32) -> Report {
         && stg_ok;
     Report { lines, ok }
 }
+
+/// `--headless --summary`：读取跨局档案，生成 ASCII 战绩卡（可选写文件；打印由调用方负责）。
+#[expect(
+    clippy::print_stderr,
+    reason = "`--summary` 的写文件失败提示就是 CLI 产品输出"
+)]
+pub fn run_summary(out_path: Option<&str>) -> String {
+    let path = std::path::Path::new("target/save/profile.json");
+    let profile = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<app_core::MetaProfile>(&text).ok())
+        .unwrap_or_default();
+    let text = app_core::profile_summary_text(&profile);
+    if let Some(out) = out_path
+        && let Err(error) = std::fs::write(out, &text)
+    {
+        eprintln!("SUMMARY: write failed: {error}");
+    }
+    text
+}
