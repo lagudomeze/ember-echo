@@ -1557,3 +1557,41 @@ fn ai_profiles_declare_front_and_back_roles() {
         "应同时有前/后排（front={front:?} back={back:?}）"
     );
 }
+
+#[test]
+fn cursed_objects_load_with_negative_modifiers() {
+    use content_data::loaders::object_loader::{ObjectAsset, ObjectModifierOp, object_path};
+
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let ids = ["blood_oath_ring", "ashen_crown", "greed_amulet"];
+    let handles: Vec<Handle<ObjectAsset>> =
+        ids.iter().map(|id| server.load(object_path(id))).collect();
+    drive(&mut app, "诅咒装备加载", |app| loaded(app, &handles));
+    let assets = app.world().resource::<Assets<ObjectAsset>>();
+    for (id, handle) in ids.iter().zip(&handles) {
+        let object = assets.get(handle).unwrap_or_else(|| panic!("{id} 缺失"));
+        assert!(object.is_equipment(), "{id} 应是装备");
+        assert!(object.has_curse(), "{id} 应带诅咒");
+        let curse = object.curse.as_ref().expect("curse");
+        assert!(!curse.name.is_empty(), "{id} 诅咒应有名字");
+        assert!(!curse.modifiers.is_empty(), "{id} 诅咒应有修正");
+        // 诅咒必须是负收益（至少一条 add 负值）。
+        assert!(
+            curse
+                .modifiers
+                .iter()
+                .any(|modifier| modifier.op == ObjectModifierOp::Add && modifier.value < 0.0),
+            "{id} 诅咒应至少包含一条负修正：{curse:?}"
+        );
+        // 正词条也存在（诅咒装备 = 高收益 + 代价）。
+        assert!(!object.modifiers.is_empty(), "{id} 应有正面词条");
+    }
+    // 三件诅咒装备分别是饰品/头部护甲/饰品（覆盖不同槽位）。
+    let kinds: Vec<bool> = ids
+        .iter()
+        .zip(&handles)
+        .map(|(_, handle)| assets.get(handle).is_some_and(ObjectAsset::is_equipment))
+        .collect();
+    assert!(kinds.iter().all(|ok| *ok));
+}

@@ -64,6 +64,16 @@ pub enum ObjectModifierOp {
     More,
 }
 
+/// 诅咒：装备时一并生效的负面词条（名字用于提示/日志，数值走同一条修正链）。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct CurseSpec {
+    /// 诅咒名（中文，如 `血誓`）。
+    pub name: String,
+    /// 负面修正列表（通常为 `add` 负值 / `more` 负增量）。
+    #[serde(default)]
+    pub modifiers: Vec<ModifierSpec>,
+}
+
 /// 一条装备词条修正：`{ "stat": "strength", "op": "add", "value": 2 }`。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ModifierSpec {
@@ -124,6 +134,9 @@ pub struct ObjectAsset {
     /// 描述文本。
     #[serde(default)]
     pub description: String,
+    /// 诅咒（`None` = 无诅咒）：装备时生效的负面词条。
+    #[serde(default)]
+    pub curse: Option<CurseSpec>,
 }
 
 // ---------------------------------------------------------------------------
@@ -150,6 +163,11 @@ impl ObjectAsset {
     pub fn is_equipment(&self) -> bool {
         self.is_weapon() || self.is_armor() || self.is_accessory()
     }
+
+    /// 是否带诅咒。
+    pub fn has_curse(&self) -> bool {
+        self.curse.is_some()
+    }
 }
 /// `data/objects/{id}.object.scn.json` 的 loader（复合扩展名精确匹配）。
 /// `meta` 里的字段。
@@ -169,6 +187,7 @@ struct ObjectFile {
     combat: Option<CombatGroup>,
     modifiers: Option<Vec<ModifierSpec>>,
     tags: Option<TagsGroup>,
+    curse: Option<CurseSpec>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -218,6 +237,7 @@ impl ObjectFile {
             material_tag: tags.material_tag,
             quality: tags.quality,
             magic_tag: tags.magic_tag,
+            curse: self.curse,
         })
     }
 }
