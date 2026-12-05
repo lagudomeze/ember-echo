@@ -1,0 +1,26 @@
+{
+  "meta": { "id": "ruin_colossus", "name": "废墟巨像" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "废墟巨像" },
+    {
+      "attributes": { "level": 8, "strength": 24, "dexterity": 10, "constitution": 44, "willpower": 16 }
+    },
+    {
+      "talent_book": {
+        "talents": ["guard_cleave", "shield_bash", "execution_ember", "block", "plague_bloom", "sovereign_wrath"]
+      }
+    },
+    { "ai_brain": { "profile": "ruin_colossus" } },
+    { "loadout": { "weapon": null, "armor": "leather_armor", "accessory": "ember_ring" } },
+    {
+      "armor_plates": [
+        { "name": "废墟甲", "hp": 34, "break_effect": "sunder", "break_stacks": 2, "break_gold": 20, "side": "all" }
+      ]
+    },
+    {
+      "combat_stats": { "hardiness": 0.45, "crit_chance": 0.06, "crit_mult": 1.5, "speed": 0.80, "armor_pen": 4 }
+    },
+    { "resistances": [{ "key": "physical", "percent": 0.25 }] }
+  ]
+}

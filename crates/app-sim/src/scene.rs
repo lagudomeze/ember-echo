@@ -990,13 +990,16 @@ pub fn summon_tiles(
 }
 
 /// 已知 Boss id（程序化地图的 `boss` 标记与外观映射共用）。
-pub const BOSS_IDS: [&str; 6] = [
+pub const BOSS_IDS: [&str; 9] = [
     "ember_warlord",
     "tide_warlord",
     "rift_warlord",
     "frost_matron",
     "venom_mother",
     "ember_sovereign",
+    "cinder_tyrant",
+    "glacier_matron",
+    "ruin_colossus",
 ];
 
 /// 是否 Boss NPC（生成波次时打 `boss` 标记）。
@@ -1025,17 +1028,27 @@ fn theme_for_act(act_index: usize) -> voxel::generator::ArenaTheme {
 ///
 /// 返回值 `(npc id, 面板标题)`；地图难度缩放仍由 `act_enemy_power_stacks` 负责。
 fn boss_for_act(act_index: usize) -> (&'static str, &'static str) {
-    const EXTRA: [(&str, &str); 4] = [
+    // 第 3/4/5 幕的 Boss 与地图主题一一对应：火山→余烬暴君、冰窟→冰川女巫、废墟→废墟巨像。
+    const THEMED: [(&str, &str); 3] = [
+        ("cinder_tyrant", "CINDER TYRANT"),
+        ("glacier_matron", "GLACIER MATRON"),
+        ("ruin_colossus", "RUIN COLOSSUS"),
+    ];
+    // 无尽（第 6 幕起）在 9 个 Boss 间轮换，保证深层 Boss 阵容不重复得太快。
+    const ROTATION: [(&str, &str); 9] = [
+        ("cinder_tyrant", "CINDER TYRANT"),
+        ("glacier_matron", "GLACIER MATRON"),
+        ("ruin_colossus", "RUIN COLOSSUS"),
         ("rift_warlord", "RIFT WARLORD"),
-        ("frost_matron", "FROST MATRON"),
-        ("venom_mother", "VENOM MOTHER"),
         ("ember_sovereign", "EMBER SOVEREIGN"),
+        ("venom_mother", "VENOM MOTHER"),
+        ("frost_matron", "FROST MATRON"),
+        ("cinder_tyrant", "CINDER TYRANT"),
+        ("ruin_colossus", "RUIN COLOSSUS"),
     ];
     match act_index {
-        2 => ("frost_matron", "FROST MATRON"),
-        3 => ("venom_mother", "VENOM MOTHER"),
-        4 => ("ember_sovereign", "EMBER SOVEREIGN"),
-        index if index >= EXTRA.len() => EXTRA[(index - 5) % EXTRA.len()],
+        2..=4 => THEMED[act_index - 2],
+        index if index >= 5 => ROTATION[(index - 5) % ROTATION.len()],
         _ => ("rift_warlord", "RIFT WARLORD"),
     }
 }
@@ -1049,7 +1062,8 @@ fn look_for_npc(npc_id: &str) -> UnitLook {
         | "goblin_archer_elite"
         | "ember_acolyte"
         | "goblin_shaman"
-        | "frost_wisp" => UnitLook::GoblinArcher,
+        | "frost_wisp"
+        | "glacier_matron" => UnitLook::GoblinArcher,
         "ember_sovereign" | "rift_warlord" => UnitLook::ShieldGuard,
         "frost_matron" | "venom_mother" => UnitLook::GoblinArcher,
         "shield_guard" | "shield_guard_elite" | "ember_warlord" | "tide_warlord" => {
@@ -5046,11 +5060,13 @@ mod tests {
     fn generated_maps_pick_act_themed_bosses() {
         for (act_index, expected) in [
             (0_usize, "rift_warlord"),
-            (2, "frost_matron"),
-            (3, "venom_mother"),
-            (4, "ember_sovereign"),
-            (5, "rift_warlord"),
-            (6, "frost_matron"),
+            (2, "cinder_tyrant"),
+            (3, "glacier_matron"),
+            (4, "ruin_colossus"),
+            (5, "cinder_tyrant"),
+            (6, "glacier_matron"),
+            (7, "ruin_colossus"),
+            (8, "rift_warlord"),
         ] {
             let mut app = test_app();
             app.world_mut().resource_mut::<ArenaAssets>().act_index = act_index;
@@ -5101,8 +5117,9 @@ mod tests {
         assert!(is_boss_npc("ember_warlord"));
         assert!(is_boss_npc("ember_sovereign"));
         assert!(!is_boss_npc("ember_acolyte"));
-        assert_eq!(boss_for_act(2).0, "frost_matron");
-        assert_eq!(boss_for_act(9).0, "rift_warlord");
+        // 第 3 幕（火山主题）用余烬暴君；第 10 幕进入 9 Boss 轮换的第 5 项。
+        assert_eq!(boss_for_act(2).0, "cinder_tyrant");
+        assert_eq!(boss_for_act(9).0, "ember_sovereign");
     }
 
     #[test]
