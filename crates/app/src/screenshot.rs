@@ -274,6 +274,7 @@ fn inject_demo(
                     app_core::EventTone::Good,
                     app_core::EventTone::Bad,
                 ],
+                icons: vec!["[HP-]", "[HP+]", "[EQ]"],
                 active: true,
             });
         }

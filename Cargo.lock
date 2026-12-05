@@ -275,6 +275,7 @@ dependencies = [
  "content-data",
  "resource",
  "rodio",
+ "serde_json",
  "spatial",
  "talent",
  "value",

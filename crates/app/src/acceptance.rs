@@ -260,6 +260,7 @@ pub fn run_acceptance() -> AcceptanceReport {
             ("LEAVE".to_string(), "nothing".to_string()),
         ],
         tones: vec![app_core::EventTone::Good, app_core::EventTone::Neutral],
+        icons: vec!["[G+]", "[?]"],
         active: true,
     });
     let gold_before_event = app.world().resource::<Gold>().0;

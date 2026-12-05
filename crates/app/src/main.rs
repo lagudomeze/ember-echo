@@ -95,6 +95,25 @@ fn main() {
         } else {
             app_core::RunPlan::default_acts()
         };
+        // `--headless --summary [path]`：打印跨局档案 ASCII 战绩卡（可选写文件）。
+        #[expect(
+            clippy::print_stdout,
+            reason = "`--summary` 的产品输出就是这份战绩卡和写盘提示"
+        )]
+        if args.iter().any(|arg| arg == "--summary") {
+            let out = args
+                .iter()
+                .position(|arg| arg == "--summary-out")
+                .and_then(|index| args.get(index + 1))
+                .map(String::as_str);
+            let text = headless::run_summary(out);
+            println!("{text}");
+            if let Some(out) = out {
+                println!("SUMMARY saved: {out}");
+            }
+            return;
+        }
+
         if args.iter().any(|arg| arg == "--acceptance") {
             // 端到端验收脚本：真实逻辑管线跑一遍关键链路，失败非 0 退出。
             let report = app::acceptance::run_acceptance();

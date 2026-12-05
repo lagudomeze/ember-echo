@@ -210,6 +210,47 @@ impl RunRecord {
     }
 }
 
+/// 跨局档案的 ASCII 战绩卡（`--headless --summary` 与控制台分享用）。
+pub fn profile_summary_text(profile: &MetaProfile) -> String {
+    let mut lines = vec![
+        "EMBER ECHO - RUN SUMMARY".to_string(),
+        format!(
+            "RUNS {}   CLEARS {}   KILLS {}",
+            profile.runs_started, profile.runs_cleared, profile.kills
+        ),
+        format!(
+            "BEST A{}-W{}   EMBERS {}   BOSSES {}",
+            profile.best_act.max(1),
+            profile.best_wave.max(1),
+            profile.embers,
+            profile.boss_kills
+        ),
+        format!(
+            "ACHIEVEMENTS {}/{}   GOLD EARNED {}",
+            profile.achievements.len().min(Achievement::ALL.len()),
+            Achievement::ALL.len(),
+            profile.gold_earned
+        ),
+        "HISTORY".to_string(),
+    ];
+    if profile.history.is_empty() {
+        lines.push("NO RUNS YET".to_string());
+    } else {
+        for (index, record) in profile.history.iter().enumerate() {
+            let outcome = if record.cleared { "CLEAR" } else { "ENDED" };
+            lines.push(format!(
+                "{}. A{}-W{}  K{}  {}  {}",
+                index + 1,
+                record.act,
+                record.wave,
+                record.kills,
+                outcome,
+                record.score
+            ));
+        }
+    }
+    lines.join("\n")
+}
 /// 把一局记录写入档案历史：按分数降序保留前 5，返回是否进入榜单。
 pub fn record_run(profile: &mut MetaProfile, record: RunRecord) -> bool {
     const HISTORY_LIMIT: usize = 5;
@@ -827,6 +868,36 @@ impl EventTone {
     }
 }
 
+/// 事件选项的 ASCII 图标（纯函数；HUD 字体只支持 ASCII）。
+///
+/// 优先级：装备 > 血代价 > 扣金币 > 得金币 > 药水 > 回血 > 伏击/其它。
+pub fn event_option_icon(
+    gold: i32,
+    potions: i32,
+    heal: i32,
+    hp_cost: i32,
+    equipment: bool,
+    ambush: bool,
+) -> &'static str {
+    if equipment {
+        "[EQ]"
+    } else if hp_cost > 0 {
+        "[HP-]"
+    } else if gold < 0 {
+        "[G-]"
+    } else if gold > 0 {
+        "[G+]"
+    } else if potions > 0 {
+        "[P+]"
+    } else if heal > 0 {
+        "[HP+]"
+    } else if ambush {
+        "[!]"
+    } else {
+        "[?]"
+    }
+}
+
 /// 幕间事件面板（`app-sim` 从事件资产填好后，HUD 只读展示）。
 #[derive(Resource, Debug, Default, Clone)]
 pub struct EventOffer {
@@ -840,6 +911,8 @@ pub struct EventOffer {
     pub options: Vec<(String, String)>,
     /// 每个选项的色调（与 `options` 同下标；HUD 上色）。
     pub tones: Vec<EventTone>,
+    /// 每个选项的 ASCII 图标（与 `options` 同下标；HUD 行首展示）。
+    pub icons: Vec<&'static str>,
     pub active: bool,
 }
 
@@ -852,8 +925,9 @@ impl EventOffer {
     pub fn option_line(&self, index: usize) -> String {
         self.options
             .get(index)
-            .map_or_else(String::new, |(label, detail)| {
-                format!("{}  {label} - {detail}", index + 1)
+            .map_or_else(String::new, |(label, detail)| match self.icons.get(index) {
+                Some(icon) => format!("{} {icon} {label} - {detail}", index + 1),
+                None => format!("{}  {label} - {detail}", index + 1),
             })
     }
 
@@ -1858,13 +1932,16 @@ mod tests {
             "无尽模式越过原始幕数后继续轮转"
         );
         // 事件面板文案由资产填充：`option_line` 按下标拼 label/detail。
-        let offer = super::EventOffer {
+        let mut offer = super::EventOffer {
             title: "SHRINE".into(),
             options: vec![("PRAY".into(), "gain 30s empower".into())],
             active: true,
             ..Default::default()
         };
+        // 无 icons 的旧数据保持两空格格式；有 icons 时行首带 ASCII 图标。
         assert_eq!(offer.option_line(0), "1  PRAY - gain 30s empower");
+        offer.icons = vec!["[HP+]"];
+        assert_eq!(offer.option_line(0), "1 [HP+] PRAY - gain 30s empower");
         assert!(offer.option_line(3).is_empty());
     }
 
@@ -2105,6 +2182,52 @@ mod tests {
         assert_eq!(depth_loot_bonus(6), 3);
         assert_eq!(depth_loot_bonus(20), 30, "掉落加成封顶 30 点");
     }
+    #[test]
+    fn profile_summary_lists_history_and_counts() {
+        use super::{MetaProfile, RunRecord, profile_summary_text};
+        let profile = MetaProfile {
+            runs_started: 8,
+            runs_cleared: 2,
+            kills: 91,
+            best_act: 12,
+            best_wave: 4,
+            embers: 166,
+            boss_kills: 2,
+            achievements: vec!["boss_slayer".into()],
+            history: vec![RunRecord {
+                act: 12,
+                wave: 4,
+                kills: 96,
+                cleared: false,
+                score: 1564,
+            }],
+            ..Default::default()
+        };
+        let text = profile_summary_text(&profile);
+        assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
+        assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
+        assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
+        assert!(text.contains("ACHIEVEMENTS 1/20"));
+        assert!(text.contains("1. A12-W4  K96  ENDED  1564"));
+        assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
+        // 空档案也有稳定输出。
+        let empty = profile_summary_text(&MetaProfile::default());
+        assert!(empty.contains("NO RUNS YET"));
+    }
+
+    #[test]
+    fn event_option_icons_prioritize_equipment_and_costs() {
+        use super::event_option_icon;
+        assert_eq!(event_option_icon(0, 0, 0, 0, true, false), "[EQ]");
+        assert_eq!(event_option_icon(0, 0, 10, 5, false, false), "[HP-]");
+        assert_eq!(event_option_icon(-10, 2, 0, 0, false, false), "[G-]");
+        assert_eq!(event_option_icon(20, 0, 0, 0, false, false), "[G+]");
+        assert_eq!(event_option_icon(0, 2, 0, 0, false, false), "[P+]");
+        assert_eq!(event_option_icon(0, 0, 10, 0, false, false), "[HP+]");
+        assert_eq!(event_option_icon(0, 0, 0, 0, false, true), "[!]");
+        assert_eq!(event_option_icon(0, 0, 0, 0, false, false), "[?]");
+    }
+
     #[test]
     fn event_tones_classify_benefit_and_cost() {
         use super::EventTone;
