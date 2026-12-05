@@ -128,3 +128,28 @@ fn balance_rows_carry_branch_index() {
     let ids: Vec<&str> = monk.branches().iter().map(|branch| branch.id).collect();
     assert_eq!(ids, vec!["fist", "flow", "storm"]);
 }
+#[test]
+fn balance_rows_carry_difficulty() {
+    // `--balance --matrix` 依赖 BalanceRow.difficulty 区分三档；这里锁字段传递。
+    let setups: Vec<RunSetup> = [
+        app_core::Difficulty::Normal,
+        app_core::Difficulty::Hard,
+        app_core::Difficulty::Abyss,
+    ]
+    .into_iter()
+    .map(|difficulty| RunSetup {
+        frames: 180,
+        class: app_core::PlayerClass::Warden,
+        difficulty,
+        ..RunSetup::default()
+    })
+    .collect();
+    let rows = run_balance(&setups);
+    assert_eq!(rows.len(), 3);
+    let got: Vec<&str> = rows.iter().map(|row| row.difficulty.id()).collect();
+    assert_eq!(got, vec!["normal", "hard", "abyss"]);
+    for row in &rows {
+        assert!(row.wave >= 1, "{} 应至少进入第 1 波", row.difficulty.id());
+        assert!(row.max_hp > 0);
+    }
+}
