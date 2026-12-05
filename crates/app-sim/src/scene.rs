@@ -691,13 +691,17 @@ fn install_scenario(
     }
     if assets.loot_pool.is_empty() {
         // 前 4 幕按池序掉普通装备，第 5 幕掉诅咒装备（高风险高回报的收尾）。
-        const LOOT_IDS: [&str; 6] = [
+        // 前 4 幕普通装备、之后诅咒装备轮转（无尽里继续在 9 件池里循环）。
+        const LOOT_IDS: [&str; 9] = [
             "iron_sword",
             "wooden_buckler",
             "leather_armor",
             "tower_shield",
             "blood_oath_ring",
             "ashen_crown",
+            "blood_gauntlet",
+            "frost_heart",
+            "tower_helm",
         ];
         assets.loot_pool = LOOT_IDS
             .iter()

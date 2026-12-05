@@ -1,0 +1,23 @@
+{
+  "meta": { "id": "blood_gauntlet", "name": "血誓护手", "description": "力量暴涨，但血肉在悄悄流失。" },
+  "scenes": [
+    { "item": { "kind": "weapon", "slot": "main_hand", "tier": 3, "requires_level": 1 } },
+    { "combat": { "damage": 3, "armor": 0, "accuracy": 1, "evasion": 0 } },
+    {
+      "modifiers": [
+        { "stat": "strength", "op": "add", "value": 4 },
+        { "stat": "physical_power", "op": "add", "value": 2 }
+      ]
+    },
+    { "tags": { "material_tag": null, "quality": 2, "magic_tag": "blood" } },
+    {
+      "curse": {
+        "name": "血誓",
+        "modifiers": [
+          { "stat": "constitution", "op": "add", "value": -3 },
+          { "stat": "armor", "op": "add", "value": -2 }
+        ]
+      }
+    }
+  ]
+}
