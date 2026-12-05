@@ -714,6 +714,7 @@ fn install_scenario(
             &mut commands,
             &asset_server,
             seed,
+            assets.act_index,
             &mut voxel_assets,
             &mut assets,
             &mut voxel_source,
@@ -763,6 +764,7 @@ fn install_generated_scene(
     commands: &mut Commands,
     asset_server: &AssetServer,
     seed: u64,
+    act_index: usize,
     voxel_assets: &mut Assets<VoxelAsset>,
     assets: &mut ArenaAssets,
     voxel_source: &mut VoxelSource,
@@ -780,9 +782,7 @@ fn install_generated_scene(
     let spawn = |npc: &str, fraction: f32| SpawnSpec {
         npc: npc.to_string(),
         at: at(pick(fraction)),
-        // 生成地图第 6 波用 `*_warlord` 当 Boss：按 id 后缀标记，
-        // 避免以后换 Boss 时忘了改 boss 标记。
-        boss: npc.ends_with("_warlord"),
+        boss: is_boss_npc(npc),
     };
 
     // 岸边水洼：贴着液体格的可走格自动铺「water」地表（上限 16 处），
@@ -809,10 +809,8 @@ fn install_generated_scene(
     voxel_source.handles.push(handle.clone());
     assets.voxel = Some(handle);
 
-    // 程序化地图从第 3 幕开始（1/2 幕是手写图）：Boss 按幕升级。
-    // 第 3 幕起换成裂隙领主（更高血量/护甲/穿透），呼应"越深越难"。
-    let boss_id = "rift_warlord";
-    let boss_title = "RIFT WARLORD";
+    // 程序化地图从第 3 幕开始（1/2 幕是手写图）：Boss 按幕换成不同主题。
+    let (boss_id, boss_title) = boss_for_act(act_index);
     // 5 波递增难度：狼群 → 弓手/盾卫 → 混合，最后一波 4 个敌人。
     let scenario = ScenarioAsset {
         id: format!("gen:{seed}"),
@@ -928,6 +926,40 @@ pub fn summon_tiles(
     out
 }
 
+/// 已知 Boss id（程序化地图的 `boss` 标记与外观映射共用）。
+pub const BOSS_IDS: [&str; 6] = [
+    "ember_warlord",
+    "tide_warlord",
+    "rift_warlord",
+    "frost_matron",
+    "venom_mother",
+    "ember_sovereign",
+];
+
+/// 是否 Boss NPC（生成波次时打 `boss` 标记）。
+fn is_boss_npc(npc_id: &str) -> bool {
+    BOSS_IDS.contains(&npc_id)
+}
+
+/// 程序化地图按幕选 Boss：第 3/4/5 幕各一个主题 Boss，第 6 幕起进入无尽轮换。
+///
+/// 返回值 `(npc id, 面板标题)`；地图难度缩放仍由 `act_enemy_power_stacks` 负责。
+fn boss_for_act(act_index: usize) -> (&'static str, &'static str) {
+    const EXTRA: [(&str, &str); 4] = [
+        ("rift_warlord", "RIFT WARLORD"),
+        ("frost_matron", "FROST MATRON"),
+        ("venom_mother", "VENOM MOTHER"),
+        ("ember_sovereign", "EMBER SOVEREIGN"),
+    ];
+    match act_index {
+        2 => ("frost_matron", "FROST MATRON"),
+        3 => ("venom_mother", "VENOM MOTHER"),
+        4 => ("ember_sovereign", "EMBER SOVEREIGN"),
+        index if index >= EXTRA.len() => EXTRA[(index - 5) % EXTRA.len()],
+        _ => ("rift_warlord", "RIFT WARLORD"),
+    }
+}
+
 /// NPC 内容 id → 立绘（未知 id 用训练木桩兜底，不 panic）。
 fn look_for_npc(npc_id: &str) -> UnitLook {
     match npc_id {
@@ -936,8 +968,11 @@ fn look_for_npc(npc_id: &str) -> UnitLook {
         "goblin_archer" | "goblin_archer_elite" | "ember_acolyte" | "goblin_shaman" => {
             UnitLook::GoblinArcher
         }
-        "shield_guard" | "shield_guard_elite" | "ember_warlord" | "tide_warlord"
-        | "rift_warlord" => UnitLook::ShieldGuard,
+        "ember_sovereign" | "rift_warlord" => UnitLook::ShieldGuard,
+        "frost_matron" | "venom_mother" => UnitLook::GoblinArcher,
+        "shield_guard" | "shield_guard_elite" | "ember_warlord" | "tide_warlord" => {
+            UnitLook::ShieldGuard
+        }
         _ => UnitLook::TrainingDummy,
     }
 }
@@ -4608,7 +4643,40 @@ mod tests {
     }
 
     #[test]
-    fn generated_maps_use_the_rift_boss() {
+    fn generated_maps_pick_act_themed_bosses() {
+        for (act_index, expected) in [
+            (0_usize, "rift_warlord"),
+            (2, "frost_matron"),
+            (3, "venom_mother"),
+            (4, "ember_sovereign"),
+            (5, "rift_warlord"),
+            (6, "frost_matron"),
+        ] {
+            let mut app = test_app();
+            app.world_mut().resource_mut::<ArenaAssets>().act_index = act_index;
+            app.insert_resource(RunPlan {
+                acts: vec!["gen:7".to_string(); act_index + 1],
+            });
+            drive_until(&mut app, Duration::from_secs(10), |app| {
+                app.world().resource::<SceneReady>().ready
+            });
+            let assets = app.world().resource::<ArenaAssets>();
+            let scenario = assets.scenario_data.as_ref().expect("生成场景").clone();
+            assert_eq!(scenario.wave_count(), 6, "生成地图也应有 6 波");
+            let last = scenario.wave(5).expect("第 6 波");
+            let boss = last
+                .enemies
+                .iter()
+                .find(|enemy| enemy.boss)
+                .unwrap_or_else(|| panic!("生成地图第 6 波应有 Boss：{:?}", last.enemies));
+            assert_eq!(
+                boss.npc,
+                expected,
+                "第 {} 幕程序化地图应使用 {expected}",
+                act_index + 1
+            );
+        }
+        // 结构断言只需一个场景（其余主要是 Boss 主题轮换）。
         let mut app = test_app();
         app.insert_resource(RunPlan::single("gen:7"));
         drive_until(&mut app, Duration::from_secs(10), |app| {
@@ -4616,21 +4684,25 @@ mod tests {
         });
         let assets = app.world().resource::<ArenaAssets>();
         let scenario = assets.scenario_data.as_ref().expect("生成场景");
-        assert_eq!(scenario.wave_count(), 6, "生成地图也应有 6 波");
         let last = scenario.wave(5).expect("第 6 波");
-        let boss = last
-            .enemies
-            .iter()
-            .find(|enemy| enemy.boss)
-            .unwrap_or_else(|| panic!("生成地图第 6 波应有 Boss：{:?}", last.enemies));
-        assert_eq!(boss.npc, "rift_warlord", "第 3 幕起的程序化地图用裂隙领主");
-        // Boss 波要带护卫，且只有一个 boss 标记。
         assert_eq!(
             last.enemies.iter().filter(|enemy| enemy.boss).count(),
             1,
             "Boss 波只应有一个 Boss"
         );
         assert!(last.enemies.len() >= 3, "Boss 波应带护卫");
+        // 清理被上面多实例测试留下的状态：无需额外动作（每个 app 独立）。
+        let _ = app;
+    }
+
+    #[test]
+    fn root_old_boss_marker_removed() {
+        // 旧的"按后缀认 Boss"已删除：非 Boss 名字不应被标记。
+        assert!(is_boss_npc("ember_warlord"));
+        assert!(is_boss_npc("ember_sovereign"));
+        assert!(!is_boss_npc("ember_acolyte"));
+        assert_eq!(boss_for_act(2).0, "frost_matron");
+        assert_eq!(boss_for_act(9).0, "rift_warlord");
     }
 
     #[test]

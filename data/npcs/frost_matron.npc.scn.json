@@ -1,0 +1,44 @@
+{
+  "meta": { "id": "frost_matron", "name": "霜语主母" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "霜语主母" },
+    {
+      "attributes": {
+        "level": 7,
+        "strength": 14,
+        "dexterity": 18,
+        "constitution": 40,
+        "willpower": 30
+      }
+    },
+    {
+      "talent_book": {
+        "talents": ["water_jet", "shock", "snare_trap", "block"]
+      }
+    },
+    { "ai_brain": { "profile": "frost_matron" } },
+    {
+      "loadout": {
+        "weapon": null,
+        "armor": "leather_armor",
+        "accessory": "ember_ring"
+      }
+    },
+    {
+      "armor_plates": [
+        { "name": "冰甲", "hp": 18, "break_effect": "frozen", "break_stacks": 1, "break_gold": 15, "side": "front" }
+      ]
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.35,
+        "crit_chance": 0.08,
+        "crit_mult": 1.6,
+        "speed": 1.0,
+        "armor_pen": 0
+      }
+    },
+    { "resistances": [{ "key": "frost", "percent": 0.25 }] }
+  ]
+}
