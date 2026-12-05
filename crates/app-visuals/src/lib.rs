@@ -314,15 +314,15 @@ impl UnitLook {
                 frames: 14,
                 frame_ms: 143,
             }),
-            // critters 狼：4×4 帧（64×64），第一行是 NE 方向的 4 帧待机。
-            // 只播第一行，避免在主游戏里出现"转圈"的方向轮播。
+            // 正式游戏是 voxel / 2.5D 俯视，不使用等距 critters；狼继续用 PixelForge 俯视待机帧。
+            // 等距 critters 只在 `crates/test_tiled` 的等距场景展示。
             UnitLook::Wolf => Some(IdleAnim {
-                sheet_path: "critters/wolf/wolf-idle.png",
-                cell: UVec2::new(64, 64),
-                columns: 4,
-                rows: 4,
-                frames: 4,
-                frame_ms: 160,
+                sheet_path: "visuals/animations/wolf/sheet.png",
+                cell: UVec2::new(66, 66),
+                columns: 8,
+                rows: 2,
+                frames: 14,
+                frame_ms: 143,
             }),
             UnitLook::GoblinArcher => Some(IdleAnim {
                 sheet_path: "visuals/animations/goblin_archer/sheet.png",

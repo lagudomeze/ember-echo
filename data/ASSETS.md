@@ -15,6 +15,10 @@
 
 ## 使用范围
 
+> **正式游戏是 voxel / 2.5D 俯视，不使用等距瓦片。** `spritesheet.png` / `tiled/`、
+> `critters/`、`low_poly_blocks/` 只服务 `crates/test_tiled` 的等距演示；正式游戏使用
+> `data/characters/` 的 top-down HD 角色与 `data/visuals/` 的俯视素材。
+
 - `spell_of_mastery/` 的 183 个原始文件只提交了 19 张怪物 sheet + 原始 `README.txt`；
   `character-layers/` 与 folder-mode 怪物（cyclops / demon）未入库。
 - `low_poly_blocks/` 只提交 `assets_pixel_50x50`（231 个、约 1MB）；1024×1024 / 16×16 /

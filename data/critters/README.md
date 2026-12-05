@@ -2,7 +2,9 @@
 
 来源：[scrabling · Pixel Isometric Tiles](https://scrabling.itch.io/pixel-isometric-tiles)
 同页的 `critters.zip`，**CC BY 4.0**。完整清单见 `../ASSETS.md`。
-用途：`crates/test_tiled` 的等距场景环境展示；正式游戏目前只接了狼的待机动画。
+
+用途：**仅 `crates/test_tiled` 的等距场景环境展示**。正式游戏是 voxel / 2.5D 俯视，
+不使用等距瓦片，也不使用这些 4 方向等距 critters。
 
 ## 目录与布局
 
