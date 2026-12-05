@@ -7,16 +7,18 @@
 
 ```
 进入地图（手写森林/岛图，或程序化 Cave/Arena/Rift）
-  → **5 幕流程**：森林 → 岛图 → 3 张递增种子程序化地图；每幕 6 波，幕间回血 +30，玩家保留
+  → **5 幕流程**：森林 → 岛图 → 3 张递增种子程序化地图
+     每幕 6 波、幕间回血 +30、幕间事件 + meta 商店 + 商店；`--endless` 时打穿 5 幕继续进入无尽深度
   ↓
-6 波敌人（普通狼/弓手/盾卫 → 第 4/5 波精英 → 第 6 波 Boss「余烬领主」+ 精英护卫）
-  ↓ 每波清场 → **随机 3 选 1** 奖励（回血 / 技能升级 / 30s 赋能 / 永久成长 / 祝福·生机 / 祝福·专注）
+6 波敌人（普通狼/弓手/盾卫 → 精英/治疗/召唤 → 第 6 波 Boss + 护卫）
+  每幕 Boss 主题不同：余烬领主 → 潮汐领主 → 霜语主母 → 毒母 → 余烬君主
+  ↓ 每波清场 → **随机 3~4 选 1** 奖励（回血 / 技能升级 / 30s 赋能 / 永久成长 / 祝福·生机 / 祝福·专注）
    ↓
 半即时节奏：行动槽蓄满 → 决策 → 排行动；敌人前摇时开反应窗口（SPACE）
   ↓
 击杀全部敌人 → 结算：RANK S/A/B/C + 四行明细（伤害/暴击/连击/击杀/金币/战利品/用时/评分进度）
   ↓
-局末：金币收入 ÷4 折算余烬（跨局）+ 成就判定的里程碑记录；R 随时开新一局
+局末：金币收入 ÷4 折算余烬（跨局，可叠加挑战词条与无尽深度加成）+ 成就记录；R 随时开新一局
 ```
 
 ## 2. 操作
@@ -24,7 +26,7 @@
 | 输入 | 作用 |
 |---|---|
 | WASD | 移动（按住连发） |
-| 1-9 / 0 / Q / E / R / T / Y / U / I | 17 个技能（按技能书顺序，HUD 有悬停说明） |
+| 1-9 / 0 / Q / E / R / T / Y / U / I / O | 18 格技能（17 基础 + 第 18 格为职业分支签名天赋；HUD 有悬停说明） |
 | 鼠标左/右键 | 锁定目标技能 / 地面点技能（光标格） |
 | TAB | 锁定最近敌人 |
 | SPACE | 反应窗口内提交反制/闪避/反射 |
@@ -41,7 +43,7 @@
 | `--challenge <id,id>` | 启用挑战词条（`glass_cannon` / `swarm` / `frenzy` / `iron_hide` / `blood_pact`，可叠加） |
 | `--endless` | 无尽模式：打穿 5 幕后继续生成递增难度的幕（死亡才结算，首次打穿计一次通关） |
 | `G` / `V` | 投掷火焰瓶 / 放置束缚陷阱（准星格；无准星落脚下） |
-| `--headless --stress [n] --frames N` | 性能压力测试：场景就绪后额外刷 `n` 个敌人（默认 60），测 600 帧帧耗时并统计 entities/surfaces/traps |
+| `--headless --stress [n] --frames N` | 性能压力测试：场景就绪后额外刷 `n` 个敌人（默认 60），统计逐帧耗时与 entities/surfaces/traps |
 | `--headless --balance --frames 1200` | 无头平衡取样网格（6 职业 + 3 对照点），输出 wave/hp/dmg/kills/gold/state 表；脚本会低血喝药/风筝/优先治疗/按冷却选技能 |
 | F5 / F9 | 存档 / 读档（`target/save/run.json`；读档从当前波重开，保留金币/血量/技能等级） |
 
@@ -52,12 +54,18 @@
 | 战斗管线 | `CastStart → React → CastTick → TalentEffect → Projectile → Settle → Status → Damage → Trigger → Interact`，固定 60Hz |
 | 技能组合 | JSON 执行树：Sequence / Parallel / Conditional / Repeat / Damage / ApplyStatus / Charge / Knockback / Surface |
 | 玩家职业 | **6 个可玩职业 × 2 分支**：法师（17）/ 守卫 / 游侠 / 武僧 / 祭司 / 咒术师（各 7）；`--class` + `--branch` 选择，分支额外送 1 条签名天赋（技能栏 18 格，键 `O`），HUD 标题显示 `职业 / 分支` |
-| 17 个玩家技能 | 火花、火球、引燃、拦截（反制）、战吼、冲锋、猛踹、造水术、电击、引爆、灼烧、火种、焚城、火墙、陨石（CHAIN x3）、处决·烬（CHAIN x3）、熔岩步（移动型：向落点踏步 1~2 格） |
-| 状态/元素 | 燃烧、冻结、濡湿、专注、破甲、虚弱、标记、硬直、流血、赋能、永久成长；水洼↔电击→带电地表；火焰地表周期伤害 |
-| 敌人 | 11 种 NPC（3 普通 + 3 精英 + 1 施法 + **3 个按幕递进的 Boss**：余烬领主/潮汐领主/裂隙领主）；击杀掉金币（普通 3 / 精英 8 / Boss 25）；AI 会走位、施法、按档案概率格挡/闪避/反射（COUNTER! 演出）；Boss 波 HUD 顶部显示专属血条，Boss 判定用 `Boss` 组件而不是名字 |
-| 地图 | 手写 2 张 + 程序化 3 种布局（`--map gen[:seed]`，同 seed 同地图，BFS 连通区保证可走）；**默认 5 幕**（森林→岛→gen:101/202/303），`--map` 指定则单幕 |
-| 经济/商店 | 击杀金币 + 波间商店（Heal +20 HP 5G / Might +2 STR+1 ARMOR 12G / Potion +1 库存 8G，上限 3）；HUD 左侧金币计数 + 商店面板 |
-| 战利品/装备 | Boss 击杀按幕掉落装备并自动装备（复用 `Loadout` → 装备属性链），每件掷**稀有度 + 词缀**（COMMON/RARE/EPIC × 体质/力量/敏捷/法强，+1/+2/+3，权重 60/30/10%），日志 `LOOT: equipped iron_sword [EPIC] +3 MIGHT`；HUD `GEAR 武器[E] / 护甲[R] / 饰品` 实时显示品质 |
+| 玩家技能池 | 59 条天赋（玩家 6 职业基础 + 12 个分支签名 + 敌方/阶段技）；JSON 执行树覆盖直伤/DoT/治疗/位移/召唤/地表 |
+| 状态/元素 | 燃烧、冻结、濡湿、专注、破甲、虚弱、标记、硬直、流血、赋能、永久成长；**7 种地表 / 21 条元素反应**（水↔电、火→油爆炸、火势蔓延等） |
+| 敌人 | **15 种敌方 NPC**（普通狼/弓手/盾卫、精英、施法者、治疗萨满、召唤军阀）+ **6 个 Boss**（余烬领主/潮汐领主/裂隙领主/霜语主母/毒母/余烬君主）；AI 会走位/施法/治疗/召唤，按档案概率格挡/闪避/反射；**前后排站位**（前排会替后排挡刀）、**Boss 3 阶段**（阶段 2/3 解锁专属技能+召唤） |
+| 部位护甲 | 护甲板（耐久/破板奖励/破板效果/方向）：正面盾、背面甲、全向甲；**方向打击**（背刺 ×1.25 / 侧击 ×1.10，正面盾格挡正面）；玩家盾牌装备也走同一套 |
+| 地图 | 手写 2 张 + 程序化 3 种布局（`--map gen[:seed]`，同 seed 同地图，BFS 连通区保证可走）；**默认 5 幕**（森林→岛→gen:101/202/303），`--map` 指定则单幕；`--endless` 打穿后继续 `gen:<seed>` |
+| 经济/商店 | 击杀金币（普通 3 / 精英 8 / Boss 25；无尽按深度 ×(1+0.12×深度)）+ 波间商店（Heal 5G / Might 12G / Potion 8G / 火焰瓶 9G / 陷阱 10G）；HUD 左侧金币计数 + 商店面板 |
+| 战利品/装备 | 四槽（武器/副手/护甲/饰品）+ 诅咒装备（正词条+负词条）；Boss 按幕掉落并自动装备，每件掷稀有度+词缀（权重 60/30/10%，无尽深度再加成），日志 `LOOT: equipped ... [EPIC] +3 MIGHT`；HUD `GEAR ... / SHIELD n/n` |
+| 挑战词条 | 5 条可叠加：玻璃大炮/虫群/狂暴之敌/铁壁/血契（玩家/敌人数值倍率、每波额外敌人、金币与结算余烬加成） |
+| 幕间事件 | 6 个数据驱动事件（神龛/宝库/赌徒/受伤旅人/军械库/血祭坛），选项可给金币/药水/回血/扣血/状态效果/本局永久属性 |
+| 主动道具 | `G` 火焰瓶（火地表 + 半径 2 灼烧）、`V` 束缚陷阱（踩中冻结）；商店购买、HUD 计数 |
+| 音效 | 程序化正弦音（零素材）：命中/暴击/受击/施法/反应/九命/完美时机/地表反应/Boss 阶段/破板/道具；无设备静默降级 |
+| 成就 | 12 条：Boss/最深幕/连击/九命/完美时机/贪婪/全装/Hard 通关/无尽第 7 幕/带词条通关/5 Boss/破盾；HUD `ACH n/12` |
 | 存档/读档 | `RunSave`（地图/幕/当前波/金币/血量/技能等级）JSON 落盘；F5 存、F9 读；读档重打存档那一波；**跨幕/跨图读档已支持**（先换幕装载场景，再应用金币/血量/技能等级）；存档与 meta 档案都走**原子写**（临时文件 + rename），断电不丢半截文件 |
 | 跨局 meta | `MetaProfile`（局数/通关/击杀/金币/最深幕波/余烬/已购升级/**成就**/**静音**）持久化到 `target/save/profile.json`；解锁起始金币与「余烬传承」；每局结束金币收入 ÷4 折算「余烬」，**幕间 meta 商店**可买永久升级（余烬之心 +1 传承 40E / 战争钱箱 起始金 +5 30E / 活力刻印 幕间回血 +10 45E）；HUD 左侧显示 `RUNS/CLEARS/EMBERS/ACH/BEST` |
 | 无尽奖励 | 深度奖励曲线：第 6 幕起击杀金币/结算余烬 ×(1+0.12×深度)、Boss 掉落稀有度掷点 +3×深度（封顶 30）；普通 5 幕局恒无加成；开新幕日志提示 `rewards +N%` |
@@ -66,10 +74,15 @@
 
 ## 4. 数值与平衡
 
-当前版本的完整数值表（玩家基线 / 17 技能曲线 / 12 种敌人与 3 个 Boss / 两幕波次 / 幕数与难度缩放 / 经济）
+当前版本的完整数值表（玩家基线 / 59 条天赋曲线 / 15 种敌人与 6 个 Boss / 5 幕波次 /
+幕数与难度缩放 / 经济 / 挑战词条 / 无尽深度奖励）
 见 [`docs/design/平衡曲线-v1.md`](design/平衡曲线-v1.md)。该文档与
 `crates/content/tests/content_pipeline.rs` 里的 `balance_curve_is_locked` 一一对应：
-改数值必须同时更新两处。
+改数值必须同时更新两处。另有 `--headless --balance` 无头取样网格做横向复盘（见该文档第 0 节）。
+
+**数据规模（2026-12-05）**：`data/**/*.scn.json` 共 **181** 个：
+21 NPC / 59 天赋 / 10 AI 档位 / 23 物品 / 7 地表 / 15 状态效果 / 8 伤害类型 /
+5 挑战词条 / 6 幕间事件 / 5 变体 / 2 场景 / 4 体素 / 2 片段。
 
 ## 4.5 术语
 
@@ -91,6 +104,11 @@ cargo run -p app --offline -- --headless --frames 900
 cargo run -p app --offline -- --headless --frames 900 --stg
 cargo run -p app --offline -- --headless --frames 900 --map island_shallow
 cargo run -p app --offline -- --headless --frames 900 --map gen:1
+cargo run -p app --offline -- --headless --frames 900 --hard
+cargo run -p app --offline -- --headless --frames 900 --challenge glass_cannon,swarm
+cargo run -p app --offline -- --headless --frames 600 --endless
+cargo run -p app --offline -- --headless --stress 60 --frames 600
+cargo run -p app --offline -- --headless --balance --frames 1200
 
 # 质量门禁
 cargo fmt --all -- --check
@@ -98,15 +116,30 @@ cargo clippy --workspace --all-targets --offline -j 2 -- -D warnings
 cargo test --workspace --offline -j 2 --no-fail-fast
 ```
 
-最近一次全量结果（2026-12-03）：
+最近一次全量结果（2026-12-05）：
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **504 passed / 0 failed / 2 ignored**（2026-12-05 复测，连续多次全绿）
-- 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动（25 秒无 panic）
-- **截图自检**：`cargo run -p app -- --screenshot target/shots/game.png` 自动截屏；已用截图核对 HUD 布局（左侧状态/金币/meta/药水/装备、右上战斗日志、底部 17 技能栏、玩家 HD 立绘），并修复统计信息与战斗日志重叠、永久 buff 显示、玩家出生点被树墙遮挡等问题
-- 视觉基线截图：`docs/screenshots/`（战斗/挑战词条/盾牌/事件/奖励/商店/meta 商店/通关结算/阵亡结算/暂停/职业/色盲 共 17 张）
-- headless 默认 / --stg / 岛图 / `gen:*`（覆盖 Cave/Arena/Rift 三种布局）/ `--hard` ✅ 多轮运行全部退出码 0
+- `test --workspace` ✅ **511 passed / 0 failed / 2 ignored**（连续多轮全绿）
+- 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动；截图自检可自动截屏
+- 视觉基线截图：`docs/screenshots/` 共 **17 张**（战斗/挑战词条/盾牌/事件/奖励/商店/meta 商店/通关/阵亡/暂停/职业/色盲）
+- 性能基线：`--headless --stress 60/200` 逻辑帧 avg 0.45~0.50ms、p95 ≤0.80ms（详见 6.4）
+
+**验收矩阵（2026-12-05 逐条实跑）**
+
+| 验收命令 | 期望 | 实测 |
+|---|---|---|
+| `--headless --frames 900` | 退出码 0、场景就绪 | ✅ exit 0 |
+| `--headless --frames 900 --stg` | 决策槽暂停链路正常 | ✅ exit 0 |
+| `--headless --frames 900 --map island_shallow` | 岛图加载 | ✅ exit 0 |
+| `--headless --frames 900 --map gen:1` | 程序化地图 | ✅ exit 0 |
+| `--headless --frames 900 --hard` | Hard 难度生效 | ✅ exit 0 |
+| `--headless --frames 900 --challenge glass_cannon,swarm` | 词条加载生效 | ✅ exit 0 |
+| `--headless --frames 600 --endless` | 无尽模式启动 | ✅ exit 0 |
+| `--headless --stress 60 --frames 600` | 60 敌人压测报告 | ✅ exit 0（avg 0.45ms / p95 0.66ms） |
+| `--headless --balance --frames 1200` | 9 行平衡取样表 | ✅（基线 v3 见平衡曲线第 0 节） |
+| `--screenshot target/shots/x.png --demo combat` | 自动截屏 | ✅ `Screenshot saved` |
+| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 511 passed |
 
 ## 6. 视觉基线（截图）
 
@@ -127,10 +160,12 @@ cargo run -p app -- --screenshot target/shots/event.png --demo event
 | 幕间 meta 商店 | 结算（通关） | 结算（阵亡，含死亡回顾） |
 |---|---|---|
 | ![meta shop](screenshots/meta-shop.png) | ![result](screenshots/result.png) | ![defeat](screenshots/defeat.png) |
-`n| 守卫（`--class warden`） | 游侠（`--class ranger`） | 武僧（`--class monk`） |
+
+| 守卫（`--class warden`） | 游侠（`--class ranger`） | 武僧（`--class monk`） |
 |---|---|---|
 | ![warden](screenshots/warden.png) | ![ranger](screenshots/ranger.png) | ![monk](screenshots/monk.png) |
-`n| 祭司（`--class priest`） | 咒术师（`--class warlock`） | 色盲配色（DEUTERANOPIA） |
+
+| 祭司（`--class priest`） | 咒术师（`--class warlock`） | 色盲配色（DEUTERANOPIA） |
 |---|---|---|
 | ![priest](screenshots/priest.png) | ![warlock](screenshots/warlock.png) | ![colorblind](screenshots/colorblind.png) |
 
@@ -139,22 +174,25 @@ cargo run -p app -- --screenshot target/shots/event.png --demo event
 | ![trials](screenshots/trials.png) | ![shield](screenshots/shield.png) | ![event](screenshots/event.png) |
 
 ## 6.4 性能基线（`--stress`）
-`n| 场景（无头，固定 60Hz 步长） | 平均帧耗时 | p95 | 最坏帧 | 实体数 |
+
+| 场景（无头，固定 60Hz 步长） | 平均帧耗时 | p95 | 最坏帧 | 实体数 |
 |---|---|---|---|---|
 | 普通战斗（1 波） | ~0.5ms | ~0.8ms | ~4ms | ~5 |
 | +60 敌人（`--stress 60`） | 0.50ms | 0.80ms | 3.86ms | 61 |
 | +200 敌人（`--stress 200`） | 0.50ms | 0.77ms | 3.59ms | 202 |
-`n> 结论：200 敌人时逻辑帧仍在 1ms 内（AI 决策有节流、寻路只对近距单位生效）；
+
+> 结论：200 敌人时逻辑帧仍在 1ms 内（AI 决策有节流、寻路只对近距单位生效）；
 > 压力主要来自渲染层（本基线不含渲染）。CI 回归锁定 24 敌人时的 avg<8ms / max<80ms 阈值。
-`n## 6.5 交付状态（M1–M5）
+
+## 6.5 交付状态（M1–M5）
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | M1 | 可玩切片：场景 + 战斗管线 + HUD + 固定波次 | ✅ 完成 |
 | M2 | action 实体化 + 半即时行动槽 + 反应窗口 + Effect/Process/Trigger | ✅ 完成 |
-| M3 | 环境连锁（地表/元素反应/hazard）+ 程序化地图；部位破坏未做 | 🟡 大部分完成 |
-| M4 | 5 幕 × 6 波 + 商店/事件/meta 商店 + 3 Boss + 存档（原子写）+ 跨局 meta + 死亡回顾 | ✅ 玩法闭环完成；首通率 20-30% 需真人试玩校准 |
-| M5 | 6 职业 × 2 分支、18 条反应、中英双语、色盲模式、正式美术/音频 | 🟡 英文界面 + [`术语对照`](术语对照.md) 已完成；其余未做 |
+| M3 | 环境连锁（地表/元素反应/hazard）+ 程序化地图 + **部位护甲/方向打击** | ✅ 完成（21 条反应、护甲板、背刺/侧击） |
+| M4 | 5 幕 × 6 波 + 商店/事件/meta 商店 + **5 幕各异 Boss 阵容** + 存档（原子写）+ 跨局 meta + 死亡回顾 + 挑战词条 + 无尽模式 | ✅ 玩法闭环完成；首通率 20-30% 需真人试玩校准 |
+| M5 | 6 职业 × 2 分支、色盲模式、英文界面 + 术语对照、**12 条成就**、主动道具、音效；正式美术/音频 | ✅ 玩法与无障碍完成；⛔ 正式美术/音频素材未做 |
 
 **M4 验收对照**
 
@@ -163,9 +201,13 @@ cargo run -p app -- --screenshot target/shots/event.png --demo event
 | ① 死一次后 30 秒内可开新局 | ✅ `R` 立即重开（整局状态归零 + 玩家重建），有集成测试 |
 | ② 首通率 20-30%（内部试玩） | ⚠️ 需真人试玩，本机无法测量 |
 | ③ 存档断电不丢（原子写测试） | ✅ 临时文件 + `rename`，覆盖写与无残留均有测试 |
+| ④ 5 幕各有独特 Boss 与阶段技 | ✅ 6 个 Boss、按幕选择、阶段 2/3 解锁专属技能（数据 + 内容测试） |
+| ⑤ 无尽深度有递增奖励 | ✅ 金币/余烬 ×(1+0.12×深度)、掉落掷点 +3/幕（有纯函数与分布测试） |
+| ⑥ 挑战词条可叠加且影响对局 | ✅ 5 条词条、`--challenge` 启动、HUD `TRIALS`、集成测试 |
+| ⑦ 无头性能可回归 | ✅ `--stress` + CI 阈值测试（24 敌人 avg<8ms / max<80ms） |
 
 **本机无法完成的剩余项**（需要外部条件，不属于本会话范围）：
-正式美术/音频素材包、真人试玩调平衡、6 职业与 18 条反应（工作量按"月"计）。
+正式美术/音频素材包、真人试玩调平衡（工作量按"月"计）。
 
 ## 7. 已知限制
 
@@ -173,10 +215,10 @@ cargo run -p app -- --screenshot target/shots/event.png --demo event
 |---|---|
 | 音效 | **已实现程序化音效**（窗口版 rodio 直接合成正弦音，无素材/解码依赖；命中/暴击/受击/施法/COUNTER/九命/完美/地表反应各一档）。无音频设备时静默降级；CI 无法试听，音量/音色需人工验收 |
 | 窗口视觉/听觉未在 CI 验证 | 无头环境只能验证系统不 panic / 资源加载 / 逻辑链路；画面构图与音色依赖窗口版人工验收 |
-| 敌方专属天赋 | 部分敌方专属天赋只做数据占位（玩家 17 技能已全部接入运行时） |
-| 职业 | 4 个可玩职业（法师 17 / 守卫 / 游侠 / 武僧 各 7 技能）；M5 的 6 职业 × 2 分支未做 |
-| 平衡 | 数值已数据化并被回归测试锁定（见平衡曲线 v1），但缺少真人试玩调校；焚城火场等组合偏强 |
-| 部位破坏 / 18 条元素反应 | M3/M5 范围，未实现（现有 地表/元素反应 8 组） |
+| 正式美术/音频 | 当前为程序化/占位素材（像素立绘由代码生成、音效为正弦音）；正式素材包需外部提供 |
+| 平衡 | 数值已数据化并被回归测试锁定（见平衡曲线 v1），但缺少真人试玩调校；平衡脚本为简化 AI，取样结论只做横向对比 |
+| 渲染性能 | `--stress` 只覆盖逻辑帧；窗口模式 200 敌人下的渲染帧率未测 |
+| 首通率 | 需真人试玩测量（脚本机器人不能代表玩家操作） |
 
 ## 8. 代码地图（22 crates）
 
