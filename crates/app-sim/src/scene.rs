@@ -1101,13 +1101,30 @@ fn apply_elite_affixes(
         let seed = entity.to_bits() as u32;
         let affix = elite_affix_for(seed);
         // 词缀同样是属性修正（永久的"这只精英更强"），不走计时状态。
-        let (strength, armor) = match affix {
-            EliteAffix::Empowered => (2.0, 2.0),
-            EliteAffix::Rallying => (3.0, 1.0),
-        };
+        // 五档词缀：力量/护甲/体质/敏捷各有侧重，让精英威胁方式不同。
         let mut entity_commands = commands.entity(entity);
-        insert_stat_modifier(&mut entity_commands, "strength", StatOp::Add, strength);
-        insert_stat_modifier(&mut entity_commands, "armor", StatOp::Add, armor);
+        match affix {
+            EliteAffix::Empowered => {
+                insert_stat_modifier(&mut entity_commands, "strength", StatOp::Add, 2.0);
+                insert_stat_modifier(&mut entity_commands, "armor", StatOp::Add, 2.0);
+            }
+            EliteAffix::Rallying => {
+                insert_stat_modifier(&mut entity_commands, "strength", StatOp::Add, 3.0);
+                insert_stat_modifier(&mut entity_commands, "armor", StatOp::Add, 1.0);
+            }
+            EliteAffix::Vital => {
+                insert_stat_modifier(&mut entity_commands, "constitution", StatOp::Add, 4.0);
+                insert_stat_modifier(&mut entity_commands, "armor", StatOp::Add, 1.0);
+            }
+            EliteAffix::Swift => {
+                insert_stat_modifier(&mut entity_commands, "dexterity", StatOp::Add, 4.0);
+                insert_stat_modifier(&mut entity_commands, "strength", StatOp::Add, 1.0);
+            }
+            EliteAffix::Hardened => {
+                insert_stat_modifier(&mut entity_commands, "armor", StatOp::Add, 3.0);
+                insert_stat_modifier(&mut entity_commands, "willpower", StatOp::Add, 2.0);
+            }
+        }
         entity_commands.try_insert(Affixed);
         log.push(
             app_core::LogKind::System,
@@ -1622,6 +1639,9 @@ fn resolve_event(
         } else if object.is_accessory() {
             loadout.accessory = Some(handle.clone());
         }
+        if object.has_curse() {
+            stats.curses_equipped = stats.curses_equipped.saturating_add(1);
+        }
         granted = Some(object.id.clone());
     }
 
@@ -2053,11 +2073,12 @@ fn apply_meta_start(
 fn track_meta_progress(
     path: Res<ProfilePath>,
     mut meta: ResMut<MetaState>,
+    players: Query<PoolView<Health>, With<Player>>,
     endless: Option<Res<app_core::EndlessMode>>,
     challenge_choice: Option<Res<ChallengeChoice>>,
     challenges: Option<Res<ChallengeMods>>,
     arena: Res<ArenaState>,
-    stats: Res<BattleStats>,
+    mut stats: ResMut<BattleStats>,
     quality: Res<GearQuality>,
     difficulty: Res<Difficulty>,
     mut defeated: MessageReader<UnitDefeated>,
@@ -2065,6 +2086,15 @@ fn track_meta_progress(
 ) {
     if !meta.loaded {
         return;
+    }
+    // 通关瞬间记录血量百分比（UNTOUCHED 成就用；只记第一次）。
+    if arena.cleared
+        && stats.clear_hp_percent == 0
+        && let Ok(view) = players.single()
+    {
+        let max = view.max().to_f32().max(1.0);
+        let percent = (view.current().to_f32() / max * 100.0).round() as u32;
+        stats.clear_hp_percent = percent.min(100);
     }
     // 成就：每次击杀/阶段推进都评估一遍，新解锁的写入档案并写日志。
     let mut boss_kills_now = 0u32;
@@ -2098,6 +2128,10 @@ fn track_meta_progress(
             .map_or(0, |choice| choice.0.len() as u32),
         boss_kills: meta.profile.boss_kills,
         shields_broken: stats.shields_broken,
+        events_resolved: stats.events_resolved,
+        consumables_used: stats.consumables_used,
+        curses_equipped: stats.curses_equipped,
+        clear_hp_percent: stats.clear_hp_percent,
     });
     for achievement in unlocked {
         if meta
@@ -3057,6 +3091,7 @@ fn grant_boss_loot(
     arena: Res<ArenaState>,
     mut random: ResMut<combat::Random>,
     mut quality: ResMut<GearQuality>,
+    mut stats: ResMut<BattleStats>,
     mut log: ResMut<CombatLog>,
 ) {
     for event in defeated.read() {
@@ -3100,6 +3135,9 @@ fn grant_boss_loot(
         let bonus = roll.rarity.bonus();
         let mut entity = commands.entity(player);
         insert_stat_modifier(&mut entity, roll.affix.stat(), StatOp::Add, bonus as f32);
+        if object.has_curse() {
+            stats.curses_equipped = stats.curses_equipped.saturating_add(1);
+        }
         let curse = object
             .curse
             .as_ref()
@@ -3260,13 +3298,26 @@ mod tests {
                     };
                     !elites.is_empty()
                         && elites.iter().all(|entity| {
+                            use combat_rules::attributes::{
+                                Constitution, Dexterity, Strength, Willpower,
+                            };
                             app.world().get::<Affixed>(*entity).is_some()
-                                && app
+                                && (app
                                     .world()
-                                    .get::<adjust::Adjust<combat_rules::attributes::Strength>>(
-                                        *entity,
-                                    )
+                                    .get::<adjust::Adjust<Strength>>(*entity)
                                     .is_some()
+                                    || app
+                                        .world()
+                                        .get::<adjust::Adjust<Constitution>>(*entity)
+                                        .is_some()
+                                    || app
+                                        .world()
+                                        .get::<adjust::Adjust<Dexterity>>(*entity)
+                                        .is_some()
+                                    || app
+                                        .world()
+                                        .get::<adjust::Adjust<Willpower>>(*entity)
+                                        .is_some())
                         })
                 });
                 let log_text = app

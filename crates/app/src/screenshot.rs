@@ -199,6 +199,9 @@ fn inject_demo(
                 death_blow: None,
                 shields_broken: 1,
                 events_resolved: 2,
+                consumables_used: 3,
+                curses_equipped: 1,
+                clear_hp_percent: 74,
             });
             commands.insert_resource(app_core::RunTimer(754.0));
             commands.insert_resource(app_core::GearQuality {
@@ -297,6 +300,9 @@ fn inject_demo(
                 death_blow: Some("Ember Sovereign".to_string()),
                 shields_broken: 2,
                 events_resolved: 1,
+                consumables_used: 2,
+                curses_equipped: 0,
+                clear_hp_percent: 0,
             });
             commands.insert_resource(app_core::RunTimer(412.0));
             if let Some(arena) = arena {

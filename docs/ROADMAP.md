@@ -514,6 +514,10 @@
       ① `VoxelSource.handles` 被装载系统清空后渲染层拿不到当前地图（新增 `installed` 历史）；
       ② 程序化地图误 load 不存在的数据场景、且 gen 地图漏渲染（现在 0 ERROR 日志）；
       新增 2 张主题截图，测试 516 全绿
+- [x] **成就 12→16 + 精英词缀 2→5**：新增 EVENT MASTER / TINKERER / CURSED x2 / UNTOUCHED
+      （事件/道具/诅咒/满血通关，`BattleStats` 新增 3 个计数 + 通关血量记录）；
+      精英词缀扩到 5 档（VITAL/SWIFT/HARDENED，按 `seed % 5` 确定性抽取）；
+      HUD 成就进度 `ACH n/16`；平衡曲线/术语/DELIVERY 同步
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
@@ -676,6 +680,7 @@
 | 2026-12-05 | **渲染层性能取样 + 40 敌同屏截图**；511 tests 全绿 |
 | 2026-12-05 | **敌人变体 + 事件→装备联动**；513 tests 全绿 |
 | 2026-12-05 | **程序化地图主题（火山/冰窟）+ 渲染层两处修复**；516 tests 全绿 |
+| 2026-12-05 | **成就 16 条 + 精英 5 档词缀**；516 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

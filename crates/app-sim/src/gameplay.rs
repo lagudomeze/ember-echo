@@ -791,6 +791,7 @@ fn use_consumables_system(
     enemies: Query<(Entity, &Footprint), With<crate::scene::Enemy>>,
     mut effects: MessageWriter<combat_rules::combat::systems::ApplyEffect>,
     mut sfx: MessageWriter<ConsumableSfx>,
+    mut stats: ResMut<BattleStats>,
     mut log: ResMut<CombatLog>,
 ) {
     let Ok(player_footprint) = players.single() else {
@@ -830,6 +831,7 @@ fn use_consumables_system(
             }
         }
         sfx.write(ConsumableSfx::FireFlask);
+        stats.consumables_used = stats.consumables_used.saturating_add(1);
         log.push(
             app_core::LogKind::System,
             format!(
@@ -847,6 +849,7 @@ fn use_consumables_system(
         let at = request.at.unwrap_or(player_pos);
         commands.spawn(Trap { pos: at });
         sfx.write(ConsumableSfx::TrapPlaced);
+        stats.consumables_used = stats.consumables_used.saturating_add(1);
         log.push(
             app_core::LogKind::System,
             format!(
