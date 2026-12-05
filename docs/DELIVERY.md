@@ -44,6 +44,7 @@
 | `--endless` | 无尽模式：打穿 5 幕后继续生成递增难度的幕（死亡才结算，首次打穿计一次通关） |
 | `G` / `V` | 投掷火焰瓶 / 放置束缚陷阱（准星格；无准星落脚下） |
 | `--perf [n] --frames N` | 窗口版性能取样：关垂直同步，额外刷 `n` 敌人（默认 100），采 `N` 帧渲染+逻辑耗时后打印 `PERF` 并自动退出 |
+| `--headless --acceptance` | 端到端验收脚本：真实逻辑管线跑 9 条链路（场景/移动/施法/火焰瓶/陷阱/药水/奖励/商店/事件），逐项 PASS/FAIL，失败非 0 退出 |
 | `--headless --stress [n] --frames N` | 性能压力测试：场景就绪后额外刷 `n` 个敌人（默认 60），统计逐帧耗时与 entities/surfaces/traps |
 | `--headless --balance --frames 1200` | 无头平衡取样网格（6 职业 + 3 对照点），输出 wave/hp/dmg/kills/gold/state 表；脚本会低血喝药/风筝/优先治疗/按冷却选技能 |
 | F5 / F9 | 存档 / 读档（`target/save/run.json`；读档从当前波重开，保留金币/血量/技能等级） |
@@ -122,7 +123,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **519 passed / 0 failed / 2 ignored**（连续多轮全绿）
+- `test --workspace` ✅ **520 passed / 0 failed / 2 ignored**（连续多轮全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动；截图自检可自动截屏
 - 视觉基线截图：`docs/screenshots/` 共 **20 张**（战斗/挑战词条/盾牌/事件/画面压力 40 敌/**火山主题/冰窟主题**/奖励/商店/meta 商店/通关/阵亡/暂停/职业/色盲）
 - 性能基线：`--headless --stress 60/200` 逻辑帧 avg 0.45~0.50ms、p95 ≤0.80ms（详见 6.4）
@@ -139,9 +140,10 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 | `--headless --frames 900 --challenge glass_cannon,swarm` | 词条加载生效 | ✅ exit 0 |
 | `--headless --frames 600 --endless` | 无尽模式启动 | ✅ exit 0 |
 | `--headless --stress 60 --frames 600` | 60 敌人压测报告 | ✅ exit 0（avg 0.45ms / p95 0.66ms） |
+| `--headless --acceptance` | 9 条端到端链路全 PASS | ✅ exit 0（9/9 checks passed） |
 | `--headless --balance --frames 1200` | 9 行平衡取样表 | ✅（基线 v3 见平衡曲线第 0 节） |
 | `--screenshot target/shots/x.png --demo combat` | 自动截屏 | ✅ `Screenshot saved` |
-| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 519 passed |
+| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 520 passed |
 
 ## 6. 视觉基线（截图）
 

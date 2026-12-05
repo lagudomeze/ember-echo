@@ -13,6 +13,7 @@
 //! 本 crate 只做三件事：**插件装配**、窗口版 App 构建、headless 入口。
 //! 详细契约见 `docs/design/M1-可玩切片-v1.md`。
 
+pub mod acceptance;
 pub mod audio;
 pub mod headless;
 pub mod perf;

@@ -69,7 +69,7 @@ impl Default for RunSetup {
 }
 
 /// 按配置构建无头 App（不打印；`run` 与 `--balance` 共用）。
-fn build_app(setup: &RunSetup) -> App {
+pub(crate) fn build_app(setup: &RunSetup) -> App {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,

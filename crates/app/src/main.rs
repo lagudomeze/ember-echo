@@ -95,6 +95,15 @@ fn main() {
         } else {
             app_core::RunPlan::default_acts()
         };
+        if args.iter().any(|arg| arg == "--acceptance") {
+            // 端到端验收脚本：真实逻辑管线跑一遍关键链路，失败非 0 退出。
+            let report = app::acceptance::run_acceptance();
+            app::acceptance::print_acceptance(&report);
+            if !report.passed() {
+                std::process::exit(1);
+            }
+            return;
+        }
         if let Some(index) = args.iter().position(|arg| arg == "--stress") {
             // `--stress [count]`：不给数量默认 60 个额外敌人。
             let enemies = args
