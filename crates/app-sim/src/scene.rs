@@ -55,7 +55,7 @@ use app_core::{
     EventOffer, GearQuality, Gold, LootAffix, LootRarity, LootRoll, MapChoice, MetaProfile,
     MetaShopItem, MetaShopOffer, MetaState, POTION_CAP, Player, Potions, RewardOffer, RewardOption,
     RunPlan, RunSave, RunTimer, ShopItem, ShopOffer, UnitDefeated, act_enemy_power_stacks,
-    elite_affix_for, event_id_for, meta_bonuses,
+    elite_affix_for, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -864,12 +864,18 @@ fn install_generated_scene(
                 enemies: {
                     let mut enemies =
                         vec![spawn("goblin_archer", 0.72), spawn("shield_guard", 0.85)];
-                    // 第 3 幕起混入主题变体（火猎犬/霜灵），越深越杂。
-                    if act_index >= 2 {
-                        enemies.push(spawn("ember_hound", 0.65));
-                    }
-                    if act_index >= 3 {
-                        enemies.push(spawn("frost_wisp", 0.78));
+                    // 主题变体：火山混火猎犬、冰窟混霜灵、废墟混盾卫（各有战术身份）。
+                    match theme {
+                        voxel::generator::ArenaTheme::Ember => {
+                            enemies.push(spawn("ember_hound", 0.65));
+                        }
+                        voxel::generator::ArenaTheme::Frost => {
+                            enemies.push(spawn("frost_wisp", 0.78));
+                        }
+                        voxel::generator::ArenaTheme::Ruin => {
+                            enemies.push(spawn("goblin_shaman", 0.68));
+                        }
+                        voxel::generator::ArenaTheme::Verdant => {}
                     }
                     enemies
                 },
@@ -890,11 +896,17 @@ fn install_generated_scene(
                         spawn("ember_acolyte", 0.80),
                         spawn("shield_guard_elite", 0.93),
                     ];
-                    if act_index >= 2 {
-                        enemies.push(spawn("ember_hound", 0.62));
-                    }
-                    if act_index >= 3 {
-                        enemies.push(spawn("frost_wisp", 0.70));
+                    match theme {
+                        voxel::generator::ArenaTheme::Ember => {
+                            enemies.push(spawn("ember_hound", 0.62));
+                        }
+                        voxel::generator::ArenaTheme::Frost => {
+                            enemies.push(spawn("frost_wisp", 0.70));
+                        }
+                        voxel::generator::ArenaTheme::Ruin => {
+                            enemies.push(spawn("goblin_shaman", 0.72));
+                        }
+                        voxel::generator::ArenaTheme::Verdant => {}
                     }
                     enemies
                 },
@@ -1027,6 +1039,18 @@ fn theme_for_act(act_index: usize) -> voxel::generator::ArenaTheme {
 /// 程序化地图按幕选 Boss：第 3/4/5 幕各一个主题 Boss，第 6 幕起进入无尽轮换。
 ///
 /// 返回值 `(npc id, 面板标题)`；地图难度缩放仍由 `act_enemy_power_stacks` 负责。
+/// 下一幕（`next_act` = 目标幕索引）→ 幕间事件 id。
+///
+/// 第 3/4/5 幕分别用火山/冰窟/废墟主题事件；其余幕回落到 [`app_core::event_id_for`] 轮转。
+fn event_for_next_act(next_act: usize) -> Option<&'static str> {
+    match next_act {
+        2 => Some("magma_forge"),
+        3 => Some("frost_cache"),
+        4 => Some("ruin_offering"),
+        _ => app_core::event_id_for(next_act),
+    }
+}
+
 fn boss_for_act(act_index: usize) -> (&'static str, &'static str) {
     // 第 3/4/5 幕的 Boss 与地图主题一一对应：火山→余烬暴君、冰窟→冰川女巫、废墟→废墟巨像。
     const THEMED: [(&str, &str); 3] = [
@@ -2760,7 +2784,7 @@ fn wave_progress(
     if assets.act_index + 1 < act.plan.acts.len() {
         let next_act = assets.act_index + 1;
         if tracker.event_act <= assets.act_index
-            && let Some(id) = event_id_for(next_act)
+            && let Some(id) = event_for_next_act(next_act)
             && let Some(event) = event_asset(&act.events, &act.catalog, id)
         {
             tracker.event_act = assets.act_index + 1;
@@ -6292,37 +6316,42 @@ mod tests {
     }
 
     #[test]
-    fn deeper_generated_acts_mix_theme_variants() {
-        let mut app = test_app();
-        app.world_mut().resource_mut::<ArenaAssets>().act_index = 3;
-        app.insert_resource(RunPlan {
-            acts: vec!["gen:7".to_string(); 4],
-        });
-        drive_until(&mut app, Duration::from_secs(10), |app| {
-            app.world().resource::<SceneReady>().ready
-        });
-        let scenario = app
-            .world()
-            .resource::<ArenaAssets>()
-            .scenario_data
-            .as_ref()
-            .expect("生成场景")
-            .clone();
-        let wave2 = scenario.wave(1).expect("第 2 波");
-        let ids: Vec<&str> = wave2
-            .enemies
-            .iter()
-            .map(|spawn| spawn.npc.as_str())
-            .collect();
-        assert!(
-            ids.contains(&"ember_hound"),
-            "第 4 幕生成地图应混入余烬猎犬：{ids:?}"
-        );
-        assert!(
-            ids.contains(&"frost_wisp"),
-            "第 4 幕生成地图应混入霜灵：{ids:?}"
-        );
-        // 浅层地图不混入变体（保持前两幕手写图与早期程序化图的节奏）。
+    fn themed_generated_acts_use_theme_enemy_mix() {
+        // 第 3/4/5 幕主题分别为火山/冰窟/废墟，第 2 波混入各主题专属敌人。
+        for (act_index, expected) in [
+            (2usize, "ember_hound"),
+            (3, "frost_wisp"),
+            (4, "goblin_shaman"),
+        ] {
+            let mut app = test_app();
+            app.world_mut().resource_mut::<ArenaAssets>().act_index = act_index;
+            app.insert_resource(RunPlan {
+                acts: vec!["gen:7".to_string(); act_index + 1],
+            });
+            drive_until(&mut app, Duration::from_secs(10), |app| {
+                app.world().resource::<SceneReady>().ready
+            });
+            let scenario = app
+                .world()
+                .resource::<ArenaAssets>()
+                .scenario_data
+                .as_ref()
+                .expect("生成场景")
+                .clone();
+            let ids: Vec<&str> = scenario
+                .wave(1)
+                .expect("第 2 波")
+                .enemies
+                .iter()
+                .map(|spawn| spawn.npc.as_str())
+                .collect();
+            assert!(
+                ids.contains(&expected),
+                "第 {} 幕主题波应混入 {expected}：{ids:?}",
+                act_index + 1
+            );
+        }
+        // 第 1 幕程序化地图不混入主题变体。
         let mut shallow = test_app();
         shallow.insert_resource(RunPlan::single("gen:7"));
         drive_until(&mut shallow, Duration::from_secs(10), |app| {
@@ -6343,11 +6372,22 @@ mod tests {
             .map(|spawn| spawn.npc.as_str())
             .collect();
         assert!(
-            !early_ids.contains(&"ember_hound") && !early_ids.contains(&"frost_wisp"),
-            "第 1 幕程序化地图不应有深层变体：{early_ids:?}"
+            !early_ids.contains(&"ember_hound")
+                && !early_ids.contains(&"frost_wisp")
+                && !early_ids.contains(&"goblin_shaman"),
+            "第 1 幕程序化地图不应有主题变体：{early_ids:?}"
         );
     }
 
+    #[test]
+    fn themed_events_are_selected_for_deep_acts() {
+        assert_eq!(event_for_next_act(2), Some("magma_forge"));
+        assert_eq!(event_for_next_act(3), Some("frost_cache"));
+        assert_eq!(event_for_next_act(4), Some("ruin_offering"));
+        // 其它幕回落到轮转表。
+        assert_eq!(event_for_next_act(1), app_core::event_id_for(1));
+        assert_eq!(event_for_next_act(5), app_core::event_id_for(5));
+    }
     #[test]
     fn deeper_acts_use_themed_generated_maps() {
         // 第 3 幕（act_index 2）火山主题、第 4 幕（act_index 3）冰窟主题，前两幕草地。

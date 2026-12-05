@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "ruin_offering", "name": "废墟祭坛", "title": "RUIN ALTAR", "body": "Broken pillars circle a stone basin. It still takes offerings." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "SACRIFICE", "detail": "lose 12 HP, +3 STRENGTH this run", "hp_cost": 12, "modifiers": [ { "stat": "strength", "op": "add", "value": 3 } ] },
+        { "label": "SALVAGE", "detail": "+18 GOLD", "gold": 18 },
+        { "label": "PRAY", "detail": "gain 30s empower", "effect": "empower", "stacks": 1 }
+      ]
+    }
+  ]
+}
