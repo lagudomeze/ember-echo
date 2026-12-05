@@ -554,6 +554,9 @@
 - [x] **音效补齐 + 结算世界标注**：新增 `BossEncountered`（低频和弦入场）/`AbyssMilestone`（三层低音）/`EventResolvedTone`
       （收益/代价两种提示音）三类消息与音色，音频 smoke 同步；结算面板新增 `WORLD A?/DEPTH/TRIALS` 行
       （无尽显示深度、普通局显示幕数、词条数）；result/defeat 截图重拍；测试 526 全绿
+- [x] **成就解锁 toast + 结算最佳对比**：解锁瞬间屏幕上方金色 `ACHIEVEMENT - X` 淡出（2.6s）+ 660/880/1320Hz 琶音；
+      结算新增历史最佳行（`BEST A3-W6 -> A4-W2   NEW BEST!` / `FIRST RUN`），`MetaState.best_before` 在开局快照；
+      测试 528 全绿，result/defeat 截图重拍（截图里正好捕捉到 UNTOUCHED toast）
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），

@@ -2252,6 +2252,7 @@ fn track_meta_progress(
     mut stats: ResMut<BattleStats>,
     quality: Res<GearQuality>,
     difficulty: Res<Difficulty>,
+    mut unlocked_sfx: MessageWriter<crate::gameplay::AchievementUnlocked>,
     mut defeated: MessageReader<UnitDefeated>,
     mut log: ResMut<CombatLog>,
 ) {
@@ -2315,6 +2316,9 @@ fn track_meta_progress(
         }
         meta.profile.achievements.push(achievement.id().to_string());
         meta.dirty = true;
+        unlocked_sfx.write(crate::gameplay::AchievementUnlocked {
+            label: achievement.label().to_string(),
+        });
         log.push(
             app_core::LogKind::System,
             format!("ACHIEVEMENT: {}", achievement.label()),

@@ -561,6 +561,8 @@ pub struct MetaState {
     pub run_finished: bool,
     /// 无尽模式：首次打穿原始幕数时已计通关（只计一次）。
     pub endless_cleared: bool,
+    /// 本局开始时的历史最佳 `(act, wave)`（结算对比用）。
+    pub best_before: (u32, u32),
     /// 本局是否击杀过 Boss（成就判定用）。
     pub boss_killed: bool,
     /// 档案累计 Boss 击杀数（成就 `boss_hunter` 用）。
@@ -1335,6 +1337,12 @@ pub struct UserPaused(pub bool);
 /// `P`：打开/关闭跨局档案与成就面板（HUD 只读展示，不暂停战斗）。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct ToggleProfile;
+
+/// 成就解锁（HUD 弹 toast + 音效插件消费）。
+#[derive(Message, Debug, Clone)]
+pub struct AchievementUnlocked {
+    pub label: String,
+}
 
 /// 清波奖励选项（`app-sim` 生成与结算，HUD 只读展示）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
