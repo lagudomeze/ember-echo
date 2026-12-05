@@ -906,11 +906,21 @@ fn install_generated_scene(
             },
             WaveSpec {
                 log: format!("Wave 6: the {} rises", boss_title),
-                enemies: vec![
-                    spawn(boss_id, 0.70),
-                    spawn("goblin_archer_elite", 0.50),
-                    spawn("shield_guard_elite", 0.95),
-                ],
+                enemies: {
+                    let mut enemies = vec![
+                        spawn(boss_id, 0.70),
+                        spawn("goblin_archer_elite", 0.50),
+                        spawn("shield_guard_elite", 0.95),
+                    ];
+                    // 深层（第 6 幕起）Boss 带额外护卫：越深越难清场。
+                    if act_index >= 5 {
+                        enemies.push(spawn("ember_hound", 0.42));
+                    }
+                    if act_index >= 7 {
+                        enemies.push(spawn("frost_wisp", 0.35));
+                    }
+                    enemies
+                },
             },
         ],
     };
@@ -1091,48 +1101,49 @@ fn act_enemy_scaling(
         entity.try_insert(ActScaled);
     }
 }
+/// 词缀的属性修正（槽位固定两项；与 `EliteAffix` 一一对应）。
+fn affix_stats(affix: EliteAffix) -> [(&'static str, f32); 2] {
+    match affix {
+        EliteAffix::Empowered => [("strength", 2.0), ("armor", 2.0)],
+        EliteAffix::Rallying => [("strength", 3.0), ("armor", 1.0)],
+        EliteAffix::Vital => [("constitution", 4.0), ("armor", 1.0)],
+        EliteAffix::Swift => [("dexterity", 4.0), ("strength", 1.0)],
+        EliteAffix::Hardened => [("armor", 3.0), ("willpower", 2.0)],
+    }
+}
+
 /// 精英词缀：新生成的精英按实体种子获得一个增益（确定性，回放一致）。
+///
+/// 第 6 幕起（无尽深度）精英是「深层精英」：再叠一个不同的第二词缀，威胁更高。
 fn apply_elite_affixes(
     mut commands: Commands,
     pending: Query<(Entity, &Name), (With<Elite>, Without<Affixed>)>,
+    arena: Res<ArenaState>,
     mut log: ResMut<CombatLog>,
 ) {
+    let deep = arena.act >= 6;
     for (entity, name) in &pending {
         let seed = entity.to_bits() as u32;
         let affix = elite_affix_for(seed);
-        // 词缀同样是属性修正（永久的"这只精英更强"），不走计时状态。
-        // 五档词缀：力量/护甲/体质/敏捷各有侧重，让精英威胁方式不同。
         let mut entity_commands = commands.entity(entity);
-        match affix {
-            EliteAffix::Empowered => {
-                insert_stat_modifier(&mut entity_commands, "strength", StatOp::Add, 2.0);
-                insert_stat_modifier(&mut entity_commands, "armor", StatOp::Add, 2.0);
-            }
-            EliteAffix::Rallying => {
-                insert_stat_modifier(&mut entity_commands, "strength", StatOp::Add, 3.0);
-                insert_stat_modifier(&mut entity_commands, "armor", StatOp::Add, 1.0);
-            }
-            EliteAffix::Vital => {
-                insert_stat_modifier(&mut entity_commands, "constitution", StatOp::Add, 4.0);
-                insert_stat_modifier(&mut entity_commands, "armor", StatOp::Add, 1.0);
-            }
-            EliteAffix::Swift => {
-                insert_stat_modifier(&mut entity_commands, "dexterity", StatOp::Add, 4.0);
-                insert_stat_modifier(&mut entity_commands, "strength", StatOp::Add, 1.0);
-            }
-            EliteAffix::Hardened => {
-                insert_stat_modifier(&mut entity_commands, "armor", StatOp::Add, 3.0);
-                insert_stat_modifier(&mut entity_commands, "willpower", StatOp::Add, 2.0);
-            }
+        for (stat, value) in affix_stats(affix) {
+            insert_stat_modifier(&mut entity_commands, stat, StatOp::Add, value);
         }
         entity_commands.try_insert(Affixed);
+        let mut label = affix.label().to_string();
+        if deep {
+            // 第二词缀用相邻种子，保证与第一档不同（五档循环里必有一个不同）。
+            let second = elite_affix_for(seed.wrapping_add(1));
+            if second != affix {
+                for (stat, value) in affix_stats(second) {
+                    insert_stat_modifier(&mut entity_commands, stat, StatOp::Add, value);
+                }
+                label = format!("{label}+{}", second.label());
+            }
+        }
         log.push(
             app_core::LogKind::System,
-            format!(
-                "AFFIX: {} gains {}",
-                display_name(name.as_str()),
-                affix.label()
-            ),
+            format!("AFFIX: {} gains {}", display_name(name.as_str()), label),
         );
     }
 }
@@ -6410,5 +6421,65 @@ mod tests {
             log_text.contains("AMBUSH: wolf_elite"),
             "应有伏击日志：{log_text}"
         );
+    }
+
+    #[test]
+    fn deep_elites_stack_two_affixes() {
+        fn affix_line(act: u32) -> String {
+            let mut app = App::new();
+            app.add_plugins(MinimalPlugins);
+            app.init_resource::<ArenaState>();
+            app.init_resource::<CombatLog>();
+            app.world_mut().resource_mut::<ArenaState>().act = act;
+            app.add_systems(Update, apply_elite_affixes);
+            let elite = app.world_mut().spawn((Elite, Name::new("Elite Wolf"))).id();
+            app.update();
+            assert!(
+                app.world().get::<Affixed>(elite).is_some(),
+                "精英应被标记已加词缀"
+            );
+            app.world()
+                .resource::<CombatLog>()
+                .lines
+                .iter()
+                .map(|line| line.text.clone())
+                .find(|text| text.contains("AFFIX:"))
+                .unwrap_or_default()
+        }
+
+        // 普通幕：单个词缀（日志里没有 `+` 组合）。
+        let normal = affix_line(3);
+        assert!(!normal.contains('+'), "普通精英不应叠第二词缀：{normal}");
+        // 深层（第 6 幕起）：两个词缀组合成 `A+ B`。
+        let deep = affix_line(6);
+        assert!(
+            deep.contains('+'),
+            "深层精英应叠第二词缀（日志 A+B）：{deep}"
+        );
+    }
+
+    #[test]
+    fn deep_acts_add_boss_escorts() {
+        for (act_index, expected) in [(0usize, 3usize), (5, 4), (7, 5)] {
+            let mut app = test_app();
+            app.world_mut().resource_mut::<ArenaAssets>().act_index = act_index;
+            app.insert_resource(RunPlan::single("gen:7"));
+            drive_until(&mut app, Duration::from_secs(10), |app| {
+                app.world().resource::<SceneReady>().ready
+            });
+            let scenario = app
+                .world()
+                .resource::<ArenaAssets>()
+                .scenario_data
+                .as_ref()
+                .expect("生成场景")
+                .clone();
+            let boss_wave = scenario.wave(5).expect("第 6 波");
+            assert_eq!(
+                boss_wave.enemies.len(),
+                expected,
+                "act_index {act_index} 的 Boss 波护卫数应为 {expected}"
+            );
+        }
     }
 }

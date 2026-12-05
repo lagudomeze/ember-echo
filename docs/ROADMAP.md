@@ -521,6 +521,9 @@
 - [x] **事件选项类型扩充**：`gamble`（掉落池随机装备 + 随机稀有度/词缀）与 `spawn`（召唤精英伏击）
       两种新选项；新增「铸造师」「伏击」两个事件（事件池 7→9），诅咒交易加"血铸"选项（扣体质换装）；
       事件结算资源打包成 `EventResources` SystemParam；测试 517 全绿
+- [x] **无尽深层专属内容**：敌人强度每 2 幕 +1 层（封顶 10）、第 6 幕起精英叠双词缀、
+      第 6/8 幕起 Boss 波追加护卫；HUD 波次行显示 `DEPTH n`；新增 ENDLESS 10/15 两档成就（18 条）；
+      新增 `deep_elites_stack_two_affixes` 与 `deep_acts_add_boss_escorts` 测试，519 全绿
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
@@ -685,6 +688,7 @@
 | 2026-12-05 | **程序化地图主题（火山/冰窟）+ 渲染层两处修复**；516 tests 全绿 |
 | 2026-12-05 | **成就 16 条 + 精英 5 档词缀**；516 tests 全绿 |
 | 2026-12-05 | **事件选项类型扩充（赌装备/伏击）+ 事件 9 个**；517 tests 全绿 |
+| 2026-12-05 | **无尽深层专属内容（强度/双词缀/护卫/深度 HUD）**；519 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |
