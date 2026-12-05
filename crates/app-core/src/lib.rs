@@ -187,7 +187,7 @@ pub struct GearQuality {
     pub accessory: Option<LootRarity>,
 }
 /// 单局历史记录（本地前 5 局，档案面板展示）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct RunRecord {
     /// 结束时所在幕（1 起）。
     pub act: u32,
@@ -199,6 +199,15 @@ pub struct RunRecord {
     pub cleared: bool,
     /// 本局分数（幕/波/击杀加权，用于排序与展示）。
     pub score: u32,
+    /// 职业 id（如 `pyromancer`；旧记录为空）。
+    #[serde(default)]
+    pub class: String,
+    /// 本局地图主题（`VERDANT` / `EMBER` / `FROST` / `RUIN`；旧记录为空）。
+    #[serde(default)]
+    pub theme: String,
+    /// 本局挑战词条数（0 = 无）。
+    #[serde(default)]
+    pub trials: u32,
 }
 
 impl RunRecord {
@@ -238,13 +247,27 @@ pub fn profile_summary_text(profile: &MetaProfile) -> String {
     } else {
         for (index, record) in profile.history.iter().enumerate() {
             let outcome = if record.cleared { "CLEAR" } else { "ENDED" };
+            let class = if record.class.is_empty() {
+                "?"
+            } else {
+                record.class.as_str()
+            };
+            let theme = if record.theme.is_empty() {
+                "-"
+            } else {
+                record.theme.as_str()
+            };
+            let trials = if record.trials > 0 {
+                format!(" T{}", record.trials)
+            } else {
+                String::new()
+            };
             lines.push(format!(
-                "{}. A{}-W{}  K{}  {}  {}",
+                "{}. A{}-W{}  K{}  {class} {theme}{trials}  {outcome}  {}",
                 index + 1,
                 record.act,
                 record.wave,
                 record.kills,
-                outcome,
                 record.score
             ));
         }
@@ -254,12 +277,17 @@ pub fn profile_summary_text(profile: &MetaProfile) -> String {
 /// 把一局记录写入档案历史：按分数降序保留前 5，返回是否进入榜单。
 pub fn record_run(profile: &mut MetaProfile, record: RunRecord) -> bool {
     const HISTORY_LIMIT: usize = 5;
+    let score = record.score;
     profile.history.push(record);
     profile
         .history
         .sort_by_key(|entry| std::cmp::Reverse(entry.score));
     profile.history.truncate(HISTORY_LIMIT);
-    profile.history.contains(&record)
+    // 同名次同分的记录按"是否进入前 5"回报：截断后最高分仍是本局分数即视为上榜。
+    profile
+        .history
+        .first()
+        .is_some_and(|entry| entry.score == score)
 }
 
 /// 跨局 meta 档案（持久化到 `target/save/profile.json`）。
@@ -989,6 +1017,18 @@ impl PlayerClass {
         PlayerClass::Shade,
     ];
 
+    /// 稳定 id（存档/历史/CLI 用；与 `--class` 参数一致，小写）。
+    pub fn id(self) -> &'static str {
+        match self {
+            PlayerClass::Pyromancer => "pyromancer",
+            PlayerClass::Warden => "warden",
+            PlayerClass::Ranger => "ranger",
+            PlayerClass::Monk => "monk",
+            PlayerClass::Priest => "priest",
+            PlayerClass::Warlock => "warlock",
+            PlayerClass::Shade => "shade",
+        }
+    }
     /// 数据里的 NPC id（`data/npcs/{id}.npc.scn.json`）。
     pub fn npc_id(self) -> &'static str {
         match self {
@@ -2216,6 +2256,9 @@ mod tests {
                 kills: 96,
                 cleared: false,
                 score: 1564,
+                class: "shade".into(),
+                theme: "EMBER".into(),
+                trials: 1,
             }],
             ..Default::default()
         };
@@ -2224,7 +2267,7 @@ mod tests {
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
         assert!(text.contains("ACHIEVEMENTS 1/22"));
-        assert!(text.contains("1. A12-W4  K96  ENDED  1564"));
+        assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
         // 空档案也有稳定输出。
         let empty = profile_summary_text(&MetaProfile::default());
@@ -2276,6 +2319,7 @@ mod tests {
                 kills,
                 cleared: false,
                 score: RunRecord::score_for(act, wave, kills),
+                ..Default::default()
             };
             record_run(&mut profile, record);
         }

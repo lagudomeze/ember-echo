@@ -238,9 +238,9 @@ fn seed_demo_profile() -> Option<app_sim::scene::ProfilePath> {
   ],
   "boss_kills": 2,
   "history": [
-    { "act": 12, "wave": 4, "kills": 96, "cleared": false, "score": 1564 },
-    { "act": 5, "wave": 6, "kills": 61, "cleared": true, "score": 1161 },
-    { "act": 4, "wave": 2, "kills": 38, "cleared": false, "score": 438 }
+    { "act": 12, "wave": 4, "kills": 96, "cleared": false, "score": 1564, "class": "shade", "theme": "RUIN", "trials": 2 },
+    { "act": 5, "wave": 6, "kills": 61, "cleared": true, "score": 1161, "class": "monk", "theme": "RUIN", "trials": 0 },
+    { "act": 4, "wave": 2, "kills": 38, "cleared": false, "score": 438, "class": "ranger", "theme": "FROST", "trials": 1 }
   ],
   "sfx_muted": false
 }"#;
