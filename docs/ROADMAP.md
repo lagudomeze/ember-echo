@@ -557,6 +557,9 @@
 - [x] **成就解锁 toast + 结算最佳对比**：解锁瞬间屏幕上方金色 `ACHIEVEMENT - X` 淡出（2.6s）+ 660/880/1320Hz 琶音；
       结算新增历史最佳行（`BEST A3-W6 -> A4-W2   NEW BEST!` / `FIRST RUN`），`MetaState.best_before` 在开局快照；
       测试 528 全绿，result/defeat 截图重拍（截图里正好捕捉到 UNTOUCHED toast）
+- [x] **成就 toast 排队 + 本地历史前 5 局**：同帧多成就按 FIFO 依次播放（2.6s/条）；
+      `RunRecord` + `record_run` 写入档案（按分数降序保留 5 局，通关/阵亡各记一次，`history_recorded` 防重）；
+      档案面板新增 `HISTORY` 段；旧档案（无 history）用 serde 默认值兼容；测试 531 全绿，profile 截图重拍
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），

@@ -345,6 +345,10 @@ pub struct HudAnim {
     pub defeat_toast: f32,
     /// 成就解锁 toast 剩余时间（秒）。
     pub achievement_toast: f32,
+    /// 成就解锁提示排队（同帧多条依次播放）。
+    pub achievement_queue: Vec<String>,
+    /// 当前正在展示的成就名。
+    pub achievement_label: String,
     /// 上一帧的波次（用于检测换波）。
     pub last_wave: u32,
     /// 换波脉冲强度（1 → 0）。
@@ -2008,6 +2012,15 @@ pub fn achievement_toast_text(label: &str) -> String {
     format!("ACHIEVEMENT - {label}")
 }
 
+/// 从队列取出下一条成就名（纯函数，FIFO）。
+pub fn next_achievement_toast(queue: &mut Vec<String>) -> Option<String> {
+    if queue.is_empty() {
+        None
+    } else {
+        Some(queue.remove(0))
+    }
+}
+
 /// 成就解锁：收消息 → 设定 toast 计时；无消息时按时间淡出。
 fn update_achievement_toast(
     real: Res<Time<Real>>,
@@ -2016,10 +2029,17 @@ fn update_achievement_toast(
     mut roots: Query<&mut Node, With<HudAchievementRoot>>,
     mut texts: Query<(&mut Text, &mut TextColor), With<HudAchievementText>>,
 ) {
-    if let Some(event) = unlocked.read().last() {
+    // 入队（同帧多条成就都会播到，不再只显示最后一条）。
+    for event in unlocked.read() {
+        anim.achievement_queue.push(event.label.clone());
+    }
+    if anim.achievement_toast <= 0.0
+        && let Some(label) = next_achievement_toast(&mut anim.achievement_queue)
+    {
+        anim.achievement_label = label;
         anim.achievement_toast = 2.6;
         for (mut text, mut color) in &mut texts {
-            set_text(&mut text, &achievement_toast_text(&event.label));
+            set_text(&mut text, &achievement_toast_text(&anim.achievement_label));
             color.0 = GOLD;
         }
     }
@@ -2285,6 +2305,24 @@ pub fn profile_panel_lines(profile: &app_core::MetaProfile) -> Vec<String> {
         let unlocked = profile.achievements.iter().any(|id| id == achievement.id());
         let mark = if unlocked { "[x]" } else { "[ ]" };
         lines.push(format!("{mark} {}", achievement.label()));
+    }
+    lines.push(String::new());
+    lines.push("HISTORY".to_string());
+    if profile.history.is_empty() {
+        lines.push("NO RUNS YET".to_string());
+    } else {
+        for (index, record) in profile.history.iter().enumerate() {
+            let clear = if record.cleared { "CLEAR" } else { "ENDED" };
+            lines.push(format!(
+                "{}. A{}-W{}  K{}  {}  {}",
+                index + 1,
+                record.act,
+                record.wave,
+                record.kills,
+                clear,
+                record.score
+            ));
+        }
     }
     lines
 }
@@ -4126,6 +4164,7 @@ mod tests {
             embers: 55,
             boss_kills: 2,
             achievements: vec!["boss_slayer".to_string(), "chain_ten".to_string()],
+            history: Vec::new(),
             ..Default::default()
         };
         let lines = profile_panel_lines(&profile);
@@ -4133,12 +4172,42 @@ mod tests {
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
         assert_eq!(lines[3], "ACHIEVEMENTS 2/20");
-        // 4 行头 + 空行 + 20 条成就。
-        assert_eq!(lines.len(), 25);
+        // 4 行头 + 空行 + 20 条成就 + 空行 + HISTORY + NO RUNS YET。
+        assert_eq!(lines.len(), 28);
+        assert_eq!(lines[26], "HISTORY");
+        assert_eq!(lines[27], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
         assert!(body.contains("[ ] NINE LIVES"));
+        // 历史榜单：有记录时按名次展示。
+        let mut with_history = profile;
+        with_history.history = vec![app_core::RunRecord {
+            act: 7,
+            wave: 3,
+            kills: 44,
+            cleared: false,
+            score: 774,
+        }];
+        let history_lines = profile_panel_lines(&with_history);
+        assert_eq!(
+            history_lines.last().map(String::as_str),
+            Some("1. A7-W3  K44  ENDED  774")
+        );
+    }
+
+    #[test]
+    fn achievement_toasts_queue_in_order() {
+        let mut queue = vec!["CHAIN x10".to_string(), "BOSS SLAYER".to_string()];
+        assert_eq!(
+            next_achievement_toast(&mut queue).as_deref(),
+            Some("CHAIN x10")
+        );
+        assert_eq!(
+            next_achievement_toast(&mut queue).as_deref(),
+            Some("BOSS SLAYER")
+        );
+        assert_eq!(next_achievement_toast(&mut queue), None, "队列空返回 None");
     }
 
     #[test]
@@ -4648,6 +4717,7 @@ mod tests {
             embers: 0,
             upgrades: Vec::new(),
             achievements: Vec::new(),
+            history: Vec::new(),
             sfx_muted: false,
             color_vision: app_core::ColorVision::Default,
             boss_kills: 0,

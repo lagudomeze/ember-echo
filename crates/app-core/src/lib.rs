@@ -186,6 +186,41 @@ pub struct GearQuality {
     pub armor: Option<LootRarity>,
     pub accessory: Option<LootRarity>,
 }
+/// 单局历史记录（本地前 5 局，档案面板展示）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct RunRecord {
+    /// 结束时所在幕（1 起）。
+    pub act: u32,
+    /// 结束时所在波。
+    pub wave: u32,
+    /// 本局击杀。
+    pub kills: u32,
+    /// 是否通关（整局 CLEAR）。
+    pub cleared: bool,
+    /// 本局分数（幕/波/击杀加权，用于排序与展示）。
+    pub score: u32,
+}
+
+impl RunRecord {
+    /// 从幕/波/击杀/通关推导分数（纯函数；无尽局随深度递增）。
+    pub fn score_for(act: u32, wave: u32, kills: u32) -> u32 {
+        act.saturating_mul(100)
+            .saturating_add(wave.saturating_mul(10))
+            .saturating_add(kills)
+    }
+}
+
+/// 把一局记录写入档案历史：按分数降序保留前 5，返回是否进入榜单。
+pub fn record_run(profile: &mut MetaProfile, record: RunRecord) -> bool {
+    const HISTORY_LIMIT: usize = 5;
+    profile.history.push(record);
+    profile
+        .history
+        .sort_by_key(|entry| std::cmp::Reverse(entry.score));
+    profile.history.truncate(HISTORY_LIMIT);
+    profile.history.contains(&record)
+}
+
 /// 跨局 meta 档案（持久化到 `target/save/profile.json`）。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MetaProfile {
@@ -210,6 +245,9 @@ pub struct MetaProfile {
     /// 已解锁成就 id（跨局永久）。
     #[serde(default)]
     pub achievements: Vec<String>,
+    /// 本地历史最佳前 5 局（新→旧按分数排序；档案面板展示）。
+    #[serde(default)]
+    pub history: Vec<RunRecord>,
     /// 静音开关（记住玩家选择）。
     #[serde(default)]
     pub sfx_muted: bool,
@@ -563,6 +601,8 @@ pub struct MetaState {
     pub endless_cleared: bool,
     /// 本局开始时的历史最佳 `(act, wave)`（结算对比用）。
     pub best_before: (u32, u32),
+    /// 本局是否已写入历史记录（防重）。
+    pub history_recorded: bool,
     /// 本局是否击杀过 Boss（成就判定用）。
     pub boss_killed: bool,
     /// 档案累计 Boss 击杀数（成就 `boss_hunter` 用）。
@@ -2064,5 +2104,64 @@ mod tests {
         assert_eq!(depth_loot_bonus(5), 0);
         assert_eq!(depth_loot_bonus(6), 3);
         assert_eq!(depth_loot_bonus(20), 30, "掉落加成封顶 30 点");
+    }
+    #[test]
+    fn event_tones_classify_benefit_and_cost() {
+        use super::EventTone;
+        assert_eq!(EventTone::classify(20, 0, 0, 0, false), EventTone::Good);
+        assert_eq!(EventTone::classify(0, 0, 0, 10, false), EventTone::Bad);
+        assert_eq!(EventTone::classify(-12, 0, 0, 0, false), EventTone::Bad);
+        assert_eq!(
+            EventTone::classify(20, 2, 0, 10, false),
+            EventTone::Mixed,
+            "有得有失"
+        );
+        assert_eq!(EventTone::classify(0, 0, 0, 0, false), EventTone::Neutral);
+    }
+
+    #[test]
+    fn run_history_keeps_top_five_by_score() {
+        use super::{MetaProfile, RunRecord, record_run};
+        let mut profile = MetaProfile::default();
+        for (act, wave, kills) in [
+            (3, 6, 20),
+            (1, 2, 5),
+            (5, 6, 40),
+            (4, 3, 15),
+            (2, 6, 9),
+            (6, 1, 3),
+        ] {
+            let record = RunRecord {
+                act,
+                wave,
+                kills,
+                cleared: false,
+                score: RunRecord::score_for(act, wave, kills),
+            };
+            record_run(&mut profile, record);
+        }
+        assert_eq!(profile.history.len(), 5, "最多保留 5 局");
+        assert_eq!(profile.history[0].score, RunRecord::score_for(6, 1, 3));
+        assert!(
+            profile
+                .history
+                .windows(2)
+                .all(|pair| pair[0].score >= pair[1].score),
+            "历史应按分数降序：{:?}",
+            profile.history
+        );
+        assert_eq!(RunRecord::score_for(4, 3, 15), 445);
+        // 旧档案（没有 history 字段）反序列化不报错（`#[serde(default)]` 用默认值补齐）。
+        let mut legacy_json = serde_json::to_value(MetaProfile {
+            runs_started: 2,
+            ..Default::default()
+        })
+        .expect("serialize");
+        if let Some(object) = legacy_json.as_object_mut() {
+            object.remove("history");
+        }
+        let legacy: MetaProfile = serde_json::from_value(legacy_json).expect("legacy");
+        assert!(legacy.history.is_empty());
+        assert_eq!(legacy.runs_started, 2);
     }
 }
