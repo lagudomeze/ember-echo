@@ -105,6 +105,7 @@ cargo run -p test_tiled
   手动操作和自动演示走完全相同的规则。
 - **角色/动作查看器**（`src/viewer.rs` + `src/ui.rs`，`V` 开关）：
   启动时扫描 `data/characters/pack/` 得到「9 角色 × 29~30 动作」目录；
+  没有 pack 时回退到已入库的 `characters/3wizard` + `characters/knight`（各 3 个动作）；
   选中项变化时按需加载对应 sheet（1920×1024、15×8 帧），一次只把当前一张图放显存；
   右侧 UI 面板可点选 角色 / 动作 / 8 方向 / 速度（0.25x~2x）/ 播放暂停，
   也支持键盘（`1..9`、`,` `.`、`↑` `↓`、`P`）。查看器激活时精灵由 `ViewerSprite` 标记接管，
