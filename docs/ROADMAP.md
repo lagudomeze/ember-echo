@@ -616,6 +616,9 @@
 - [x] **第 30 幕双 Boss 终局 + 成就 36 条**：`second_boss_for` 为第 30 幕起追加轮换搭档 Boss（Boss 波 10 只），
       `BattleStats.boss_kills_run` 记录本局 Boss 击杀；成就 `TWIN BOSS`（单局 2 Boss）/`CURSE MASTER`（4 诅咒装）；
       测试 546 全绿，profile 截图重拍（36 条）
+- [x] **成就 38 条 + 档案面板双列**：新增 `FULL HEALTH`（满血通关）/`ABYSS TRIAL`（Abyss + ≥2 词条）；
+      档案面板成就改两列排版（47 行→28 行），38 条成就 + 历史不再溢出；
+      测试 546 全绿，profile 截图重拍
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
