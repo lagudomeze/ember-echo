@@ -136,7 +136,7 @@ fn piece_for(tile: TilePos, material: &str, materials: &HashMap<(i32, i32), &str
         IsoKind::Dirt | IsoKind::Block => variant(&DIRT, tile),
         IsoKind::Grass | IsoKind::DryGrass => variant(&GRASS, tile),
         IsoKind::DeepWater => variant(&DEEP_WATER, tile),
-        // 近岸水用浅水/岸线；四面都没有陆地的大片水用深水图块（更接近 test_tiled 的外海）。
+        // 近岸水用浅水/岸线；四面都没有陆地的大片水用深水图块。
         IsoKind::Water => {
             if has_land_neighbor(tile, materials) {
                 water_tile(tile, materials)

@@ -256,8 +256,8 @@
       （`>` 伤害 / `!` 暴击 / `X` 击杀 / `~` 打断 / `#` 系统），日志从文字堆变成可扫读信息流
 - [x] **HD 8 方向角色接入**：合并分支的 `3wizard` 图集（Idle/Walk/CastSpell，15×8 × 128px）
       作为玩家角色：按玩法状态切待机/行走/施法，按朝向切 8 方向行，帧内脚底点对齐格子中心
-- [x] **地图/角色资产迁入内容根**：`data/characters/` + `data/tiled/`（Tiled 管线），
-      `crates/test_tiled` 改为共用 `data/` 资产根（不再有 crate 内私有素材）
+- [x] **地图/角色资产迁入内容根**：`data/characters/` + `data/tiled/`（Tiled 管线）；
+      `test_tiled` 已删除，等距渲染并入 `app-render`（`iso_terrain.rs`）
 - [x] **场景数据化 + 岛图可玩**：`data/scenes/{id}.scene.scn.json`（地图 + 出生点 + 波次），
       `ArenaPlugin` 按 `MapChoice` 装场景；Tiled 岛图经 `tools/tiled_to_voxel.py` 转成体素地图；
       `--map island_shallow` 可在窗口/headless 切换第二张地图
