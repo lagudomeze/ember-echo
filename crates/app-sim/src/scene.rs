@@ -2509,9 +2509,9 @@ fn wave_progress(
         log.push(
             app_core::LogKind::System,
             format!(
-                "ENDLESS ACT {} - the rift deepens (base acts {})",
+                "ENDLESS ACT {} - the rift deepens (rewards +{}%)",
                 next + 1,
-                act.plan.acts.len()
+                ((app_core::depth_reward_multiplier(next as u32 + 1) - 1.0) * 100.0).round() as u32
             ),
         );
         return;
@@ -2631,7 +2631,12 @@ fn despawn_defeated_enemies(
 ///
 /// 稀有度权重：普通 60% / 稀有 30% / 史诗 10%；词缀从 4 种里等概率取。
 pub fn roll_loot(random: &mut combat::Random) -> LootRoll {
-    let roll = random.choose_index(100);
+    roll_loot_with_bonus(random, 0)
+}
+
+/// 带深度加成的掉落掷点（`bonus` = 加到掷点上的百分点点数；越高越好）。
+pub fn roll_loot_with_bonus(random: &mut combat::Random, bonus: u32) -> LootRoll {
+    let roll = random.choose_index(100) + bonus as usize;
     let rarity = match roll {
         0..=59 => LootRarity::Common,
         60..=89 => LootRarity::Rare,
@@ -2987,7 +2992,7 @@ fn grant_boss_loot(
             );
             continue;
         };
-        let roll = roll_loot(&mut random);
+        let roll = roll_loot_with_bonus(&mut random, app_core::depth_loot_bonus(arena.act));
         let Ok((player, mut loadout)) = players.single_mut() else {
             continue;
         };
@@ -4368,6 +4373,22 @@ mod tests {
                 .to_int();
             after >= before + 10
         });
+    }
+
+    #[test]
+    fn depth_bonus_shifts_loot_rarity_upward() {
+        // 同一随机种子下，深度加成应把稀有度整体推高（更多 Rare/Epic）。
+        let count = |bonus: u32| {
+            let mut random = combat::Random::from_seed(7);
+            (0..200)
+                .map(|_| roll_loot_with_bonus(&mut random, bonus))
+                .filter(|roll| roll.rarity != LootRarity::Common)
+                .count()
+        };
+        let base = count(0);
+        let deep = count(app_core::depth_loot_bonus(12));
+        assert!(deep > base, "深层掉落应更稀有：base={base} deep={deep}");
+        assert_eq!(app_core::depth_loot_bonus(5), 0, "普通 5 幕无加成");
     }
 
     #[test]

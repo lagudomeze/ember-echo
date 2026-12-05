@@ -231,6 +231,23 @@ pub fn act_enemy_power_stacks(act: u32) -> u8 {
     }
 }
 
+/// 无尽深度（第 5 幕之后每多一幕 +1；普通 5 幕局恒为 0）。
+pub fn endless_depth(act: u32) -> u32 {
+    act.saturating_sub(5)
+}
+
+/// 无尽深度奖励倍率（金币与结算余烬共用）：每深 1 幕 +12%，无上限但线性。
+pub fn depth_reward_multiplier(act: u32) -> f32 {
+    1.0 + 0.12 * endless_depth(act) as f32
+}
+
+/// 无尽深度掉落加成（加到稀有度掷点上，单位 = 百分点点数）：每深 1 幕 +3。
+///
+/// 掷点区间见 `app-sim` 的稀有度表（0-59 普通 / 60-89 稀有 / 90+ 史诗）。
+pub fn depth_loot_bonus(act: u32) -> u32 {
+    (endless_depth(act) * 3).min(30)
+}
+
 /// 一局结束折算的余烬收入（纯函数）：金币收入 / 4。
 pub fn embers_earned(gold_earned: u32) -> u32 {
     gold_earned / 4
@@ -1759,5 +1776,21 @@ mod tests {
         assert!(!choice.contains("frenzy"));
         assert_eq!(choice.len(), 2);
         assert!(ChallengeChoice::parse("").is_empty());
+    }
+
+    #[test]
+    fn endless_depth_rewards_scale_linearly() {
+        use super::{depth_loot_bonus, depth_reward_multiplier, endless_depth};
+
+        assert_eq!(endless_depth(0), 0);
+        assert_eq!(endless_depth(5), 0, "普通 5 幕没有深度");
+        assert_eq!(endless_depth(6), 1);
+        assert_eq!(endless_depth(9), 4);
+        assert!((depth_reward_multiplier(5) - 1.0).abs() < 1e-6);
+        assert!((depth_reward_multiplier(6) - 1.12).abs() < 1e-6);
+        assert!((depth_reward_multiplier(10) - 1.60).abs() < 1e-6);
+        assert_eq!(depth_loot_bonus(5), 0);
+        assert_eq!(depth_loot_bonus(6), 3);
+        assert_eq!(depth_loot_bonus(20), 30, "掉落加成封顶 30 点");
     }
 }
