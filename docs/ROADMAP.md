@@ -503,6 +503,9 @@
 - [x] **无尽模式奖励曲线**：`endless_depth` / `depth_reward_multiplier` / `depth_loot_bonus`；
       击杀金币与结算余烬同倍率（每幕 +12%），Boss 掉落稀有度掷点 +3/幕（封顶 30）；
       普通 5 幕局恒为 1；开新幕日志提示 `rewards +N%`；有纯函数与掉落分布测试
+- [x] **渲染层性能与画面**：`--perf [n] --frames N` 窗口版取样（AutoNoVsync + 逐帧 wall-clock）；
+      1280×720 下 2 敌 3.90ms（257 FPS）、152 敌 4.50ms（222 FPS）、p95 5.79ms；
+      新增 `--demo horde` 40 敌同屏截图；顺手关掉内容层场景组件触发的 Bevy ERROR 刷屏
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
@@ -662,6 +665,7 @@
 | 2026-12-05 | **新系统音效占位（Boss 阶段/破板/道具）**；508 tests 全绿 |
 | 2026-12-05 | **性能压力测试（--stress）+ 基线表**；509 tests 全绿 |
 | 2026-12-05 | **无尽深度奖励曲线（金币/余烬/掉落）**；511 tests 全绿 |
+| 2026-12-05 | **渲染层性能取样 + 40 敌同屏截图**；511 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

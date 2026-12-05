@@ -15,6 +15,7 @@
 
 pub mod audio;
 pub mod headless;
+pub mod perf;
 
 /// 共享状态与显示名映射在 [`app_core`]；这里 re-export 保持模块路径不变。
 pub use app_core::display;
@@ -60,6 +61,12 @@ pub fn build_windowed_app_with_plan(map_id: &str, plan: app_core::RunPlan) -> Ap
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
+            // 内容层按"场景补丁"应用 `CombatStats` 等场景组件，Bevy 会在 spawn 钩子里
+            // 打一条 ERROR（行为正常，只是噪音）；压测时 150 个敌人会刷屏，这里关掉该目标。
+            .set(bevy::log::LogPlugin {
+                filter: "wgpu=error,naga=warn,bevy_scene::scene_component=off".to_string(),
+                ..default()
+            })
             .set(WindowPlugin {
                 primary_window: Some(Window {
                     title: "Ember Echo - M1 Forest Clearing".to_string(),
