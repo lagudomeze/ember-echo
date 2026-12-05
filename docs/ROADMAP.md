@@ -15,7 +15,7 @@
 |---|---|---|
 | 快照 commit | 见 `git log --oneline -1` | `git rev-parse --short HEAD` |
 | 工作区测试 | 最近一次全量测量 **453 passed / 0 failed / 2 ignored**（2026-12-04） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
-| 内容配置 | 169 个 `.scn.json`（18 NPC / 55 天赋 / 7 地表 / 15 效果 / 21 物品 / 2 场景 / 8 伤害类型 / 7 AI / 5 挑战 / 6 事件 / 5 变体 / 4 体素 / 2 片段 等） | `data/**/*.scn.json` |
+| 内容配置 | 171 个 `.scn.json`（18 NPC / 55 天赋 / 7 地表 / 15 效果 / 23 物品 / 2 场景 / 8 伤害类型 / 7 AI / 5 挑战 / 6 事件 / 5 变体 / 4 体素 / 2 片段 等） | `data/**/*.scn.json` |
 | 代码规模 | 22 个 crate（机制 6 + 领域 8 + 表现 6 + 组合根 2），150 个 `.rs` 约 1.75 MB | `Get-ChildItem crates/*/src -Recurse` |
 | 可玩切片 | 窗口 + headless 两种模式；headless 支持 `--stg` 半即时、`--map`、`--hard`、`--screenshot` | `cargo run -p app -- --headless --frames 900 [--stg] [--map gen:7] [--hard]` |
 | CI | fmt + clippy `-D warnings` + test | `.github/workflows/ci.yml` |
@@ -468,6 +468,9 @@
 - [x] **幕间事件扩充（6 个数据驱动）**：`data/events/*.event.scn.json` + `EventLoader`；
       选项支持金币/药水/回血/扣血/状态效果/本局永久属性修正；`EventOffer` 只存展示文案，
       结算由 app-sim 读资产执行；按幕序号轮转（无尽继续）；有 loader/内容/结算三层测试
+- [x] **玩家盾牌 / 副手槽**：`ObjectKind::Shield` + `ObjectAsset.plate`（方向/耐久/破板金币）；
+      `Loadout.offhand` 第四槽；装备同步时按已装备物品整体重建 `ArmorPlates`（卸下即移除）；
+      2 面盾（木盾/塔盾）进 Boss 掉落；HUD 装备行追加 `SHIELD n/n`；装备管线/HUD/数据测试齐备
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
@@ -615,6 +618,7 @@
 | 2026-12-05 | **挑战词条（5 条可叠加 + 金币/余烬加成 + TRIALS HUD）**；493 tests 全绿 |
 | 2026-12-05 | **无尽模式（打穿 5 幕继续递增幕）**；494 tests 全绿 |
 | 2026-12-05 | **数据驱动幕间事件（6 个，多类效果）**；496 tests 全绿 |
+| 2026-12-05 | **玩家盾牌（副手槽 + 护甲板 + HUD 耐久）**；497 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

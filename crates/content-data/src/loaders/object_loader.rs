@@ -23,6 +23,8 @@ use serde::Deserialize;
 #[derive(Default)]
 pub enum ObjectKind {
     Weapon,
+    /// 盾牌/副手：可带可破坏护甲板（正面格挡）。
+    Shield,
     Armor,
     Accessory,
     Consumable,
@@ -89,6 +91,30 @@ pub struct ModifierSpec {
 // 资产
 // ---------------------------------------------------------------------------
 
+/// 装备提供的护甲板（`None` = 无）：装备期间挂在角色身上，卸下移除。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PlateSpec {
+    /// 护甲板名字（HUD/日志）。
+    pub name: String,
+    /// 护甲板耐久（吸收的伤害量）。
+    pub hp: i32,
+    /// 破板奖励金币。
+    #[serde(default)]
+    pub break_gold: i32,
+    /// 生效方向：`front` / `back` / `all`。
+    #[serde(default)]
+    pub side: PlateSideSpec,
+}
+
+/// 护甲板方向（装备域独立定义，运行期映射到战斗规则的同名枚举）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlateSideSpec {
+    #[default]
+    Front,
+    Back,
+    All,
+}
 /// 物品资产（装备 + 消耗品 + 材料 + 任务物品共用）。
 #[derive(Asset, TypePath, Debug, Clone, Deserialize, Default)]
 pub struct ObjectAsset {
@@ -137,6 +163,9 @@ pub struct ObjectAsset {
     /// 诅咒（`None` = 无诅咒）：装备时生效的负面词条。
     #[serde(default)]
     pub curse: Option<CurseSpec>,
+    /// 护甲板（`None` = 无）：装备期间给角色挂可破坏护甲板。
+    #[serde(default)]
+    pub plate: Option<PlateSpec>,
 }
 
 // ---------------------------------------------------------------------------
@@ -159,9 +188,19 @@ impl ObjectAsset {
         matches!(self.kind, ObjectKind::Accessory)
     }
 
-    /// 是否可装备（武器/护甲/饰品）。
+    /// 是否盾牌/副手装备。
+    pub fn is_shield(&self) -> bool {
+        matches!(self.kind, ObjectKind::Shield)
+    }
+
+    /// 是否可装备（武器/盾牌/护甲/饰品）。
     pub fn is_equipment(&self) -> bool {
-        self.is_weapon() || self.is_armor() || self.is_accessory()
+        self.is_weapon() || self.is_shield() || self.is_armor() || self.is_accessory()
+    }
+
+    /// 是否提供护甲板。
+    pub fn has_plate(&self) -> bool {
+        self.plate.is_some()
     }
 
     /// 是否带诅咒。
@@ -188,6 +227,7 @@ struct ObjectFile {
     modifiers: Option<Vec<ModifierSpec>>,
     tags: Option<TagsGroup>,
     curse: Option<CurseSpec>,
+    plate: Option<PlateGroup>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -206,6 +246,15 @@ struct CombatGroup {
     armor: i32,
     accuracy: i32,
     evasion: i32,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct PlateGroup {
+    name: Option<String>,
+    hp: i32,
+    break_gold: i32,
+    side: PlateSideSpec,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -238,6 +287,15 @@ impl ObjectFile {
             quality: tags.quality,
             magic_tag: tags.magic_tag,
             curse: self.curse,
+            plate: self.plate.and_then(|plate| {
+                let name = plate.name?;
+                (plate.hp > 0).then_some(PlateSpec {
+                    name,
+                    hp: plate.hp,
+                    break_gold: plate.break_gold,
+                    side: plate.side,
+                })
+            }),
         })
     }
 }

@@ -315,6 +315,9 @@ pub struct AiBrain {
 pub struct Loadout {
     #[template(OptionTemplate<HandleTemplate<ObjectAsset>>)]
     pub weapon: Option<Handle<ObjectAsset>>,
+    /// 副手（盾牌）：可提供正面护甲板格挡。
+    #[template(OptionTemplate<HandleTemplate<ObjectAsset>>)]
+    pub offhand: Option<Handle<ObjectAsset>>,
     #[template(OptionTemplate<HandleTemplate<ObjectAsset>>)]
     pub armor: Option<Handle<ObjectAsset>>,
     #[template(OptionTemplate<HandleTemplate<ObjectAsset>>)]
@@ -322,10 +325,11 @@ pub struct Loadout {
 }
 
 impl Loadout {
-    /// 已装备的全部物品句柄（顺序固定：武器 → 护甲 → 饰品）。
+    /// 已装备的全部物品句柄（顺序固定：武器 → 副手 → 护甲 → 饰品）。
     pub fn all(&self) -> impl Iterator<Item = &Handle<ObjectAsset>> {
         self.weapon
             .iter()
+            .chain(self.offhand.iter())
             .chain(self.armor.iter())
             .chain(self.accessory.iter())
     }

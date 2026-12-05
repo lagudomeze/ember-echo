@@ -1,0 +1,14 @@
+{
+  "meta": { "id": "tower_shield", "name": "塔盾", "description": "沉重的塔盾：正面极硬，但拖慢脚步。" },
+  "scenes": [
+    { "item": { "kind": "shield", "slot": "off_hand", "tier": 3, "requires_level": 1 } },
+    { "combat": { "damage": 0, "armor": 3, "accuracy": 0, "evasion": -1 } },
+    {
+      "modifiers": [
+        { "stat": "constitution", "op": "add", "value": 2 }
+      ]
+    },
+    { "tags": { "material_tag": "ore", "quality": 2, "magic_tag": null } },
+    { "plate": { "name": "塔盾", "hp": 24, "break_gold": 12, "side": "front" } }
+  ]
+}
