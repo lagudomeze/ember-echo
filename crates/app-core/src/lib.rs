@@ -536,11 +536,15 @@ pub enum Achievement {
     VoidForty,
     /// 单局击碎 4 块护甲板。
     ShieldVeteran,
+    /// 单局击碎 6 块护甲板。
+    ShieldLegend,
+    /// Abyss 难度 + 无尽第 20 幕（深渊航行者）。
+    AbyssVoyager,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 44] = [
+    pub const ALL: [Achievement; 46] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -585,6 +589,8 @@ impl Achievement {
         Achievement::NoCurseClear,
         Achievement::VoidForty,
         Achievement::ShieldVeteran,
+        Achievement::ShieldLegend,
+        Achievement::AbyssVoyager,
     ];
 
     /// 档案里的稳定 id。
@@ -634,6 +640,8 @@ impl Achievement {
             Achievement::NoCurseClear => "no_curse_clear",
             Achievement::VoidForty => "void_forty",
             Achievement::ShieldVeteran => "shield_veteran",
+            Achievement::ShieldLegend => "shield_legend",
+            Achievement::AbyssVoyager => "abyss_voyager",
         }
     }
 
@@ -684,6 +692,8 @@ impl Achievement {
             Achievement::NoCurseClear => "NO CURSES",
             Achievement::VoidForty => "VOID 40",
             Achievement::ShieldVeteran => "SHIELD VETERAN",
+            Achievement::ShieldLegend => "SHIELD LEGEND",
+            Achievement::AbyssVoyager => "ABYSS VOYAGER",
         }
     }
 
@@ -745,6 +755,8 @@ pub struct AchievementInput {
     pub abyss_spawns_killed: u32,
     /// 单局击杀 Boss 数。
     pub bosses_killed: u32,
+    /// 本局是否 Abyss 难度。
+    pub abyss_difficulty: bool,
 }
 
 /// 评估当前应解锁的成就（纯函数，幂等：已解锁的由调用方过滤）。
@@ -881,6 +893,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.shields_broken >= 4 {
         unlocked.push(Achievement::ShieldVeteran);
+    }
+    if input.shields_broken >= 6 {
+        unlocked.push(Achievement::ShieldLegend);
+    }
+    if input.abyss_difficulty && input.endless && input.best_act >= 20 {
+        unlocked.push(Achievement::AbyssVoyager);
     }
     unlocked
 }
@@ -2466,6 +2484,7 @@ mod tests {
             elites_killed: 0,
             abyss_spawns_killed: 0,
             bosses_killed: 0,
+            abyss_difficulty: false,
         };
         assert!(
             evaluate_achievements(fresh).is_empty(),
@@ -2485,7 +2504,7 @@ mod tests {
             endless: true,
             challenges: 2,
             boss_kills: 12,
-            shields_broken: 4,
+            shields_broken: 6,
             events_resolved: 10,
             consumables_used: 5,
             curses_equipped: 4,
@@ -2500,6 +2519,7 @@ mod tests {
             elites_killed: 8,
             abyss_spawns_killed: 10,
             bosses_killed: 2,
+            abyss_difficulty: true,
         };
         let unlocked = evaluate_achievements(veteran);
         // 两条"零条件"成就在同一份输入里和 CURSE MASTER/SHIELD BREAKER 互斥，单独验证。
@@ -2540,7 +2560,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/44");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/46");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -2577,7 +2597,7 @@ mod tests {
         );
         assert!(
             evaluate_achievements(AchievementInput {
-                shields_broken: 4,
+                shields_broken: 6,
                 ..fresh
             })
             .contains(&Achievement::ShieldBreaker)
@@ -2748,7 +2768,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/44"));
+        assert!(text.contains("ACHIEVEMENTS 1/46"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");

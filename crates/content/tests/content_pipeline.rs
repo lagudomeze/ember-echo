@@ -189,8 +189,8 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
     assert_eq!(
         ai_ids.len(),
-        18,
-        "ai 数量（基础 7 + 6 个 Boss 专属 + 5 个敌人变体）"
+        21,
+        "ai 数量（基础 7 + 6 个 Boss 专属 + 5 个敌人变体 + 3 个深层变体）"
     );
     assert!(object_ids.len() >= 18, "objects 数量");
 
@@ -1884,4 +1884,41 @@ fn boss_profiles_unlock_phase_skills() {
         let phase3_skills = skills_of(3);
         assert!(is(&phase3_skills, phase3), "{id} 阶段 3 应有 {phase3}");
     }
+}
+#[test]
+fn deep_variant_npcs_load_with_ai_profiles() {
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let ids = ["ruin_guard", "ash_priest", "frost_stalker", "abyss_stalker"];
+    let handles: Vec<Handle<ScenePatch>> = ids
+        .iter()
+        .map(|id| server.load(content_asset::npc_path(id)))
+        .collect();
+    for _ in 0..300 {
+        app.update();
+        let server = app.world().resource::<AssetServer>();
+        let patches = app.world().resource::<Assets<ScenePatch>>();
+        if handles.iter().all(|handle| {
+            server.is_loaded_with_dependencies(handle)
+                && patches
+                    .get(handle)
+                    .is_some_and(|patch| patch.resolved.is_some())
+        }) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    {
+        let server = app.world().resource::<AssetServer>();
+        let patches = app.world().resource::<Assets<ScenePatch>>();
+        for (id, handle) in ids.iter().zip(handles.iter()) {
+            let loaded = server.is_loaded_with_dependencies(handle);
+            let resolved = patches
+                .get(handle)
+                .is_some_and(|patch| patch.resolved.is_some());
+            assert!(loaded, "{id} 资产未加载");
+            assert!(resolved, "{id} ScenePatch 未解析");
+        }
+    }
+    // NPC 资产加载已把 ai_brain 引用的 AI 档案作为依赖，无需重复加载。
 }

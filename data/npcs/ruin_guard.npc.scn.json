@@ -1,0 +1,23 @@
+{
+  "meta": { "id": "ruin_guard", "name": "废墟守卫" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "废墟守卫" },
+    {
+      "attributes": { "level": 6, "strength": 16, "dexterity": 8, "constitution": 22, "willpower": 8 }
+    },
+    { "talent_book": { "talents": ["cleave", "stone_slam"] } },
+    { "ai_brain": { "profile": "defensive" } },
+    { "loadout": { "weapon": null, "armor": null, "accessory": null } },
+    {
+      "armor_plates": [
+        { "name": "废铁甲", "hp": 12, "break_effect": "sunder", "break_stacks": 1, "break_gold": 8, "side": "front" },
+        { "name": "废铁盾", "hp": 10, "break_effect": "weakness", "break_stacks": 1, "break_gold": 6, "side": "front" }
+      ]
+    },
+    {
+      "combat_stats": { "hardiness": 0.35, "crit_chance": 0.0, "crit_mult": 1.4, "speed": 0.8, "armor_pen": 2 }
+    },
+    { "resistances": [{ "key": "physical", "percent": 0.25 }] }
+  ]
+}

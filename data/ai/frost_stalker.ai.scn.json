@@ -1,0 +1,7 @@
+{
+  "meta": { "id": "frost_stalker", "name": "霜刃潜行者（快速贴脸）" },
+  "scenes": [
+    { "behavior": { "aggression": 0.9, "preferred_range": 1, "flee_hp_pct": 0.0, "reaction_chance": 0.25, "role": "front" } },
+    { "skills": [ { "talent": "frost_bolt", "priority": 10, "range": 1 } ] }
+  ]
+}

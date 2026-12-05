@@ -1,0 +1,17 @@
+{
+  "meta": { "id": "ash_priest", "name": "灰烬祭司" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "灰烬祭司" },
+    {
+      "attributes": { "level": 6, "strength": 8, "dexterity": 12, "constitution": 14, "willpower": 18 }
+    },
+    { "talent_book": { "talents": ["shadow_bolt", "field_medic"] } },
+    { "ai_brain": { "profile": "ash_priest" } },
+    { "loadout": { "weapon": null, "armor": null, "accessory": null } },
+    {
+      "combat_stats": { "hardiness": 0.2, "crit_chance": 0.05, "crit_mult": 1.5, "speed": 0.9, "armor_pen": 2 }
+    },
+    { "resistances": [{ "key": "mental", "percent": 0.3 }] }
+  ]
+}
