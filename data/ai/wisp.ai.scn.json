@@ -1,0 +1,7 @@
+{
+  "meta": { "id": "wisp", "name": "霜灵（远程控制）" },
+  "scenes": [
+    { "behavior": { "aggression": 0.4, "preferred_range": 7, "flee_hp_pct": 0.25, "reaction_chance": 0.2, "role": "back" } },
+    { "skills": [ { "talent": "frost_bolt", "priority": 10, "range": 7 } ] }
+  ]
+}

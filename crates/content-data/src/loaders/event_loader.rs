@@ -11,7 +11,7 @@ use bevy::reflect::TypePath;
 use serde::Deserialize;
 
 use crate::loaders::effect_loader::EffectAsset;
-use crate::loaders::object_loader::ModifierSpec;
+use crate::loaders::object_loader::{ModifierSpec, ObjectAsset};
 
 /// 一个事件选项。
 #[derive(Debug, Clone, PartialEq)]
@@ -34,6 +34,8 @@ pub struct EventOption {
     pub stacks: u8,
     /// 本局永久属性修正。
     pub modifiers: Vec<ModifierSpec>,
+    /// 直接发放一件装备（对象 id；loader 解析成句柄，结算时按槽位自动装备）。
+    pub object: Option<Handle<ObjectAsset>>,
 }
 
 /// 幕间事件资产。
@@ -77,6 +79,8 @@ struct RawOption {
     effect: Option<String>,
     stacks: u8,
     modifiers: Vec<ModifierSpec>,
+    /// 发放装备的对象 id（可选）。
+    grant: Option<String>,
 }
 
 impl EventFile {
@@ -94,6 +98,10 @@ impl EventFile {
                 .effect
                 .as_deref()
                 .map(|id| load_context.load::<EffectAsset>(content_asset::effect_path(id)));
+            let object = raw
+                .grant
+                .as_deref()
+                .map(|id| load_context.load::<ObjectAsset>(content_asset::object_path(id)));
             options.push(EventOption {
                 label: raw.label,
                 detail: raw.detail,
@@ -104,6 +112,7 @@ impl EventFile {
                 effect,
                 stacks: raw.stacks.max(1),
                 modifiers: raw.modifiers,
+                object,
             });
         }
         if options.len() < 2 {

@@ -182,15 +182,15 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
 
     assert_eq!(
         talent_ids.len(),
-        59,
-        "talents 数量（玩家技能 + 6 职业 × 2 分支 + 油瓶 + 萨满 2 个 + 4 个 Boss 阶段技）"
+        61,
+        "talents 数量（玩家技能 + 6 职业 × 2 分支 + 油瓶 + 萨满 2 个 + 4 个 Boss 阶段技 + 2 个敌人变体）"
     );
     assert_eq!(effect_ids.len(), 15, "effects 数量");
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
     assert_eq!(
         ai_ids.len(),
-        10,
-        "ai 数量（melee/ranged/defensive/caster/support/healer/warlord + 3 个 Boss 专属）"
+        12,
+        "ai 数量（基础 7 + 3 个 Boss 专属 + 2 个敌人变体）"
     );
     assert!(object_ids.len() >= 18, "objects 数量");
 
@@ -253,7 +253,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         let mut query = world.query::<&TalentId>();
         query.iter(world).count()
     };
-    assert_eq!(talent_id_count, 59, "59 条天赋应各生成一个实例");
+    assert_eq!(talent_id_count, 61, "61 条天赋应各生成一个实例");
 
     let execution = talent_entity(&mut app, "execution_ember");
     let fireball = talent_entity(&mut app, "fireball");
@@ -1639,6 +1639,7 @@ fn events_load_with_rich_options() {
         "wanderer",
         "armory",
         "blood_altar",
+        "cursed_bargain",
     ];
     let handles: Vec<Handle<EventAsset>> =
         ids.iter().map(|id| server.load(event_path(id))).collect();
@@ -1669,6 +1670,14 @@ fn events_load_with_rich_options() {
     );
     let altar = assets.get(&handles[5]).expect("blood_altar");
     assert!(altar.options[0].hp_cost > 0 && altar.options[0].potions > 0);
+    // 诅咒交易：选项直接发放装备（loader 已解析成 ObjectAsset 句柄）。
+    let bargain = assets.get(&handles[6]).expect("cursed_bargain");
+    assert_eq!(bargain.options.len(), 3);
+    assert!(
+        bargain.options[0].object.is_some(),
+        "TAKE CROWN 应带装备句柄"
+    );
+    assert!(bargain.options[2].object.is_none());
 }
 
 #[test]

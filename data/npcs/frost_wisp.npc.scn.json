@@ -1,0 +1,17 @@
+{
+  "meta": { "id": "frost_wisp", "name": "霜灵" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "霜灵" },
+    {
+      "attributes": { "level": 4, "strength": 6, "dexterity": 14, "constitution": 14, "willpower": 18 }
+    },
+    { "talent_book": { "talents": ["frost_bolt"] } },
+    { "ai_brain": { "profile": "wisp" } },
+    { "loadout": { "weapon": null, "armor": null, "accessory": null } },
+    {
+      "combat_stats": { "hardiness": 0.2, "crit_chance": 0.06, "crit_mult": 1.5, "speed": 1.1, "armor_pen": 0 }
+    },
+    { "resistances": [{ "key": "frost", "percent": 0.6 }] }
+  ]
+}
