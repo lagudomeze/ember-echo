@@ -1,0 +1,13 @@
+{
+  "meta": { "id": "ash_priest", "name": "灰烬祭司（远程治疗）" },
+  "scenes": [
+    { "behavior": { "aggression": 0.35, "preferred_range": 6, "flee_hp_pct": 0.25, "reaction_chance": 0.2, "role": "back" } },
+    {
+      "skills": [
+        { "talent": "field_medic", "priority": 20, "range": 5, "target": "ally" },
+        { "talent": "shadow_bolt", "priority": 10, "range": 7 },
+        { "talent": "field_medic", "priority": 5, "range": 5, "target": "self" }
+      ]
+    }
+  ]
+}

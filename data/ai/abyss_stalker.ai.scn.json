@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_stalker", "name": "深渊猎手（近远双修）" },
+  "scenes": [
+    { "behavior": { "aggression": 0.75, "preferred_range": 2, "flee_hp_pct": 0.1, "reaction_chance": 0.25, "role": "front" } },
+    {
+      "skills": [
+        { "talent": "void_claw", "priority": 10, "range": 1 },
+        { "talent": "shadow_bolt", "priority": 6, "range": 6 }
+      ]
+    }
+  ]
+}

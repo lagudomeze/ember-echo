@@ -966,6 +966,10 @@ fn install_generated_scene(
                         // 深渊之下（第 15 幕起）：Boss 波再加一只高速爬行者。
                         enemies.push(spawn("abyss_spawn", 0.50));
                     }
+                    if act_index >= 12 {
+                        // 深渊深层：深渊猎手（近远双修）。
+                        enemies.push(spawn("abyss_stalker", 0.60));
+                    }
                     if act_index >= 19 {
                         // 双护卫（第 20 幕起）：再补一组猎犬 + 爬行者。
                         enemies.push(spawn("ember_hound", 0.88));
@@ -2444,6 +2448,7 @@ fn track_meta_progress(
         elites_killed: stats.elites_killed,
         abyss_spawns_killed: stats.abyss_spawns_killed,
         bosses_killed: stats.boss_kills_run,
+        abyss_difficulty: *difficulty == Difficulty::Abyss,
     });
     for achievement in unlocked {
         if meta
@@ -7177,9 +7182,10 @@ mod tests {
             (5, 4),
             (7, 5),
             (9, 6),
-            (14, 7),
-            (19, 9),
-            (29, 10),
+            (12, 7),
+            (14, 8),
+            (19, 10),
+            (29, 11),
         ] {
             let mut app = test_app();
             app.world_mut().resource_mut::<ArenaAssets>().act_index = act_index;

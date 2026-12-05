@@ -1,0 +1,17 @@
+{
+  "meta": { "id": "abyss_stalker", "name": "深渊猎手" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "深渊猎手" },
+    {
+      "attributes": { "level": 7, "strength": 14, "dexterity": 16, "constitution": 14, "willpower": 12 }
+    },
+    { "talent_book": { "talents": ["void_claw", "shadow_bolt"] } },
+    { "ai_brain": { "profile": "abyss_stalker" } },
+    { "loadout": { "weapon": null, "armor": null, "accessory": null } },
+    {
+      "combat_stats": { "hardiness": 0.25, "crit_chance": 0.15, "crit_mult": 1.7, "speed": 1.2, "armor_pen": 4 }
+    },
+    { "resistances": [{ "key": "shadow", "percent": 0.3 }] }
+  ]
+}
