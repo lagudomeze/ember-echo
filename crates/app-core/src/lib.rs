@@ -444,11 +444,15 @@ pub enum Achievement {
     VoidWalker,
     /// 带 ≥3 条挑战词条通关。
     TripleTrialClear,
+    /// 单局击杀 8 只精英。
+    EliteSlayer,
+    /// 单局击杀 10 只深渊爬行者。
+    VoidHunter,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 32] = [
+    pub const ALL: [Achievement; 34] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -481,6 +485,8 @@ impl Achievement {
         Achievement::BossLegend,
         Achievement::VoidWalker,
         Achievement::TripleTrialClear,
+        Achievement::EliteSlayer,
+        Achievement::VoidHunter,
     ];
 
     /// 档案里的稳定 id。
@@ -518,6 +524,8 @@ impl Achievement {
             Achievement::BossLegend => "boss_legend",
             Achievement::VoidWalker => "void_walker",
             Achievement::TripleTrialClear => "triple_trial_clear",
+            Achievement::EliteSlayer => "elite_slayer",
+            Achievement::VoidHunter => "void_hunter",
         }
     }
 
@@ -556,6 +564,8 @@ impl Achievement {
             Achievement::BossLegend => "BOSS LEGEND",
             Achievement::VoidWalker => "VOID WALKER",
             Achievement::TripleTrialClear => "TRIPLE TRIAL",
+            Achievement::EliteSlayer => "ELITE SLAYER",
+            Achievement::VoidHunter => "VOID HUNTER",
         }
     }
 
@@ -611,6 +621,10 @@ pub struct AchievementInput {
     pub abyss_clear: bool,
     /// 是否带 ≥3 条挑战词条通关。
     pub triple_trial_cleared: bool,
+    /// 单局击杀精英数。
+    pub elites_killed: u32,
+    /// 单局击杀深渊爬行者数。
+    pub abyss_spawns_killed: u32,
 }
 
 /// 评估当前应解锁的成就（纯函数，幂等：已解锁的由调用方过滤）。
@@ -711,6 +725,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.triple_trial_cleared {
         unlocked.push(Achievement::TripleTrialClear);
+    }
+    if input.elites_killed >= 8 {
+        unlocked.push(Achievement::EliteSlayer);
+    }
+    if input.abyss_spawns_killed >= 10 {
+        unlocked.push(Achievement::VoidHunter);
     }
     unlocked
 }
@@ -1766,6 +1786,8 @@ pub struct UnitDefeated {
     pub hostile: bool,
     /// 是否 Boss（金币奖励 / 掉落 / 成就都按这个判定，不靠名字）。
     pub boss: bool,
+    /// 是否精英（带词缀的强化敌人）。
+    pub elite: bool,
     /// 显示名（已做 ASCII 兜底）。
     pub name: String,
 }
@@ -1842,6 +1864,10 @@ pub struct BattleStats {
     pub curses_equipped: u32,
     /// 通关时的生命百分比（0-100；未通关保持 0）。
     pub clear_hp_percent: u32,
+    /// 本局击杀的精英数（带词缀敌人）。
+    pub elites_killed: u32,
+    /// 本局击杀的深渊爬行者数。
+    pub abyss_spawns_killed: u32,
 }
 
 /// 本局计时（固定步长累计；结算界面显示用）。
@@ -2227,6 +2253,8 @@ mod tests {
             multi_trial_cleared: false,
             abyss_clear: false,
             triple_trial_cleared: false,
+            elites_killed: 0,
+            abyss_spawns_killed: 0,
         };
         assert!(
             evaluate_achievements(fresh).is_empty(),
@@ -2258,6 +2286,8 @@ mod tests {
             multi_trial_cleared: true,
             abyss_clear: true,
             triple_trial_cleared: true,
+            elites_killed: 8,
+            abyss_spawns_killed: 10,
         };
         let unlocked = evaluate_achievements(veteran);
         assert_eq!(unlocked.len(), Achievement::ALL.len(), "全部成就都应解锁");
@@ -2270,7 +2300,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/32");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/34");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -2478,7 +2508,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/32"));
+        assert!(text.contains("ACHIEVEMENTS 1/34"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");

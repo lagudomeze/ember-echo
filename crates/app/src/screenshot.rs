@@ -202,6 +202,8 @@ fn inject_demo(
                 consumables_used: 3,
                 curses_equipped: 1,
                 clear_hp_percent: 74,
+                elites_killed: 2,
+                abyss_spawns_killed: 3,
             });
             commands.insert_resource(app_core::RunTimer(754.0));
             commands.insert_resource(app_core::GearQuality {
@@ -330,6 +332,8 @@ fn inject_demo(
                 consumables_used: 2,
                 curses_equipped: 0,
                 clear_hp_percent: 0,
+                elites_killed: 1,
+                abyss_spawns_killed: 0,
             });
             commands.insert_resource(app_core::RunTimer(412.0));
             if let Some(arena) = arena {
