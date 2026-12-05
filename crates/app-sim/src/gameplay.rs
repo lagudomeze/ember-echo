@@ -745,6 +745,7 @@ fn track_combo(
 /// 饮用药水：消耗 1 瓶，回复 30 HP（不超过上限）。
 fn drink_potion(
     mut requests: MessageReader<UsePotion>,
+    challenge: Option<Res<crate::scene::ChallengeMods>>,
     mut potions: ResMut<Potions>,
     mut healths: ParamSet<(
         Query<PoolView<Health>, With<Player>>,
@@ -752,7 +753,15 @@ fn drink_potion(
     )>,
     mut log: ResMut<CombatLog>,
 ) {
+    let potions_banned = challenge.as_deref().is_some_and(|mods| mods.no_potions);
     for _ in requests.read() {
+        if potions_banned {
+            log.push(
+                app_core::LogKind::Info,
+                "POTION: banned by trial".to_string(),
+            );
+            continue;
+        }
         if potions.0 == 0 {
             log.push(app_core::LogKind::Info, "POTION: none left".to_string());
             continue;

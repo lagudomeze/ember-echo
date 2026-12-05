@@ -33,6 +33,8 @@ pub struct ChallengeAsset {
     pub ember_bonus: f32,
     /// 额外精英化概率（0..=1；每波普通敌人按此概率获得精英词缀）。
     pub elite_chance: f32,
+    /// 禁用主动药水（`--challenge potion_ban`）。
+    pub no_potions: bool,
 }
 
 impl Default for ChallengeAsset {
@@ -49,6 +51,7 @@ impl Default for ChallengeAsset {
             gold_mult: 1.0,
             ember_bonus: 0.0,
             elite_chance: 0.0,
+            no_potions: false,
         }
     }
 }
@@ -71,6 +74,7 @@ struct Group {
     gold_mult: f32,
     ember_bonus: f32,
     elite_chance: f32,
+    no_potions: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -99,6 +103,7 @@ impl ChallengeFile {
             gold_mult: mult(group.gold_mult),
             ember_bonus: group.ember_bonus.max(0.0),
             elite_chance: group.elite_chance.clamp(0.0, 1.0),
+            no_potions: group.no_potions,
         }
     }
 }

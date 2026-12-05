@@ -428,6 +428,8 @@ pub struct ChallengeMods {
     pub ember_bonus: f32,
     /// 额外精英化概率（多词条取最大，封顶 1）。
     pub elite_chance: f32,
+    /// 禁用主动药水（任一词条要求禁用药水即为真）。
+    pub no_potions: bool,
 }
 
 impl Default for ChallengeMods {
@@ -442,6 +444,7 @@ impl Default for ChallengeMods {
             gold_mult: 1.0,
             ember_bonus: 0.0,
             elite_chance: 0.0,
+            no_potions: false,
         }
     }
 }
@@ -461,6 +464,7 @@ impl ChallengeMods {
             mods.gold_mult *= challenge.gold_mult;
             mods.ember_bonus += challenge.ember_bonus;
             mods.elite_chance = mods.elite_chance.max(challenge.elite_chance);
+            mods.no_potions |= challenge.no_potions;
         }
         mods.active = active;
         mods
@@ -2348,6 +2352,14 @@ fn track_meta_progress(
             .cleared_themes
             .iter()
             .any(|theme| theme == "RUIN"),
+        elite_hunt_cleared: arena.cleared
+            && challenge_choice
+                .as_deref()
+                .is_some_and(|choice| choice.0.iter().any(|id| id == "elite_hunt")),
+        multi_trial_cleared: arena.cleared
+            && challenge_choice
+                .as_deref()
+                .is_some_and(|choice| choice.0.len() >= 2),
     });
     for achievement in unlocked {
         if meta
@@ -6523,6 +6535,38 @@ mod tests {
                 && !early_ids.contains(&"frost_wisp")
                 && !early_ids.contains(&"goblin_shaman"),
             "第 1 幕程序化地图不应有主题变体：{early_ids:?}"
+        );
+    }
+
+    #[test]
+    fn potion_ban_trial_blocks_drinking() {
+        let mut app = test_app();
+        app.insert_resource(RunPlan::single("gen:7"));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        // 给一瓶药 + 装入禁药词条。
+        app.insert_resource(ChallengeMods {
+            no_potions: true,
+            ..ChallengeMods::default()
+        });
+        app.world_mut().resource_mut::<Potions>().0 = 1;
+        app.world_mut().write_message(crate::gameplay::UsePotion);
+        for _ in 0..5 {
+            app.update();
+        }
+        assert_eq!(
+            app.world().resource::<Potions>().0,
+            1,
+            "禁药试炼下药水不应被消耗"
+        );
+        let log = app.world().resource::<CombatLog>();
+        assert!(
+            log.lines
+                .iter()
+                .any(|line| line.text.contains("banned by trial")),
+            "应记录禁药提示：{:?}",
+            log.lines
         );
     }
 

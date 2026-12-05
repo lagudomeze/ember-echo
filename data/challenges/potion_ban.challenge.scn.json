@@ -1,0 +1,18 @@
+{
+  "meta": { "id": "potion_ban", "name": "禁药试炼" },
+  "scenes": [
+    {
+      "behavior": {
+        "description": "药水不可用；金币 +20%、余烬 +25%。",
+        "player_damage_mult": 1,
+        "player_hp_mult": 1,
+        "enemy_hp_mult": 1,
+        "enemy_damage_mult": 1,
+        "extra_enemies": 0,
+        "gold_mult": 1.2,
+        "ember_bonus": 0.25,
+        "no_potions": true
+      }
+    }
+  ]
+}

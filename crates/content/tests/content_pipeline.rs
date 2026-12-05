@@ -1640,6 +1640,7 @@ fn challenges_load_with_modifiers() {
         "iron_hide",
         "blood_pact",
         "elite_hunt",
+        "potion_ban",
     ];
     let handles: Vec<Handle<ChallengeAsset>> = ids
         .iter()
@@ -1664,6 +1665,11 @@ fn challenges_load_with_modifiers() {
     assert!((hunt.elite_chance - 0.5).abs() < 1e-6);
     assert!((hunt.gold_mult - 1.3).abs() < 1e-6);
     assert!((hunt.ember_bonus - 0.35).abs() < 1e-6);
+    // 禁药试炼：药水禁用 + 金币/余烬加成。
+    let ban = assets.get(&handles[6]).expect("potion_ban");
+    assert!(ban.no_potions, "potion_ban 应禁用主动药水");
+    assert!((ban.gold_mult - 1.2).abs() < 1e-6);
+    assert!((ban.ember_bonus - 0.25).abs() < 1e-6);
 }
 
 #[test]

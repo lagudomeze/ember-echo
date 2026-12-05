@@ -581,6 +581,9 @@
 - [x] **平衡脚本扩展 21 条分支**：`--headless --balance --branches --frames 900` 跑 7 职业 × 3 分支，
       输出新增 `branch` 列；`BalanceRow.branch` 由 CI 测试锁定；记录分支基线 v6（21 条全 OPEN，
       守卫/武僧/影刃分支差异作说明），未改任何数值；538 全绿
+- [x] **第 7 条挑战词条「禁药试炼」+ 成就 27 条**：challenge loader 新增 `no_potions`，
+      `drink_potion` 在词条下拒绝并记录 `POTION: banned by trial`；`ELITE HUNTER`（精英狩猎通关）/`DOUBLE TRIAL`
+      （≥2 词条通关）两条新成就；数据 225→226；测试 539 全绿，profile 截图重拍（27 条）
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
