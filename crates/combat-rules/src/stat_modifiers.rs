@@ -41,7 +41,8 @@ pub fn insert_stat_modifier(
     macro_rules! stat {
         ($name:literal, $ty:ty) => {
             if stat == $name {
-                entity.insert(adjust::<$ty>(op, value));
+                // 命令在 flush 时目标可能已被同一帧 despawn（敌人刚死）：用 try_insert 静默跳过。
+                entity.try_insert(adjust::<$ty>(op, value));
                 return true;
             }
         };

@@ -27,6 +27,7 @@ fn main() {
     let challenges = parse_arg(&args, "--challenge")
         .map(|raw| app_core::ChallengeChoice::parse(&raw))
         .unwrap_or_default();
+    let endless = app_core::EndlessMode(args.iter().any(|arg| arg == "--endless"));
     if args.iter().any(|arg| arg == "--headless") {
         let frames = parse_frames(&args);
         let stg = args.iter().any(|arg| arg == "--stg");
@@ -58,6 +59,7 @@ fn main() {
         app.insert_resource(app_core::BranchChoice(branch));
         app.insert_resource(app_core::ColorMode(color_vision));
         app.insert_resource(challenges);
+        app.insert_resource(endless);
         if parse_arg(&args, "--colorblind").is_some() {
             app.insert_resource(app_core::ColorModeOverride(color_vision));
         }

@@ -39,6 +39,7 @@
 | C | 色觉模式循环（DEFAULT → DEUTERANOPIA → TRITANOPIA，跨局记住，HUD 显示 `COLOR ...`） |
 | `--colorblind deu\|tri` | 启动即用色盲配色（优先于档案记忆值） |
 | `--challenge <id,id>` | 启用挑战词条（`glass_cannon` / `swarm` / `frenzy` / `iron_hide` / `blood_pact`，可叠加） |
+| `--endless` | 无尽模式：打穿 5 幕后继续生成递增难度的幕（死亡才结算，首次打穿计一次通关） |
 | F5 / F9 | 存档 / 读档（`target/save/run.json`；读档从当前波重开，保留金币/血量/技能等级） |
 
 ## 3. 核心系统
@@ -97,7 +98,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **493 passed / 0 failed / 2 ignored**（2026-12-05 复测，连续多次全绿）
+- `test --workspace` ✅ **494 passed / 0 failed / 2 ignored**（2026-12-05 复测，连续多次全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动（25 秒无 panic）
 - **截图自检**：`cargo run -p app -- --screenshot target/shots/game.png` 自动截屏；已用截图核对 HUD 布局（左侧状态/金币/meta/药水/装备、右上战斗日志、底部 17 技能栏、玩家 HD 立绘），并修复统计信息与战斗日志重叠、永久 buff 显示、玩家出生点被树墙遮挡等问题
 - 视觉基线截图：`docs/screenshots/`（战斗/奖励/商店/meta 商店/通关结算/阵亡结算/暂停 共 7 张）

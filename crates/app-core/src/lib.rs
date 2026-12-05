@@ -415,6 +415,8 @@ pub struct MetaState {
     pub inheritance_pending: u32,
     /// 本局是否已经结算过（通关/失败只结算一次余烬收入）。
     pub run_finished: bool,
+    /// 无尽模式：首次打穿原始幕数时已计通关（只计一次）。
+    pub endless_cleared: bool,
     /// 本局是否击杀过 Boss（成就判定用）。
     pub boss_killed: bool,
 }
@@ -935,6 +937,22 @@ impl ChallengeChoice {
     /// 是否为空。
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+}
+
+/// 无尽模式开关（`--endless`）：打穿 5 幕后继续生成递增幕，死亡才结算。
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EndlessMode(pub bool);
+
+impl EndlessMode {
+    /// 是否为无尽模式额外生成的幕（下标 >= 原始幕数）。
+    pub fn is_extra_act(self, act_index: usize, base_acts: usize) -> bool {
+        self.0 && act_index >= base_acts
+    }
+
+    /// 无尽第 N 个额外幕的地图 id（`gen:<seed>`，种子随幕号递增）。
+    pub fn extra_act_map(self, act_index: usize) -> String {
+        format!("gen:{}", 1000 + act_index * 97)
     }
 }
 
