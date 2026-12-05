@@ -74,7 +74,7 @@ pub enum DemoSet {
 ///
 /// `test_tiled` 用 `DefaultPlugins`，默认资产根是 `crates/test_tiled/assets/`；
 /// 这里显式改到仓库 `data/`，才能加载 `characters/`、`critters/`、`tiled/` 等共用素材。
-fn data_dir() -> String {
+pub(crate) fn data_dir() -> String {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
