@@ -280,11 +280,19 @@ pub enum Achievement {
     BossHunter,
     /// 单局被打碎 2 块玩家护甲板（盾牌/背甲）。
     ShieldBreaker,
+    /// 单局结算 4 个幕间事件。
+    EventMaster,
+    /// 单局使用 5 次主动道具（火焰瓶/陷阱）。
+    Tinkerer,
+    /// 单局装备 2 件诅咒装备。
+    CursedCollector,
+    /// 通关时生命 ≥80%（几乎没挨打）。
+    Untouched,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 12] = [
+    pub const ALL: [Achievement; 16] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -297,6 +305,10 @@ impl Achievement {
         Achievement::ChallengeClear,
         Achievement::BossHunter,
         Achievement::ShieldBreaker,
+        Achievement::EventMaster,
+        Achievement::Tinkerer,
+        Achievement::CursedCollector,
+        Achievement::Untouched,
     ];
 
     /// 档案里的稳定 id。
@@ -314,6 +326,10 @@ impl Achievement {
             Achievement::ChallengeClear => "challenge_clear",
             Achievement::BossHunter => "boss_hunter",
             Achievement::ShieldBreaker => "shield_breaker",
+            Achievement::EventMaster => "event_master",
+            Achievement::Tinkerer => "tinkerer",
+            Achievement::CursedCollector => "cursed_collector",
+            Achievement::Untouched => "untouched",
         }
     }
 
@@ -332,6 +348,10 @@ impl Achievement {
             Achievement::ChallengeClear => "CHALLENGED",
             Achievement::BossHunter => "BOSS HUNTER",
             Achievement::ShieldBreaker => "SHIELD BREAKER",
+            Achievement::EventMaster => "EVENT MASTER",
+            Achievement::Tinkerer => "TINKERER",
+            Achievement::CursedCollector => "CURSED x2",
+            Achievement::Untouched => "UNTOUCHED",
         }
     }
 
@@ -365,6 +385,14 @@ pub struct AchievementInput {
     pub boss_kills: u32,
     /// 本局玩家护甲板被击碎次数（用于 `shield_breaker`）。
     pub shields_broken: u32,
+    /// 本局结算过的幕间事件数（用于 `event_master`）。
+    pub events_resolved: u32,
+    /// 本局使用过的主动道具次数（用于 `tinkerer`）。
+    pub consumables_used: u32,
+    /// 本局装备过的诅咒装备件数（用于 `cursed_collector`）。
+    pub curses_equipped: u32,
+    /// 通关时的生命百分比 0-100（未通关为 0；用于 `untouched`）。
+    pub clear_hp_percent: u32,
 }
 
 /// 评估当前应解锁的成就（纯函数，幂等：已解锁的由调用方过滤）。
@@ -405,6 +433,18 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.shields_broken >= 2 {
         unlocked.push(Achievement::ShieldBreaker);
+    }
+    if input.events_resolved >= 4 {
+        unlocked.push(Achievement::EventMaster);
+    }
+    if input.consumables_used >= 5 {
+        unlocked.push(Achievement::Tinkerer);
+    }
+    if input.curses_equipped >= 2 {
+        unlocked.push(Achievement::CursedCollector);
+    }
+    if input.cleared && input.clear_hp_percent >= 80 {
+        unlocked.push(Achievement::Untouched);
     }
     unlocked
 }
@@ -622,6 +662,12 @@ pub enum EliteAffix {
     Empowered,
     /// 怒吼：力量/护甲 +。
     Rallying,
+    /// 强健：体质 +，更耐打。
+    Vital,
+    /// 迅捷：敏捷 +，行动槽更快。
+    Swift,
+    /// 硬化：护甲 +，正面更硬。
+    Hardened,
 }
 
 impl EliteAffix {
@@ -630,15 +676,21 @@ impl EliteAffix {
         match self {
             EliteAffix::Empowered => "EMPOWERED",
             EliteAffix::Rallying => "RALLYING",
+            EliteAffix::Vital => "VITAL",
+            EliteAffix::Swift => "SWIFT",
+            EliteAffix::Hardened => "HARDENED",
         }
     }
 }
 
 /// 由实体种子挑词缀（纯函数，确定性）。
 pub fn elite_affix_for(seed: u32) -> EliteAffix {
-    match seed % 2 {
+    match seed % 5 {
         0 => EliteAffix::Empowered,
-        _ => EliteAffix::Rallying,
+        1 => EliteAffix::Rallying,
+        2 => EliteAffix::Vital,
+        3 => EliteAffix::Swift,
+        _ => EliteAffix::Hardened,
     }
 }
 pub const EVENT_IDS: [&str; 7] = [
@@ -1288,6 +1340,12 @@ pub struct BattleStats {
     pub shields_broken: u32,
     /// 本局结算过的幕间事件数。
     pub events_resolved: u32,
+    /// 本局使用过的主动道具次数。
+    pub consumables_used: u32,
+    /// 本局装备过的诅咒装备件数。
+    pub curses_equipped: u32,
+    /// 通关时的生命百分比（0-100；未通关保持 0）。
+    pub clear_hp_percent: u32,
 }
 
 /// 本局计时（固定步长累计；结算界面显示用）。
@@ -1583,6 +1641,14 @@ mod tests {
         assert!(super::Difficulty::Hard.unlocked(&cleared));
         assert_eq!(super::elite_affix_for(0), super::EliteAffix::Empowered);
         assert_eq!(super::elite_affix_for(1), super::EliteAffix::Rallying);
+        assert_eq!(super::elite_affix_for(2), super::EliteAffix::Vital);
+        assert_eq!(super::elite_affix_for(3), super::EliteAffix::Swift);
+        assert_eq!(super::elite_affix_for(4), super::EliteAffix::Hardened);
+        assert_eq!(
+            super::elite_affix_for(5),
+            super::EliteAffix::Empowered,
+            "五档循环"
+        );
         assert_eq!(super::EliteAffix::Empowered.label(), "EMPOWERED");
         // 事件 id 按幕序号在 EVENT_IDS 上轮转：第 1 幕前没有事件。
         assert_eq!(super::event_id_for(0), None);
@@ -1622,6 +1688,10 @@ mod tests {
             challenges: 0,
             boss_kills: 0,
             shields_broken: 0,
+            events_resolved: 0,
+            consumables_used: 0,
+            curses_equipped: 0,
+            clear_hp_percent: 0,
         };
         assert!(
             evaluate_achievements(fresh).is_empty(),
@@ -1642,6 +1712,10 @@ mod tests {
             challenges: 1,
             boss_kills: 5,
             shields_broken: 2,
+            events_resolved: 4,
+            consumables_used: 5,
+            curses_equipped: 2,
+            clear_hp_percent: 90,
         };
         let unlocked = evaluate_achievements(veteran);
         assert_eq!(unlocked.len(), Achievement::ALL.len(), "全部成就都应解锁");
@@ -1654,7 +1728,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/12");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/16");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -1695,6 +1769,45 @@ mod tests {
                 ..fresh
             })
             .contains(&Achievement::ShieldBreaker)
+        );
+        // 新成就：事件/道具/诅咒/满血通关各有独立门槛。
+        assert!(
+            evaluate_achievements(AchievementInput {
+                events_resolved: 4,
+                ..fresh
+            })
+            .contains(&Achievement::EventMaster)
+        );
+        assert!(
+            evaluate_achievements(AchievementInput {
+                consumables_used: 5,
+                ..fresh
+            })
+            .contains(&Achievement::Tinkerer)
+        );
+        assert!(
+            evaluate_achievements(AchievementInput {
+                curses_equipped: 2,
+                ..fresh
+            })
+            .contains(&Achievement::CursedCollector)
+        );
+        assert!(
+            evaluate_achievements(AchievementInput {
+                cleared: true,
+                clear_hp_percent: 80,
+                ..fresh
+            })
+            .contains(&Achievement::Untouched)
+        );
+        assert!(
+            !evaluate_achievements(AchievementInput {
+                cleared: true,
+                clear_hp_percent: 79,
+                ..fresh
+            })
+            .contains(&Achievement::Untouched),
+            "没到 80% 血线不给 UNTOUCHED"
         );
     }
 
