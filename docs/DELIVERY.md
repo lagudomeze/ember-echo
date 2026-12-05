@@ -42,6 +42,7 @@
 | `--colorblind deu\|tri` | 启动即用色盲配色（优先于档案记忆值） |
 | `--challenge <id,id>` | 启用挑战词条（`glass_cannon` / `swarm` / `frenzy` / `iron_hide` / `blood_pact`，可叠加） |
 | `--endless` | 无尽模式：打穿 5 幕后继续生成递增难度的幕（死亡才结算，首次打穿计一次通关） |
+| `P` | 跨局档案/成就面板（18 条成就解锁状态 + 生涯统计；只读，不暂停） |
 | `G` / `V` | 投掷火焰瓶 / 放置束缚陷阱（准星格；无准星落脚下） |
 | `--perf [n] --frames N` | 窗口版性能取样：关垂直同步，额外刷 `n` 敌人（默认 100），采 `N` 帧渲染+逻辑耗时后打印 `PERF` 并自动退出 |
 | `--headless --acceptance` | 端到端验收脚本：真实逻辑管线跑 9 条链路（场景/移动/施法/火焰瓶/陷阱/药水/奖励/商店/事件），逐项 PASS/FAIL，失败非 0 退出 |
@@ -68,6 +69,7 @@
 | 幕间事件 | **9 个**数据驱动事件（神龛/宝库/赌徒/受伤旅人/军械库/血祭坛/诅咒交易（5 个选项）/铸造师/伏击），选项类型：金币/药水/回血/扣血/状态效果/本局永久属性（含负修正=扣上限）/**直接发装备**/**赌装备（掉落池+随机稀有度）**/**召唤精英伏击** |
 | 主动道具 | `G` 火焰瓶（火地表 + 半径 2 灼烧）、`V` 束缚陷阱（踩中冻结）；商店购买、HUD 计数 |
 | 音效 | 程序化正弦音（零素材）：命中/暴击/受击/施法/反应/九命/完美时机/地表反应/Boss 阶段/破板/道具；无设备静默降级 |
+| 档案面板 | `P` 打开：`RUNS/CLEARS/KILLS`、`BEST A?-W?`、`EMBERS`、`BOSSES`、`ACHIEVEMENTS n/18` + 18 条成就 `[x]/[ ]` 列表（数据来自跨局档案） |
 | 成就 | **18 条**：Boss/最深幕/连击/九命/完美时机/贪婪/全装/Hard 通关/无尽第 7 幕/带词条通关/5 Boss/破盾/4 事件/5 道具/2 诅咒装/80% 血通关/**无尽第 10 幕/第 15 幕**；HUD `ACH n/18` |
 | 存档/读档 | `RunSave`（地图/幕/当前波/金币/血量/技能等级）JSON 落盘；F5 存、F9 读；读档重打存档那一波；**跨幕/跨图读档已支持**（先换幕装载场景，再应用金币/血量/技能等级）；存档与 meta 档案都走**原子写**（临时文件 + rename），断电不丢半截文件 |
 | 跨局 meta | `MetaProfile`（局数/通关/击杀/金币/最深幕波/余烬/已购升级/**成就**/**静音**）持久化到 `target/save/profile.json`；解锁起始金币与「余烬传承」；每局结束金币收入 ÷4 折算「余烬」，**幕间 meta 商店**可买永久升级（余烬之心 +1 传承 40E / 战争钱箱 起始金 +5 30E / 活力刻印 幕间回血 +10 45E）；HUD 左侧显示 `RUNS/CLEARS/EMBERS/ACH/BEST` |
@@ -124,7 +126,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **522 passed / 0 failed / 2 ignored**（连续多轮全绿）
+- `test --workspace` ✅ **523 passed / 0 failed / 2 ignored**（连续多轮全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动；截图自检可自动截屏
 - 视觉基线截图：`docs/screenshots/` 共 **20 张**（战斗/挑战词条/盾牌/事件/画面压力 40 敌/**火山主题/冰窟主题**/奖励/商店/meta 商店/通关/阵亡/暂停/职业/色盲）
 - 性能基线：`--headless --stress 60/200` 逻辑帧 avg 0.45~0.50ms、p95 ≤0.80ms（详见 6.4）
@@ -144,7 +146,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 | `--headless --acceptance` | 9 条端到端链路全 PASS | ✅ exit 0（9/9 checks passed） |
 | `--headless --balance --frames 1200` | 9 行平衡取样表 | ✅（基线 v3 见平衡曲线第 0 节） |
 | `--screenshot target/shots/x.png --demo combat` | 自动截屏 | ✅ `Screenshot saved` |
-| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 522 passed |
+| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 523 passed |
 
 ## 6. 视觉基线（截图）
 
@@ -156,6 +158,7 @@ cargo run -p app -- --screenshot target/shots/reward.png --demo reward
 cargo run -p app -- --screenshot target/shots/trials.png --demo trials
 cargo run -p app -- --screenshot target/shots/shield.png --demo shield
 cargo run -p app -- --screenshot target/shots/event.png --demo event
+cargo run -p app -- --screenshot target/shots/profile.png --demo profile
 ```
 
 | 战斗 | 清波奖励 | 波间商店 | 职业分支（法师 / INFERNO） |
@@ -181,6 +184,10 @@ cargo run -p app -- --screenshot target/shots/event.png --demo event
 | 画面压力（`--demo horde`：40 只狼同屏） | 火山主题（`--map gen:7 --act 2`） | 冰窟主题（`--map gen:7 --act 3`） |
 |---|---|---|
 | ![horde](screenshots/horde.png) | ![ember](screenshots/theme-ember.png) | ![frost](screenshots/theme-frost.png) |
+
+| 档案/成就面板（`--demo profile` 或 `P` 键） |
+|---|
+| ![profile](screenshots/profile.png) |
 
 ## 6.4 性能基线
 

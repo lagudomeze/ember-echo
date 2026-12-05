@@ -64,9 +64,12 @@ pub struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HudAnim>()
+            .init_resource::<ProfilePanel>()
+            .add_message::<app_core::ToggleProfile>()
             .add_message::<app_core::UnitDefeated>()
             .add_message::<app_core::PerfectTiming>()
             .add_message::<combat_rules::combat::lethal_save::LethalSaved>()
+            .add_systems(Update, (toggle_profile_panel, update_profile_panel).chain())
             .add_systems(Startup, setup_hud)
             .add_systems(
                 Update,
@@ -402,6 +405,20 @@ struct HudResultRoot;
 #[derive(Component)]
 struct HudResultText;
 
+/// 跨局档案/成就面板状态（`P` 开关；纯 HUD 本地状态）。
+#[derive(Resource, Debug, Default)]
+pub struct ProfilePanel {
+    pub open: bool,
+}
+
+/// 档案面板根节点（默认隐藏）。
+#[derive(Component)]
+struct HudProfileRoot;
+
+/// 档案面板文本。
+#[derive(Component)]
+struct HudProfileText;
+
 /// 世界空间飘字：TTL 内上飘 + 淡出（纯表现）。
 #[derive(Component)]
 struct FloatingDamage {
@@ -458,6 +475,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_wave_banner(root);
             spawn_boss_bar(root);
             spawn_result_banner(root);
+            spawn_profile_panel(root);
             spawn_defeat_toast(root);
             spawn_danger_overlay(root);
             spawn_enemy_casting(root);
@@ -783,7 +801,7 @@ fn spawn_onboarding(root: &mut ChildSpawnerCommands<'_>) {
             label(
                 14.0,
                 Color::srgba(0.90, 0.90, 0.86, 0.85),
-                "SPACE REACT   F POTION   G FLASK   V TRAP   ESC PAUSE",
+                "SPACE REACT   F POTION   G FLASK   V TRAP   P PROFILE   ESC PAUSE",
             ),
             HudOnboardingText,
         ));
@@ -2126,6 +2144,104 @@ fn spawn_chain(root: &mut ChildSpawnerCommands<'_>) {
         wrap.spawn((label(34.0, GOLD, ""), HudChainText));
     });
 }
+/// 档案面板文案（纯函数）：跨局统计 + 18 条成就的解锁状态。
+pub fn profile_panel_lines(profile: &app_core::MetaProfile) -> Vec<String> {
+    let mut lines = vec![
+        "PROFILE".to_string(),
+        format!(
+            "RUNS {}   CLEARS {}   KILLS {}",
+            profile.runs_started, profile.runs_cleared, profile.kills
+        ),
+        format!(
+            "BEST A{}-W{}   EMBERS {}   BOSSES {}",
+            profile.best_act.max(1),
+            profile.best_wave.max(1),
+            profile.embers,
+            profile.boss_kills
+        ),
+        format!(
+            "ACHIEVEMENTS {}/{}",
+            profile
+                .achievements
+                .len()
+                .min(app_core::Achievement::ALL.len()),
+            app_core::Achievement::ALL.len()
+        ),
+        String::new(),
+    ];
+    for achievement in app_core::Achievement::ALL {
+        let unlocked = profile.achievements.iter().any(|id| id == achievement.id());
+        let mark = if unlocked { "[x]" } else { "[ ]" };
+        lines.push(format!("{mark} {}", achievement.label()));
+    }
+    lines
+}
+
+fn spawn_profile_panel(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(250.0),
+            top: Val::Px(40.0),
+            width: Val::Px(620.0),
+            flex_direction: FlexDirection::Column,
+            padding: UiRect::all(Val::Px(14.0)),
+            row_gap: Val::Px(2.0),
+            border: UiRect::all(Val::Px(2.0)),
+            ..default()
+        },
+        BorderColor::all(Color::srgba(0.95, 0.80, 0.35, 0.85)),
+        BackgroundColor(Color::srgba(0.04, 0.05, 0.07, 0.94)),
+        Visibility::Hidden,
+        HudProfileRoot,
+        Name::new("hud_profile_panel"),
+    ))
+    .with_children(|panel| {
+        panel.spawn((
+            label(14.0, Color::srgba(0.92, 0.96, 0.88, 0.98), ""),
+            HudProfileText,
+        ));
+    });
+}
+
+fn toggle_profile_panel(
+    mut toggles: MessageReader<app_core::ToggleProfile>,
+    mut panel: ResMut<ProfilePanel>,
+) {
+    for _ in toggles.read() {
+        panel.open = !panel.open;
+    }
+}
+
+fn update_profile_panel(
+    panel: Res<ProfilePanel>,
+    meta: Option<Res<MetaState>>,
+    mut roots: Query<&mut Visibility, With<HudProfileRoot>>,
+    mut profile_texts: Query<&mut Text, With<HudProfileText>>,
+) {
+    let visible = panel.open;
+    for mut visibility in &mut roots {
+        let want = if visible {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        if *visibility != want {
+            *visibility = want;
+        }
+    }
+    if !visible {
+        return;
+    }
+    let Some(meta) = meta else {
+        return;
+    };
+    let body = profile_panel_lines(&meta.profile).join("\n");
+    for mut text in &mut profile_texts {
+        set_text(&mut text, &body);
+    }
+}
+
 /// 屏幕中央：CLEAR / DEFEATED（默认隐藏）。
 fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn((
@@ -3827,6 +3943,32 @@ mod tests {
         assert_eq!(skill_short_label("spark"), "spark");
         assert_eq!(skill_short_label("shadow_slash"), "shadow_s.");
         assert_eq!(skill_short_label("throwing_fan"), "throwing.");
+    }
+
+    #[test]
+    fn profile_panel_lists_all_achievements_with_state() {
+        let profile = app_core::MetaProfile {
+            runs_started: 4,
+            runs_cleared: 1,
+            kills: 23,
+            best_act: 3,
+            best_wave: 6,
+            embers: 55,
+            boss_kills: 2,
+            achievements: vec!["boss_slayer".to_string(), "chain_ten".to_string()],
+            ..Default::default()
+        };
+        let lines = profile_panel_lines(&profile);
+        assert_eq!(lines[0], "PROFILE");
+        assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
+        assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/18");
+        // 4 行头 + 空行 + 18 条成就。
+        assert_eq!(lines.len(), 23);
+        let body = lines[5..].join("\n");
+        assert!(body.contains("[x] BOSS SLAYER"));
+        assert!(body.contains("[x] CHAIN x10"));
+        assert!(body.contains("[ ] NINE LIVES"));
     }
 
     #[test]

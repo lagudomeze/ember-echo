@@ -1234,6 +1234,10 @@ impl ShopOffer {
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct UserPaused(pub bool);
 
+/// `P`：打开/关闭跨局档案与成就面板（HUD 只读展示，不暂停战斗）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct ToggleProfile;
+
 /// 清波奖励选项（`app-sim` 生成与结算，HUD 只读展示）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RewardOption {
