@@ -12,6 +12,43 @@ mod screenshot;
 /// 全部确定性（固定步长 + 固定种子），用于人工复盘与文档基线；不是 CI 门禁（跑得久）。
 /// `--balance --branches`：21 条职业分支 × Normal（每职业 3 条），用于分支平衡复盘。
 /// `--balance --matrix`：7 职业 × 3 难度（Normal/Hard/Abyss），用于难度阶梯复盘。
+/// `--balance --all`：三套网格一次跑完（约 12 分钟；人工复盘用，非 CI）。
+#[expect(
+    clippy::print_stdout,
+    reason = "`--balance --all` 的分段标题就是 CLI 产品输出"
+)]
+fn run_balance_all(
+    frames: u32,
+    stg: bool,
+    map_id: &str,
+    difficulty: app_core::Difficulty,
+    color_vision: app_core::ColorVision,
+    challenges: &app_core::ChallengeChoice,
+) {
+    println!("=== BALANCE GRID: classes + controls ===");
+    headless::print_balance(&headless::run_balance(&balance_grid(
+        frames,
+        stg,
+        map_id,
+        difficulty,
+        color_vision,
+        challenges,
+    )));
+    println!("=== BALANCE GRID: 21 branches ===");
+    headless::print_balance(&headless::run_balance(&balance_branch_grid(
+        frames,
+        stg,
+        map_id,
+        color_vision,
+    )));
+    println!("=== BALANCE GRID: 3 difficulties x 7 classes ===");
+    headless::print_balance(&headless::run_balance(&balance_matrix_grid(
+        frames,
+        stg,
+        map_id,
+        color_vision,
+    )));
+}
 fn balance_matrix_grid(
     frames: u32,
     stg: bool,
@@ -206,21 +243,32 @@ fn main() {
             };
             headless::print_stress(&headless::run_stress(setup, enemies));
         } else if args.iter().any(|arg| arg == "--balance") {
-            let setups = if args.iter().any(|arg| arg == "--branches") {
-                balance_branch_grid(frames, stg, map_id.id(), color_vision)
-            } else if args.iter().any(|arg| arg == "--matrix") {
-                balance_matrix_grid(frames, stg, map_id.id(), color_vision)
-            } else {
-                balance_grid(
+            if args.iter().any(|arg| arg == "--all") {
+                run_balance_all(
                     frames,
                     stg,
                     map_id.id(),
                     difficulty,
                     color_vision,
                     &challenges,
-                )
-            };
-            headless::print_balance(&headless::run_balance(&setups));
+                );
+            } else {
+                let setups = if args.iter().any(|arg| arg == "--branches") {
+                    balance_branch_grid(frames, stg, map_id.id(), color_vision)
+                } else if args.iter().any(|arg| arg == "--matrix") {
+                    balance_matrix_grid(frames, stg, map_id.id(), color_vision)
+                } else {
+                    balance_grid(
+                        frames,
+                        stg,
+                        map_id.id(),
+                        difficulty,
+                        color_vision,
+                        &challenges,
+                    )
+                };
+                headless::print_balance(&headless::run_balance(&setups));
+            }
         } else {
             headless::run(
                 frames,
