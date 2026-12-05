@@ -61,10 +61,14 @@ fn balance_grid(
             stress_enemies: 0,
         });
     }
-    // 对照点：Hard 难度 + 挑战词条（验证难度/词条杠杆方向）。
+    // 对照点：难度阶梯 + 挑战词条（验证难度/词条杠杆方向）。
     for (difficulty, challenges) in [
         (
             app_core::Difficulty::Hard,
+            app_core::ChallengeChoice::default(),
+        ),
+        (
+            app_core::Difficulty::Abyss,
             app_core::ChallengeChoice::default(),
         ),
         (

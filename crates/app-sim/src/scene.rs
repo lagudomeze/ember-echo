@@ -2360,6 +2360,7 @@ fn track_meta_progress(
             && challenge_choice
                 .as_deref()
                 .is_some_and(|choice| choice.0.len() >= 2),
+        abyss_clear: arena.cleared && *difficulty == Difficulty::Abyss,
     });
     for achievement in unlocked {
         if meta
