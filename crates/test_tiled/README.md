@@ -73,6 +73,9 @@ cargo run -p test_tiled
 素材来源与许可见 [`data/ASSETS.md`](../../data/ASSETS.md)。这些实体只在地图几何就绪后生成一次，
 系统顺序为 `DemoSet::Input`（生成）→ `DemoSet::Sync`（推进图集/逐帧动画）。
 
+> **这些等距素材只属于本 crate 的 demo**：正式游戏是 voxel / 2.5D 俯视，不使用等距瓦片，
+> 也不使用 critters。正式游戏只接入了 top-down 的 HD 骑士与 Spell 怪物 Boss 立绘。
+
 ## 实现结构（ECS / bevy_tweening）
 
 按职责拆成四个 `Plugin`，系统用 `DemoSet` 排序：
