@@ -169,6 +169,9 @@ fn main() {
         app.insert_resource(app_core::ColorMode(color_vision));
         app.insert_resource(challenges);
         app.insert_resource(endless);
+        if let Some(act) = parse_arg(&args, "--act").and_then(|raw| raw.parse::<usize>().ok()) {
+            app.insert_resource(app_sim::scene::ActStart(act));
+        }
         if parse_arg(&args, "--colorblind").is_some() {
             app.insert_resource(app_core::ColorModeOverride(color_vision));
         }

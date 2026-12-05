@@ -55,6 +55,69 @@ impl ArenaStyle {
     }
 }
 
+/// 地图主题（决定材质配色与液体种类；同一 seed 下布局不变）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArenaTheme {
+    /// 森林/草地（默认）。
+    Verdant,
+    /// 火山：灰烬地面 + 熔岩池，岸边铺火地表。
+    Ember,
+    /// 冰窟：雪地/冰面 + 冰水裂隙，岸边铺冰地表。
+    Frost,
+}
+
+impl ArenaTheme {
+    /// 日志/场景名用的英文标签。
+    pub fn label(self) -> &'static str {
+        match self {
+            ArenaTheme::Verdant => "VERDANT",
+            ArenaTheme::Ember => "EMBER",
+            ArenaTheme::Frost => "FROST",
+        }
+    }
+
+    /// 该主题的材质名（生成器按名字填格）。
+    fn palette(self) -> Palette {
+        match self {
+            ArenaTheme::Verdant => Palette {
+                ground_a: "grass",
+                ground_b: "dirt",
+                liquid: "water",
+                rock: "rock",
+                decor: "tree",
+                liquid_surface: "water",
+            },
+            ArenaTheme::Ember => Palette {
+                ground_a: "ash",
+                ground_b: "basalt",
+                liquid: "lava",
+                rock: "obsidian",
+                decor: "pillar",
+                liquid_surface: "fire",
+            },
+            ArenaTheme::Frost => Palette {
+                ground_a: "snow",
+                ground_b: "ice",
+                liquid: "brine",
+                rock: "ice_rock",
+                decor: "ice_shard",
+                liquid_surface: "ice",
+            },
+        }
+    }
+}
+
+/// 主题对应的材质名集合（`'static` 名字，生成时直接填进格子）。
+struct Palette {
+    ground_a: &'static str,
+    ground_b: &'static str,
+    liquid: &'static str,
+    rock: &'static str,
+    decor: &'static str,
+    /// 岸边水洼该铺哪种地表（`fire` / `water` / `ice`）。
+    liquid_surface: &'static str,
+}
+
 /// 生成结果：资产 + 可走连通格（按 BFS 顺序，确定）+ 玩家出生格 + 风格。
 #[derive(Clone, Debug)]
 pub struct GeneratedArena {
@@ -65,8 +128,12 @@ pub struct GeneratedArena {
     pub player: TilePos,
     /// 本局布局风格。
     pub style: ArenaStyle,
-    /// 液体格（水带/水洼；不可站立，但决定岸边水洼地表）。
+    /// 本局主题（配色 + 液体种类）。
+    pub theme: ArenaTheme,
+    /// 液体格（水带/水洼/岩浆；不可站立，但决定岸边地表）。
     pub water_tiles: Vec<TilePos>,
+    /// 岸边该铺的地表 id（`water` / `fire` / `ice`）。
+    pub liquid_surface: &'static str,
 }
 
 /// 确定性随机源（xorshift64*）。
@@ -108,17 +175,34 @@ impl Rng {
     }
 }
 
-/// 生成一张 `width × height` 的程序化地图（风格由 seed 决定）。
+/// 生成一张 `width × height` 的程序化地图（风格由 seed 决定，主题为默认草地）。
 ///
 /// 尺寸会被夹到 `[12, 48] × [10, 32]`，保证可玩性与生成代价。
 pub fn generate_arena(seed: u64, width: u32, height: u32) -> GeneratedArena {
-    generate_arena_with_style(seed, ArenaStyle::from_seed(seed), width, height)
+    generate_arena_themed(
+        seed,
+        ArenaStyle::from_seed(seed),
+        ArenaTheme::Verdant,
+        width,
+        height,
+    )
 }
 
-/// 指定风格生成（测试/调试用；玩法默认按 seed 轮换）。
+/// 指定风格生成（测试/调试用；玩法默认按 seed 轮换，主题默认草地）。
 pub fn generate_arena_with_style(
     seed: u64,
     style: ArenaStyle,
+    width: u32,
+    height: u32,
+) -> GeneratedArena {
+    generate_arena_themed(seed, style, ArenaTheme::Verdant, width, height)
+}
+
+/// 指定风格 + 主题生成（同 seed/尺寸下布局不变，只换材质与液体）。
+pub fn generate_arena_themed(
+    seed: u64,
+    style: ArenaStyle,
+    theme: ArenaTheme,
     width: u32,
     height: u32,
 ) -> GeneratedArena {
@@ -128,29 +212,51 @@ pub fn generate_arena_with_style(
 
     // 生成失败（连通区太小）时尝试下一个确定性 seed；最终兜底为开放草地。
     for attempt in 0..8u64 {
-        if let Some(arena) = try_generate(seed.wrapping_add(attempt * 7919), style, width, height) {
+        if let Some(arena) = try_generate(
+            seed.wrapping_add(attempt * 7919),
+            style,
+            theme,
+            width,
+            height,
+        ) {
             return arena;
         }
     }
-    open_fallback(seed, style, width, height)
+    open_fallback(seed, style, theme, width, height)
 }
 
 /// 单次生成尝试；连通区域太小时返回 `None`。
-fn try_generate(seed: u64, style: ArenaStyle, width: i32, height: i32) -> Option<GeneratedArena> {
+fn try_generate(
+    seed: u64,
+    style: ArenaStyle,
+    theme: ArenaTheme,
+    width: i32,
+    height: i32,
+) -> Option<GeneratedArena> {
     let mut rng = Rng::new(seed);
+    let palette = theme.palette();
     let (materials, player) = match style {
-        ArenaStyle::Cave => build_cave(&mut rng, width, height),
-        ArenaStyle::Arena => build_arena(&mut rng, width, height),
-        ArenaStyle::Rift => build_rift(&mut rng, width, height),
+        ArenaStyle::Cave => build_cave(&mut rng, &palette, width, height),
+        ArenaStyle::Arena => build_arena(&mut rng, &palette, width, height),
+        ArenaStyle::Rift => build_rift(&mut rng, &palette, width, height),
     };
-    let arena = finish(seed, style, width, height, materials, player);
+    let arena = finish(seed, style, theme, width, height, materials, player);
     (arena.walkable.len() >= MIN_WALKABLE).then_some(arena)
 }
 
 /// 洞窟：随机游走挖洞 + 水洼 + 成簇障碍。
-fn build_cave(rng: &mut Rng, width: i32, height: i32) -> (Vec<Vec<&'static str>>, TilePos) {
-    let mut materials = vec![vec!["rock"; width as usize]; height as usize];
-    let ground = if rng.unit() < 0.5 { "grass" } else { "dirt" };
+fn build_cave(
+    rng: &mut Rng,
+    palette: &Palette,
+    width: i32,
+    height: i32,
+) -> (Vec<Vec<&'static str>>, TilePos) {
+    let mut materials = vec![vec![palette.rock; width as usize]; height as usize];
+    let ground = if rng.unit() < 0.5 {
+        palette.ground_a
+    } else {
+        palette.ground_b
+    };
     let (mut x, mut y) = (width / 2, height / 2);
     let carve_steps = (width * height) as usize * 2 / 3;
     for _ in 0..carve_steps {
@@ -174,7 +280,7 @@ fn build_cave(rng: &mut Rng, width: i32, height: i32) -> (Vec<Vec<&'static str>>
         if (px - player.x).abs() <= 2 && (py - player.y).abs() <= 2 {
             continue;
         }
-        paint_pond(&mut materials, px, py, 1 + rng.below(2) as i32);
+        paint_pond(&mut materials, palette, px, py, 1 + rng.below(2) as i32);
     }
 
     // 成簇岩石/树木，避开出生点 3 格内。
@@ -184,7 +290,11 @@ fn build_cave(rng: &mut Rng, width: i32, height: i32) -> (Vec<Vec<&'static str>>
         if (px - player.x).abs() <= 3 && (py - player.y).abs() <= 3 {
             continue;
         }
-        let material = if rng.unit() < 0.6 { "rock" } else { "tree" };
+        let material = if rng.unit() < 0.6 {
+            palette.rock
+        } else {
+            palette.decor
+        };
         let size = if rng.unit() < 0.35 { 2 } else { 1 };
         paint_block(&mut materials, px, py, size, material);
     }
@@ -192,9 +302,18 @@ fn build_cave(rng: &mut Rng, width: i32, height: i32) -> (Vec<Vec<&'static str>>
 }
 
 /// 竞技场：开阔地面 + 一圈对称石柱 + 中央水洼。
-fn build_arena(rng: &mut Rng, width: i32, height: i32) -> (Vec<Vec<&'static str>>, TilePos) {
-    let ground = if rng.unit() < 0.5 { "grass" } else { "dirt" };
-    let mut materials = vec![vec!["rock"; width as usize]; height as usize];
+fn build_arena(
+    rng: &mut Rng,
+    palette: &Palette,
+    width: i32,
+    height: i32,
+) -> (Vec<Vec<&'static str>>, TilePos) {
+    let ground = if rng.unit() < 0.5 {
+        palette.ground_a
+    } else {
+        palette.ground_b
+    };
+    let mut materials = vec![vec![palette.rock; width as usize]; height as usize];
     for row in 1..height - 1 {
         for col in 1..width - 1 {
             materials[row as usize][col as usize] = ground;
@@ -202,7 +321,7 @@ fn build_arena(rng: &mut Rng, width: i32, height: i32) -> (Vec<Vec<&'static str>
     }
     // 中央水洼（不挡四角冲锋路线，只是掩体美学 + 濡湿交互）。
     let (cx, cy) = (width / 2, height / 2);
-    paint_pond(&mut materials, cx, cy, 1);
+    paint_pond(&mut materials, palette, cx, cy, 1);
     // 8 个对称石柱：半径约为场地短边的 1/3。
     let radius_x = (width / 2 - 4).max(1);
     let radius_y = (height / 2 - 3).max(1);
@@ -218,7 +337,7 @@ fn build_arena(rng: &mut Rng, width: i32, height: i32) -> (Vec<Vec<&'static str>
     ] {
         let px = cx + dx * radius_x;
         let py = cy + dy * radius_y;
-        paint_block(&mut materials, px, py, 1, "rock");
+        paint_block(&mut materials, px, py, 1, palette.rock);
     }
     // 出生点：左侧开阔地。
     let player = TilePos::new(cx - radius_x / 2, cy);
@@ -227,9 +346,18 @@ fn build_arena(rng: &mut Rng, width: i32, height: i32) -> (Vec<Vec<&'static str>
 }
 
 /// 裂谷：纵向水带劈开场地，唯一石桥连接两侧。
-fn build_rift(rng: &mut Rng, width: i32, height: i32) -> (Vec<Vec<&'static str>>, TilePos) {
-    let ground = if rng.unit() < 0.5 { "grass" } else { "dirt" };
-    let mut materials = vec![vec!["rock"; width as usize]; height as usize];
+fn build_rift(
+    rng: &mut Rng,
+    palette: &Palette,
+    width: i32,
+    height: i32,
+) -> (Vec<Vec<&'static str>>, TilePos) {
+    let ground = if rng.unit() < 0.5 {
+        palette.ground_a
+    } else {
+        palette.ground_b
+    };
+    let mut materials = vec![vec![palette.rock; width as usize]; height as usize];
     for row in 1..height - 1 {
         for col in 1..width - 1 {
             materials[row as usize][col as usize] = ground;
@@ -237,9 +365,9 @@ fn build_rift(rng: &mut Rng, width: i32, height: i32) -> (Vec<Vec<&'static str>>
     }
     let rift_x = width / 2;
     for row in 1..height - 1 {
-        materials[row as usize][rift_x as usize] = "water";
+        materials[row as usize][rift_x as usize] = palette.liquid;
         if width >= 24 {
-            materials[row as usize][(rift_x + 1) as usize] = "water";
+            materials[row as usize][(rift_x + 1) as usize] = palette.liquid;
         }
     }
     // 唯一石桥：随机一行（离上下边界至少 2 格）。
@@ -254,7 +382,7 @@ fn build_rift(rng: &mut Rng, width: i32, height: i32) -> (Vec<Vec<&'static str>>
         if (px - rift_x).abs() <= 2 {
             continue;
         }
-        paint_block(&mut materials, px, py, 1, "rock");
+        paint_block(&mut materials, px, py, 1, palette.rock);
     }
     // 出生点：左岸靠中。
     let player = TilePos::new((rift_x / 2).max(1), height / 2);
@@ -263,7 +391,13 @@ fn build_rift(rng: &mut Rng, width: i32, height: i32) -> (Vec<Vec<&'static str>>
 }
 
 /// 环形水洼（会跳过边界）。
-fn paint_pond(materials: &mut [Vec<&'static str>], px: i32, py: i32, radius: i32) {
+fn paint_pond(
+    materials: &mut [Vec<&'static str>],
+    palette: &Palette,
+    px: i32,
+    py: i32,
+    radius: i32,
+) {
     let height = materials.len() as i32;
     let width = materials.first().map_or(0, Vec::len) as i32;
     for dy in -radius..=radius {
@@ -275,7 +409,7 @@ fn paint_pond(materials: &mut [Vec<&'static str>], px: i32, py: i32, radius: i32
             if x <= 0 || y <= 0 || x >= width - 1 || y >= height - 1 {
                 continue;
             }
-            materials[y as usize][x as usize] = "water";
+            materials[y as usize][x as usize] = palette.liquid;
         }
     }
 }
@@ -305,14 +439,17 @@ fn paint_block(
 fn finish(
     seed: u64,
     style: ArenaStyle,
+    theme: ArenaTheme,
     width: i32,
     height: i32,
     materials: Vec<Vec<&'static str>>,
     player: TilePos,
 ) -> GeneratedArena {
+    let palette = theme.palette();
+    let liquid = palette.liquid;
     let water_tiles = (0..height)
         .flat_map(|row| (0..width).map(move |col| (col, row)))
-        .filter(|(col, row)| materials[*row as usize][*col as usize] == "water")
+        .filter(|(col, row)| materials[*row as usize][*col as usize] == liquid)
         .map(|(col, row)| TilePos::new(col, row))
         .collect::<Vec<_>>();
     let cells = (0..height)
@@ -327,7 +464,7 @@ fn finish(
         shape: VoxelShape::Chunk,
         origin: [0, 0],
         size: [width as u32, height as u32],
-        materials: arena_materials(),
+        materials: theme_materials(theme),
         cells,
         volumes: Vec::<VoxelVolumeSpec>::new(),
     };
@@ -337,33 +474,42 @@ fn finish(
         walkable,
         player,
         style,
+        theme,
         water_tiles,
+        liquid_surface: palette.liquid_surface,
     }
 }
 
 /// 保底地图：整片内部草地 + 外圈岩石（连通区必然充足）。
-fn open_fallback(seed: u64, style: ArenaStyle, width: i32, height: i32) -> GeneratedArena {
+fn open_fallback(
+    seed: u64,
+    style: ArenaStyle,
+    theme: ArenaTheme,
+    width: i32,
+    height: i32,
+) -> GeneratedArena {
+    let palette = theme.palette();
     let ground = if seed.is_multiple_of(2) {
-        "grass"
+        palette.ground_a
     } else {
-        "dirt"
+        palette.ground_b
     };
     let materials = (0..height)
         .map(|row| {
             (0..width)
                 .map(|col| {
                     let border = col == 0 || row == 0 || col == width - 1 || row == height - 1;
-                    if border { "rock" } else { ground }
+                    if border { palette.rock } else { ground }
                 })
                 .collect::<Vec<_>>()
         })
         .collect::<Vec<_>>();
     let player = TilePos::new(width / 2, height / 2);
-    finish(seed, style, width, height, materials, player)
+    finish(seed, style, theme, width, height, materials, player)
 }
 
-/// 标准洞窟材质表（与手写森林空地口径一致）。
-fn arena_materials() -> BTreeMap<String, VoxelMaterial> {
+/// 主题材质表（材质名与调色板一致；颜色只影响渲染）。
+fn theme_materials(theme: ArenaTheme) -> BTreeMap<String, VoxelMaterial> {
     let mut materials = BTreeMap::new();
     let passable = |color: &str, hp: i32| VoxelMaterial {
         class: VoxelMaterialClass::Passable,
@@ -372,38 +518,43 @@ fn arena_materials() -> BTreeMap<String, VoxelMaterial> {
         cover: 0.0,
         structure_hp: hp,
     };
-    materials.insert("grass".to_string(), passable("#4a7c3f", 10));
-    materials.insert("dirt".to_string(), passable("#6b4f2a", 20));
-    materials.insert(
-        "water".to_string(),
-        VoxelMaterial {
-            class: VoxelMaterialClass::Liquid,
-            color: "#2f6f8f".to_string(),
-            occluder: false,
-            cover: 0.0,
-            structure_hp: 0,
-        },
-    );
-    materials.insert(
-        "rock".to_string(),
-        VoxelMaterial {
-            class: VoxelMaterialClass::Solid,
-            color: "#7a7a7a".to_string(),
-            occluder: true,
-            cover: 0.6,
-            structure_hp: 90,
-        },
-    );
-    materials.insert(
-        "tree".to_string(),
-        VoxelMaterial {
-            class: VoxelMaterialClass::Solid,
-            color: "#2f5d2f".to_string(),
-            occluder: true,
-            cover: 0.5,
-            structure_hp: 120,
-        },
-    );
+    let liquid = |color: &str| VoxelMaterial {
+        class: VoxelMaterialClass::Liquid,
+        color: color.to_string(),
+        occluder: false,
+        cover: 0.0,
+        structure_hp: 0,
+    };
+    let solid = |color: &str, cover: f32, hp: i32| VoxelMaterial {
+        class: VoxelMaterialClass::Solid,
+        color: color.to_string(),
+        occluder: true,
+        cover,
+        structure_hp: hp,
+    };
+    match theme {
+        ArenaTheme::Verdant => {
+            materials.insert("grass".to_string(), passable("#4a7c3f", 10));
+            materials.insert("dirt".to_string(), passable("#6b4f2a", 20));
+            materials.insert("water".to_string(), liquid("#2f6f8f"));
+            materials.insert("rock".to_string(), solid("#7a7a7a", 0.6, 90));
+            materials.insert("tree".to_string(), solid("#2f5d2f", 0.5, 120));
+        }
+        ArenaTheme::Ember => {
+            materials.insert("ash".to_string(), passable("#8a7058", 12));
+            materials.insert("basalt".to_string(), passable("#5f5048", 22));
+            materials.insert("lava".to_string(), liquid("#c2571f"));
+            materials.insert("obsidian".to_string(), solid("#6e5f58", 0.7, 110));
+            materials.insert("pillar".to_string(), solid("#8a4a38", 0.6, 140));
+        }
+        ArenaTheme::Frost => {
+            materials.insert("snow".to_string(), passable("#a8ccd8", 8));
+            materials.insert("ice".to_string(), passable("#8fb8c8", 14));
+            materials.insert("brine".to_string(), liquid("#3f6f8f"));
+            materials.insert("ice_rock".to_string(), solid("#7e98a8", 0.65, 100));
+            materials.insert("ice_shard".to_string(), solid("#4a6f7a", 0.55, 130));
+        }
+    }
     materials
 }
 
@@ -558,5 +709,43 @@ mod tests {
         assert!(small.asset.size[0] >= 12 && small.asset.size[1] >= 10);
         let huge = generate_arena(5, 200, 200);
         assert!(huge.asset.size[0] <= 48 && huge.asset.size[1] <= 32);
+    }
+
+    #[test]
+    fn themes_swap_materials_but_keep_layout_deterministic() {
+        use crate::generator::{ArenaStyle, ArenaTheme, generate_arena_themed};
+
+        let style = ArenaStyle::Cave;
+        let verdant = generate_arena_themed(7, style, ArenaTheme::Verdant, 26, 18);
+        let ember = generate_arena_themed(7, style, ArenaTheme::Ember, 26, 18);
+        let frost = generate_arena_themed(7, style, ArenaTheme::Frost, 26, 18);
+
+        // 同一 seed：布局与出生点一致（只换材质/配色）。
+        assert_eq!(verdant.player, ember.player);
+        assert_eq!(verdant.player, frost.player);
+        assert_eq!(verdant.walkable, ember.walkable);
+        assert_eq!(verdant.walkable, frost.walkable);
+
+        // 材质表带上了主题名，且液体格对应不同地表。
+        assert!(ember.asset.materials.contains_key("lava"));
+        assert_eq!(ember.liquid_surface, "fire");
+        assert!(frost.asset.materials.contains_key("brine"));
+        assert_eq!(frost.liquid_surface, "ice");
+        assert_eq!(verdant.liquid_surface, "water");
+        // 主题颜色不同（同一种子下的地面格颜色应不同）。
+        let floor_color = |arena: &crate::generator::GeneratedArena| {
+            let cell = &arena.asset.cells
+                [arena.walkable[0].y as usize * 26 + arena.walkable[0].x as usize];
+            arena
+                .asset
+                .material(&cell.material)
+                .map(|material| material.color.clone())
+                .unwrap_or_default()
+        };
+        assert_ne!(
+            floor_color(&verdant),
+            floor_color(&ember),
+            "草地与火山地面配色应不同"
+        );
     }
 }

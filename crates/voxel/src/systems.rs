@@ -29,6 +29,8 @@ use crate::query::VoxelWorld;
 pub struct VoxelSource {
     /// 要装进 [`VoxelWorld`] 的资产；装载成功后被系统清空。
     pub handles: Vec<Handle<VoxelAsset>>,
+    /// 已装过的资产句柄（按加载顺序保留；渲染层取"当前地图"用，不参与装载）。
+    pub installed: Vec<Handle<VoxelAsset>>,
 }
 
 /// 请求对某格体素造成结构伤害（战斗/环境系统写）。
@@ -98,6 +100,8 @@ pub fn install_loaded_voxels(
     for handle in handles {
         if let Some(asset) = assets.get(&handle) {
             world.install(asset);
+            // 保留历史供渲染层取当前地图（`handles` 会被清空，不能只靠它）。
+            source.installed.push(handle.clone());
         }
     }
 }
@@ -128,5 +132,54 @@ pub fn apply_voxel_damage(
         if broke {
             destroyed.write(VoxelDestroyed { pos: request.pos });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::prelude::{App, Assets, MinimalPlugins};
+
+    use super::*;
+    use crate::loader::{VoxelAsset, VoxelCellSpec, VoxelShape};
+
+    fn tiny_asset() -> VoxelAsset {
+        VoxelAsset {
+            id: "tiny".to_string(),
+            shape: VoxelShape::Chunk,
+            origin: [0, 0],
+            size: [2, 2],
+            materials: Default::default(),
+            cells: vec![VoxelCellSpec {
+                pos: [0, 0],
+                material: "grass".to_string(),
+            }],
+            volumes: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn installed_handles_survive_drain_for_renderer() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<VoxelWorld>()
+            .init_resource::<VoxelSource>();
+        let mut assets = Assets::<VoxelAsset>::default();
+        let handle = assets.add(tiny_asset());
+        app.insert_resource(assets);
+        app.world_mut()
+            .resource_mut::<VoxelSource>()
+            .handles
+            .push(handle.clone());
+
+        app.add_systems(Update, install_loaded_voxels);
+        app.update();
+
+        let source = app.world().resource::<VoxelSource>();
+        assert!(source.handles.is_empty(), "待装队列应清空");
+        assert_eq!(
+            source.installed.last(),
+            Some(&handle),
+            "已装句柄要留给渲染层取当前地图"
+        );
     }
 }
