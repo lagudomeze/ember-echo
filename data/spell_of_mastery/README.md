@@ -26,8 +26,8 @@
 | `wraith.png` | 1280×768 | 10 列 × 6 行，128×128 |
 | `orc.png` | 1024×640 | 8 列 × 5 行，128×128 |
 
-当前只取**第一行前 6 帧**作为待机（`app-visuals::UnitLook::idle_anim` 与
-`test_tiled/src/ambient.rs`）。不同怪物的动作段不同，没有 manifest 时不要跨行取帧。
+当前只取**第一行前 6 帧**作为待机（`app-visuals::UnitLook::idle_anim`）。不同怪物的
+动作段不同，没有 manifest 时不要跨行取帧。
 
 ## 署名
 

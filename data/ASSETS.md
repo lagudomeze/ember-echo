@@ -15,9 +15,9 @@
 
 ## 使用范围
 
-> **正式游戏是 voxel / 2.5D 俯视，不使用等距瓦片。** `spritesheet.png` / `tiled/`、
-> `critters/`、`low_poly_blocks/` 只服务 `crates/test_tiled` 的等距演示；正式游戏使用
-> `data/characters/` 的 top-down HD 角色与 `data/visuals/` 的俯视素材。
+> **主游戏使用 voxel 权威 + 等距渲染**：`spritesheet.png` / `tiled/` 是地图渲染与作者工具；
+> `critters/`、`low_poly_blocks/` 在 `test_tiled` 删除后暂存，后续统一树/装饰或切正交时再用。
+> 角色/怪物使用 `data/characters/` 与 `data/spell_of_mastery/`。
 
 - `spell_of_mastery/` 的 183 个原始文件只提交了 19 张怪物 sheet + 原始 `README.txt`；
   `character-layers/` 与 folder-mode 怪物（cyclops / demon）未入库。
@@ -38,7 +38,7 @@
 当前是**筛选后直接入库**，没有自动导入脚本。需要新增素材时：
 
 1. 把文件放到上表对应目录，保持“文件名 = id / 语义名”；
-2. 更新 `crates/test_tiled/src/ambient.rs` 的路径常量（环境展示）或
-   `crates/app-visuals/src/lib.rs` 的 `UNIT_ART_PATHS` / `idle_anim()`（正式游戏）；
+2. 更新 `crates/app-render/src/iso_terrain.rs` 的材质→图块映射，或
+   `crates/app-visuals/src/lib.rs` 的 `UNIT_ART_PATHS` / `idle_anim()`（单位）；
 3. 更新本文件与对应目录的 README；
 4. 跑 `cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`。

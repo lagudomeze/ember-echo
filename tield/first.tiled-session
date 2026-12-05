@@ -17,7 +17,7 @@
             }
         }
     },
-    "last.imagePath": "D:/work/rust/ember-echo/crates/test_tiled/assets",
+    "last.imagePath": "D:/work/rust/ember-echo/data",
     "map.fixedSize": false,
     "map.height": 16,
     "map.lastUsedFormat": "tmx",

@@ -1,12 +1,12 @@
 """把 Tiled 示例地图转成游戏可用的体素场景（`.voxel.scn.json`）。
 
-单向转换，只为把 test-iso-map 分支的岛图接进正式玩法：
+单向转换（工具用途，不参与运行时），把手写 Tiled 示例地图接进正式玩法：
 
 - `Concept` 层 → 地面材质（dirt / grass / shallow_water / deep_water）；
 - `Props` 层 → 树 / 岩石（land props 的 tile id 分类见下）；
 - 输出：`<repo>/data/voxel/<id>.voxel.scn.json`（chunk + 逐格 cells + 装饰 volumes）。
 
-用法：python crates/test_tiled/tools/tiled_to_voxel.py
+用法：python tools/tiled_to_voxel.py
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import json
 import re
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[1]
 TILED = REPO / "data" / "tiled"
 TILE = 32
 

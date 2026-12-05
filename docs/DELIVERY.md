@@ -261,7 +261,7 @@ cargo run -p app -- --screenshot target/shots/profile.png --demo profile
 | 领域层 | `combat` / `combat-rules` / `talent` / `content-data` / `content-asset` / `voxel` / `crafting` |
 | 表现层 | `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud` |
 | 组合根 | `content`（loader 注册 + `ContentPlugin`）、`app`（装配 + main + headless） |
-| 验证性 | `test_config` / `test_tiled` |
+| 验证性 | `test_config`（`test_tiled` 已删除，等距渲染并入 `app-render`） |
 
 架构约束见 [`design/工程约束-v1.md`](design/工程约束-v1.md)，
 分层由 `crates/content/tests/layering.rs` 强制。

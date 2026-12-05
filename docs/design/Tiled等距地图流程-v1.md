@@ -3,8 +3,10 @@
 > 本文回答：**用 Tiled 的规则集（Automapping）把「概念地形」自动铺成等距美术图块，
 > 再交给 Bevy 加载**这条管线怎么跑通、怎么扩展、边界在哪。
 >
-> 落点：`crates/test_tiled/assets/tiled/`（资产）+ `crates/test_tiled/tools/tiled_pipeline.py`
-> （生成器）+ `crates/test_tiled/src/main.rs`（Bevy 加载）。
+> 落点：`data/tiled/`（资产）+ `tools/tiled_pipeline.py`（生成器）+
+> `crates/app-render/src/iso_terrain.rs`（Bevy 等距渲染）。
+>
+> **2026-12-05 更新**：`crates/test_tiled` 已删除；本文 §7/§7.1 的 demo 代码仅作历史参考。
 >
 > 素材：**32 x 32 Pixel Isometric Tiles by scrabling**（<https://scrabling.itch.io/pixel-isometric-tiles>，
 > CC BY 4.0，可商用/可修改，不要单独转售或打包素材本身）。图块语义是与官方图集总览和
@@ -28,7 +30,7 @@
 | 地形怎么摆 | Tiled `Concept` 层（人画） | 4 种概念图块，等价于"草图" |
 | 随机变体 / 灌木 / 岸线泡沫 / 装饰 | Tiled Automapping 规则 | 规则地图 + `rules.txt` |
 | 最终地图 | `Ground` / `Props` 层 | 规则输出，保存为 `.tmx` |
-| 渲染 | Bevy `bevy_ecs_tiled` | 直接读 `.tmx`，不经过导出格式转换 |
+| 渲染 | Bevy `app-render`（`iso_terrain.rs`） | 主游戏按 voxel→等距图块渲染；历史 demo 曾用 `bevy_ecs_tiled` 直接读 `.tmx` |
 | 运行期程序化生成（噪声/房间/地牢） | **暂不做** | 见 §8 的后续路线 |
 
 **为什么不让 Rust 读规则集自己求值**：Automapping 的完整语义（input 索引、output 随机、
@@ -39,7 +41,7 @@ v1 先把「规则 = Tiled 资产」这条路走通，等规则稳定后再决�
 
 ## 2. 图集与等距几何
 
-`crates/test_tiled/assets/spritesheet.png` 是 **352×352 = 11×11 个 32×32 图块**：
+`data/spritesheet.png` 是 **352×352 = 11×11 个 32×32 图块**：
 
 ![图块索引总览](_wip/tiled-map/tileset_contact.png)
 
@@ -241,7 +243,7 @@ Tiled 把**8 邻接连通**的 input/output 图块算作同一条规则，所以
 
 ## 5. 操作流程（在 Tiled 里）
 
-1. 打开项目：`File > Open Project...` 选 `crates/test_tiled/assets/tiled/ember-echo.tiled-project`
+1. 打开项目：`File > Open Project...` 选 `data/tiled/ember-echo.tiled-project`
    （项目属性里的 Automapping rules 已经指到 `rules/rules.txt`）。
 2. 打开 `maps/demo_concept.tmx`，选中 `Concept` 层，用 4 种概念图块画地形：
    - `D` = 泥土（外圈/道路）、`G` = 草地（主体）、`W` = 浅水（池塘/河/环岛浅滩）、
@@ -264,17 +266,17 @@ Tiled 把**8 邻接连通**的 input/output 图块算作同一条规则，所以
 
 ```powershell
 # 1) 重新生成整套 Tiled 资产（改图块分类、规则、密度后跑这个）
-python crates/test_tiled/tools/tiled_pipeline.py
+python tools/tiled_pipeline.py
 
 # 2) 无头渲染验证（Tiled 自带光栅化器，不打开 GUI 就能检查 tmx 是否合法/效果如何）
 New-Item -ItemType Directory -Force tmp | Out-Null
 & 'C:\Program Files\Tiled\tmxrasterizer.exe' -s 3 `
-  crates/test_tiled/assets/tiled/maps/demo_concept.tmx tmp/demo_concept.png
+  data/tiled/maps/demo_concept.tmx tmp/demo_concept.png
 & 'C:\Program Files\Tiled\tmxrasterizer.exe' -s 3 `
-  crates/test_tiled/assets/tiled/maps/demo.tmx tmp/demo_generated.png
+  data/tiled/maps/demo.tmx tmp/demo_generated.png
 
-# 3) 跑 Bevy 加载示例（窗口里应看到 20x20 的等距小岛）
-cargo run -p test_tiled
+# 3) 跑主游戏的等距渲染（窗口里应看到岛图）
+cargo run -p app -- --map island_shallow
 ```
 
 `tiled_pipeline.py` 里有一份**参考 Automapping 实现**（`apply_rules_reference`）：它按同样的
@@ -311,7 +313,10 @@ cargo run -p test_tiled
 
 ---
 
-## 7. Bevy 侧
+## 7. Bevy 侧（历史 demo，已删除）
+
+> **2026-12-05**：`crates/test_tiled` 已删除，下面的 `bevy_ecs_tiled`/`bevy_tweening` demo 代码
+> 仅作历史参考。当前主游戏等距渲染见 `crates/app-render/src/iso_terrain.rs` + `lib.rs`。
 
 `crates/test_tiled/src/` 按职责拆成四个插件：`map`（地图加载 + 格子 ↔ 世界坐标）、`character`
 （角色资产 / 实体层级 / 帧动画）、`movement`（按格移动）、`controller`（键盘输入 + 自动演示）；
@@ -426,19 +431,19 @@ commands.spawn((
 - [ ] 深水贴岸的格子出现"礁石环"（08 规则，礁石自带泡沫底座）。
 - [ ] 灌木只长在草地；陆地装饰不落在水里；水中礁石只在深水。
 - [ ] `tmxrasterizer` 渲染 `demo.tmx` 与三张 `example_*.tmx` 全部通过（退出码 0）。
-- [ ] `cargo run -p test_tiled` 窗口里能看到等距地图，像素无模糊（`default_nearest`）。
-- [ ] `cargo fmt --check` / `cargo clippy -p test_tiled --all-targets -- -D warnings` 通过。
+- [ ] `cargo run -p app -- --map island_shallow` 窗口里能看到等距地图，像素无模糊（`default_nearest`）。
+- [ ] `cargo fmt --check` / `cargo clippy --workspace --all-targets -- -D warnings` 通过。
 
 ---
 
 ## 10. 外部素材接入（2026-12-05）
 
-`test_tiled` 现在同时展示 critters、低多边形方块和 Spell of Mastery 怪物；正式游戏也接入了
-骑士 HD 与部分 Boss 立绘。素材来源/许可/入库范围统一记录在 [`data/ASSETS.md`](../../data/ASSETS.md)。
+等距 demo（`test_tiled`）已删除；主游戏只保留等距瓦片渲染、骑士 HD 与部分 Boss 立绘。
+critters / 低多边形暂存。素材来源/许可/入库范围统一记录在 [`data/ASSETS.md`](../../data/ASSETS.md)。
 
 - 等距瓦片：`data/spritesheet.png` 与外部 `isometric tileset/spritesheet.png` **sha256 一致**，
   不需要重复入库；分隔图块只是同一图集的源文件，Tiled 管线继续用 352×352 合并图集。
-- critters：`data/critters/`，4 方向待机/移动帧；`crates/test_tiled/src/ambient.rs` 消费。
+- critters：`data/critters/`，4 方向待机/移动帧；暂存，等距 demo 已删除。
 - 低多边形：只取 `data/low_poly_blocks/50x50/`（231 个）；1024/16×16/angled 全套未入库。
 - Spell 怪物：`data/spell_of_mastery/monsters/`（CC BY 4.0）；随包没有 manifest，
   只按实测的 128px 网格取第一行待机帧。

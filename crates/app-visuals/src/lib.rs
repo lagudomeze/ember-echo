@@ -321,8 +321,7 @@ impl UnitLook {
                 frames: 14,
                 frame_ms: 143,
             }),
-            // 正式游戏是 voxel / 2.5D 俯视，不使用等距 critters；狼继续用 PixelForge 俯视待机帧。
-            // 等距 critters 只在 `crates/test_tiled` 的等距场景展示。
+            // 狼继续用 PixelForge 俯视待机帧；critters 素材暂存，主游戏当前不渲染。
             UnitLook::Wolf => Some(IdleAnim {
                 sheet_path: "visuals/animations/wolf/sheet.png",
                 cell: UVec2::new(66, 66),
