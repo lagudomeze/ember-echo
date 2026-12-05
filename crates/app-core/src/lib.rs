@@ -438,11 +438,13 @@ pub enum Achievement {
     AbyssClear,
     /// 无尽模式到达第 25 幕（深渊登神）。
     AbyssTwentyFive,
+    /// 档案累计击杀 12 个 Boss。
+    BossLegend,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 29] = [
+    pub const ALL: [Achievement; 30] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -472,6 +474,7 @@ impl Achievement {
         Achievement::DoubleTrialClear,
         Achievement::AbyssClear,
         Achievement::AbyssTwentyFive,
+        Achievement::BossLegend,
     ];
 
     /// 档案里的稳定 id。
@@ -506,6 +509,7 @@ impl Achievement {
             Achievement::DoubleTrialClear => "double_trial_clear",
             Achievement::AbyssClear => "abyss_clear",
             Achievement::AbyssTwentyFive => "abyss_25",
+            Achievement::BossLegend => "boss_legend",
         }
     }
 
@@ -541,6 +545,7 @@ impl Achievement {
             Achievement::DoubleTrialClear => "DOUBLE TRIAL",
             Achievement::AbyssClear => "ABYSS CLEAR",
             Achievement::AbyssTwentyFive => "ABYSS 25",
+            Achievement::BossLegend => "BOSS LEGEND",
         }
     }
 
@@ -685,6 +690,9 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.endless && input.best_act >= 25 {
         unlocked.push(Achievement::AbyssTwentyFive);
+    }
+    if input.boss_kills >= 12 {
+        unlocked.push(Achievement::BossLegend);
     }
     unlocked
 }
@@ -2214,7 +2222,7 @@ mod tests {
             hard: true,
             endless: true,
             challenges: 1,
-            boss_kills: 9,
+            boss_kills: 12,
             shields_broken: 2,
             events_resolved: 7,
             consumables_used: 5,
@@ -2238,7 +2246,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/29");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/30");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -2446,7 +2454,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/29"));
+        assert!(text.contains("ACHIEVEMENTS 1/30"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");

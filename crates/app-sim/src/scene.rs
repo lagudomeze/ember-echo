@@ -885,6 +885,10 @@ fn install_generated_scene(
                         }
                         voxel::generator::ArenaTheme::Verdant => {}
                     }
+                    if act_index >= 14 {
+                        // 第 15 幕起：主题波也混入深渊爬行者（高速心智压力）。
+                        enemies.push(spawn("abyss_spawn", 0.55));
+                    }
                     enemies
                 },
             },
@@ -916,6 +920,10 @@ fn install_generated_scene(
                         }
                         voxel::generator::ArenaTheme::Verdant => {}
                     }
+                    if act_index >= 14 {
+                        // 第 15 幕起：主题波也混入深渊爬行者（高速心智压力）。
+                        enemies.push(spawn("abyss_spawn", 0.55));
+                    }
                     enemies
                 },
             },
@@ -946,6 +954,10 @@ fn install_generated_scene(
                     if act_index >= 9 {
                         // 深渊（第 10 幕起）：Boss 波追加心智 AoE 使者。
                         enemies.push(spawn("abyss_herald", 0.30));
+                    }
+                    if act_index >= 14 {
+                        // 深渊之下（第 15 幕起）：Boss 波再加一只高速爬行者。
+                        enemies.push(spawn("abyss_spawn", 0.50));
                     }
                     enemies
                 },
@@ -6669,6 +6681,47 @@ mod tests {
             Some("monk")
         );
         let _ = std::fs::remove_file(&profile_path);
+    }
+
+    #[test]
+    fn abyss_acts_add_crawler_variants() {
+        let mut app = test_app();
+        app.world_mut().resource_mut::<ArenaAssets>().act_index = 14; // 第 15 幕
+        app.insert_resource(RunPlan {
+            acts: vec!["gen:7".to_string(); 15],
+        });
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let scenario = app
+            .world()
+            .resource::<ArenaAssets>()
+            .scenario_data
+            .as_ref()
+            .expect("生成场景")
+            .clone();
+        let wave2: Vec<&str> = scenario
+            .wave(1)
+            .expect("第 2 波")
+            .enemies
+            .iter()
+            .map(|spawn| spawn.npc.as_str())
+            .collect();
+        assert!(
+            wave2.contains(&"abyss_spawn"),
+            "第 15 幕主题波应混入深渊爬行者：{wave2:?}"
+        );
+        let boss_wave: Vec<&str> = scenario
+            .wave(5)
+            .expect("第 6 波")
+            .enemies
+            .iter()
+            .map(|spawn| spawn.npc.as_str())
+            .collect();
+        assert!(
+            boss_wave.contains(&"abyss_spawn") && boss_wave.contains(&"abyss_herald"),
+            "第 15 幕 Boss 波应有爬行者 + 使者：{boss_wave:?}"
+        );
     }
 
     #[test]

@@ -1,0 +1,17 @@
+{
+  "meta": { "id": "abyss_spawn", "name": "深渊爬行者" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "深渊爬行者" },
+    {
+      "attributes": { "level": 10, "strength": 14, "dexterity": 22, "constitution": 18, "willpower": 14 }
+    },
+    { "talent_book": { "talents": ["void_claw"] } },
+    { "ai_brain": { "profile": "abyss_spawn" } },
+    { "loadout": { "weapon": null, "armor": null, "accessory": null } },
+    {
+      "combat_stats": { "hardiness": 0.15, "crit_chance": 0.15, "crit_mult": 1.8, "speed": 1.35, "armor_pen": 2 }
+    },
+    { "resistances": [{ "key": "mental", "percent": 0.4 }, { "key": "frost", "percent": 0.2 }] }
+  ]
+}
