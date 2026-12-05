@@ -1094,6 +1094,13 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         // 深层里程碑：第 20 幕前回响、第 30 幕前空洞。
         19 => Some("abyss_echo"),
         29 => Some("abyss_hollow"),
+        // 第 6 幕起：深层事件跟随即将进入的地图主题（火山/冰窟/废墟仪式）。
+        deep if deep >= 5 => Some(match theme_for_act(deep) {
+            voxel::generator::ArenaTheme::Ember => "ember_rites",
+            voxel::generator::ArenaTheme::Frost => "frost_rites",
+            voxel::generator::ArenaTheme::Ruin => "ruin_rites",
+            voxel::generator::ArenaTheme::Verdant => "echo_chamber",
+        }),
         _ => app_core::event_id_for(next_act),
     }
 }
@@ -6960,9 +6967,13 @@ mod tests {
         assert_eq!(event_for_next_act(24), Some("abyss_ascension"));
         assert_eq!(event_for_next_act(19), Some("abyss_echo"));
         assert_eq!(event_for_next_act(29), Some("abyss_hollow"));
-        // 其它幕回落到轮转表。
+        // 第 6 幕起深层事件跟随主题（act6 index5=Ember、7=Frost、8=Ruin）。
+        assert_eq!(event_for_next_act(5), Some("ember_rites"));
+        assert_eq!(event_for_next_act(6), Some("frost_rites"));
+        assert_eq!(event_for_next_act(7), Some("ruin_rites"));
+        // 前两幕回落到轮转表；第 6 幕起已按主题覆盖。
         assert_eq!(event_for_next_act(1), app_core::event_id_for(1));
-        assert_eq!(event_for_next_act(5), app_core::event_id_for(5));
+        assert_eq!(event_for_next_act(2), Some("magma_forge"));
     }
     #[test]
     fn deeper_acts_use_themed_generated_maps() {

@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "frost_rites", "name": "寒霜仪式", "title": "FROST RITES", "body": "The deep acts freeze. Ice keeps what it takes." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "FROST BAPTISM", "detail": "lose 12 HP, +2 DEXTERITY/+2 CONSTITUTION", "hp_cost": 12, "modifiers": [ { "stat": "dexterity", "op": "add", "value": 2 }, { "stat": "constitution", "op": "add", "value": 2 } ] },
+        { "label": "ICE CACHE", "detail": "+18 GOLD", "gold": 18 },
+        { "label": "WARM UP", "detail": "heal 12 HP", "heal": 12 }
+      ]
+    }
+  ]
+}

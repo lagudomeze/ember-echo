@@ -524,11 +524,15 @@ pub enum Achievement {
     FullHealthClear,
     /// Abyss 难度 + ≥2 条挑战词条通关。
     AbyssTrialClear,
+    /// 三种主题（火山/冰窟/废墟）各通关一次。
+    ThemeTrio,
+    /// 单局结算 10 个幕间事件。
+    EventSage,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 38] = [
+    pub const ALL: [Achievement; 40] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -567,6 +571,8 @@ impl Achievement {
         Achievement::CurseMaster,
         Achievement::FullHealthClear,
         Achievement::AbyssTrialClear,
+        Achievement::ThemeTrio,
+        Achievement::EventSage,
     ];
 
     /// 档案里的稳定 id。
@@ -610,6 +616,8 @@ impl Achievement {
             Achievement::CurseMaster => "curse_master",
             Achievement::FullHealthClear => "full_health_clear",
             Achievement::AbyssTrialClear => "abyss_trial_clear",
+            Achievement::ThemeTrio => "theme_trio",
+            Achievement::EventSage => "event_sage",
         }
     }
 
@@ -654,6 +662,8 @@ impl Achievement {
             Achievement::CurseMaster => "CURSE MASTER",
             Achievement::FullHealthClear => "FULL HEALTH",
             Achievement::AbyssTrialClear => "ABYSS TRIAL",
+            Achievement::ThemeTrio => "THEME TRIO",
+            Achievement::EventSage => "EVENT SAGE",
         }
     }
 
@@ -833,6 +843,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.abyss_clear && input.challenges >= 2 {
         unlocked.push(Achievement::AbyssTrialClear);
+    }
+    if input.ember_cleared && input.frost_cleared && input.ruin_cleared {
+        unlocked.push(Achievement::ThemeTrio);
+    }
+    if input.events_resolved >= 10 {
+        unlocked.push(Achievement::EventSage);
     }
     unlocked
 }
@@ -1101,7 +1117,7 @@ pub fn elite_affix_for(seed: u32) -> EliteAffix {
         _ => EliteAffix::Hardened,
     }
 }
-pub const EVENT_IDS: [&str; 16] = [
+pub const EVENT_IDS: [&str; 19] = [
     "shrine",
     "treasure",
     "gambler",
@@ -1118,6 +1134,9 @@ pub const EVENT_IDS: [&str; 16] = [
     "abyss_crown",
     "abyss_ascension",
     "echo_chamber",
+    "ember_rites",
+    "frost_rites",
+    "ruin_rites",
 ];
 
 /// 下一幕索引（0 起）→ 幕间事件 id（确定性轮转；第 1 幕前没有事件，无尽里持续轮转）。
@@ -2353,7 +2372,7 @@ mod tests {
         assert_eq!(super::event_id_for(1), Some("shrine"));
         assert_eq!(super::event_id_for(2), Some("treasure"));
         assert_eq!(
-            super::event_id_for(17),
+            super::event_id_for(20),
             Some(super::EVENT_IDS[0]),
             "无尽模式越过原始幕数后继续轮转"
         );
@@ -2435,7 +2454,7 @@ mod tests {
             challenges: 2,
             boss_kills: 12,
             shields_broken: 2,
-            events_resolved: 7,
+            events_resolved: 10,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -2461,7 +2480,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/38");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/40");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -2669,7 +2688,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/38"));
+        assert!(text.contains("ACHIEVEMENTS 1/40"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
