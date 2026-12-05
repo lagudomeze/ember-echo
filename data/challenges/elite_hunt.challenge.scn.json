@@ -1,0 +1,18 @@
+{
+  "meta": { "id": "elite_hunt", "name": "精英狩猎" },
+  "scenes": [
+    {
+      "behavior": {
+        "description": "每波约一半敌人获得精英词缀，金币 +30%、余烬 +35%。",
+        "player_damage_mult": 1,
+        "player_hp_mult": 1,
+        "enemy_hp_mult": 1,
+        "enemy_damage_mult": 1,
+        "extra_enemies": 0,
+        "gold_mult": 1.3,
+        "ember_bonus": 0.35,
+        "elite_chance": 0.5
+      }
+    }
+  ]
+}

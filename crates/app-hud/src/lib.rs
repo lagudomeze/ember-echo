@@ -2299,6 +2299,14 @@ pub fn profile_panel_lines(profile: &app_core::MetaProfile) -> Vec<String> {
                 .min(app_core::Achievement::ALL.len()),
             app_core::Achievement::ALL.len()
         ),
+        format!(
+            "THEMES {}",
+            if profile.cleared_themes.is_empty() {
+                "-".to_string()
+            } else {
+                profile.cleared_themes.join(" ")
+            }
+        ),
         String::new(),
     ];
     for achievement in app_core::Achievement::ALL {
@@ -2363,7 +2371,7 @@ fn spawn_profile_panel(root: &mut ChildSpawnerCommands<'_>) {
     ))
     .with_children(|panel| {
         panel.spawn((
-            label(13.0, Color::srgba(0.92, 0.96, 0.88, 0.98), ""),
+            label(12.0, Color::srgba(0.92, 0.96, 0.88, 0.98), ""),
             HudProfileText,
         ));
     });
@@ -4187,10 +4195,10 @@ mod tests {
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
         assert_eq!(lines[3], "ACHIEVEMENTS 2/25");
-        // 4 行头 + 空行 + 25 条成就 + 空行 + HISTORY + NO RUNS YET。
-        assert_eq!(lines.len(), 33);
-        assert_eq!(lines[31], "HISTORY");
-        assert_eq!(lines[32], "NO RUNS YET");
+        // 5 行头 + 空行 + 25 条成就 + 空行 + HISTORY + NO RUNS YET。
+        assert_eq!(lines.len(), 34);
+        assert_eq!(lines[32], "HISTORY");
+        assert_eq!(lines[33], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
