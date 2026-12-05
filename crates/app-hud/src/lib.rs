@@ -66,11 +66,13 @@ impl Plugin for HudPlugin {
         app.init_resource::<HudAnim>()
             .init_resource::<ProfilePanel>()
             .add_message::<app_core::ToggleProfile>()
+            .add_message::<app_core::AchievementUnlocked>()
             .add_message::<app_core::UnitDefeated>()
             .add_message::<app_core::PerfectTiming>()
             .add_message::<combat_rules::combat::lethal_save::LethalSaved>()
             .add_systems(Update, (toggle_profile_panel, update_profile_panel).chain())
             .add_systems(Startup, setup_hud)
+            .add_systems(Update, update_achievement_toast)
             .add_systems(
                 Update,
                 (
@@ -341,6 +343,8 @@ pub struct HudAnim {
     pub was_ready: bool,
     /// 击倒提示剩余时间（秒）。
     pub defeat_toast: f32,
+    /// 成就解锁 toast 剩余时间（秒）。
+    pub achievement_toast: f32,
     /// 上一帧的波次（用于检测换波）。
     pub last_wave: u32,
     /// 换波脉冲强度（1 → 0）。
@@ -419,6 +423,12 @@ struct HudProfileRoot;
 #[derive(Component)]
 struct HudProfileText;
 
+/// 成就解锁 toast 根节点 / 文本。
+#[derive(Component)]
+struct HudAchievementRoot;
+#[derive(Component)]
+struct HudAchievementText;
+
 /// 世界空间飘字：TTL 内上飘 + 淡出（纯表现）。
 #[derive(Component)]
 struct FloatingDamage {
@@ -482,6 +492,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_chain(root);
             spawn_perfect_toast(root);
             spawn_lethal_toast(root);
+            spawn_achievement_toast(root);
             spawn_your_turn(root);
         });
 }
@@ -1974,6 +1985,63 @@ fn spawn_perfect_toast(root: &mut ChildSpawnerCommands<'_>) {
         wrap.spawn((label(40.0, GOLD, "PERFECT"), HudPerfectText));
     });
 }
+/// 成就解锁 toast（屏幕上方，淡出）。
+fn spawn_achievement_toast(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(16.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            display: Display::None,
+            ..default()
+        },
+        HudAchievementRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((label(24.0, GOLD, ""), HudAchievementText));
+    });
+}
+
+/// 成就解锁提示文案（纯函数）：`ACHIEVEMENT - CHAIN x10`。
+pub fn achievement_toast_text(label: &str) -> String {
+    format!("ACHIEVEMENT - {label}")
+}
+
+/// 成就解锁：收消息 → 设定 toast 计时；无消息时按时间淡出。
+fn update_achievement_toast(
+    real: Res<Time<Real>>,
+    mut anim: ResMut<HudAnim>,
+    mut unlocked: MessageReader<app_core::AchievementUnlocked>,
+    mut roots: Query<&mut Node, With<HudAchievementRoot>>,
+    mut texts: Query<(&mut Text, &mut TextColor), With<HudAchievementText>>,
+) {
+    if let Some(event) = unlocked.read().last() {
+        anim.achievement_toast = 2.6;
+        for (mut text, mut color) in &mut texts {
+            set_text(&mut text, &achievement_toast_text(&event.label));
+            color.0 = GOLD;
+        }
+    }
+    anim.achievement_toast = (anim.achievement_toast - real.delta_secs()).max(0.0);
+    let visible = anim.achievement_toast > 0.0;
+    for mut root in &mut roots {
+        let display = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    if visible {
+        let alpha = (anim.achievement_toast / 0.8).min(1.0);
+        for (_, mut color) in &mut texts {
+            color.0 = Color::srgba(0.98, 0.84, 0.38, alpha);
+        }
+    }
+}
 /// 屏幕中央偏上：九命触发（`NINE LIVES 3 HP`，金色爆闪后淡出）。
 fn spawn_lethal_toast(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn((
@@ -2324,6 +2392,10 @@ fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
             column.spawn((
                 label(14.0, Color::srgba(0.72, 0.86, 1.0, 0.95), ""),
                 HudResultDetail(5),
+            ));
+            column.spawn((
+                label(14.0, Color::srgba(0.92, 0.84, 0.62, 0.95), ""),
+                HudResultDetail(6),
             ));
             column.spawn((
                 label(14.0, Color::srgba(0.80, 0.88, 0.95, 0.95), ""),
@@ -3372,6 +3444,21 @@ pub fn result_loot_text(quality: app_core::GearQuality, seconds: f32) -> String 
     )
 }
 
+/// 结算历史最佳对比行（纯函数）：`BEST A3-W6 -> A4-W2   NEW BEST!` / `BEST A3-W6   THIS A2-W5`。
+pub fn result_record_text(best_before: (u32, u32), act: u32, wave: u32, cleared: bool) -> String {
+    let (prev_act, prev_wave) = best_before;
+    let started_without_record = prev_act == 0 && prev_wave == 0;
+    let improved = act > prev_act || (act == prev_act && wave > prev_wave);
+    if started_without_record {
+        return format!("FIRST RUN   THIS A{act}-W{wave}");
+    }
+    if improved {
+        return format!("BEST A{prev_act}-W{prev_wave} -> A{act}-W{wave}   NEW BEST!");
+    }
+    let _ = cleared;
+    format!("BEST A{prev_act}-W{prev_wave}   THIS A{act}-W{wave}")
+}
+
 /// 结算世界标注行（纯函数）：`WORLD A4/5   TRIALS 2`；无尽显示深度。
 pub fn result_world_text(act: u32, act_count: u32, depth: u32, trials: u32) -> String {
     if depth > 0 {
@@ -3653,6 +3740,7 @@ fn update_result_banner(
     stats: Option<Res<app_core::BattleStats>>,
     timer: Option<Res<app_core::RunTimer>>,
     gear_quality: Option<Res<app_core::GearQuality>>,
+    meta: Option<Res<MetaState>>,
     players: Query<PoolView<Health>, With<Player>>,
     mut roots: Query<&mut Node, With<HudResultRoot>>,
     mut texts: Query<
@@ -3775,9 +3863,11 @@ fn update_result_banner(
         let trials = challenges
             .as_deref()
             .map_or(0, |choice| choice.0.len() as u32);
+        let best_before = meta.as_deref().map_or((0, 0), |meta| meta.best_before);
         let lines = [
             result_stats_text2(kills, gold_earned, best_chain),
             result_loot_text(quality, seconds),
+            result_record_text(best_before, arena.act, arena.wave, arena.cleared),
             result_world_text(arena.act, arena.act_count, depth, trials),
             rank_progress_text(rank, score),
             result_activity_text(items, events, blocks),
@@ -4049,6 +4139,31 @@ mod tests {
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
         assert!(body.contains("[ ] NINE LIVES"));
+    }
+
+    #[test]
+    fn achievement_toast_text_is_ascii_ready() {
+        assert_eq!(
+            achievement_toast_text("CHAIN x10"),
+            "ACHIEVEMENT - CHAIN x10"
+        );
+        assert!(achievement_toast_text("BOSS SLAYER").is_ascii());
+    }
+
+    #[test]
+    fn result_record_line_marks_new_best() {
+        assert_eq!(
+            result_record_text((3, 6), 4, 2, true),
+            "BEST A3-W6 -> A4-W2   NEW BEST!"
+        );
+        assert_eq!(
+            result_record_text((3, 6), 2, 5, false),
+            "BEST A3-W6   THIS A2-W5"
+        );
+        assert_eq!(
+            result_record_text((0, 0), 1, 3, false),
+            "FIRST RUN   THIS A1-W3"
+        );
     }
 
     #[test]

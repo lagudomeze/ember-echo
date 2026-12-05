@@ -20,6 +20,7 @@
 //! | Boss 入场 | 70+140Hz 和弦 520ms（低频压迫） |
 //! | 深渊里程碑 | 55+110+220Hz 和弦 700ms（更深的三层低音） |
 //! | 事件结算 | 收益 760Hz 120ms / 代价 150Hz 140ms |
+//! | 成就解锁 | 660+880+1320Hz 琶音和弦 320ms |
 //!
 //! 约束：无音频设备时**静默降级**（`Sfx(None)`），不 panic；每帧最多播 6 个音，
 //! 避免群伤时声音叠成一团。
@@ -148,6 +149,7 @@ fn feed_sfx(
     mut boss_entries: MessageReader<BossEncountered>,
     mut abyss_events: MessageReader<AbyssMilestone>,
     mut event_tones: MessageReader<EventResolvedTone>,
+    mut achievements: MessageReader<app_core::AchievementUnlocked>,
     factions: Query<&Faction>,
 ) {
     // 静音：吞消息（不播、不积压）。
@@ -166,6 +168,7 @@ fn feed_sfx(
         boss_entries.clear();
         abyss_events.clear();
         event_tones.clear();
+        achievements.clear();
         return;
     };
     let mut budget = SFX_BUDGET_PER_FRAME;
@@ -291,6 +294,18 @@ fn feed_sfx(
         let (frequency, millis, volume) = event_resolved_tone(event.tone);
         play_tone(device, frequency, millis, volume);
     }
+    for _ in achievements.read() {
+        if !take(&mut budget) {
+            break;
+        }
+        // 成就：三段上行琶音，比普通提示更"值得纪念"。
+        let arpeggio = SineWave::new(660.0)
+            .mix(SineWave::new(880.0))
+            .mix(SineWave::new(1320.0))
+            .take_duration(Duration::from_millis(320))
+            .amplify(0.24);
+        device.player.append(arpeggio);
+    }
 }
 
 #[cfg(test)]
@@ -336,7 +351,8 @@ mod tests {
             .add_message::<ConsumableSfx>()
             .add_message::<BossEncountered>()
             .add_message::<AbyssMilestone>()
-            .add_message::<EventResolvedTone>();
+            .add_message::<EventResolvedTone>()
+            .add_message::<app_core::AchievementUnlocked>();
         app.add_systems(Update, feed_sfx);
 
         let unit = app.world_mut().spawn(Faction::Player).id();

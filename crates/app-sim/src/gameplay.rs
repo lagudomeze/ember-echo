@@ -147,6 +147,9 @@ pub struct EventResolvedTone {
     pub tone: app_core::EventTone,
 }
 
+/// 成就解锁（定义在 app-core：HUD 也要读，避免表现层依赖 app-sim）。
+pub use app_core::AchievementUnlocked;
+
 /// 玩家请求重开一局（R 键：结算后 / 任何时候）。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct RestartRequest;
@@ -259,6 +262,7 @@ impl Plugin for GameplayPlugin {
             .add_message::<BossEncountered>()
             .add_message::<AbyssMilestone>()
             .add_message::<EventResolvedTone>()
+            .add_message::<AchievementUnlocked>()
             .add_message::<ToggleMute>()
             .add_message::<CycleColorVision>()
             .add_message::<SummonRequest>()
