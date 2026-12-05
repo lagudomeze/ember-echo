@@ -2,7 +2,7 @@
 //!
 //! 素材来自本地角色包：`tools/import_character_pack.py` 会把
 //! `tield/Spritesheets/With shadow/<角色>/<动作>.png` 复制到
-//! `assets/characters/pack/`（约 189MB，已在 `.gitignore` 里，不入库）。
+//! 仓库 `data/characters/pack/`（约 189MB，已在 `.gitignore` 里，不入库）。
 //! 启动时扫描该目录得到「角色 → 动作列表」，并按需加载当前 sheet（一次只有一张图在显存里）。
 //!
 //! `V` 切换查看器模式；激活时禁用移动 / 施法 / 自动演示，角色原地播放选中的
@@ -20,7 +20,7 @@ use crate::character::{
 };
 use crate::controller::DemoMode;
 
-/// 素材包目录（相对 `assets/`，由 import 脚本生成；不入库）。
+/// 素材包目录（相对资产根 `data/`，由 import 脚本生成；不入库）。
 pub const PACK_DIR: &str = "characters/pack";
 /// 查看器基础帧率（可用 speed 倍率调）。
 const VIEWER_FPS: f32 = 15.0;
@@ -32,7 +32,7 @@ pub struct CharacterCatalog {
 }
 
 pub struct CharacterEntry {
-    /// 相对 `assets/` 的目录，例如 `characters/pack/3Wizard`。
+    /// 相对资产根 `data/` 的目录，例如 `characters/pack/3Wizard`。
     pub folder: String,
     /// 动作名（不含扩展名）。
     pub animations: Vec<String>,
@@ -149,22 +149,24 @@ impl Plugin for ViewerPlugin {
     }
 }
 
-/// 扫描资产目录，生成角色/动作列表；找不到 pack 时退回提交在库里的 3wizard 三张图。
+/// 扫描资产目录，生成角色/动作列表；找不到 pack 时退回提交在库里的 3wizard + knight。
 fn build_catalog(mut commands: Commands) {
-    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let assets = std::path::PathBuf::from(crate::data_dir());
     let mut characters = scan_characters(&assets.join(PACK_DIR)).unwrap_or_default();
     if characters.is_empty() {
         warn!(
-            "未找到 {PACK_DIR}，退回 characters/3wizard（先跑 tools/import_character_pack.py 导入完整素材）"
+            "未找到 {PACK_DIR}，退回 characters/3wizard + characters/knight（先跑 tools/import_character_pack.py 导入完整素材）"
         );
-        characters.push(CharacterEntry {
-            folder: "characters/3wizard".to_string(),
-            animations: vec![
-                "Idle".to_string(),
-                "Walk".to_string(),
-                "CastSpell".to_string(),
-            ],
-        });
+        for folder in ["characters/3wizard", "characters/knight"] {
+            characters.push(CharacterEntry {
+                folder: folder.to_string(),
+                animations: vec![
+                    "Idle".to_string(),
+                    "Walk".to_string(),
+                    "CastSpell".to_string(),
+                ],
+            });
+        }
     }
     for entry in &characters {
         info!(
