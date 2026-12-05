@@ -712,6 +712,7 @@ fn handle_player_death(
                 pos: footprint.origin,
                 hostile: false,
                 boss: false,
+                elite: false,
                 name: "PYROMANCER".to_string(),
             });
         }

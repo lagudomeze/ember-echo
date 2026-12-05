@@ -2325,9 +2325,18 @@ fn track_meta_progress(
     // 成就：每次击杀/阶段推进都评估一遍，新解锁的写入档案并写日志。
     let mut boss_kills_now = 0u32;
     for event in defeated.read() {
-        if event.hostile && event.boss {
+        if !event.hostile {
+            continue;
+        }
+        if event.boss {
             meta.boss_killed = true;
             boss_kills_now += 1;
+        }
+        if event.elite {
+            stats.elites_killed = stats.elites_killed.saturating_add(1);
+        }
+        if event.name == "Abyss Spawn" {
+            stats.abyss_spawns_killed = stats.abyss_spawns_killed.saturating_add(1);
         }
     }
     if boss_kills_now > 0 {
@@ -2386,6 +2395,8 @@ fn track_meta_progress(
             && challenge_choice
                 .as_deref()
                 .is_some_and(|choice| choice.0.len() >= 3),
+        elites_killed: stats.elites_killed,
+        abyss_spawns_killed: stats.abyss_spawns_killed,
     });
     for achievement in unlocked {
         if meta
@@ -3048,8 +3059,18 @@ fn check_scene_ready(
 // ---------------------------------------------------------------------------
 
 /// 待检查阵亡的敌人：实体 + 生命池 + 显示名。
-type DefeatedEnemies<'w, 's> =
-    Query<'w, 's, (Entity, PoolView<Health>, Option<&'static Name>, Has<Boss>), With<Enemy>>;
+type DefeatedEnemies<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        PoolView<Health>,
+        Option<&'static Name>,
+        Has<Boss>,
+        Has<Elite>,
+    ),
+    With<Enemy>,
+>;
 
 /// 敌人 HP 归零 → 写日志并 despawn（玩家死亡由 gameplay 的 `handle_player_death` 处理）。
 fn despawn_defeated_enemies(
@@ -3059,7 +3080,7 @@ fn despawn_defeated_enemies(
     mut log: ResMut<CombatLog>,
     mut defeated: MessageWriter<UnitDefeated>,
 ) {
-    for (entity, health, name, is_boss) in &enemies {
+    for (entity, health, name, is_boss, is_elite) in &enemies {
         if !health.is_empty() {
             continue;
         }
@@ -3072,6 +3093,7 @@ fn despawn_defeated_enemies(
                 pos: footprint.origin,
                 hostile: true,
                 boss: is_boss,
+                elite: is_elite,
                 name: display_name(&name),
             });
         }
@@ -4945,6 +4967,7 @@ mod tests {
             pos: TilePos::new(10, 10),
             hostile: true,
             boss: true,
+            elite: false,
             name: "Ember Warlord".to_string(),
         });
         drive_until(&mut app, Duration::from_secs(10), |app| {
@@ -6642,6 +6665,44 @@ mod tests {
             "通关火山主题应记录到档案"
         );
         assert_eq!(meta.profile.runs_cleared, 1);
+        let _ = std::fs::remove_file(&profile_path);
+    }
+
+    #[test]
+    fn elite_and_abyss_kills_are_counted() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let profile_path =
+            std::env::temp_dir().join(format!("ember-echo-test-kills-{unique}.json"));
+        let _ = std::fs::remove_file(&profile_path);
+        let mut app = test_app();
+        app.insert_resource(ProfilePath(profile_path.clone()));
+        app.insert_resource(RunPlan::single("gen:7"));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        for (elite, name) in [
+            (true, "Elite Wolf"),
+            (true, "Abyss Spawn"),
+            (false, "Abyss Spawn"),
+        ] {
+            app.world_mut().write_message(UnitDefeated {
+                unit: Entity::PLACEHOLDER,
+                pos: TilePos::new(1, 1),
+                hostile: true,
+                boss: false,
+                elite,
+                name: name.to_string(),
+            });
+        }
+        for _ in 0..5 {
+            app.update();
+        }
+        let stats = app.world().resource::<BattleStats>();
+        assert_eq!(stats.elites_killed, 2, "两只精英应计数");
+        assert_eq!(stats.abyss_spawns_killed, 2, "两次深渊爬行者击杀应计数");
         let _ = std::fs::remove_file(&profile_path);
     }
 
