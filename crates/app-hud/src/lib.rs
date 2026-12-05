@@ -4233,10 +4233,11 @@ mod tests {
             achievements: Vec::new(),
             sfx_muted: false,
             color_vision: app_core::ColorVision::Default,
+            boss_kills: 0,
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/8  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/12  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),

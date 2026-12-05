@@ -234,6 +234,7 @@ impl Plugin for GameplayPlugin {
                     handle_player_death,
                     track_combo,
                     track_battle_stats,
+                    track_shield_breaks,
                     grant_kill_gold,
                     apply_move_mode_step,
                     drink_potion,
@@ -736,6 +737,19 @@ fn grant_kill_gold(
         stats.gold_earned = stats.gold_earned.saturating_add(reward);
     }
 }
+/// 玩家护甲板破碎统计（成就 `shield_breaker` 用）：只数玩家身上的板子。
+fn track_shield_breaks(
+    mut broken: MessageReader<combat_rules::combat::plates::PlateBroken>,
+    players: Query<(), With<Player>>,
+    mut stats: ResMut<BattleStats>,
+) {
+    for event in broken.read() {
+        if players.contains(event.unit) {
+            stats.shields_broken = stats.shields_broken.saturating_add(1);
+        }
+    }
+}
+
 /// 本局战斗统计（结算面板用）：伤害/暴击/施法/连击/九命/完美时机。
 fn track_battle_stats(
     mut stats: ResMut<BattleStats>,
@@ -808,5 +822,52 @@ mod move_mode_tests {
         assert_eq!(half, vec![TilePos::new(1, 0)]);
         // 与目标同格：无位移。
         assert!(move_step_path(from, from, 2, |_| false).is_empty());
+    }
+}
+#[cfg(test)]
+mod shield_stat_tests {
+    use super::*;
+    use combat_rules::combat::plates::{PlateBroken, PlateSide};
+    use combat_rules::components::CombatStats;
+
+    #[test]
+    fn shield_breaks_count_only_player_plates() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.add_message::<PlateBroken>()
+            .init_resource::<BattleStats>();
+
+        let player = app
+            .world_mut()
+            .spawn((
+                Player,
+                CombatStats::default(),
+                combat_rules::combat::plates::ArmorPlates::new(vec![
+                    combat_rules::combat::plates::Plate::with_gold("盾", 10, None, 1, 0)
+                        .with_side(PlateSide::Front),
+                ]),
+            ))
+            .id();
+        let enemy = app
+            .world_mut()
+            .spawn((crate::scene::Enemy, CombatStats::default()))
+            .id();
+
+        app.add_systems(Update, track_shield_breaks);
+        app.update();
+        app.world_mut().write_message(PlateBroken {
+            unit: player,
+            name: "盾".to_string(),
+        });
+        app.world_mut().write_message(PlateBroken {
+            unit: enemy,
+            name: "甲壳".to_string(),
+        });
+        app.update();
+        assert_eq!(
+            app.world().resource::<BattleStats>().shields_broken,
+            1,
+            "只统计玩家护甲板"
+        );
     }
 }

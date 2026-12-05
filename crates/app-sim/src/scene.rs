@@ -1411,6 +1411,7 @@ fn resolve_event(
     )>,
     mut effects: MessageWriter<ApplyEffect>,
     mut commands: Commands,
+    mut stats: ResMut<BattleStats>,
     mut log: ResMut<CombatLog>,
 ) {
     if !event.is_active() {
@@ -1523,6 +1524,7 @@ fn resolve_event(
         }
         parts.join(" / ")
     };
+    stats.events_resolved = stats.events_resolved.saturating_add(1);
     log.push(
         app_core::LogKind::System,
         format!(
@@ -1890,6 +1892,8 @@ fn apply_meta_start(
 fn track_meta_progress(
     path: Res<ProfilePath>,
     mut meta: ResMut<MetaState>,
+    endless: Option<Res<app_core::EndlessMode>>,
+    challenge_choice: Option<Res<ChallengeChoice>>,
     challenges: Option<Res<ChallengeMods>>,
     arena: Res<ArenaState>,
     stats: Res<BattleStats>,
@@ -1902,9 +1906,16 @@ fn track_meta_progress(
         return;
     }
     // 成就：每次击杀/阶段推进都评估一遍，新解锁的写入档案并写日志。
-    let boss_killed = defeated.read().any(|event| event.hostile && event.boss);
-    if boss_killed {
-        meta.boss_killed = true;
+    let mut boss_kills_now = 0u32;
+    for event in defeated.read() {
+        if event.hostile && event.boss {
+            meta.boss_killed = true;
+            boss_kills_now += 1;
+        }
+    }
+    if boss_kills_now > 0 {
+        meta.profile.boss_kills = meta.profile.boss_kills.saturating_add(boss_kills_now);
+        meta.dirty = true;
     }
     let gear_slots = [quality.weapon, quality.armor, quality.accessory]
         .into_iter()
@@ -1920,6 +1931,12 @@ fn track_meta_progress(
         gear_slots,
         cleared: arena.cleared,
         hard: *difficulty == Difficulty::Hard,
+        endless: endless.as_deref().is_some_and(|mode| mode.0),
+        challenges: challenge_choice
+            .as_deref()
+            .map_or(0, |choice| choice.0.len() as u32),
+        boss_kills: meta.profile.boss_kills,
+        shields_broken: stats.shields_broken,
     });
     for achievement in unlocked {
         if meta
@@ -3827,6 +3844,7 @@ mod tests {
             achievements: Vec::new(),
             sfx_muted: false,
             color_vision: app_core::ColorVision::Default,
+            boss_kills: 0,
         };
         std::fs::write(
             &profile_path,
