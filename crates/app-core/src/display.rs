@@ -64,6 +64,8 @@ pub fn display_name(raw: &str) -> String {
         "余烬暴君" => "Cinder Tyrant",
         "冰川女巫" => "Glacier Matron",
         "废墟巨像" => "Ruin Colossus",
+        "废墟石像" => "Ruin Sentinel",
+        "深渊使者" => "Abyss Herald",
         "碎冰风暴" => "Shatter Storm",
         "绝对零度" => "Absolute Zero",
         "疫病绽放" => "Plague Bloom",
@@ -126,6 +128,8 @@ mod tests {
         assert_eq!(display_name("余烬暴君"), "Cinder Tyrant");
         assert_eq!(display_name("冰川女巫"), "Glacier Matron");
         assert_eq!(display_name("废墟巨像"), "Ruin Colossus");
+        assert_eq!(display_name("废墟石像"), "Ruin Sentinel");
+        assert_eq!(display_name("深渊使者"), "Abyss Herald");
         assert_eq!(display_name("木盾"), "Wooden Buckler");
         assert_eq!(display_name("冰甲"), "Ice Plate");
         assert_eq!(display_name("碎冰风暴"), "Shatter Storm");

@@ -182,15 +182,15 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
 
     assert_eq!(
         talent_ids.len(),
-        75,
-        "talents 数量（玩家技能 + 7 职业 × 3 分支 + 油瓶 + 萨满 2 个 + 4 个 Boss 阶段技 + 2 个敌人变体）"
+        77,
+        "talents 数量（玩家技能 + 7 职业 × 3 分支 + 油瓶 + 萨满 2 个 + 4 个 Boss 阶段技 + 2 个敌人变体 + 2 个主题敌人）"
     );
     assert_eq!(effect_ids.len(), 15, "effects 数量");
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
     assert_eq!(
         ai_ids.len(),
-        15,
-        "ai 数量（基础 7 + 6 个 Boss 专属 + 2 个敌人变体）"
+        17,
+        "ai 数量（基础 7 + 6 个 Boss 专属 + 2 个敌人变体 + 2 个主题敌人）"
     );
     assert!(object_ids.len() >= 18, "objects 数量");
 
@@ -253,7 +253,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         let mut query = world.query::<&TalentId>();
         query.iter(world).count()
     };
-    assert_eq!(talent_id_count, 75, "75 条天赋应各生成一个实例");
+    assert_eq!(talent_id_count, 77, "77 条天赋应各生成一个实例");
 
     let execution = talent_entity(&mut app, "execution_ember");
     let fireball = talent_entity(&mut app, "fireball");
@@ -837,6 +837,27 @@ fn surfaces_load_with_element_reactions() {
 // ---------------------------------------------------------------------------
 // 敌人反应：NPC 技能书里带 reaction 天赋（配合 AI profile 的 reaction_talents）
 // ---------------------------------------------------------------------------
+
+#[test]
+fn themed_enemy_variants_load_with_signature_talents() {
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let sentinel: Handle<ScenePatch> = server.load(content_asset::npc_path("ruin_sentinel"));
+    let herald: Handle<ScenePatch> = server.load(content_asset::npc_path("abyss_herald"));
+    let slam: Handle<ScenePatch> = server.load(talent_path("stone_slam"));
+    let wave: Handle<ScenePatch> = server.load(talent_path("abyss_wave"));
+    drive(&mut app, "主题敌人与天赋加载", |app| {
+        let patches = app.world().resource::<Assets<ScenePatch>>();
+        [&sentinel, &herald, &slam, &wave]
+            .iter()
+            .all(|handle| patches.get(*handle).is_some())
+    });
+    let patches = app.world().resource::<Assets<ScenePatch>>();
+    assert!(patches.get(&sentinel).is_some(), "废墟石像场景应加载");
+    assert!(patches.get(&herald).is_some(), "深渊使者场景应加载");
+    assert!(patches.get(&slam).is_some(), "碎石重砸天赋应加载");
+    assert!(patches.get(&wave).is_some(), "深渊波天赋应加载");
+}
 
 #[test]
 fn enemy_npcs_carry_reaction_talents() {
