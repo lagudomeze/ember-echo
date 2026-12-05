@@ -1,0 +1,14 @@
+{
+  "meta": { "id": "frost_matron", "name": "霜语主母（施法 Boss）" },
+  "scenes": [
+    { "behavior": { "aggression": 0.45, "preferred_range": 7, "flee_hp_pct": 0.15, "reaction_chance": 0.3, "role": "back" } },
+    {
+      "skills": [
+        { "talent": "water_jet", "priority": 10, "range": 8 },
+        { "talent": "shock", "priority": 7, "range": 6 },
+        { "talent": "snare_trap", "priority": 5, "range": 5 }
+      ]
+    },
+    { "reaction_talents": ["block"] }
+  ]
+}

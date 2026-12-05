@@ -1,0 +1,46 @@
+{
+  "meta": { "id": "ember_sovereign", "name": "余烬君主" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "余烬君主" },
+    {
+      "attributes": {
+        "level": 10,
+        "strength": 30,
+        "dexterity": 20,
+        "constitution": 56,
+        "willpower": 24
+      }
+    },
+    {
+      "talent_book": {
+        "talents": ["inferno_wave", "fireball", "meteor", "execution_ember", "block"]
+      }
+    },
+    { "ai_brain": { "profile": "sovereign" } },
+    {
+      "loadout": {
+        "weapon": "iron_sword",
+        "armor": "leather_armor",
+        "accessory": "ember_ring"
+      }
+    },
+    {
+      "armor_plates": [
+        { "name": "王冠甲", "hp": 36, "break_effect": "sunder", "break_stacks": 3, "break_gold": 25, "side": "all" }
+      ]
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.65,
+        "crit_chance": 0.15,
+        "crit_mult": 2.0,
+        "speed": 1.05,
+        "armor_pen": 0
+      }
+    },
+    { "damage_reduction": [{ "key": "physical", "value": 8 }] },
+    { "penetrations": [{ "key": "physical", "percent": 0.35 }] },
+    { "resistances": [{ "key": "fire", "percent": 0.3 }] }
+  ]
+}

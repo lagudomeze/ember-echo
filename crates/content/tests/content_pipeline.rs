@@ -189,8 +189,8 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
     assert_eq!(
         ai_ids.len(),
-        7,
-        "ai 数量（melee/ranged/defensive/caster/support/healer/warlord）"
+        10,
+        "ai 数量（melee/ranged/defensive/caster/support/healer/warlord + 3 个 Boss 专属）"
     );
     assert!(object_ids.len() >= 18, "objects 数量");
 
@@ -1370,13 +1370,16 @@ fn shield_guard_and_bosses_spawn_with_armor_plates() {
     let mut app = build_app();
     let server = app.world().resource::<AssetServer>().clone();
     let cases = [
-        ("shield_guard", "塔盾", 20, 8, "front"),
-        ("ember_warlord", "甲壳", 30, 20, "all"),
-        ("tide_warlord", "甲壳", 30, 20, "all"),
-        ("rift_warlord", "甲壳", 30, 20, "all"),
+        ("shield_guard", "塔盾", 20, 8, "front", "sunder"),
+        ("ember_warlord", "甲壳", 30, 20, "all", "sunder"),
+        ("tide_warlord", "甲壳", 30, 20, "all", "sunder"),
+        ("rift_warlord", "甲壳", 30, 20, "all", "sunder"),
+        ("frost_matron", "冰甲", 18, 15, "front", "frozen"),
+        ("venom_mother", "毒囊甲", 24, 18, "all", "weakness"),
+        ("ember_sovereign", "王冠甲", 36, 25, "all", "sunder"),
     ];
     let mut spawned = Vec::new();
-    for (id, _, _, _, _) in cases {
+    for (id, _, _, _, _, _) in cases {
         let handle: Handle<ScenePatch> = server.load(content_asset::npc_path(id));
         spawned.push((id, app.world_mut().spawn(ScenePatchInstance(handle)).id()));
     }
@@ -1385,7 +1388,7 @@ fn shield_guard_and_bosses_spawn_with_armor_plates() {
             .iter()
             .all(|(_, entity)| app.world().get::<ArmorPlates>(*entity).is_some())
     });
-    for (id, name, hp, gold, side) in cases {
+    for (id, name, hp, gold, side, effect_id) in cases {
         let entity = spawned
             .iter()
             .find(|(case_id, _)| *case_id == id)
@@ -1410,7 +1413,7 @@ fn shield_guard_and_bosses_spawn_with_armor_plates() {
             .resource::<Assets<EffectAsset>>()
             .get(effect)
             .map(|asset| asset.id.as_str());
-        assert_eq!(loaded, Some("sunder"), "{id} 破甲效果应为 sunder");
+        assert_eq!(loaded, Some(effect_id), "{id} 破甲效果应为 {effect_id}");
     }
 }
 
@@ -1494,7 +1497,7 @@ fn warlord_profile_summons_wolves_and_bosses_use_it() {
     // 召唤目标 patch 已加载。
     let patches = app.world().resource::<Assets<ScenePatch>>();
     assert!(patches.get(&summon.npc).is_some(), "召唤 NPC patch 应加载");
-    // 三位 Boss 的 ai_brain 都指向 warlord。
+    // 6 位 Boss 的 ai_brain 都指向各自的 Boss 档位（前两位 + 裂隙用 warlord）。
     let bosses = ["ember_warlord", "tide_warlord", "rift_warlord"];
     let mut spawned = Vec::new();
     for id in bosses {
@@ -1666,4 +1669,67 @@ fn events_load_with_rich_options() {
     );
     let altar = assets.get(&handles[5]).expect("blood_altar");
     assert!(altar.options[0].hp_cost > 0 && altar.options[0].potions > 0);
+}
+
+#[test]
+fn five_act_bosses_have_distinct_kits() {
+    use content_data::loaders::ai_loader::AiProfileAsset;
+
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    // 5 幕 Boss：前两幕手写场景，后三幕程序化地图按幕选。
+    let bosses = [
+        ("ember_warlord", "warlord"),
+        ("tide_warlord", "warlord"),
+        ("rift_warlord", "warlord"),
+        ("frost_matron", "frost_matron"),
+        ("venom_mother", "venom_mother"),
+        ("ember_sovereign", "sovereign"),
+    ];
+    let mut spawned = Vec::new();
+    for (id, _) in bosses {
+        let handle: Handle<ScenePatch> = server.load(content_asset::npc_path(id));
+        spawned.push((id, app.world_mut().spawn(ScenePatchInstance(handle)).id()));
+    }
+    drive(&mut app, "5 幕 Boss 装配", |app| {
+        spawned.iter().all(|(_, entity)| {
+            app.world()
+                .get::<combat_rules::combat::plates::ArmorPlates>(*entity)
+                .is_some()
+        })
+    });
+    let handles: Vec<(&str, &str, Handle<AiProfileAsset>)> = spawned
+        .iter()
+        .map(|(id, entity)| {
+            let brain = app.world().get::<AiBrain>(*entity).expect("AiBrain");
+            let profile_id = bosses
+                .iter()
+                .find(|(case_id, _)| case_id == id)
+                .map(|(_, profile)| *profile)
+                .expect("profile id");
+            (*id, profile_id, brain.profile.clone())
+        })
+        .collect();
+    {
+        let profiles = app.world().resource::<Assets<AiProfileAsset>>();
+        for (id, expected, handle) in &handles {
+            let profile = profiles
+                .get(handle)
+                .unwrap_or_else(|| panic!("{id} 的 AI 档位应已加载"));
+            assert_eq!(profile.id, *expected, "{id} 应使用 {expected} AI 档位");
+            // 主题差异：每个 Boss 档位都要配置技能（否则只是换皮）。
+            assert!(!profile.skills.is_empty(), "{id} 的 AI 档位应配置技能");
+        }
+    }
+    // 最终 Boss 数值最高。
+    let last = spawned
+        .iter()
+        .find(|(id, _)| *id == "ember_sovereign")
+        .map(|(_, entity)| *entity)
+        .expect("sovereign");
+    let plates = app
+        .world()
+        .get::<combat_rules::combat::plates::ArmorPlates>(last)
+        .expect("ArmorPlates");
+    assert_eq!(plates.total_hp().to_int(), 36, "最终 Boss 护甲板最厚");
 }

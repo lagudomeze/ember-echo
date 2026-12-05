@@ -1,0 +1,21 @@
+{
+  "meta": { "id": "sovereign", "name": "余烬君主（最终 Boss）" },
+  "scenes": [
+    { "behavior": { "aggression": 0.75, "preferred_range": 2, "flee_hp_pct": 0.0, "reaction_chance": 0.45, "role": "front" } },
+    {
+      "skills": [
+        { "talent": "inferno_wave", "priority": 10, "range": 2 },
+        { "talent": "fireball", "priority": 8, "range": 8 },
+        { "talent": "meteor", "priority": 6, "range": 7 },
+        { "talent": "execution_ember", "priority": 9, "range": 3 }
+      ]
+    },
+    { "reaction_talents": ["block", "reflect"] },
+    {
+      "summons": [
+        { "npc": "wolf", "cooldown": 9.0, "count": 2, "radius": 2 },
+        { "npc": "goblin_archer_elite", "cooldown": 16.0, "count": 1, "radius": 3 }
+      ]
+    }
+  ]
+}
