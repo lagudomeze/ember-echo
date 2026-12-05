@@ -146,6 +146,7 @@ struct ActResources<'w> {
     event: ResMut<'w, EventOffer>,
     pending_act: ResMut<'w, PendingAct>,
     potions: Res<'w, Potions>,
+    gold: Res<'w, Gold>,
     consumables: Res<'w, app_core::Consumables>,
     random: ResMut<'w, combat::Random>,
 }
@@ -963,6 +964,11 @@ fn install_generated_scene(
                         // 深渊之下（第 15 幕起）：Boss 波再加一只高速爬行者。
                         enemies.push(spawn("abyss_spawn", 0.50));
                     }
+                    if act_index >= 19 {
+                        // 双护卫（第 20 幕起）：再补一组猎犬 + 爬行者。
+                        enemies.push(spawn("ember_hound", 0.88));
+                        enemies.push(spawn("abyss_spawn", 0.92));
+                    }
                     enemies
                 },
             },
@@ -1719,6 +1725,16 @@ fn resolve_event(
         event.clear();
         return;
     };
+    // 资源条件不满足（金币/药水不足）：保持面板打开，只写提示。
+    let gold_locked = option.gold < 0 && resources.gold.0 < option.gold.unsigned_abs();
+    let potion_locked = option.potions < 0 && resources.potions.0 < option.potions.unsigned_abs();
+    if gold_locked || potion_locked {
+        log.push(
+            app_core::LogKind::Info,
+            "EVENT: choice locked (not enough gold/potions)".to_string(),
+        );
+        return;
+    }
 
     // ① 资源变化：金币 / 药水。
     if option.gold != 0 {
@@ -2967,6 +2983,22 @@ fn wave_progress(
                 .map(|option| (option.label.clone(), option.detail.clone()))
                 .collect();
             act.event.tones = event.options.iter().map(event_option_tone).collect();
+            act.event.locked = event
+                .options
+                .iter()
+                .map(|option| {
+                    let gold_need = option.gold < 0 && act.gold.0 < option.gold.unsigned_abs();
+                    let potion_need =
+                        option.potions < 0 && act.potions.0 < option.potions.unsigned_abs();
+                    if gold_need {
+                        format!("NEED {}G", option.gold.unsigned_abs())
+                    } else if potion_need {
+                        format!("NEED {} POT", option.potions.unsigned_abs())
+                    } else {
+                        String::new()
+                    }
+                })
+                .collect();
             act.event.icons = event
                 .options
                 .iter()
@@ -6972,7 +7004,7 @@ mod tests {
 
     #[test]
     fn deep_acts_add_boss_escorts() {
-        for (act_index, expected) in [(0usize, 3usize), (5, 4), (7, 5), (9, 6)] {
+        for (act_index, expected) in [(0usize, 3usize), (5, 4), (7, 5), (9, 6), (14, 7), (19, 9)] {
             let mut app = test_app();
             app.world_mut().resource_mut::<ArenaAssets>().act_index = act_index;
             app.insert_resource(RunPlan::single("gen:7"));

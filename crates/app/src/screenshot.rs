@@ -290,6 +290,7 @@ fn inject_demo(
                     "HP +10".to_string(),
                     "EQUIP".to_string(),
                 ],
+                locked: vec![String::new(), String::new(), "NEED 120G".to_string()],
                 active: true,
             });
         }

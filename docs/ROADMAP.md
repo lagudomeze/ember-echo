@@ -608,6 +608,9 @@
 - [x] **敌人维度成就**：`UnitDefeated` 增加 `elite` 标记，`BattleStats` 增加 `elites_killed`/`abyss_spawns_killed`；
       新成就 `ELITE SLAYER`（单局 8 精英）/`VOID HUNTER`（单局 10 爬行者）；成就 32→34；
       profile 截图重拍；545 全绿
+- [x] **事件条件选项 + 深层双护卫**：`EventOffer.locked` 由资源条件计算（金币/药水不足），
+      面板置灰 `[LOCKED: NEED nG]`，`resolve_event` 拒绝并保持面板；第 20 幕起 Boss 波双护卫
+      （猎犬 + 爬行者各再 1，共 9 只）；545 全绿，event 截图重拍
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
