@@ -54,6 +54,17 @@ pub fn display_name(raw: &str) -> String {
         "撕咬" => "Bite",
         "短弓射击" => "Shortbow Shot",
         "盾击" => "Shield Bash",
+        "木盾" => "Wooden Buckler",
+        "冰甲" => "Ice Plate",
+        "毒囊甲" => "Venom Sac",
+        "王冠甲" => "Crown Plate",
+        "霜语主母" => "Frost Matron",
+        "毒母" => "Venom Mother",
+        "余烬君主" => "Ember Sovereign",
+        "碎冰风暴" => "Shatter Storm",
+        "绝对零度" => "Absolute Zero",
+        "疫病绽放" => "Plague Bloom",
+        "君主之怒" => "Sovereign Wrath",
         _ => "",
     };
     if !mapped.is_empty() {
@@ -102,5 +113,16 @@ mod tests {
         assert_eq!(display_talent("火花", "spark"), "Spark");
         assert_eq!(display_talent("未知", "meteor"), "meteor");
         assert_eq!(display_talent("", ""), "skill");
+    }
+
+    #[test]
+    fn new_boss_and_phase_names_map_to_ascii() {
+        assert_eq!(display_name("霜语主母"), "Frost Matron");
+        assert_eq!(display_name("毒母"), "Venom Mother");
+        assert_eq!(display_name("余烬君主"), "Ember Sovereign");
+        assert_eq!(display_name("木盾"), "Wooden Buckler");
+        assert_eq!(display_name("冰甲"), "Ice Plate");
+        assert_eq!(display_name("碎冰风暴"), "Shatter Storm");
+        assert_eq!(display_name("君主之怒"), "Sovereign Wrath");
     }
 }

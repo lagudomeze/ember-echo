@@ -982,7 +982,7 @@ pub fn shield_line(plates: Option<&combat_rules::combat::plates::ArmorPlates>) -
     };
     format!(
         "SHIELD {} {}/{}",
-        plate.name,
+        app_core::display::display_name(&plate.name),
         plate.hp.to_int(),
         plate.max_hp.to_int()
     )
@@ -4183,7 +4183,7 @@ mod tests {
             shield_line(Some(&ArmorPlates::new(vec![
                 Plate::with_gold("木盾", 12, None, 1, 6).with_side(PlateSide::Front)
             ]))),
-            "SHIELD 木盾 12/12"
+            "SHIELD Wooden Buckler 12/12"
         );
         let mut broken = ArmorPlates::new(vec![Plate::with_gold("木盾", 12, None, 1, 6)]);
         broken.plates[0].hp = value::Milli::ZERO;

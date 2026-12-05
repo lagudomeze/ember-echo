@@ -18,6 +18,8 @@ combat = { path = "../combat" }
 combat-rules = { path = "../combat-rules" }
 talent = { path = "../talent" }
 content = { path = "../content" }
+content-data = { path = "../content-data" }
+content-asset = { path = "../content-asset" }
 resource = { path = "../resource" }
 spatial = { path = "../spatial" }
 voxel = { path = "../voxel" }

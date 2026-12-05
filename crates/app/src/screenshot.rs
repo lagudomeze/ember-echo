@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 
+use app_core::EventOffer;
 use app_core::{
     ArenaState, MetaShopItem, MetaShopOffer, RewardOffer, RewardOption, ShopItem, ShopOffer,
 };
@@ -60,7 +61,12 @@ impl Plugin for ScreenshotPlugin {
         app.insert_resource(ScreenshotRig {
             path: self.path.clone(),
             warmup_frames: self.warmup_frames,
-            capture_delay: 30,
+            // 「盾牌」演示要先等 Loadout 引用的装备资产加载完、装备系统挂上护甲板。
+            capture_delay: if self.demo.as_deref() == Some("shield") {
+                180
+            } else {
+                30
+            },
             exit_frames: 120,
             captured: false,
             injected: false,
@@ -75,6 +81,8 @@ fn drive_screenshot(
     mut commands: Commands,
     mut arena: Option<ResMut<ArenaState>>,
     mut pause: Option<ResMut<app_sim::flow::PauseReasons>>,
+    players: Query<Entity, With<app_core::Player>>,
+    asset_server: Option<Res<AssetServer>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if !rig.injected {
@@ -82,10 +90,13 @@ fn drive_screenshot(
             rig.warmup_frames -= 1;
             return;
         }
+        let players: Vec<Entity> = players.iter().collect();
         inject_demo(
             &mut commands,
             arena.as_deref_mut(),
             pause.as_deref_mut(),
+            &players,
+            asset_server.as_deref(),
             rig.demo.as_deref(),
         );
         rig.injected = true;
@@ -115,6 +126,8 @@ fn inject_demo(
     commands: &mut Commands,
     arena: Option<&mut ArenaState>,
     pause: Option<&mut app_sim::flow::PauseReasons>,
+    players: &[Entity],
+    asset_server: Option<&AssetServer>,
     demo: Option<&str>,
 ) {
     match demo {
@@ -191,6 +204,60 @@ fn inject_demo(
             if let Some(arena) = arena {
                 arena.cleared = true;
             }
+        }
+        Some("trials") => {
+            // 挑战词条 HUD：两条词条 + 对应加成（HUD 标签用 ASCII id）。
+            commands.insert_resource(app_core::ChallengeChoice(
+                app_core::ChallengeChoice::parse("glass_cannon,swarm").0,
+            ));
+            commands.insert_resource(app_core::ChallengeLabels(vec![
+                "GLASS_CANNON".to_string(),
+                "SWARM".to_string(),
+            ]));
+        }
+        Some("shield") => {
+            // 玩家盾牌：真实 `Loadout`（装备系统会自动挂正面护甲板，GEAR/SHIELD 行都来自同一份数据）。
+            if let Some(server) = asset_server {
+                let loadout = combat_rules::components::Loadout {
+                    weapon: Some(server.load(content_asset::object_path("iron_sword"))),
+                    offhand: Some(server.load(content_asset::object_path("wooden_buckler"))),
+                    armor: Some(server.load(content_asset::object_path("leather_armor"))),
+                    accessory: None,
+                };
+                for player in players {
+                    commands.entity(*player).insert(loadout.clone());
+                }
+            }
+            // 直接挂一块正面护甲板：演示不依赖异步装备资产加载完成（真实路径见 equipment_flow 测试）。
+            use combat_rules::combat::plates::{ArmorPlates, Plate, PlateSide};
+            let plate = Plate::with_gold("木盾", 9, None, 1, 6).with_side(PlateSide::Front);
+            for player in players {
+                commands
+                    .entity(*player)
+                    .insert(ArmorPlates::new(vec![plate.clone()]));
+            }
+            commands.insert_resource(app_core::GearQuality {
+                weapon: Some(app_core::LootRarity::Rare),
+                offhand: Some(app_core::LootRarity::Common),
+                armor: Some(app_core::LootRarity::Rare),
+                accessory: None,
+            });
+        }
+        Some("event") => {
+            // 幕间事件面板：用真实事件资产文案（ASCII）。
+            commands.insert_resource(EventOffer {
+                event_id: Some("blood_altar".to_string()),
+                title: "BLOOD ALTAR".to_string(),
+                body: "The altar wants blood. It pays well.".to_string(),
+                options: vec![
+                    (
+                        "BLOOD OFFER".to_string(),
+                        "lose 10 HP  +2 POTIONS  +20 GOLD".to_string(),
+                    ),
+                    ("REFUSE".to_string(), "heal 10 HP".to_string()),
+                ],
+                active: true,
+            });
         }
         Some("defeat") => {
             commands.insert_resource(app_core::BattleStats {
