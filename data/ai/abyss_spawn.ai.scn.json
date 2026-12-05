@@ -1,0 +1,7 @@
+{
+  "meta": { "id": "abyss_spawn", "name": "深渊爬行者（心智快攻）" },
+  "scenes": [
+    { "behavior": { "aggression": 0.95, "preferred_range": 1, "flee_hp_pct": 0.0, "reaction_chance": 0.1, "role": "front" } },
+    { "skills": [ { "talent": "void_claw", "priority": 10, "range": 1 } ] }
+  ]
+}
