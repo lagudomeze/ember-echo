@@ -53,16 +53,31 @@ pub enum UnitLook {
     GoblinArcher,
     ShieldGuard,
     TrainingDummy,
+    /// 骑士外观：HD 8 方向角色（smallscaleint 角色包的骑士子集）。
+    PlayerKnight,
+    /// Spell of Mastery 的石魔像（Boss 立绘/待机动画）。
+    SpellGolem,
+    /// Spell of Mastery 的炎魔（Boss 立绘/待机动画）。
+    SpellIfrit,
+    /// Spell of Mastery 的怨灵（Boss 立绘/待机动画）。
+    SpellWraith,
 }
 
 impl UnitLook {
+    /// 外观总数（`VisualAssets` 的定长数组用它，新增变体时只改这里）。
+    pub const COUNT: usize = 9;
+
     /// 全部外观（生成纹理/单测用）。
-    pub const ALL: [UnitLook; 5] = [
+    pub const ALL: [UnitLook; Self::COUNT] = [
         UnitLook::Player,
         UnitLook::Wolf,
         UnitLook::GoblinArcher,
         UnitLook::ShieldGuard,
         UnitLook::TrainingDummy,
+        UnitLook::PlayerKnight,
+        UnitLook::SpellGolem,
+        UnitLook::SpellIfrit,
+        UnitLook::SpellWraith,
     ];
 
     /// 数组下标。
@@ -73,6 +88,10 @@ impl UnitLook {
             UnitLook::GoblinArcher => 2,
             UnitLook::ShieldGuard => 3,
             UnitLook::TrainingDummy => 4,
+            UnitLook::PlayerKnight => 5,
+            UnitLook::SpellGolem => 6,
+            UnitLook::SpellIfrit => 7,
+            UnitLook::SpellWraith => 8,
         }
     }
 }
@@ -90,12 +109,17 @@ pub struct RenderUnit(pub UnitLook);
 // ---------------------------------------------------------------------------
 
 /// 单位立绘路径（按 [`UnitLook::index`] 索引）。
-pub const UNIT_ART_PATHS: [&str; 5] = [
+pub const UNIT_ART_PATHS: [&str; UnitLook::COUNT] = [
     "visuals/units/player_pyromancer.png",
     "visuals/units/wolf.png",
     "visuals/units/goblin_archer.png",
     "visuals/units/shield_guard.png",
     "visuals/units/training_dummy.png",
+    // 骑士/Spell 怪物没有 PixelForge 立绘：由素材首帧裁切得到（见 data/ASSETS.md）。
+    "visuals/units/player_knight.png",
+    "visuals/units/spell_golem.png",
+    "visuals/units/spell_ifrit.png",
+    "visuals/units/spell_wraith.png",
 ];
 
 /// 装饰物：树。
@@ -262,13 +286,18 @@ impl IdleAnim {
 }
 
 impl UnitLook {
-    /// 这个单位的 HD 8 方向角色（目前只有玩家；素材来自合并的 `test-iso-map` 分支）。
+    /// 这个单位的 HD 8 方向角色（法师/骑士；素材按 15 列 × 8 行、128px 帧导出）。
     pub fn hd_character(self) -> Option<HdCharacter> {
         match self {
             UnitLook::Player => Some(HdCharacter {
                 idle: "characters/3wizard/Idle.png",
                 walk: "characters/3wizard/Walk.png",
                 cast: "characters/3wizard/CastSpell.png",
+            }),
+            UnitLook::PlayerKnight => Some(HdCharacter {
+                idle: "characters/knight/Idle.png",
+                walk: "characters/knight/Walk.png",
+                cast: "characters/knight/CastSpell.png",
             }),
             _ => None,
         }
@@ -285,13 +314,15 @@ impl UnitLook {
                 frames: 14,
                 frame_ms: 143,
             }),
+            // critters 狼：4×4 帧（64×64），第一行是 NE 方向的 4 帧待机。
+            // 只播第一行，避免在主游戏里出现"转圈"的方向轮播。
             UnitLook::Wolf => Some(IdleAnim {
-                sheet_path: "visuals/animations/wolf/sheet.png",
-                cell: UVec2::new(66, 66),
-                columns: 8,
-                rows: 2,
-                frames: 14,
-                frame_ms: 143,
+                sheet_path: "critters/wolf/wolf-idle.png",
+                cell: UVec2::new(64, 64),
+                columns: 4,
+                rows: 4,
+                frames: 4,
+                frame_ms: 160,
             }),
             UnitLook::GoblinArcher => Some(IdleAnim {
                 sheet_path: "visuals/animations/goblin_archer/sheet.png",
@@ -309,8 +340,35 @@ impl UnitLook {
                 frames: 16,
                 frame_ms: 125,
             }),
-            // 木桩没有待机动画，保持静态立绘。
-            UnitLook::TrainingDummy => None,
+            // Spell of Mastery 怪物：128px 网格，第一行前 6 帧作为待机。
+            // 这些 sheet 是 10 列 × 5~8 行，其余行是攻击/受击动作；没有随包 manifest，
+            // 所以只取第一行，避免跨越动作段。
+            UnitLook::SpellGolem => Some(IdleAnim {
+                sheet_path: "spell_of_mastery/monsters/golem.png",
+                cell: UVec2::new(128, 128),
+                columns: 10,
+                rows: 5,
+                frames: 6,
+                frame_ms: 140,
+            }),
+            UnitLook::SpellIfrit => Some(IdleAnim {
+                sheet_path: "spell_of_mastery/monsters/ifrit.png",
+                cell: UVec2::new(128, 128),
+                columns: 10,
+                rows: 8,
+                frames: 6,
+                frame_ms: 140,
+            }),
+            UnitLook::SpellWraith => Some(IdleAnim {
+                sheet_path: "spell_of_mastery/monsters/wraith.png",
+                cell: UVec2::new(128, 128),
+                columns: 10,
+                rows: 6,
+                frames: 6,
+                frame_ms: 140,
+            }),
+            // 木桩 / 骑士没有待机动画：木桩保持静态立绘，骑士走 HD 8 方向。
+            UnitLook::TrainingDummy | UnitLook::PlayerKnight => None,
         }
     }
 }
@@ -380,7 +438,7 @@ pub fn material_look(name: &str) -> MaterialLook {
 pub struct VisualAssets {
     // --- 程序化兜底 ---
     /// 单位 token，按 [`UnitLook::index`] 索引。
-    units: [Handle<Image>; 5],
+    units: [Handle<Image>; UnitLook::COUNT],
     /// 单位脚下椭圆阴影（程序化；真素材无地台阴影，始终用它）。
     pub shadow: Handle<Image>,
     /// 火球投射物（程序化兜底）。
@@ -398,7 +456,7 @@ pub struct VisualAssets {
 
     // --- PixelForge 真素材（可能永远加载不出来 → 上层回退） ---
     /// 单位立绘，按 [`UnitLook::index`] 索引（路径见 [`UNIT_ART_PATHS`]）。
-    art_units: [Handle<Image>; 5],
+    art_units: [Handle<Image>; UnitLook::COUNT],
     /// 树。
     pub art_tree: Handle<Image>,
     /// 岩石。
@@ -414,15 +472,15 @@ pub struct VisualAssets {
 
     // --- PixelForge 待机动画（sprite sheet + 图集布局；未就绪 → 回退静态立绘） ---
     /// 待机动画 sheet，按 [`UnitLook::index`] 索引（木桩没有动画，句柄为默认值）。
-    idle_sheets: [Handle<Image>; 5],
+    idle_sheets: [Handle<Image>; UnitLook::COUNT],
     /// 待机动画图集布局，按 [`UnitLook::index`] 索引。
-    idle_layouts: [Handle<TextureAtlasLayout>; 5],
+    idle_layouts: [Handle<TextureAtlasLayout>; UnitLook::COUNT],
 
     // --- HD 8 方向角色（`data/characters/3wizard`；未就绪 → 回退待机动画/静态立绘） ---
     /// Idle / Walk / CastSpell 三张 sheet，按 [`UnitLook::index`] 索引。
-    hd_sheets: [[Handle<Image>; 3]; 5],
+    hd_sheets: [[Handle<Image>; 3]; UnitLook::COUNT],
     /// HD 角色图集布局（128px 格，15×8），按 [`UnitLook::index`] 索引。
-    hd_layouts: [Handle<TextureAtlasLayout>; 5],
+    hd_layouts: [Handle<TextureAtlasLayout>; UnitLook::COUNT],
 }
 
 impl VisualAssets {
@@ -586,6 +644,11 @@ pub fn unit_image(look: UnitLook) -> Image {
         UnitLook::GoblinArcher => draw_goblin_archer(&mut canvas),
         UnitLook::ShieldGuard => draw_shield_guard(&mut canvas),
         UnitLook::TrainingDummy => draw_training_dummy(&mut canvas),
+        // 新素材没有程序化造型：复用现有剪影作为"素材未加载"兜底。
+        UnitLook::PlayerKnight => draw_player(&mut canvas),
+        UnitLook::SpellGolem => draw_shield_guard(&mut canvas),
+        UnitLook::SpellIfrit => draw_player(&mut canvas),
+        UnitLook::SpellWraith => draw_goblin_archer(&mut canvas),
     }
     canvas.into_image()
 }
@@ -1611,23 +1674,32 @@ mod tests {
     fn idle_anim_table_matches_exported_sheets() {
         for look in UnitLook::ALL {
             let Some(anim) = look.idle_anim() else {
-                assert_eq!(look, UnitLook::TrainingDummy, "只有木桩应该没有动画");
+                assert!(
+                    matches!(look, UnitLook::TrainingDummy | UnitLook::PlayerKnight),
+                    "{look:?} 应该有待机动画（木桩/骑士除外）"
+                );
                 continue;
             };
             assert!(
-                anim.sheet_path.starts_with("visuals/animations/"),
-                "{look:?} sheet 路径应在 data/visuals/animations 下：{}",
+                ["visuals/", "critters/", "spell_of_mastery/"]
+                    .iter()
+                    .any(|prefix| anim.sheet_path.starts_with(prefix)),
+                "{look:?} sheet 路径应在 data/ 素材目录下：{}",
                 anim.sheet_path
             );
-            assert_eq!(
-                anim.rows,
-                anim.frames.div_ceil(anim.columns),
-                "{look:?} 行数应与帧数/列数一致"
+            assert!(anim.sheet_path.ends_with(".png"), "{look:?} 应是 png");
+            // 部分素材 sheet 额外包含方向/攻击行，所以只要求“至少能容纳帧数”。
+            assert!(
+                anim.columns * anim.rows >= anim.frames,
+                "{look:?} 图集放不下 {} 帧",
+                anim.frames
             );
             assert!(
-                anim.cell.x >= 40 && anim.cell.y == 66,
-                "{look:?} 帧尺寸异常"
+                anim.rows >= anim.frames.div_ceil(anim.columns),
+                "{look:?} 行数不足以容纳前 {} 帧",
+                anim.frames
             );
+            assert!(anim.cell.x > 0 && anim.cell.y > 0, "{look:?} 帧尺寸异常");
             assert!(anim.frames > 0 && anim.frame_ms > 0);
             assert_eq!(anim.frame_at(0.0), 0);
             assert!(
@@ -1639,7 +1711,31 @@ mod tests {
             .iter()
             .filter(|look| look.idle_anim().is_some())
             .count();
-        assert_eq!(animated, 4, "应有 4 个单位有待机动画");
+        assert_eq!(animated, 7, "应有 7 个单位有待机动画");
+    }
+
+    #[test]
+    fn knight_and_spell_looks_point_at_data_assets() {
+        let knight = UnitLook::PlayerKnight
+            .hd_character()
+            .expect("骑士应有 HD 图集");
+        assert!(knight.idle.starts_with("characters/knight/"));
+        assert!(knight.walk.starts_with("characters/knight/"));
+        assert!(knight.cast.starts_with("characters/knight/"));
+
+        for look in [
+            UnitLook::SpellGolem,
+            UnitLook::SpellIfrit,
+            UnitLook::SpellWraith,
+        ] {
+            let anim = look.idle_anim().expect("Spell 怪物应有待机动画");
+            assert_eq!(anim.cell, UVec2::new(128, 128), "{look:?} 应是 128px 网格");
+            assert!(
+                anim.sheet_path.starts_with("spell_of_mastery/monsters/"),
+                "{look:?} 路径不对：{}",
+                anim.sheet_path
+            );
+        }
     }
 
     #[test]

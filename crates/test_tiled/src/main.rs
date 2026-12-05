@@ -4,11 +4,12 @@
 //! 角色用 smallscaleint 的 HD 8 方向角色包（`assets/characters/3wizard/`，
 //! 每张图集 15 列 × 8 行、帧 128×128）。
 //!
-//! 结构按 Bevy ECS 拆成四个插件，每个插件只负责一类职责：
+//! 结构按 Bevy ECS 拆成多个插件，每个插件只负责一类职责：
 //! - [`map::MapPlugin`]：Tiled 地图加载、地图几何缓存（格子 ↔ 世界坐标）；
 //! - [`character::CharacterPlugin`]：角色资产、根节点（位移）+ 精灵子实体（帧动画）；
 //! - [`movement::MovementPlugin`]：按格移动意图 → 位移 tween → 完成后落格；
 //! - [`controller::ControllerPlugin`]：键盘输入 + 自动演示，只产出意图消息；
+//! - [`ambient::AmbientPlugin`]：critters / 低多边形道具 / Spell 怪物的环境展示；
 //! - [`viewer::ViewerPlugin`] + [`ui::ViewerUiPlugin`]：角色/动作查看器（`V`），
 //!   浏览本地角色包里的 9 个角色 × 29~30 个动作 × 8 方向（右侧 UI 面板操作）。
 //!
@@ -19,6 +20,7 @@
 //! 操作：
 //! - `WASD` / 方向键：**按一下走一格**（8 邻域；按住不放不会连续走）
 //! - `空格` / `J`：施法攻击（播放一次 CastSpell，期间不能走）
+//! - `K`：切换玩家外观（WIZARD / KNIGHT）
 //! - `Tab`：自动演示开 / 关（默认开）
 //! - `[` / `]`：角色缩放（默认 1.0 = 原生像素，本体约 1 格高）
 //! - `V`：角色/动作查看器（右侧 UI：角色、动作、方向、速度、播放/暂停）
@@ -29,6 +31,7 @@
 //! `sprite_offset` 让该中心对齐当前格中心。按 `H` 可以把 128 帧框、4×4 小格、中间 4 格、
 //! 脚底两格和当前砖块菱形都画出来核对。
 
+mod ambient;
 mod character;
 mod controller;
 mod debug_overlay;
@@ -42,6 +45,7 @@ use bevy::window::WindowResolution;
 use bevy_ecs_tiled::prelude::TiledPlugin;
 use bevy_tweening::{AnimationSystem, TweeningPlugin};
 
+use ambient::AmbientPlugin;
 use character::CharacterPlugin;
 use controller::ControllerPlugin;
 use debug_overlay::DebugOverlayPlugin;
@@ -101,6 +105,7 @@ fn main() {
             MovementPlugin,
             ControllerPlugin,
             DebugOverlayPlugin,
+            AmbientPlugin,
             ViewerPlugin,
             ViewerUiPlugin,
         ))
@@ -112,7 +117,7 @@ fn main() {
 fn spawn_hud_text(mut commands: Commands) {
     commands.spawn((
         Text::new(
-            "WASD / Arrows : step one tile (8 dirs)\nSpace / J : cast attack\nTab : auto demo on / off\n[ / ] : sprite scale (default 1.0 = native pixels)\n- / = : camera zoom (default 2x)\nG : tile grid + coordinates\nV : character / animation viewer",
+            "WASD / Arrows : step one tile (8 dirs)\nSpace / J : cast attack\nK : switch WIZARD / KNIGHT\nTab : auto demo on / off\n[ / ] : sprite scale (default 1.0 = native pixels)\n- / = : camera zoom (default 2x)\nG : tile grid + coordinates\nV : character / animation viewer\n\nAmbient: wolf / stag / boar / badger + low-poly props + Spell of Mastery monsters",
         ),
         TextFont {
             font_size: 20.0.into(),

@@ -16,6 +16,7 @@
 | **当前状态** | 旧实现（`content`/`prototype`/`app`）已跑通 M1 可玩切片，**但三者准备重写并拆成更小的 crate**；正处于重建前的选型阶段（见 ROADMAP §3） |
 | **整体设计** | [design/完整设计-余烬回响-v1.md](design/完整设计-余烬回响-v1.md) |
 | **代码入口** | 根目录 [README.md](../README.md) |
+| **素材来源/许可** | [data/ASSETS.md](../data/ASSETS.md) — 外部素材来源、许可与入库范围 |
 
 **状态**：M1 可玩切片已完成（窗口 + headless 600 帧通过）；M2 战斗收口待拍板（见 ROADMAP §3）；
 测试 376 全绿（2026-11-18 快照，动手前以当次 `cargo test` 为准）。

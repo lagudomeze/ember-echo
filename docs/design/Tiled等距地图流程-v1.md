@@ -428,3 +428,19 @@ commands.spawn((
 - [ ] `tmxrasterizer` 渲染 `demo.tmx` 与三张 `example_*.tmx` 全部通过（退出码 0）。
 - [ ] `cargo run -p test_tiled` 窗口里能看到等距地图，像素无模糊（`default_nearest`）。
 - [ ] `cargo fmt --check` / `cargo clippy -p test_tiled --all-targets -- -D warnings` 通过。
+
+---
+
+## 10. 外部素材接入（2026-12-05）
+
+`test_tiled` 现在同时展示 critters、低多边形方块和 Spell of Mastery 怪物；正式游戏也接入了
+骑士 HD 与部分 Boss 立绘。素材来源/许可/入库范围统一记录在 [`data/ASSETS.md`](../../data/ASSETS.md)。
+
+- 等距瓦片：`data/spritesheet.png` 与外部 `isometric tileset/spritesheet.png` **sha256 一致**，
+  不需要重复入库；分隔图块只是同一图集的源文件，Tiled 管线继续用 352×352 合并图集。
+- critters：`data/critters/`，4 方向待机/移动帧；`crates/test_tiled/src/ambient.rs` 消费。
+- 低多边形：只取 `data/low_poly_blocks/50x50/`（231 个）；1024/16×16/angled 全套未入库。
+- Spell 怪物：`data/spell_of_mastery/monsters/`（CC BY 4.0）；随包没有 manifest，
+  只按实测的 128px 网格取第一行待机帧。
+
+新增/替换素材时同步更新 `data/ASSETS.md` 与上表，不要只改代码路径。
