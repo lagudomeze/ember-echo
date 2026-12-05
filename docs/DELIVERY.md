@@ -46,7 +46,7 @@
 | `--perf [n] --frames N` | 窗口版性能取样：关垂直同步，额外刷 `n` 敌人（默认 100），采 `N` 帧渲染+逻辑耗时后打印 `PERF` 并自动退出 |
 | `--headless --acceptance` | 端到端验收脚本：真实逻辑管线跑 9 条链路（场景/移动/施法/火焰瓶/陷阱/药水/奖励/商店/事件），逐项 PASS/FAIL，失败非 0 退出 |
 | `--headless --stress [n] --frames N` | 性能压力测试：场景就绪后额外刷 `n` 个敌人（默认 60），统计逐帧耗时与 entities/surfaces/traps |
-| `--headless --balance --frames 1200` | 无头平衡取样网格（6 职业 + 3 对照点），输出 wave/hp/dmg/kills/gold/state 表；脚本会低血喝药/风筝/优先治疗/按冷却选技能 |
+| `--headless --balance --frames 1200` | 无头平衡取样网格（7 职业 + 3 对照点），输出 wave/hp/dmg/kills/gold/state 表；脚本会低血喝药/风筝/优先治疗/按冷却选技能 |
 | F5 / F9 | 存档 / 读档（`target/save/run.json`；读档从当前波重开，保留金币/血量/技能等级） |
 
 ## 3. 核心系统
@@ -55,8 +55,8 @@
 |---|---|
 | 战斗管线 | `CastStart → React → CastTick → TalentEffect → Projectile → Settle → Status → Damage → Trigger → Interact`，固定 60Hz |
 | 技能组合 | JSON 执行树：Sequence / Parallel / Conditional / Repeat / Damage / ApplyStatus / Charge / Knockback / Surface |
-| 玩家职业 | **6 个可玩职业 × 2 分支**：法师（17）/ 守卫 / 游侠 / 武僧 / 祭司 / 咒术师（各 7）；`--class` + `--branch` 选择，分支额外送 1 条签名天赋（技能栏 18 格，键 `O`），HUD 标题显示 `职业 / 分支` |
-| 玩家技能池 | 59 条天赋（玩家 6 职业基础 + 12 个分支签名 + 敌方/阶段技）；JSON 执行树覆盖直伤/DoT/治疗/位移/召唤/地表 |
+| 玩家职业 | **7 个可玩职业 × 2 分支**：法师（17）/ 守卫 / 游侠 / 武僧 / 祭司 / 咒术师（各 7）/ **影刃（7：高速暴击 + 流血/毒）**；`--class` + `--branch` 选择，分支额外送 1 条签名天赋（技能栏 18 格，键 `O`），HUD 标题显示 `职业 / 分支` |
+| 玩家技能池 | 68 条天赋（玩家 6 职业基础 + 12 个分支签名 + 敌方/阶段技）；JSON 执行树覆盖直伤/DoT/治疗/位移/召唤/地表 |
 | 状态/元素 | 燃烧、冻结、濡湿、专注、破甲、虚弱、标记、硬直、流血、赋能、永久成长；**7 种地表 / 21 条元素反应**（水↔电、火→油爆炸、火势蔓延等） |
 | 敌人 | **17 种敌方 NPC**（普通狼/弓手/盾卫、精英、施法者、治疗萨满、召唤军阀、**余烬猎犬/霜灵**）+ **6 个 Boss**（余烬领主/潮汐领主/裂隙领主/霜语主母/毒母/余烬君主）；AI 会走位/施法/治疗/召唤，按档案概率格挡/闪避/反射；**前后排站位**（前排会替后排挡刀）、**精英 5 档词缀**（EMPOWERED/RALLYING/VITAL/SWIFT/HARDENED）、**Boss 3 阶段**（阶段 2/3 解锁专属技能+召唤） |
 | 部位护甲 | 护甲板（耐久/破板奖励/破板效果/方向）：正面盾、背面甲、全向甲；**方向打击**（背刺 ×1.25 / 侧击 ×1.10，正面盾格挡正面）；玩家盾牌装备也走同一套 |
@@ -77,14 +77,14 @@
 
 ## 4. 数值与平衡
 
-当前版本的完整数值表（玩家基线 / 61 条天赋曲线 / 17 种敌人与 6 个 Boss / 5 幕波次 /
+当前版本的完整数值表（玩家基线 / 7 职业与 68 条天赋 / 17 种敌人与 6 个 Boss / 5 幕波次 /
 幕数与难度缩放 / 经济 / 挑战词条 / 无尽深度奖励）
 见 [`docs/design/平衡曲线-v1.md`](design/平衡曲线-v1.md)。该文档与
 `crates/content/tests/content_pipeline.rs` 里的 `balance_curve_is_locked` 一一对应：
 改数值必须同时更新两处。另有 `--headless --balance` 无头取样网格做横向复盘（见该文档第 0 节）。
 
-**数据规模（2026-12-05）**：`data/**/*.scn.json` 共 **189** 个：
-23 NPC / 61 天赋 / 12 AI 档位 / 23 物品 / 7 地表 / 15 状态效果 / 8 伤害类型 /
+**数据规模（2026-12-05）**：`data/**/*.scn.json` 共 **197** 个：
+24 NPC / 68 天赋 / 12 AI 档位 / 23 物品 / 7 地表 / 15 状态效果 / 8 伤害类型 /
 5 挑战词条 / 9 幕间事件 / 5 变体 / 2 场景 / 4 体素 / 2 片段。
 
 ## 4.5 术语
@@ -123,7 +123,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **520 passed / 0 failed / 2 ignored**（连续多轮全绿）
+- `test --workspace` ✅ **521 passed / 0 failed / 2 ignored**（连续多轮全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动；截图自检可自动截屏
 - 视觉基线截图：`docs/screenshots/` 共 **20 张**（战斗/挑战词条/盾牌/事件/画面压力 40 敌/**火山主题/冰窟主题**/奖励/商店/meta 商店/通关/阵亡/暂停/职业/色盲）
 - 性能基线：`--headless --stress 60/200` 逻辑帧 avg 0.45~0.50ms、p95 ≤0.80ms（详见 6.4）
@@ -143,7 +143,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 | `--headless --acceptance` | 9 条端到端链路全 PASS | ✅ exit 0（9/9 checks passed） |
 | `--headless --balance --frames 1200` | 9 行平衡取样表 | ✅（基线 v3 见平衡曲线第 0 节） |
 | `--screenshot target/shots/x.png --demo combat` | 自动截屏 | ✅ `Screenshot saved` |
-| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 520 passed |
+| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 521 passed |
 
 ## 6. 视觉基线（截图）
 
@@ -169,9 +169,9 @@ cargo run -p app -- --screenshot target/shots/event.png --demo event
 |---|---|---|
 | ![warden](screenshots/warden.png) | ![ranger](screenshots/ranger.png) | ![monk](screenshots/monk.png) |
 
-| 祭司（`--class priest`） | 咒术师（`--class warlock`） | 色盲配色（DEUTERANOPIA） |
-|---|---|---|
-| ![priest](screenshots/priest.png) | ![warlock](screenshots/warlock.png) | ![colorblind](screenshots/colorblind.png) |
+| 祭司（`--class priest`） | 咒术师（`--class warlock`） | 影刃（`--class shade`） | 色盲配色（DEUTERANOPIA） |
+|---|---|---|---|
+| ![priest](screenshots/priest.png) | ![warlock](screenshots/warlock.png) | ![shade](screenshots/shade.png) | ![colorblind](screenshots/colorblind.png) |
 
 | 挑战词条（`--demo trials`：TRIALS + 玻璃大炮/虫群） | 玩家盾牌（`--demo shield`：GEAR 四槽 + SHIELD 耐久） | 幕间事件（`--demo event`：血祭坛） |
 |---|---|---|

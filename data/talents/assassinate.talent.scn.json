@@ -1,0 +1,13 @@
+{
+  "meta": { "id": "assassinate", "name": "刺杀", "class_id": "shade", "branch": "umbra" },
+  "scenes": [
+    { "kind": "channel" },
+    { "damage": { "type": "physical", "base": 16, "scaling": "player_dpr" } },
+    { "timing": { "windup": 1.0, "active": 0.1, "recovery": 0.2 } },
+    { "cooldown": { "seconds": 6.0, "from": "windup_start", "interrupt": 3.0, "interrupt_class": "physical" } },
+    { "cost": { "kind": "stamina", "base": 12, "per_level": 2.0 } },
+    { "targeting": { "mode": "unit", "shape": { "kind": "point" }, "range": 1, "metric": "chebyshev" } },
+    { "applies": [ { "effect": "bleed", "stacks": 2 } ] },
+    { "levels": { "max_level": 5, "damage_curve": [1.0, 1.2, 1.4, 1.6, 1.8], "cooldown_curve": [1.0, 0.9, 0.9, 0.9, 0.9] } }
+  ]
+}

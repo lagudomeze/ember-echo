@@ -1,0 +1,63 @@
+{
+  "meta": { "id": "player_shade", "name": "余烬影刃" },
+  "scenes": [
+    { "name": "余烬影刃" },
+    {
+      "attributes": {
+        "level": 1,
+        "strength": 10,
+        "dexterity": 15,
+        "constitution": 10,
+        "willpower": 8
+      }
+    },
+    { "faction": { "kind": "player" } },
+    {
+      "talent_book": {
+        "talents": [
+          "shadow_slash",
+          "throwing_fan",
+          "smoke_veil",
+          "venom_strike",
+          "assassinate",
+          "intercept",
+          "magma_step"
+        ]
+      }
+    },
+    { "lethal_save": { "min_hp": 1, "max_hp": 3 } },
+    {
+      "triggers": [
+        {
+          "on": "miss",
+          "effect": "focus",
+          "target": "self_unit",
+          "direct_only": true,
+          "internal_cooldown": 0.5
+        },
+        {
+          "on": "hit",
+          "remove": "focus",
+          "target": "self_unit",
+          "direct_only": true
+        }
+      ]
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.25,
+        "crit_chance": 0.18,
+        "crit_mult": 1.8,
+        "speed": 1.15,
+        "armor_pen": 2
+      }
+    },
+    {
+      "loadout": {
+        "weapon": null,
+        "armor": "leather_armor",
+        "accessory": null
+      }
+    }
+  ]
+}

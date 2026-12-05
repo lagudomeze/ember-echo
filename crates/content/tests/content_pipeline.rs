@@ -182,8 +182,8 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
 
     assert_eq!(
         talent_ids.len(),
-        61,
-        "talents 数量（玩家技能 + 6 职业 × 2 分支 + 油瓶 + 萨满 2 个 + 4 个 Boss 阶段技 + 2 个敌人变体）"
+        68,
+        "talents 数量（玩家技能 + 7 职业 × 2 分支 + 油瓶 + 萨满 2 个 + 4 个 Boss 阶段技 + 2 个敌人变体）"
     );
     assert_eq!(effect_ids.len(), 15, "effects 数量");
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
@@ -253,7 +253,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         let mut query = world.query::<&TalentId>();
         query.iter(world).count()
     };
-    assert_eq!(talent_id_count, 61, "61 条天赋应各生成一个实例");
+    assert_eq!(talent_id_count, 68, "68 条天赋应各生成一个实例");
 
     let execution = talent_entity(&mut app, "execution_ember");
     let fireball = talent_entity(&mut app, "fireball");
