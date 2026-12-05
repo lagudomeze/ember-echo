@@ -64,6 +64,8 @@ pub enum ArenaTheme {
     Ember,
     /// 冰窟：雪地/冰面 + 冰水裂隙，岸边铺冰地表。
     Frost,
+    /// 废墟：沙地/砂岩 + 酸液池，岸边铺酸液地表。
+    Ruin,
 }
 
 impl ArenaTheme {
@@ -73,6 +75,7 @@ impl ArenaTheme {
             ArenaTheme::Verdant => "VERDANT",
             ArenaTheme::Ember => "EMBER",
             ArenaTheme::Frost => "FROST",
+            ArenaTheme::Ruin => "RUIN",
         }
     }
 
@@ -102,6 +105,14 @@ impl ArenaTheme {
                 rock: "ice_rock",
                 decor: "ice_shard",
                 liquid_surface: "ice",
+            },
+            ArenaTheme::Ruin => Palette {
+                ground_a: "sand",
+                ground_b: "sandstone",
+                liquid: "acid_pool",
+                rock: "rubble",
+                decor: "broken_pillar",
+                liquid_surface: "acid",
             },
         }
     }
@@ -554,6 +565,13 @@ fn theme_materials(theme: ArenaTheme) -> BTreeMap<String, VoxelMaterial> {
             materials.insert("ice_rock".to_string(), solid("#7e98a8", 0.65, 100));
             materials.insert("ice_shard".to_string(), solid("#4a6f7a", 0.55, 130));
         }
+        ArenaTheme::Ruin => {
+            materials.insert("sand".to_string(), passable("#c9a86a", 9));
+            materials.insert("sandstone".to_string(), passable("#a8825a", 16));
+            materials.insert("acid_pool".to_string(), liquid("#7fae3f"));
+            materials.insert("rubble".to_string(), solid("#7d7064", 0.6, 95));
+            materials.insert("broken_pillar".to_string(), solid("#8a7452", 0.55, 135));
+        }
     }
     materials
 }
@@ -719,12 +737,14 @@ mod tests {
         let verdant = generate_arena_themed(7, style, ArenaTheme::Verdant, 26, 18);
         let ember = generate_arena_themed(7, style, ArenaTheme::Ember, 26, 18);
         let frost = generate_arena_themed(7, style, ArenaTheme::Frost, 26, 18);
+        let ruin = generate_arena_themed(7, style, ArenaTheme::Ruin, 26, 18);
 
         // 同一 seed：布局与出生点一致（只换材质/配色）。
         assert_eq!(verdant.player, ember.player);
         assert_eq!(verdant.player, frost.player);
         assert_eq!(verdant.walkable, ember.walkable);
         assert_eq!(verdant.walkable, frost.walkable);
+        assert_eq!(verdant.walkable, ruin.walkable);
 
         // 材质表带上了主题名，且液体格对应不同地表。
         assert!(ember.asset.materials.contains_key("lava"));
@@ -732,6 +752,8 @@ mod tests {
         assert!(frost.asset.materials.contains_key("brine"));
         assert_eq!(frost.liquid_surface, "ice");
         assert_eq!(verdant.liquid_surface, "water");
+        assert!(ruin.asset.materials.contains_key("acid_pool"));
+        assert_eq!(ruin.liquid_surface, "acid");
         // 主题颜色不同（同一种子下的地面格颜色应不同）。
         let floor_color = |arena: &crate::generator::GeneratedArena| {
             let cell = &arena.asset.cells

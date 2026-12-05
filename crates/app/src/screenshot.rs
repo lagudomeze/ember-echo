@@ -264,6 +264,15 @@ fn inject_demo(
                         "lose 10 HP  +2 POTIONS  +20 GOLD".to_string(),
                     ),
                     ("REFUSE".to_string(), "heal 10 HP".to_string()),
+                    (
+                        "TAKE GAUNTLET".to_string(),
+                        "equip blood_gauntlet (cursed)".to_string(),
+                    ),
+                ],
+                tones: vec![
+                    app_core::EventTone::Mixed,
+                    app_core::EventTone::Good,
+                    app_core::EventTone::Bad,
                 ],
                 active: true,
             });
