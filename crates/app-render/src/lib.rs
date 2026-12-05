@@ -226,7 +226,7 @@ fn render_terrain(
     mut state: ResMut<TerrainState>,
     choice: Res<app_core::MapChoice>,
     scenarios: Res<Assets<ScenarioAsset>>,
-    mut cameras: Query<(&mut Transform, &mut Projection), With<Camera2d>>,
+    mut cameras: Query<(&mut Transform, &mut Projection, &Camera), With<Camera2d>>,
     mut camera_base: ResMut<CameraBase>,
     terrain_entities: Query<Entity, With<TerrainEntity>>,
     mut clear: ResMut<ClearColor>,
@@ -372,11 +372,16 @@ fn render_terrain(
     let (min, max) = iso_map_bounds(asset);
     let center = (min + max) * 0.5;
     let size = max - min;
-    let scale = (size.x / VIEWPORT_WIDTH)
-        .max(size.y / VIEWPORT_HEIGHT)
-        .max(0.5)
-        * 1.08;
-    for (mut transform, mut projection) in &mut cameras {
+    let mut scale = 1.0;
+    for (mut transform, mut projection, camera) in &mut cameras {
+        // 用实际视口而不是写死 1280×720：高 DPI / 窗口缩放时地图不会被缩成一小块。
+        let viewport = camera
+            .logical_viewport_size()
+            .unwrap_or(Vec2::new(VIEWPORT_WIDTH, VIEWPORT_HEIGHT));
+        scale = (size.x / viewport.x.max(1.0))
+            .max(size.y / viewport.y.max(1.0))
+            .max(0.5)
+            * 1.08;
         transform.translation.x = center.x;
         transform.translation.y = center.y;
         if let Projection::Orthographic(ortho) = &mut *projection {
@@ -446,6 +451,9 @@ fn spawn_iso_tile(
         "等距图块 id {tile_id} 越界"
     );
     let world = tile_to_world(tile);
+    // 等距地面也必须按 x+y 做 y-sort：图块侧面要盖住后排图块的顶面，
+    // 否则会看到一格一格的菱形接缝（bevy_ecs_tiled 的 y_sort 在做同一件事）。
+    let sort_z = z + (tile.x + tile.y) as f32 * 0.0005;
     commands.spawn((
         Sprite {
             image: visuals.iso_sheet.clone(),
@@ -456,7 +464,7 @@ fn spawn_iso_tile(
             color,
             ..default()
         },
-        Transform::from_xyz(world.x, world.y, z).with_scale(Vec3::splat(2.0)),
+        Transform::from_xyz(world.x, world.y, sort_z).with_scale(Vec3::splat(2.0)),
         TerrainEntity,
         Name::new(name),
     ));
