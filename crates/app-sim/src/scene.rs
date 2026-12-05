@@ -1533,13 +1533,22 @@ fn shop_items_for(gold: u32, potions: u32, consumables: app_core::Consumables) -
 }
 
 /// 结算幕间随机事件：选择一项（金币 / 30 秒 empower），或跳过。
+/// 事件结算要改的一批资源（打包成 `SystemParam`：新增字段不再增加系统参数数量）。
+#[derive(bevy::ecs::system::SystemParam)]
+struct EventResources<'w> {
+    gold: ResMut<'w, Gold>,
+    potions: ResMut<'w, Potions>,
+    stats: ResMut<'w, BattleStats>,
+    quality: ResMut<'w, GearQuality>,
+    random: ResMut<'w, combat::Random>,
+    arena_assets: Res<'w, ArenaAssets>,
+}
+
 fn resolve_event(
     mut choices: MessageReader<EventChoice>,
     mut event: ResMut<EventOffer>,
-    assets: Res<Assets<content_data::loaders::event_loader::EventAsset>>,
+    event_assets: Res<Assets<content_data::loaders::event_loader::EventAsset>>,
     catalog: Res<EventCatalog>,
-    mut gold: ResMut<Gold>,
-    mut potions: ResMut<Potions>,
     mut players: ParamSet<(
         Query<PoolView<Health>, With<Player>>,
         Query<&mut Current<Health>, With<Player>>,
@@ -1549,7 +1558,9 @@ fn resolve_event(
     mut commands: Commands,
     mut loadouts: Query<&mut Loadout, With<Player>>,
     objects: Res<Assets<ObjectAsset>>,
-    mut stats: ResMut<BattleStats>,
+    voxel: Res<VoxelWorld>,
+    footprints: Query<&Footprint, With<Player>>,
+    mut resources: EventResources,
     mut log: ResMut<CombatLog>,
 ) {
     if !event.is_active() {
@@ -1567,7 +1578,7 @@ fn resolve_event(
         event.clear();
         return;
     };
-    let Some(asset) = event_asset(&assets, &catalog, &id).cloned() else {
+    let Some(asset) = event_asset(&event_assets, &catalog, &id).cloned() else {
         event.clear();
         return;
     };
@@ -1579,19 +1590,23 @@ fn resolve_event(
     // ① 资源变化：金币 / 药水。
     if option.gold != 0 {
         if option.gold > 0 {
-            gold.0 = gold.0.saturating_add(option.gold.unsigned_abs());
+            resources.gold.0 = resources.gold.0.saturating_add(option.gold.unsigned_abs());
         } else {
-            gold.0 = gold.0.saturating_sub(option.gold.unsigned_abs());
+            resources.gold.0 = resources.gold.0.saturating_sub(option.gold.unsigned_abs());
         }
     }
     if option.potions != 0 {
         if option.potions > 0 {
-            potions.0 = potions
+            resources.potions.0 = resources
+                .potions
                 .0
                 .saturating_add(option.potions.unsigned_abs())
                 .min(POTION_CAP);
         } else {
-            potions.0 = potions.0.saturating_sub(option.potions.unsigned_abs());
+            resources.potions.0 = resources
+                .potions
+                .0
+                .saturating_sub(option.potions.unsigned_abs());
         }
     }
 
@@ -1640,9 +1655,80 @@ fn resolve_event(
             loadout.accessory = Some(handle.clone());
         }
         if object.has_curse() {
-            stats.curses_equipped = stats.curses_equipped.saturating_add(1);
+            resources.stats.curses_equipped = resources.stats.curses_equipped.saturating_add(1);
         }
         granted = Some(object.id.clone());
+    }
+
+    // ④b 赌装备：从当前掉落池随机抽一件 + 随机稀有度/词缀（风险/收益都由随机决定）。
+    let mut gambled = None;
+    if option.gamble
+        && let Ok(player) = players.p2().single()
+        && let Ok(mut loadout) = loadouts.single_mut()
+        && !resources.arena_assets.loot_pool.is_empty()
+    {
+        let index = resources
+            .random
+            .choose_index(resources.arena_assets.loot_pool.len());
+        let handle = resources.arena_assets.loot_pool[index].clone();
+        if let Some(object) = objects.get(&handle) {
+            let roll = roll_loot_with_bonus(&mut resources.random, 0);
+            let slot = if object.is_weapon() {
+                loadout.weapon = Some(handle.clone());
+                Some(&mut resources.quality.weapon)
+            } else if object.is_shield() {
+                loadout.offhand = Some(handle.clone());
+                Some(&mut resources.quality.offhand)
+            } else if object.is_armor() {
+                loadout.armor = Some(handle.clone());
+                Some(&mut resources.quality.armor)
+            } else if object.is_accessory() {
+                loadout.accessory = Some(handle.clone());
+                Some(&mut resources.quality.accessory)
+            } else {
+                None
+            };
+            if let Some(slot) = slot {
+                *slot = Some(roll.rarity);
+                let bonus = roll.rarity.bonus();
+                insert_stat_modifier(
+                    &mut commands.entity(player),
+                    roll.affix.stat(),
+                    StatOp::Add,
+                    bonus as f32,
+                );
+                if object.has_curse() {
+                    resources.stats.curses_equipped =
+                        resources.stats.curses_equipped.saturating_add(1);
+                }
+                gambled = Some(format!("{} [{}]", object.id, roll.rarity.label()));
+            }
+        }
+    }
+
+    // ④c 召唤伏击：在玩家身边刷一个敌人（选择"打"要付出战斗代价）。
+    let mut ambushed = None;
+    if let (Some(npc), Some(patch)) = (&option.spawn, &option.spawn_patch)
+        && let Ok(player_footprint) = footprints.single()
+    {
+        let occupied = HashSet::new();
+        let tiles = summon_tiles(player_footprint.origin, 2, 1, &occupied, |pos| {
+            voxel.is_walkable(pos)
+        });
+        if let Some(at) = tiles.first() {
+            spawn_unit(
+                &mut commands,
+                patch.clone(),
+                &SpawnSpec {
+                    npc: npc.clone(),
+                    at: [at.x, at.y],
+                    boss: is_boss_npc(npc),
+                },
+                look_for_npc(npc),
+                true,
+            );
+            ambushed = Some(npc.clone());
+        }
     }
 
     // ⑤ 本局永久属性修正：挂 `ModifierOf` 实体（与装备/挑战同一条重算链）。
@@ -1683,12 +1769,14 @@ fn resolve_event(
         }
         parts.join(" / ")
     };
-    stats.events_resolved = stats.events_resolved.saturating_add(1);
+    resources.stats.events_resolved = resources.stats.events_resolved.saturating_add(1);
     let grant = granted.map_or(String::new(), |id| format!("  GRANTED: {id}"));
+    let gambled = gambled.map_or(String::new(), |text| format!("  GAMBLE: {text}"));
+    let ambushed = ambushed.map_or(String::new(), |npc| format!("  AMBUSH: {npc}"));
     log.push(
         app_core::LogKind::System,
         format!(
-            "EVENT {}: {}{}{grant}",
+            "EVENT {}: {}{}{grant}{gambled}{ambushed}",
             asset.title,
             option.label,
             if summary.is_empty() {
@@ -6233,5 +6321,94 @@ mod tests {
             );
             let _ = surface; // 地表种类由 voxel 侧测试锁定，这里只验证主题接线。
         }
+    }
+
+    #[test]
+    fn event_gamble_grants_gear_and_ambush_spawns_enemy() {
+        use crate::gameplay::EventChoice;
+        use combat_rules::components::Loadout;
+
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        app.world_mut()
+            .entity_mut(player)
+            .insert(Loadout::default());
+
+        // ① 赌装备：从掉落池随机抽一件并装备。
+        {
+            let mut event = app.world_mut().resource_mut::<EventOffer>();
+            event.event_id = Some("forgemaster".to_string());
+            event.title = "FORGEMASTER".to_string();
+            event.options = vec![
+                ("GAMBLE".to_string(), "random gear".to_string()),
+                ("WALK AWAY".to_string(), "+10 GOLD".to_string()),
+            ];
+            event.active = true;
+        }
+        app.world_mut()
+            .write_message(EventChoice { choose: Some(0) });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            !app.world().resource::<EventOffer>().is_active()
+        });
+        let loadout = app.world().get::<Loadout>(player).expect("Loadout");
+        assert!(
+            loadout.weapon.is_some()
+                || loadout.offhand.is_some()
+                || loadout.armor.is_some()
+                || loadout.accessory.is_some(),
+            "GAMBLE 应装备一件掉落池装备：{loadout:?}"
+        );
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(log_text.contains("GAMBLE:"), "应有赌装备日志：{log_text}");
+
+        // ② 伏击：FIGHT 选项在玩家旁边刷一个精英狼。
+        let before = enemy_entities(&mut app).len();
+        {
+            let mut event = app.world_mut().resource_mut::<EventOffer>();
+            event.event_id = Some("ambush".to_string());
+            event.title = "AMBUSH".to_string();
+            event.options = vec![
+                ("FIGHT".to_string(), "an elite wolf attacks".to_string()),
+                ("PAY TOLL".to_string(), "lose 12 GOLD".to_string()),
+            ];
+            event.active = true;
+        }
+        app.world_mut()
+            .write_message(EventChoice { choose: Some(0) });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            !app.world().resource::<EventOffer>().is_active()
+        });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            enemy_entities(app).len() > before
+        });
+        assert!(
+            enemy_entities(&mut app).len() > before,
+            "AMBUSH 应刷出额外敌人"
+        );
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(
+            log_text.contains("AMBUSH: wolf_elite"),
+            "应有伏击日志：{log_text}"
+        );
     }
 }

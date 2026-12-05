@@ -10,6 +10,7 @@
       "options": [
         { "label": "TAKE CROWN", "detail": "equip ashen_crown (cursed)", "grant": "ashen_crown" },
         { "label": "TAKE AMULET", "detail": "equip greed_amulet (cursed)", "grant": "greed_amulet" },
+        { "label": "BLOOD FORGE", "detail": "equip ashen_crown, -2 CON/-8 HP", "grant": "ashen_crown", "hp_cost": 8, "modifiers": [ { "stat": "constitution", "op": "add", "value": -2 } ] },
         { "label": "REFUSE", "detail": "+15 GOLD", "gold": 15 }
       ]
     }

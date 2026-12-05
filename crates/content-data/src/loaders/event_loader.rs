@@ -12,6 +12,7 @@ use serde::Deserialize;
 
 use crate::loaders::effect_loader::EffectAsset;
 use crate::loaders::object_loader::{ModifierSpec, ObjectAsset};
+use bevy::scene::ScenePatch;
 
 /// 一个事件选项。
 #[derive(Debug, Clone, PartialEq)]
@@ -36,6 +37,12 @@ pub struct EventOption {
     pub modifiers: Vec<ModifierSpec>,
     /// 直接发放一件装备（对象 id；loader 解析成句柄，结算时按槽位自动装备）。
     pub object: Option<Handle<ObjectAsset>>,
+    /// 赌装备：从当前掉落池随机抽一件 + 随机稀有度/词缀。
+    pub gamble: bool,
+    /// 召唤敌人伏击：NPC id（loader 解析成 scene patch 句柄，结算时刷在玩家附近）。
+    pub spawn: Option<String>,
+    /// `spawn` 对应的 NPC 场景句柄。
+    pub spawn_patch: Option<Handle<ScenePatch>>,
 }
 
 /// 幕间事件资产。
@@ -81,6 +88,11 @@ struct RawOption {
     modifiers: Vec<ModifierSpec>,
     /// 发放装备的对象 id（可选）。
     grant: Option<String>,
+    /// 赌装备（从掉落池随机抽）。
+    #[serde(default)]
+    gamble: bool,
+    /// 召唤伏击的 NPC id（可选）。
+    spawn: Option<String>,
 }
 
 impl EventFile {
@@ -102,6 +114,10 @@ impl EventFile {
                 .grant
                 .as_deref()
                 .map(|id| load_context.load::<ObjectAsset>(content_asset::object_path(id)));
+            let spawn_patch = raw
+                .spawn
+                .as_deref()
+                .map(|id| load_context.load::<ScenePatch>(content_asset::npc_path(id)));
             options.push(EventOption {
                 label: raw.label,
                 detail: raw.detail,
@@ -113,6 +129,9 @@ impl EventFile {
                 stacks: raw.stacks.max(1),
                 modifiers: raw.modifiers,
                 object,
+                gamble: raw.gamble,
+                spawn: raw.spawn,
+                spawn_patch,
             });
         }
         if options.len() < 2 {
