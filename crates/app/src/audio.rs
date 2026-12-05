@@ -181,6 +181,10 @@ fn feed_sfx(
     } = messages;
     // 静音：吞消息（不播、不积压）。
     let device = sfx.as_deref().and_then(|sfx| sfx.0.as_ref());
+    if let Some(device) = device {
+        // 主音量：统一作用在 player 上（静音另走 muted 早退）。
+        device.player.set_volume(audio.volume.clamp(0.0, 1.0));
+    }
     let Some(device) = device.filter(|_| !audio.muted) else {
         // 静默吞掉消息，避免积压。
         applied.clear();

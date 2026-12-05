@@ -19,9 +19,10 @@ use combat_rules::combat::react::{ReactChoice, ReactWindow};
 use spatial::TilePos;
 
 use crate::gameplay::{
-    AppSet, CycleColorVision, Dead, EventChoice, LoadRequest, MetaShopChoice, MoveRequest,
-    PlayerCastIntent, PlayerReactIntent, RestartRequest, RewardChoiceRequest, SaveRequest,
-    SelectNearest, ShopChoice, ToggleMute, TogglePause, UsePotion,
+    AppSet, CycleColorVision, Dead, EventChoice, ExportResult, LoadRequest, MetaShopChoice,
+    MoveRequest, PlayerCastIntent, PlayerReactIntent, RestartRequest, RewardChoiceRequest,
+    SaveRequest, SelectNearest, ShopChoice, ToggleMute, TogglePause, UsePotion, VolumeDown,
+    VolumeUp,
 };
 use app_core::{EventOffer, MetaShopOffer, Player, RewardOffer, ShopOffer};
 
@@ -73,6 +74,9 @@ struct IntentWriters<'w> {
     restarts: MessageWriter<'w, RestartRequest>,
     mutes: MessageWriter<'w, ToggleMute>,
     colors: MessageWriter<'w, CycleColorVision>,
+    volume_up: MessageWriter<'w, VolumeUp>,
+    volume_down: MessageWriter<'w, VolumeDown>,
+    exports: MessageWriter<'w, ExportResult>,
 }
 
 pub struct InputPlugin;
@@ -230,6 +234,17 @@ fn keyboard_intent_system(
     // M：静音开关（跨局记住）。
     if keys.just_pressed(KeyCode::KeyM) {
         out.mutes.write(ToggleMute);
+    }
+    // [ / ]：音量 -10% / +10%（跨局记住）。
+    if keys.just_pressed(KeyCode::BracketLeft) {
+        out.volume_down.write(VolumeDown);
+    }
+    if keys.just_pressed(KeyCode::BracketRight) {
+        out.volume_up.write(VolumeUp);
+    }
+    // K：结算后导出战绩卡（`target/last_result.txt`）。
+    if keys.just_pressed(KeyCode::KeyK) {
+        out.exports.write(ExportResult);
     }
     // P：跨局档案/成就面板（只读，不暂停）。
     if keys.just_pressed(KeyCode::KeyP) {

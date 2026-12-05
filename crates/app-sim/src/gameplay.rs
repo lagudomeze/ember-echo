@@ -158,6 +158,18 @@ pub struct EventChoiceLocked;
 #[derive(Message, Debug, Clone, Copy)]
 pub struct PurchaseSfx;
 
+/// 音量 +10%（`]` 键）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct VolumeUp;
+
+/// 音量 -10%（`[` 键）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct VolumeDown;
+
+/// 导出当前战绩卡到 `target/last_result.txt`（`K` 键）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct ExportResult;
+
 /// 玩家请求重开一局（R 键：结算后 / 任何时候）。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct RestartRequest;
@@ -273,6 +285,9 @@ impl Plugin for GameplayPlugin {
             .add_message::<AchievementUnlocked>()
             .add_message::<EventChoiceLocked>()
             .add_message::<PurchaseSfx>()
+            .add_message::<VolumeUp>()
+            .add_message::<VolumeDown>()
+            .add_message::<ExportResult>()
             .add_message::<ToggleMute>()
             .add_message::<CycleColorVision>()
             .add_message::<SummonRequest>()

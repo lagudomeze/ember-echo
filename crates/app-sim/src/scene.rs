@@ -332,6 +332,8 @@ impl Plugin for ArenaPlugin {
                     handle_load_request,
                     handle_toggle_mute,
                     handle_cycle_color_vision,
+                    handle_volume,
+                    handle_export_result,
                     handle_plate_breaks,
                     flush_pending_despawns,
                     track_meta_progress,
@@ -3188,12 +3190,78 @@ fn handle_toggle_mute(
     *audio = next;
     meta.profile.sfx_muted = next.muted;
     meta.dirty = true;
-    log.push(app_core::LogKind::Info, next.label().to_string());
+    log.push(app_core::LogKind::Info, next.label());
     if let Err(error) = write_meta_profile(&path.0, &meta.profile) {
         log.push(
             app_core::LogKind::Info,
             format!("META: save failed: {error}"),
         );
+    }
+}
+/// 音量调整：写 `AudioSettings` 并同步到 meta 档案（跨局记住）。
+fn handle_volume(
+    mut up: MessageReader<crate::gameplay::VolumeUp>,
+    mut down: MessageReader<crate::gameplay::VolumeDown>,
+    mut audio: ResMut<AudioSettings>,
+    mut meta: ResMut<MetaState>,
+    path: Res<ProfilePath>,
+    mut log: ResMut<CombatLog>,
+) {
+    let up_count = up.read().count();
+    let down_count = down.read().count();
+    if up_count == 0 && down_count == 0 {
+        return;
+    }
+    for _ in 0..up_count {
+        *audio = audio.volume_up();
+    }
+    for _ in 0..down_count {
+        *audio = audio.volume_down();
+    }
+    meta.profile.sfx_volume = audio.volume;
+    meta.dirty = true;
+    log.push(app_core::LogKind::Info, audio.label());
+    if let Err(error) = write_meta_profile(&path.0, &meta.profile) {
+        log.push(
+            app_core::LogKind::Info,
+            format!("META: save failed: {error}"),
+        );
+    }
+}
+
+/// 导出当前战绩卡到 `target/last_result.txt`（`K` 键）。
+fn handle_export_result(
+    mut requests: MessageReader<crate::gameplay::ExportResult>,
+    arena: Res<ArenaState>,
+    stats: Res<BattleStats>,
+    difficulty: Res<Difficulty>,
+    challenges: Option<Res<ChallengeChoice>>,
+    meta: Res<MetaState>,
+    mut log: ResMut<CombatLog>,
+) {
+    if requests.read().next().is_none() {
+        return;
+    }
+    let trials = challenges
+        .as_deref()
+        .map_or(0, |choice| choice.0.len() as u32);
+    let text = app_core::result_export_text(
+        &arena,
+        &stats,
+        difficulty.id(),
+        &arena.theme,
+        trials,
+        &meta.profile,
+    );
+    match std::fs::write("target/last_result.txt", &text) {
+        Ok(()) => log.push(
+            app_core::LogKind::System,
+            "EXPORT: target/last_result.txt".to_string(),
+        ),
+        Err(error) => log.push(
+            app_core::LogKind::Info,
+            format!("EXPORT: write failed: {error}"),
+        ),
     }
 }
 
@@ -4491,6 +4559,7 @@ mod tests {
             history: Vec::new(),
             cleared_themes: Vec::new(),
             sfx_muted: false,
+            sfx_volume: 1.0,
             color_vision: app_core::ColorVision::Default,
             boss_kills: 0,
         };
