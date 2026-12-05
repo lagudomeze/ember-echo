@@ -131,6 +131,22 @@ pub struct BossPhaseChanged {
     pub phase: u8,
 }
 
+/// Boss 入场（表现层音效插件消费；每个 Boss 实体只发一次）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct BossEncountered;
+
+/// 无尽深渊里程碑（第 10/15 幕；表现层音效插件消费）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct AbyssMilestone {
+    pub act: u32,
+}
+
+/// 事件结算的色调（表现层音效插件消费：收益/代价两种提示音）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct EventResolvedTone {
+    pub tone: app_core::EventTone,
+}
+
 /// 玩家请求重开一局（R 键：结算后 / 任何时候）。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct RestartRequest;
@@ -240,6 +256,9 @@ impl Plugin for GameplayPlugin {
             .add_message::<PlaceTrap>()
             .add_message::<ConsumableSfx>()
             .add_message::<BossPhaseChanged>()
+            .add_message::<BossEncountered>()
+            .add_message::<AbyssMilestone>()
+            .add_message::<EventResolvedTone>()
             .add_message::<ToggleMute>()
             .add_message::<CycleColorVision>()
             .add_message::<SummonRequest>()
@@ -276,6 +295,7 @@ impl Plugin for GameplayPlugin {
                     track_combo,
                     track_battle_stats,
                     track_shield_breaks,
+                    announce_boss_encounter,
                     use_consumables_system,
                     trigger_traps_system,
                     grant_kill_gold,
@@ -784,6 +804,18 @@ fn grant_kill_gold(
         stats.gold_earned = stats.gold_earned.saturating_add(reward);
     }
 }
+/// Boss 入场：新生成的 Boss 实体（`Added<Boss>`）发一次音效事件。
+fn announce_boss_encounter(
+    new_bosses: Query<(), (Added<app_core::Boss>, With<crate::scene::Enemy>)>,
+    mut sfx: MessageWriter<BossEncountered>,
+    mut fired: Local<bool>,
+) {
+    if !*fired && !new_bosses.is_empty() {
+        *fired = true;
+        sfx.write(BossEncountered);
+    }
+}
+
 /// 玩家主动道具：`G` 火焰瓶（火地表 + 范围灼烧）/ `V` 束缚陷阱（踩中冻结）。
 fn use_consumables_system(
     mut flasks: MessageReader<ThrowFireFlask>,

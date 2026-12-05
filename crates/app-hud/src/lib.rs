@@ -2322,6 +2322,10 @@ fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
                 HudResultDetail(4),
             ));
             column.spawn((
+                label(14.0, Color::srgba(0.72, 0.86, 1.0, 0.95), ""),
+                HudResultDetail(5),
+            ));
+            column.spawn((
                 label(14.0, Color::srgba(0.80, 0.88, 0.95, 0.95), ""),
                 HudResultDetail(1),
             ));
@@ -3368,6 +3372,15 @@ pub fn result_loot_text(quality: app_core::GearQuality, seconds: f32) -> String 
     )
 }
 
+/// 结算世界标注行（纯函数）：`WORLD A4/5   TRIALS 2`；无尽显示深度。
+pub fn result_world_text(act: u32, act_count: u32, depth: u32, trials: u32) -> String {
+    if depth > 0 {
+        format!("WORLD A{act}   DEPTH {depth}   TRIALS {trials}")
+    } else {
+        format!("WORLD A{act}/{act_count}   TRIALS {trials}")
+    }
+}
+
 /// 结算活跃度行（纯函数）：`ITEMS 3   EVENTS 2   BLOCKS 1`（全 0 时显示 `NO EXTRAS`）。
 pub fn result_activity_text(items: u32, events: u32, blocks: u32) -> String {
     if items == 0 && events == 0 && blocks == 0 {
@@ -3635,6 +3648,8 @@ fn update_defeat_toast(
 )]
 fn update_result_banner(
     arena: Option<Res<ArenaState>>,
+    endless: Option<Res<app_core::EndlessMode>>,
+    challenges: Option<Res<app_core::ChallengeChoice>>,
     stats: Option<Res<app_core::BattleStats>>,
     timer: Option<Res<app_core::RunTimer>>,
     gear_quality: Option<Res<app_core::GearQuality>>,
@@ -3752,9 +3767,18 @@ fn update_result_banner(
                 stats.shields_broken,
             )
         });
+        let depth = if endless.as_deref().is_some_and(|mode| mode.0) {
+            app_core::endless_depth(arena.act)
+        } else {
+            0
+        };
+        let trials = challenges
+            .as_deref()
+            .map_or(0, |choice| choice.0.len() as u32);
         let lines = [
             result_stats_text2(kills, gold_earned, best_chain),
             result_loot_text(quality, seconds),
+            result_world_text(arena.act, arena.act_count, depth, trials),
             rank_progress_text(rank, score),
             result_activity_text(items, events, blocks),
             death_recap,
@@ -4025,6 +4049,15 @@ mod tests {
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
         assert!(body.contains("[ ] NINE LIVES"));
+    }
+
+    #[test]
+    fn result_world_line_marks_depth_and_trials() {
+        assert_eq!(result_world_text(3, 5, 0, 2), "WORLD A3/5   TRIALS 2");
+        assert_eq!(
+            result_world_text(12, 12, 7, 1),
+            "WORLD A12   DEPTH 7   TRIALS 1"
+        );
     }
 
     #[test]

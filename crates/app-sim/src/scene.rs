@@ -1605,6 +1605,24 @@ struct EventResources<'w> {
     arena_assets: Res<'w, ArenaAssets>,
 }
 
+/// 事件选项的色调判定（打开面板与结算音效共用同一份规则）。
+fn event_option_tone(
+    option: &content_data::loaders::event_loader::EventOption,
+) -> app_core::EventTone {
+    let gimmick = option.object.is_some()
+        || option.gamble
+        || option.spawn.is_some()
+        || !option.modifiers.is_empty()
+        || option.effect.is_some();
+    app_core::EventTone::classify(
+        option.gold,
+        option.potions,
+        option.heal,
+        option.hp_cost,
+        gimmick,
+    )
+}
+
 fn resolve_event(
     mut choices: MessageReader<EventChoice>,
     mut event: ResMut<EventOffer>,
@@ -1622,6 +1640,7 @@ fn resolve_event(
     voxel: Res<VoxelWorld>,
     footprints: Query<&Footprint, With<Player>>,
     mut resources: EventResources,
+    mut tone_sfx: MessageWriter<crate::gameplay::EventResolvedTone>,
     mut log: ResMut<CombatLog>,
 ) {
     if !event.is_active() {
@@ -1847,6 +1866,9 @@ fn resolve_event(
             }
         ),
     );
+    tone_sfx.write(crate::gameplay::EventResolvedTone {
+        tone: event_option_tone(&option),
+    });
     event.clear();
 }
 /// 清波奖励池：从 5 个常规奖励 + 可选技能升级里随机抽 3 个（Fisher-Yates）。
@@ -2595,6 +2617,7 @@ fn wave_progress(
     mut meta_choices: MessageReader<MetaShopChoice>,
     path: Res<ProfilePath>,
     mut act: ActResources,
+    mut abyss: MessageWriter<crate::gameplay::AbyssMilestone>,
     mut log: ResMut<CombatLog>,
 ) {
     // 幕间 meta 商店结算（放在最前：等玩家买/跳过后才允许 advance_act 进入下一幕）。
@@ -2781,6 +2804,9 @@ fn wave_progress(
             ),
         );
         if next + 1 == 10 || next + 1 == 15 {
+            abyss.write(crate::gameplay::AbyssMilestone {
+                act: (next + 1) as u32,
+            });
             log.push(
                 app_core::LogKind::Crit,
                 format!("ABYSS MILESTONE: act {} - enemies surge!", next + 1),
@@ -2805,25 +2831,7 @@ fn wave_progress(
                 .iter()
                 .map(|option| (option.label.clone(), option.detail.clone()))
                 .collect();
-            act.event.tones = event
-                .options
-                .iter()
-                .map(|option| {
-                    // 装备/赌装备/伏击都算"gimmick"：有得有失时按实际代价判 Mixed。
-                    let gimmick = option.object.is_some()
-                        || option.gamble
-                        || option.spawn.is_some()
-                        || !option.modifiers.is_empty()
-                        || option.effect.is_some();
-                    app_core::EventTone::classify(
-                        option.gold,
-                        option.potions,
-                        option.heal,
-                        option.hp_cost,
-                        gimmick,
-                    )
-                })
-                .collect();
+            act.event.tones = event.options.iter().map(event_option_tone).collect();
             act.event.active = true;
             log.push(
                 app_core::LogKind::System,
