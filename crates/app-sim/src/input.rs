@@ -51,6 +51,7 @@ struct IntentWriters<'w> {
     react_choices: MessageWriter<'w, ReactChoice>,
     select: MessageWriter<'w, SelectNearest>,
     toggle_pause: MessageWriter<'w, TogglePause>,
+    toggle_profile: MessageWriter<'w, crate::gameplay::ToggleProfile>,
     reward_choices: MessageWriter<'w, RewardChoiceRequest>,
     shop_choices: MessageWriter<'w, ShopChoice>,
     saves: MessageWriter<'w, SaveRequest>,
@@ -220,6 +221,10 @@ fn keyboard_intent_system(
     // M：静音开关（跨局记住）。
     if keys.just_pressed(KeyCode::KeyM) {
         out.mutes.write(ToggleMute);
+    }
+    // P：跨局档案/成就面板（只读，不暂停）。
+    if keys.just_pressed(KeyCode::KeyP) {
+        out.toggle_profile.write(crate::gameplay::ToggleProfile);
     }
     // R：重开一局（结算后/任何时候）。
     if keys.just_pressed(KeyCode::KeyR) && !shop.is_active() && !reward.is_active() {

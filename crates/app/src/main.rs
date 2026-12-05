@@ -208,7 +208,16 @@ fn seed_demo_profile() -> Option<app_sim::scene::ProfilePath> {
   "best_wave": 6,
   "embers": 166,
   "upgrades": [],
-  "achievements": [],
+  "achievements": [
+    "boss_slayer",
+    "chain_ten",
+    "nine_lives",
+    "perfect_three",
+    "greedy",
+    "full_kit",
+    "shield_breaker"
+  ],
+  "boss_kills": 2,
   "sfx_muted": false
 }"#;
     let path = std::path::Path::new("target/shots/demo-profile.json");

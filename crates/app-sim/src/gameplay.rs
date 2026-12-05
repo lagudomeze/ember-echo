@@ -175,6 +175,9 @@ pub struct SelectNearest;
 #[derive(Message, Debug, Clone, Copy)]
 pub struct TogglePause;
 
+/// `P`：打开/关闭跨局档案与成就面板（HUD 只读展示，不暂停战斗）。
+pub use app_core::ToggleProfile;
+
 // ---------------------------------------------------------------------------
 // 资源 / 组件
 // ---------------------------------------------------------------------------
@@ -226,6 +229,7 @@ impl Plugin for GameplayPlugin {
             .add_message::<PlayerReactIntent>()
             .add_message::<SelectNearest>()
             .add_message::<TogglePause>()
+            .add_message::<ToggleProfile>()
             .add_message::<RewardChoiceRequest>()
             .add_message::<ShopChoice>()
             .add_message::<EventChoice>()
