@@ -2499,7 +2499,7 @@ fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            top: Val::Percent(32.0),
+            top: Val::Percent(22.0),
             width: Val::Percent(100.0),
             justify_content: JustifyContent::Center,
             display: Display::None,
@@ -2512,8 +2512,8 @@ fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
             Node {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                row_gap: Val::Px(6.0),
-                padding: UiRect::axes(Val::Px(30.0), Val::Px(14.0)),
+                row_gap: Val::Px(3.0),
+                padding: UiRect::axes(Val::Px(30.0), Val::Px(10.0)),
                 border: UiRect::all(Val::Px(2.0)),
                 ..default()
             },
@@ -2536,6 +2536,10 @@ fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
             column.spawn((
                 label(14.0, Color::srgba(0.92, 0.84, 0.62, 0.95), ""),
                 HudResultDetail(6),
+            ));
+            column.spawn((
+                label(13.0, Color::srgba(0.85, 0.80, 0.98, 0.95), ""),
+                HudResultDetail(7),
             ));
             column.spawn((
                 label(14.0, Color::srgba(0.80, 0.88, 0.95, 0.95), ""),
@@ -3584,6 +3588,20 @@ pub fn result_loot_text(quality: app_core::GearQuality, seconds: f32) -> String 
     )
 }
 
+/// 结算徽章行（纯函数）：`BADGES  ABYSS  RUIN  TRIALS 2`（无词条省略）。
+pub fn result_badge_text(difficulty: &str, theme: &str, depth: u32, trials: u32) -> String {
+    let difficulty = difficulty.to_uppercase();
+    let theme = if theme.is_empty() { "-" } else { theme };
+    let mut badges = format!("BADGES  {difficulty}  {theme}");
+    if depth > 0 {
+        badges.push_str(&format!("  DEPTH {depth}"));
+    }
+    if trials > 0 {
+        badges.push_str(&format!("  TRIALS {trials}"));
+    }
+    badges
+}
+
 /// 结算历史最佳对比行（纯函数）：`BEST A3-W6 -> A4-W2   NEW BEST!` / `BEST A3-W6   THIS A2-W5`。
 pub fn result_record_text(best_before: (u32, u32), act: u32, wave: u32, cleared: bool) -> String {
     let (prev_act, prev_wave) = best_before;
@@ -3599,12 +3617,12 @@ pub fn result_record_text(best_before: (u32, u32), act: u32, wave: u32, cleared:
     format!("BEST A{prev_act}-W{prev_wave}   THIS A{act}-W{wave}")
 }
 
-/// 结算世界标注行（纯函数）：`WORLD A4/5   TRIALS 2`；无尽显示深度。
-pub fn result_world_text(act: u32, act_count: u32, depth: u32, trials: u32) -> String {
+/// 结算世界标注行（纯函数）：`WORLD A4/5`；无尽显示深度（词条在徽章行）。
+pub fn result_world_text(act: u32, act_count: u32, depth: u32) -> String {
     if depth > 0 {
-        format!("WORLD A{act}   DEPTH {depth}   TRIALS {trials}")
+        format!("WORLD A{act}   DEPTH {depth}")
     } else {
-        format!("WORLD A{act}/{act_count}   TRIALS {trials}")
+        format!("WORLD A{act}/{act_count}")
     }
 }
 
@@ -3880,6 +3898,7 @@ fn update_result_banner(
     stats: Option<Res<app_core::BattleStats>>,
     timer: Option<Res<app_core::RunTimer>>,
     gear_quality: Option<Res<app_core::GearQuality>>,
+    difficulty: Option<Res<app_core::Difficulty>>,
     meta: Option<Res<MetaState>>,
     players: Query<PoolView<Health>, With<Player>>,
     mut roots: Query<&mut Node, With<HudResultRoot>>,
@@ -4004,11 +4023,13 @@ fn update_result_banner(
             .as_deref()
             .map_or(0, |choice| choice.0.len() as u32);
         let best_before = meta.as_deref().map_or((0, 0), |meta| meta.best_before);
+        let difficulty_id = difficulty.as_deref().map_or("normal", |level| level.id());
         let lines = [
             result_stats_text2(kills, gold_earned, best_chain),
             result_loot_text(quality, seconds),
             result_record_text(best_before, arena.act, arena.wave, arena.cleared),
-            result_world_text(arena.act, arena.act_count, depth, trials),
+            result_world_text(arena.act, arena.act_count, depth),
+            result_badge_text(difficulty_id, &arena.theme, depth, trials),
             rank_progress_text(rank, score),
             result_activity_text(items, events, blocks),
             death_recap,
@@ -4382,12 +4403,25 @@ mod tests {
     }
 
     #[test]
-    fn result_world_line_marks_depth_and_trials() {
-        assert_eq!(result_world_text(3, 5, 0, 2), "WORLD A3/5   TRIALS 2");
+    fn result_badge_line_marks_difficulty_theme_and_trials() {
         assert_eq!(
-            result_world_text(12, 12, 7, 1),
-            "WORLD A12   DEPTH 7   TRIALS 1"
+            result_badge_text("abyss", "RUIN", 0, 2),
+            "BADGES  ABYSS  RUIN  TRIALS 2"
         );
+        assert_eq!(
+            result_badge_text("normal", "VERDANT", 0, 0),
+            "BADGES  NORMAL  VERDANT"
+        );
+        assert_eq!(
+            result_badge_text("hard", "", 7, 0),
+            "BADGES  HARD  -  DEPTH 7"
+        );
+    }
+
+    #[test]
+    fn result_world_line_marks_depth() {
+        assert_eq!(result_world_text(3, 5, 0), "WORLD A3/5");
+        assert_eq!(result_world_text(12, 12, 7), "WORLD A12   DEPTH 7");
     }
 
     #[test]

@@ -84,6 +84,8 @@ pub struct ArenaAssets {
     pub npc_patches: HashMap<String, Handle<ScenePatch>>,
     /// 玩家与第 1 波是否已经生成（体素装好之后才可能为 true）。
     pub player_spawned: bool,
+    /// 当前地图主题（手写图恒为 Verdant；生成图按幕轮换）。
+    pub theme: voxel::generator::ArenaTheme,
     /// 奖励「赋能」用的增益效果句柄（场景装配时预加载，结算时直接用）。
     pub reward_empower: Handle<EffectAsset>,
     /// 奖励「永久成长」用的效果句柄（本局有效）。
@@ -732,6 +734,7 @@ fn install_scenario(
     };
 
     // 程序化地图（`--map gen` / `--map gen:<seed>`）：先于数据场景装配。
+    assets.theme = voxel::generator::ArenaTheme::Verdant;
     if assets.scenario_data.is_none()
         && let Some(seed) = generated_seed(&map_id)
     {
@@ -799,6 +802,7 @@ fn install_generated_scene(
     voxel_source: &mut VoxelSource,
 ) {
     let theme = theme_for_act(act_index);
+    assets.theme = theme;
     let arena = voxel::generator::generate_arena_themed(
         seed,
         voxel::generator::ArenaStyle::from_seed(seed),
@@ -1588,6 +1592,7 @@ fn spawn_arena(
     tracker.spawned_waves = 1;
     state.total_waves = scenario.wave_count() as u32;
     state.act = (assets.act_index + 1) as u32;
+    state.theme = assets.theme.label().to_string();
     state.act_count = plan.acts.len() as u32;
     tracker.wave_started_at = Some(time.elapsed_secs());
     state.wave = 1;

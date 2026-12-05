@@ -56,9 +56,10 @@ impl ArenaStyle {
 }
 
 /// 地图主题（决定材质配色与液体种类；同一 seed 下布局不变）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ArenaTheme {
     /// 森林/草地（默认）。
+    #[default]
     Verdant,
     /// 火山：灰烬地面 + 熔岩池，岸边铺火地表。
     Ember,

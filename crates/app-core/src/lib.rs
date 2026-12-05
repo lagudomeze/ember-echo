@@ -1762,6 +1762,8 @@ pub struct ArenaState {
     pub act_count: u32,
     pub cleared: bool,
     pub failed: bool,
+    /// 当前地图主题 label（`VERDANT`/`EMBER`/`FROST`/`RUIN`；由场景安装时写入）。
+    pub theme: String,
 }
 
 impl Default for ArenaState {
@@ -1773,6 +1775,7 @@ impl Default for ArenaState {
             act_count: 1,
             cleared: false,
             failed: false,
+            theme: String::new(),
         }
     }
 }
