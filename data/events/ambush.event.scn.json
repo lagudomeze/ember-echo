@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "id": "ambush",
+    "name": "伏击",
+    "title": "AMBUSH",
+    "body": "Shapes move between the trees. Fight through, or pay a toll to slip away."
+  },
+  "scenes": [
+    {
+      "options": [
+        { "label": "FIGHT", "detail": "an elite wolf attacks", "spawn": "wolf_elite" },
+        { "label": "PAY TOLL", "detail": "lose 12 GOLD", "gold": -12 },
+        { "label": "CHARGE THROUGH", "detail": "lose 10 HP, +15 GOLD", "gold": 15, "hp_cost": 10 }
+      ]
+    }
+  ]
+}

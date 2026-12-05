@@ -1640,6 +1640,8 @@ fn events_load_with_rich_options() {
         "armory",
         "blood_altar",
         "cursed_bargain",
+        "forgemaster",
+        "ambush",
     ];
     let handles: Vec<Handle<EventAsset>> =
         ids.iter().map(|id| server.load(event_path(id))).collect();
@@ -1672,12 +1674,27 @@ fn events_load_with_rich_options() {
     assert!(altar.options[0].hp_cost > 0 && altar.options[0].potions > 0);
     // 诅咒交易：选项直接发放装备（loader 已解析成 ObjectAsset 句柄）。
     let bargain = assets.get(&handles[6]).expect("cursed_bargain");
-    assert_eq!(bargain.options.len(), 3);
+    assert_eq!(bargain.options.len(), 4);
     assert!(
         bargain.options[0].object.is_some(),
         "TAKE CROWN 应带装备句柄"
     );
-    assert!(bargain.options[2].object.is_none());
+    assert!(
+        bargain.options[2].object.is_some() && !bargain.options[2].modifiers.is_empty(),
+        "BLOOD FORGE 应同时发装备并扣属性"
+    );
+    assert!(bargain.options[3].object.is_none());
+    // 铸造师：赌装备选项（gamble 标记）。
+    let forge = assets.get(&handles[7]).expect("forgemaster");
+    assert!(forge.options[0].gamble, "GAMBLE 选项应带 gamble 标记");
+    assert!(forge.options[1].object.is_some(), "SAFE BLADE 应带装备句柄");
+    // 伏击：召唤选项带 NPC id + 场景句柄。
+    let ambush = assets.get(&handles[8]).expect("ambush");
+    assert_eq!(ambush.options[0].spawn.as_deref(), Some("wolf_elite"));
+    assert!(
+        ambush.options[0].spawn_patch.is_some(),
+        "spawn 应解析成 patch 句柄"
+    );
 }
 
 #[test]

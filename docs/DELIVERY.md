@@ -64,7 +64,7 @@
 | 经济/商店 | 击杀金币（普通 3 / 精英 8 / Boss 25；无尽按深度 ×(1+0.12×深度)）+ 波间商店（Heal 5G / Might 12G / Potion 8G / 火焰瓶 9G / 陷阱 10G）；HUD 左侧金币计数 + 商店面板 |
 | 战利品/装备 | 四槽（武器/副手/护甲/饰品）+ 诅咒装备（正词条+负词条）；Boss 按幕掉落并自动装备，每件掷稀有度+词缀（权重 60/30/10%，无尽深度再加成），日志 `LOOT: equipped ... [EPIC] +3 MIGHT`；HUD `GEAR ... / SHIELD n/n` |
 | 挑战词条 | 5 条可叠加：玻璃大炮/虫群/狂暴之敌/铁壁/血契（玩家/敌人数值倍率、每波额外敌人、金币与结算余烬加成） |
-| 幕间事件 | **7 个**数据驱动事件（神龛/宝库/赌徒/受伤旅人/军械库/血祭坛/**诅咒交易**），选项可给金币/药水/回血/扣血/状态效果/本局永久属性/**直接发放装备（含诅咒装）** |
+| 幕间事件 | **9 个**数据驱动事件（神龛/宝库/赌徒/受伤旅人/军械库/血祭坛/诅咒交易/**铸造师/伏击**），选项类型：金币/药水/回血/扣血/状态效果/本局永久属性（含负修正=扣上限）/**直接发装备**/**赌装备（掉落池+随机稀有度）**/**召唤精英伏击** |
 | 主动道具 | `G` 火焰瓶（火地表 + 半径 2 灼烧）、`V` 束缚陷阱（踩中冻结）；商店购买、HUD 计数 |
 | 音效 | 程序化正弦音（零素材）：命中/暴击/受击/施法/反应/九命/完美时机/地表反应/Boss 阶段/破板/道具；无设备静默降级 |
 | 成就 | **16 条**：Boss/最深幕/连击/九命/完美时机/贪婪/全装/Hard 通关/无尽第 7 幕/带词条通关/5 Boss/破盾/**4 事件/5 道具/2 诅咒装/80% 血通关**；HUD `ACH n/16` |
@@ -82,9 +82,9 @@
 `crates/content/tests/content_pipeline.rs` 里的 `balance_curve_is_locked` 一一对应：
 改数值必须同时更新两处。另有 `--headless --balance` 无头取样网格做横向复盘（见该文档第 0 节）。
 
-**数据规模（2026-12-05）**：`data/**/*.scn.json` 共 **187** 个：
+**数据规模（2026-12-05）**：`data/**/*.scn.json` 共 **189** 个：
 23 NPC / 61 天赋 / 12 AI 档位 / 23 物品 / 7 地表 / 15 状态效果 / 8 伤害类型 /
-5 挑战词条 / 7 幕间事件 / 5 变体 / 2 场景 / 4 体素 / 2 片段。
+5 挑战词条 / 9 幕间事件 / 5 变体 / 2 场景 / 4 体素 / 2 片段。
 
 ## 4.5 术语
 
@@ -122,7 +122,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **516 passed / 0 failed / 2 ignored**（连续多轮全绿）
+- `test --workspace` ✅ **517 passed / 0 failed / 2 ignored**（连续多轮全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动；截图自检可自动截屏
 - 视觉基线截图：`docs/screenshots/` 共 **20 张**（战斗/挑战词条/盾牌/事件/画面压力 40 敌/**火山主题/冰窟主题**/奖励/商店/meta 商店/通关/阵亡/暂停/职业/色盲）
 - 性能基线：`--headless --stress 60/200` 逻辑帧 avg 0.45~0.50ms、p95 ≤0.80ms（详见 6.4）
@@ -141,7 +141,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 | `--headless --stress 60 --frames 600` | 60 敌人压测报告 | ✅ exit 0（avg 0.45ms / p95 0.66ms） |
 | `--headless --balance --frames 1200` | 9 行平衡取样表 | ✅（基线 v3 见平衡曲线第 0 节） |
 | `--screenshot target/shots/x.png --demo combat` | 自动截屏 | ✅ `Screenshot saved` |
-| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 516 passed |
+| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 517 passed |
 
 ## 6. 视觉基线（截图）
 
