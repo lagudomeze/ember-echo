@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "id": "blood_altar",
+    "name": "血祭坛",
+    "title": "BLOOD ALTAR",
+    "body": "The altar wants blood. It pays well."
+  },
+  "scenes": [
+    {
+      "options": [
+    { "label": "BLOOD OFFER", "detail": "lose 10 HP  +2 POTIONS  +20 GOLD", "gold": 20, "potions": 2, "hp_cost": 10 },
+    { "label": "REFUSE", "detail": "heal 10 HP", "heal": 10 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "id": "wanderer",
+    "name": "受伤旅人",
+    "title": "WANDERER",
+    "body": "A wounded traveler begs for help."
+  },
+  "scenes": [
+    {
+      "options": [
+    { "label": "HELP", "detail": "heal 25 HP  +10 GOLD", "gold": 10, "heal": 25 },
+    { "label": "ROB", "detail": "+35 GOLD  lose 8 HP", "gold": 35, "hp_cost": 8 }
+      ]
+    }
+  ]
+}

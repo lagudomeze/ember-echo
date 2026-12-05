@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "id": "gambler",
+    "name": "赌徒",
+    "title": "GAMBLER",
+    "body": "A hooded gambler offers a wager."
+  },
+  "scenes": [
+    {
+      "options": [
+    { "label": "WAGER", "detail": "lose 15 HP  gain 60 GOLD", "gold": 60, "hp_cost": 15 },
+    { "label": "WALK AWAY", "detail": "+5 GOLD", "gold": 5 }
+      ]
+    }
+  ]
+}

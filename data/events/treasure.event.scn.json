@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "id": "treasure",
+    "name": "遗落宝库",
+    "title": "TREASURE",
+    "body": "A half-buried chest. Take what you can."
+  },
+  "scenes": [
+    {
+      "options": [
+    { "label": "TAKE COINS", "detail": "+25 GOLD", "gold": 25 },
+    { "label": "TAKE RELIC", "detail": "gain 30s empower", "effect": "empower", "stacks": 1 }
+      ]
+    }
+  ]
+}

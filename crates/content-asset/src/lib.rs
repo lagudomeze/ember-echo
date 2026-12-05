@@ -91,6 +91,12 @@ asset_path_helper!(
     "challenge.scn.json"
 );
 asset_path_helper!(
+    /// `events/{id}.event.scn.json`（幕间事件：标题/选项/效果）
+    event_path,
+    "events",
+    "event.scn.json"
+);
+asset_path_helper!(
     /// `surfaces/{id}.surface.scn.json`（地表：水洼/火焰/带电地表…）
     surface_path,
     "surfaces",

@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "id": "armory",
+    "name": "废弃军械库",
+    "title": "ARMORY",
+    "body": "Rusted racks still hold something useful."
+  },
+  "scenes": [
+    {
+      "options": [
+    { "label": "TAKE ARMOR", "detail": "+3 ARMOR this run", "modifiers": [ { "stat": "armor", "op": "add", "value": 3 } ] },
+    { "label": "TAKE OIL", "detail": "+1 POTION  +12 GOLD", "gold": 12, "potions": 1 }
+      ]
+    }
+  ]
+}

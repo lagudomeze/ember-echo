@@ -55,7 +55,6 @@ use app_core::tile_to_world;
 use app_core::{
     ArenaState, Boss, BossPhase, CombatLog, EventOffer, Gold, LogKind, MetaShopItem, MetaShopOffer,
     MetaState, Player, Potions, RewardOffer, RewardOption, ShopItem, ShopOffer, UserPaused,
-    event_option_line,
 };
 use app_visuals::VisualAssets;
 
@@ -1228,15 +1227,15 @@ fn update_event_panel(
     if !active {
         return;
     }
-    let Some(kind) = event.as_deref().and_then(|event| event.event) else {
+    let Some(offer) = event.as_deref() else {
         return;
     };
-    let title = format!("EVENT - {}", kind.title());
+    let title = format!("EVENT - {}", offer.title);
     for mut text in &mut titles {
         set_text(&mut text, &title);
     }
     for (line, mut text) in &mut lines {
-        let value = event_option_line(kind, line.0);
+        let value = offer.option_line(line.0);
         set_text(&mut text, &value);
     }
 }

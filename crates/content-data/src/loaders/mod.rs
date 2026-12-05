@@ -4,6 +4,7 @@ pub mod ai_loader;
 pub mod challenge_loader;
 pub mod damage_loader;
 pub mod effect_loader;
+pub mod event_loader;
 pub mod object_loader;
 pub mod scenario_loader;
 pub mod surface_loader;

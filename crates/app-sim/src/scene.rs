@@ -51,11 +51,11 @@ use crate::gameplay::{
 use app_core::display::{display_name, display_talent};
 use app_core::{
     ArenaState, AudioSettings, BattleStats, Boss, BossPhase, BranchChoice, ChallengeChoice,
-    ClassChoice, ColorMode, ColorModeOverride, CombatLog, Difficulty, Elite, EliteAffix, EventKind,
+    ClassChoice, ColorMode, ColorModeOverride, CombatLog, Difficulty, Elite, EliteAffix,
     EventOffer, GearQuality, Gold, LootAffix, LootRarity, LootRoll, MapChoice, MetaProfile,
     MetaShopItem, MetaShopOffer, MetaState, POTION_CAP, Player, Potions, RewardOffer, RewardOption,
     RunPlan, RunSave, RunTimer, ShopItem, ShopOffer, UnitDefeated, act_enemy_power_stacks,
-    elite_affix_for, event_for, meta_bonuses,
+    elite_affix_for, event_id_for, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -133,6 +133,8 @@ pub struct SceneReady {
 struct ActResources<'w> {
     plan: ResMut<'w, RunPlan>,
     endless: Option<Res<'w, app_core::EndlessMode>>,
+    events: Res<'w, Assets<content_data::loaders::event_loader::EventAsset>>,
+    catalog: Res<'w, EventCatalog>,
     meta: ResMut<'w, MetaState>,
     meta_shop: ResMut<'w, MetaShopOffer>,
     event: ResMut<'w, EventOffer>,
@@ -275,6 +277,7 @@ impl Plugin for ArenaPlugin {
             .init_resource::<BranchChoice>()
             .init_resource::<BranchApplied>()
             .init_resource::<ChallengeMods>()
+            .init_resource::<EventCatalog>()
             .init_resource::<app_core::ChallengeLabels>()
             .init_resource::<ChallengeLoaded>()
             .init_resource::<Potions>()
@@ -292,6 +295,7 @@ impl Plugin for ArenaPlugin {
                         install_scenario,
                         spawn_arena.after(install_loaded_voxels),
                         load_challenges,
+                        load_events,
                         apply_challenges_to_player,
                         apply_challenges_to_enemies,
                         apply_class_branch,
@@ -369,6 +373,27 @@ struct WaveEconomy<'w> {
 struct ChallengeCtx<'w> {
     world: Res<'w, VoxelWorld>,
     mods: Option<Res<'w, ChallengeMods>>,
+}
+
+/// 幕间事件资产（句柄留在资源里，避免加载完成前被 drop）。
+#[derive(Resource, Debug, Default)]
+pub struct EventCatalog {
+    pub handles: Vec<Handle<content_data::loaders::event_loader::EventAsset>>,
+    /// 是否已发起加载（只发起一次）。
+    pub loading: bool,
+}
+
+/// 按 id 从事件目录里取资产（id 与文件名的约定由 loader 保证）。
+pub fn event_asset<'a>(
+    assets: &'a Assets<content_data::loaders::event_loader::EventAsset>,
+    catalog: &EventCatalog,
+    id: &str,
+) -> Option<&'a content_data::loaders::event_loader::EventAsset> {
+    catalog
+        .handles
+        .iter()
+        .filter_map(|handle| assets.get(handle))
+        .find(|event| event.id == id)
 }
 
 /// 词条加载状态：句柄必须留在资源里，否则资产加载完成前句柄被 drop 会取消加载。
@@ -1340,10 +1365,17 @@ fn shop_items_for(gold: u32, potions: u32) -> Vec<ShopItem> {
 fn resolve_event(
     mut choices: MessageReader<EventChoice>,
     mut event: ResMut<EventOffer>,
+    assets: Res<Assets<content_data::loaders::event_loader::EventAsset>>,
+    catalog: Res<EventCatalog>,
     mut gold: ResMut<Gold>,
-    assets: Res<ArenaAssets>,
-    players: Query<Entity, With<Player>>,
+    mut potions: ResMut<Potions>,
+    mut players: ParamSet<(
+        Query<PoolView<Health>, With<Player>>,
+        Query<&mut Current<Health>, With<Player>>,
+        Query<Entity, With<Player>>,
+    )>,
     mut effects: MessageWriter<ApplyEffect>,
+    mut commands: Commands,
     mut log: ResMut<CombatLog>,
 ) {
     if !event.is_active() {
@@ -1352,7 +1384,7 @@ fn resolve_event(
     let Some(choice) = choices.read().last() else {
         return;
     };
-    let Some(kind) = event.event else {
+    let Some(id) = event.event_id.clone() else {
         event.clear();
         return;
     };
@@ -1361,41 +1393,114 @@ fn resolve_event(
         event.clear();
         return;
     };
-    let empower = |effects: &mut MessageWriter<ApplyEffect>, log: &mut CombatLog| {
-        let Ok(player) = players.single() else {
-            return;
-        };
+    let Some(asset) = event_asset(&assets, &catalog, &id).cloned() else {
+        event.clear();
+        return;
+    };
+    let Some(option) = asset.options.get(index).cloned() else {
+        event.clear();
+        return;
+    };
+
+    // ① 资源变化：金币 / 药水。
+    if option.gold != 0 {
+        if option.gold > 0 {
+            gold.0 = gold.0.saturating_add(option.gold.unsigned_abs());
+        } else {
+            gold.0 = gold.0.saturating_sub(option.gold.unsigned_abs());
+        }
+    }
+    if option.potions != 0 {
+        if option.potions > 0 {
+            potions.0 = potions
+                .0
+                .saturating_add(option.potions.unsigned_abs())
+                .min(POTION_CAP);
+        } else {
+            potions.0 = potions.0.saturating_sub(option.potions.unsigned_abs());
+        }
+    }
+
+    // ② 生命：先扣代价再回血，最后按上限夹住。
+    let max_hp = players.p0().single().ok().map(|view| view.max());
+    if (option.heal != 0 || option.hp_cost != 0)
+        && let Ok(mut current) = players.p1().single_mut()
+    {
+        let delta = value::Milli::from_int(option.heal - option.hp_cost);
+        let mut next = current.current() + delta;
+        if next < value::Milli::ZERO {
+            next = value::Milli::ZERO;
+        }
+        if let Some(max_hp) = max_hp {
+            next = next.min(max_hp);
+        }
+        *current.mut_current() = next;
+    }
+
+    // ③ 状态效果：走既有 Effect 管线。
+    if let Some(effect) = &option.effect
+        && let Ok(player) = players.p2().single()
+    {
         effects.write(ApplyEffect {
             target: player,
-            effect: assets.reward_empower.clone(),
-            stacks: 1,
+            effect: effect.clone(),
+            stacks: option.stacks,
             power: value::Milli::from_int(500),
             kind: damage_loader::PowerKind::Spell,
         });
-        log.push(
-            app_core::LogKind::System,
-            "EVENT: gain 30s empower".to_string(),
-        );
-    };
-    match (kind, index) {
-        (EventKind::Shrine, 0) => empower(&mut effects, &mut log),
-        (EventKind::Shrine, 1) => {
-            gold.0 = gold.0.saturating_add(20);
-            log.push(
-                app_core::LogKind::System,
-                format!("EVENT: +20 GOLD (now {})", gold.0),
-            );
-        }
-        (EventKind::Treasure, 0) => {
-            gold.0 = gold.0.saturating_add(25);
-            log.push(
-                app_core::LogKind::System,
-                format!("EVENT: +25 GOLD (now {})", gold.0),
-            );
-        }
-        (EventKind::Treasure, 1) => empower(&mut effects, &mut log),
-        _ => return,
     }
+
+    // ④ 本局永久属性修正：挂 `ModifierOf` 实体（与装备/挑战同一条重算链）。
+    if !option.modifiers.is_empty()
+        && let Ok(player) = players.p2().single()
+    {
+        let mut source = commands.spawn(combat::ModifierOf(player));
+        for modifier in &option.modifiers {
+            let op = match modifier.op {
+                content_data::loaders::object_loader::ObjectModifierOp::Set
+                | content_data::loaders::object_loader::ObjectModifierOp::Add => StatOp::Add,
+                content_data::loaders::object_loader::ObjectModifierOp::Mul => StatOp::Mul,
+                content_data::loaders::object_loader::ObjectModifierOp::More => StatOp::More,
+            };
+            insert_stat_modifier(&mut source, &modifier.stat, op, modifier.value);
+        }
+    }
+
+    let summary = {
+        let mut parts = Vec::new();
+        if option.gold != 0 {
+            parts.push(format!("{:+} GOLD", option.gold));
+        }
+        if option.potions != 0 {
+            parts.push(format!("{:+} POTION", option.potions));
+        }
+        if option.heal != 0 {
+            parts.push(format!("+{} HP", option.heal));
+        }
+        if option.hp_cost != 0 {
+            parts.push(format!("-{} HP", option.hp_cost));
+        }
+        if option.effect.is_some() {
+            parts.push("gain effect".to_string());
+        }
+        if !option.modifiers.is_empty() {
+            parts.push("stat boost".to_string());
+        }
+        parts.join(" / ")
+    };
+    log.push(
+        app_core::LogKind::System,
+        format!(
+            "EVENT {}: {}{}",
+            asset.title,
+            option.label,
+            if summary.is_empty() {
+                String::new()
+            } else {
+                format!(" ({summary})")
+            }
+        ),
+    );
     event.clear();
 }
 /// 清波奖励池：从 5 个常规奖励 + 可选技能升级里随机抽 3 个（Fisher-Yates）。
@@ -2286,14 +2391,22 @@ fn wave_progress(
     if assets.act_index + 1 < act.plan.acts.len() {
         let next_act = assets.act_index + 1;
         if tracker.event_act <= assets.act_index
-            && let Some(kind) = event_for(next_act)
+            && let Some(id) = event_id_for(next_act)
+            && let Some(event) = event_asset(&act.events, &act.catalog, id)
         {
             tracker.event_act = assets.act_index + 1;
-            act.event.event = Some(kind);
+            act.event.event_id = Some(event.id.clone());
+            act.event.title = event.title.clone();
+            act.event.body = event.body.clone();
+            act.event.options = event
+                .options
+                .iter()
+                .map(|option| (option.label.clone(), option.detail.clone()))
+                .collect();
             act.event.active = true;
             log.push(
                 app_core::LogKind::System,
-                format!("EVENT - {}  [1]/[2] choose, SPACE skip", kind.title()),
+                format!("EVENT - {}  [1]/[2] choose, SPACE skip", event.title),
             );
             return;
         }
@@ -2478,6 +2591,22 @@ fn load_challenges(
             format!("TRIAL: {} - {}", challenge.name, challenge.description),
         );
     }
+}
+
+/// 幕间事件目录：开局把 [`app_core::EVENT_IDS`] 的资产全部发起加载，句柄留在资源里。
+fn load_events(asset_server: Res<AssetServer>, mut catalog: ResMut<EventCatalog>) {
+    if catalog.loading {
+        return;
+    }
+    catalog.loading = true;
+    catalog.handles = app_core::EVENT_IDS
+        .iter()
+        .map(|id| {
+            asset_server.load::<content_data::loaders::event_loader::EventAsset>(
+                content_asset::event_path(id),
+            )
+        })
+        .collect();
 }
 
 /// 挑战词条对玩家的数值修正（伤害/生命倍率 → 属性修正）。
@@ -2779,7 +2908,7 @@ mod tests {
 
     use super::*;
     use crate::gameplay::{Dead, EventChoice, MetaShopChoice, ShopChoice};
-    use app_core::{EventKind, EventOffer, Gold, RewardOffer, ShopOffer};
+    use app_core::{EventOffer, Gold, RewardOffer, ShopOffer};
 
     fn test_app() -> App {
         let mut app = App::new();
@@ -3891,7 +4020,12 @@ mod tests {
         let gold_before = app.world().resource::<Gold>().0;
         {
             let mut event = app.world_mut().resource_mut::<EventOffer>();
-            event.event = Some(EventKind::Treasure);
+            event.event_id = Some("treasure".to_string());
+            event.title = "TREASURE".to_string();
+            event.options = vec![
+                ("TAKE COINS".to_string(), "+25 GOLD".to_string()),
+                ("TAKE RELIC".to_string(), "gain 30s empower".to_string()),
+            ];
             event.active = true;
         }
         app.world_mut()
@@ -5410,6 +5544,121 @@ mod tests {
         assert!(
             log_text.contains("ENDLESS"),
             "日志应记录无尽推进：{log_text}"
+        );
+    }
+
+    #[test]
+    fn data_driven_events_apply_resources_health_and_modifiers() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world()
+                .get::<Current<Health>>(player)
+                .is_some_and(|health| health.current() > Milli::ZERO)
+        });
+        // ① 金币类事件：treasure 选项 0 = +25 GOLD。
+        let gold_before = app.world().resource::<Gold>().0;
+        {
+            let mut event = app.world_mut().resource_mut::<EventOffer>();
+            event.event_id = Some("treasure".to_string());
+            event.title = "TREASURE".to_string();
+            event.options = vec![
+                ("TAKE COINS".to_string(), "+25 GOLD".to_string()),
+                ("TAKE RELIC".to_string(), "gain effect".to_string()),
+            ];
+            event.active = true;
+        }
+        app.world_mut()
+            .write_message(EventChoice { choose: Some(0) });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            !app.world().resource::<EventOffer>().is_active()
+        });
+        assert_eq!(
+            app.world().resource::<Gold>().0,
+            gold_before + 25,
+            "财宝事件应给 25 金币"
+        );
+
+        // ② 生命类事件：wanderer 选项 1 = +35 GOLD / -8 HP。
+        {
+            let max = app
+                .world()
+                .get::<recompute::Final<resource::Max<Health>>>(player)
+                .map_or(Milli::from_int(60), |max| max.value());
+            let mut health = app
+                .world_mut()
+                .get_mut::<Current<Health>>(player)
+                .expect("health");
+            *health.mut_current() = max;
+        }
+        let hp_before = app
+            .world()
+            .get::<Current<Health>>(player)
+            .expect("health")
+            .current();
+        let gold_before = app.world().resource::<Gold>().0;
+        {
+            let mut event = app.world_mut().resource_mut::<EventOffer>();
+            event.event_id = Some("wanderer".to_string());
+            event.title = "WANDERER".to_string();
+            event.options = vec![
+                ("HELP".to_string(), "heal".to_string()),
+                ("ROB".to_string(), "+35 GOLD".to_string()),
+            ];
+            event.active = true;
+        }
+        app.world_mut()
+            .write_message(EventChoice { choose: Some(1) });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            !app.world().resource::<EventOffer>().is_active()
+        });
+        assert_eq!(app.world().resource::<Gold>().0, gold_before + 35);
+        assert_eq!(
+            app.world()
+                .get::<Current<Health>>(player)
+                .expect("health")
+                .current(),
+            hp_before - Milli::from_int(8),
+            "抢劫选项应扣 8 HP"
+        );
+
+        // ③ 永久属性修正：armory 选项 0 = +3 ARMOR（本局有效）。
+        let armor_before = app
+            .world()
+            .get::<recompute::Final<combat_rules::attributes::Armor>>(player)
+            .map(|value| value.value().to_int());
+        {
+            let mut event = app.world_mut().resource_mut::<EventOffer>();
+            event.event_id = Some("armory".to_string());
+            event.title = "ARMORY".to_string();
+            event.options = vec![
+                ("TAKE ARMOR".to_string(), "+3 ARMOR".to_string()),
+                ("TAKE OIL".to_string(), "potion".to_string()),
+            ];
+            event.active = true;
+        }
+        app.world_mut()
+            .write_message(EventChoice { choose: Some(0) });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            !app.world().resource::<EventOffer>().is_active()
+        });
+        for _ in 0..10 {
+            app.update();
+        }
+        let armor_after = app
+            .world()
+            .get::<recompute::Final<combat_rules::attributes::Armor>>(player)
+            .map(|value| value.value().to_int());
+        assert_eq!(
+            armor_after,
+            armor_before.map(|armor| armor + 3),
+            "军械库选项应永久 +3 护甲（{armor_before:?} → {armor_after:?}）"
         );
     }
 }
