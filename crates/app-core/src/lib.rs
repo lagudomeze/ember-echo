@@ -1029,6 +1029,45 @@ pub fn event_option_icon(
     }
 }
 
+/// 事件选项的机械代价预览（纯函数）：`HP -10  GOLD +20  POT +2  EQUIP  AMBUSH`。
+pub fn event_option_preview(
+    gold: i32,
+    potions: i32,
+    heal: i32,
+    hp_cost: i32,
+    equipment: bool,
+    ambush: bool,
+    modifiers: usize,
+) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if hp_cost > 0 {
+        parts.push(format!("HP -{hp_cost}"));
+    }
+    if heal > 0 {
+        parts.push(format!("HP +{heal}"));
+    }
+    if gold != 0 {
+        parts.push(format!("GOLD {:+}", gold));
+    }
+    if potions != 0 {
+        parts.push(format!("POT {:+}", potions));
+    }
+    if modifiers > 0 {
+        parts.push(format!("STAT x{modifiers}"));
+    }
+    if equipment {
+        parts.push("EQUIP".to_string());
+    }
+    if ambush {
+        parts.push("AMBUSH".to_string());
+    }
+    if parts.is_empty() {
+        "-".to_string()
+    } else {
+        parts.join("  ")
+    }
+}
+
 /// 幕间事件面板（`app-sim` 从事件资产填好后，HUD 只读展示）。
 #[derive(Resource, Debug, Default, Clone)]
 pub struct EventOffer {
@@ -1044,6 +1083,8 @@ pub struct EventOffer {
     pub tones: Vec<EventTone>,
     /// 每个选项的 ASCII 图标（与 `options` 同下标；HUD 行首展示）。
     pub icons: Vec<&'static str>,
+    /// 每个选项的机械代价预览（与 `options` 同下标；如 `HP -10  GOLD +20`）。
+    pub previews: Vec<String>,
     pub active: bool,
 }
 
@@ -1056,9 +1097,15 @@ impl EventOffer {
     pub fn option_line(&self, index: usize) -> String {
         self.options
             .get(index)
-            .map_or_else(String::new, |(label, detail)| match self.icons.get(index) {
-                Some(icon) => format!("{} {icon} {label} - {detail}", index + 1),
-                None => format!("{}  {label} - {detail}", index + 1),
+            .map_or_else(String::new, |(label, detail)| {
+                let base = match self.icons.get(index) {
+                    Some(icon) => format!("{} {icon} {label} - {detail}", index + 1),
+                    None => format!("{}  {label} - {detail}", index + 1),
+                };
+                match self.previews.get(index) {
+                    Some(preview) if !preview.is_empty() => format!("{base}  |  {preview}"),
+                    _ => base,
+                }
             })
     }
 
@@ -1068,6 +1115,9 @@ impl EventOffer {
         self.title.clear();
         self.body.clear();
         self.options.clear();
+        self.tones.clear();
+        self.icons.clear();
+        self.previews.clear();
     }
 }
 /// 可玩职业（当前 2 个：法师 / 守卫）。
@@ -2101,6 +2151,11 @@ mod tests {
         assert_eq!(offer.option_line(0), "1  PRAY - gain 30s empower");
         offer.icons = vec!["[HP+]"];
         assert_eq!(offer.option_line(0), "1 [HP+] PRAY - gain 30s empower");
+        offer.previews = vec!["HP +10".to_string()];
+        assert_eq!(
+            offer.option_line(0),
+            "1 [HP+] PRAY - gain 30s empower  |  HP +10"
+        );
         assert!(offer.option_line(3).is_empty());
     }
 
@@ -2389,6 +2444,24 @@ mod tests {
         // 空档案也有稳定输出。
         let empty = profile_summary_text(&MetaProfile::default());
         assert!(empty.contains("NO RUNS YET"));
+    }
+
+    #[test]
+    fn event_option_preview_lists_mechanical_deltas() {
+        use super::event_option_preview;
+        assert_eq!(event_option_preview(0, 0, 0, 0, false, false, 0), "-");
+        assert_eq!(
+            event_option_preview(20, 2, 0, 10, false, false, 0),
+            "HP -10  GOLD +20  POT +2"
+        );
+        assert_eq!(
+            event_option_preview(0, 0, 10, 0, true, false, 0),
+            "HP +10  EQUIP"
+        );
+        assert_eq!(
+            event_option_preview(-15, 0, 0, 0, false, true, 1),
+            "GOLD -15  STAT x1  AMBUSH"
+        );
     }
 
     #[test]
