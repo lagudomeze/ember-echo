@@ -1,0 +1,20 @@
+{
+  "meta": { "id": "ruin_colossus", "name": "废墟巨像（岩 Boss）" },
+  "scenes": [
+    { "behavior": { "aggression": 0.9, "preferred_range": 1, "flee_hp_pct": 0.0, "reaction_chance": 0.15, "role": "front" } },
+    {
+      "skills": [
+        { "talent": "guard_cleave", "priority": 10, "range": 1 },
+        { "talent": "shield_bash", "priority": 8, "range": 1 },
+        { "talent": "execution_ember", "priority": 6, "range": 3 }
+      ]
+    },
+    {
+      "phase_skills": [
+        { "phase": 2, "talent": "plague_bloom", "priority": 12, "range": 5 },
+        { "phase": 3, "talent": "sovereign_wrath", "priority": 14, "range": 6 }
+      ]
+    },
+    { "reaction_talents": ["block"] }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "meta": { "id": "glacier_matron", "name": "冰川女巫" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "冰川女巫" },
+    {
+      "attributes": { "level": 7, "strength": 12, "dexterity": 16, "constitution": 38, "willpower": 30 }
+    },
+    {
+      "talent_book": {
+        "talents": ["frost_bolt", "water_jet", "shock", "block", "shatter_storm", "absolute_zero"]
+      }
+    },
+    { "ai_brain": { "profile": "glacier_matron" } },
+    { "loadout": { "weapon": null, "armor": "leather_armor", "accessory": "ember_ring" } },
+    {
+      "armor_plates": [
+        { "name": "极寒甲", "hp": 26, "break_effect": "frozen", "break_stacks": 2, "break_gold": 18, "side": "all" }
+      ]
+    },
+    {
+      "combat_stats": { "hardiness": 0.35, "crit_chance": 0.08, "crit_mult": 1.6, "speed": 1.0, "armor_pen": 0 }
+    },
+    { "resistances": [{ "key": "frost", "percent": 0.35 }] }
+  ]
+}

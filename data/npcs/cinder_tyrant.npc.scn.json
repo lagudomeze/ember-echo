@@ -1,0 +1,26 @@
+{
+  "meta": { "id": "cinder_tyrant", "name": "余烬暴君" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "余烬暴君" },
+    {
+      "attributes": { "level": 6, "strength": 20, "dexterity": 14, "constitution": 34, "willpower": 20 }
+    },
+    {
+      "talent_book": {
+        "talents": ["cleave", "execution_ember", "fireball", "block", "inferno_wave", "sovereign_wrath"]
+      }
+    },
+    { "ai_brain": { "profile": "cinder_tyrant" } },
+    { "loadout": { "weapon": null, "armor": "leather_armor", "accessory": "ember_ring" } },
+    {
+      "armor_plates": [
+        { "name": "烈焰甲", "hp": 24, "break_effect": "burning", "break_stacks": 2, "break_gold": 15, "side": "all" }
+      ]
+    },
+    {
+      "combat_stats": { "hardiness": 0.30, "crit_chance": 0.10, "crit_mult": 1.7, "speed": 0.95, "armor_pen": 2 }
+    },
+    { "resistances": [{ "key": "fire", "percent": 0.35 }] }
+  ]
+}
