@@ -381,11 +381,15 @@ pub enum Achievement {
     BossRush,
     /// 单局结算 7 个幕间事件。
     EventLegend,
+    /// 单局最高连击 ≥20（长链操作）。
+    ChainTwenty,
+    /// 无尽模式到达第 20 幕（深渊之下）。
+    AbyssTwenty,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 20] = [
+    pub const ALL: [Achievement; 22] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -406,6 +410,8 @@ impl Achievement {
         Achievement::EndlessFifteen,
         Achievement::BossRush,
         Achievement::EventLegend,
+        Achievement::ChainTwenty,
+        Achievement::AbyssTwenty,
     ];
 
     /// 档案里的稳定 id。
@@ -431,6 +437,8 @@ impl Achievement {
             Achievement::EndlessFifteen => "endless_fifteen",
             Achievement::BossRush => "boss_rush",
             Achievement::EventLegend => "event_legend",
+            Achievement::ChainTwenty => "chain_twenty",
+            Achievement::AbyssTwenty => "abyss_twenty",
         }
     }
 
@@ -457,6 +465,8 @@ impl Achievement {
             Achievement::EndlessFifteen => "ENDLESS 15",
             Achievement::BossRush => "BOSS RUSH",
             Achievement::EventLegend => "EVENT LEGEND",
+            Achievement::ChainTwenty => "CHAIN x20",
+            Achievement::AbyssTwenty => "ABYSS 20",
         }
     }
 
@@ -562,6 +572,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.events_resolved >= 7 {
         unlocked.push(Achievement::EventLegend);
+    }
+    if input.best_chain >= 20 {
+        unlocked.push(Achievement::ChainTwenty);
+    }
+    if input.endless && input.best_act >= 20 {
+        unlocked.push(Achievement::AbyssTwenty);
     }
     unlocked
 }
@@ -1974,8 +1990,8 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 15,
-            best_chain: 12,
+            best_act: 20,
+            best_chain: 24,
             nine_lives: 1,
             perfects: 3,
             gold_earned: 120,
@@ -2003,7 +2019,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/20");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/22");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -2207,7 +2223,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/20"));
+        assert!(text.contains("ACHIEVEMENTS 1/22"));
         assert!(text.contains("1. A12-W4  K96  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
         // 空档案也有稳定输出。
