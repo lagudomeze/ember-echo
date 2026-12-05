@@ -40,6 +40,7 @@ mod movement;
 mod ui;
 mod viewer;
 
+use bevy::asset::AssetPlugin;
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
 use bevy_ecs_tiled::prelude::TiledPlugin;
@@ -69,6 +70,19 @@ pub enum DemoSet {
     Sync,
 }
 
+/// 资产根：和正式 `app` 一致，指向仓库根 `data/`（不是 crate 内 `assets/`）。
+///
+/// `test_tiled` 用 `DefaultPlugins`，默认资产根是 `crates/test_tiled/assets/`；
+/// 这里显式改到仓库 `data/`，才能加载 `characters/`、`critters/`、`tiled/` 等共用素材。
+fn data_dir() -> String {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("data")
+        .to_string_lossy()
+        .into_owned()
+}
+
 fn main() {
     App::new()
         .add_plugins(
@@ -80,6 +94,10 @@ fn main() {
                         resolution: WindowResolution::new(1280, 720),
                         ..default()
                     }),
+                    ..default()
+                })
+                .set(AssetPlugin {
+                    file_path: data_dir(),
                     ..default()
                 })
                 // 像素画必须最近邻采样
@@ -131,4 +149,20 @@ fn spawn_hud_text(mut commands: Commands) {
             ..default()
         },
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn asset_root_points_to_repo_data() {
+        let root = std::path::PathBuf::from(super::data_dir());
+        for path in [
+            "tiled/maps/demo.tmx",
+            "characters/knight/Idle.png",
+            "critters/wolf/wolf-idle.png",
+            "spell_of_mastery/monsters/golem.png",
+        ] {
+            assert!(root.join(path).is_file(), "{path} 不在资产根 {root:?}");
+        }
+    }
 }

@@ -38,6 +38,9 @@ python crates/test_tiled/tools/import_character_pack.py
 cargo run -p test_tiled
 ```
 
+> 资产根由 `src/main.rs` 的 `AssetPlugin.file_path` 显式指向仓库 `data/`，
+> 与正式 `app` 一致；不依赖 `crates/test_tiled/assets/`。
+
 窗口里是 20×20 的等距小岛 + 一个按格走路的法师。默认自动演示，也可以自己操作：
 
 | 按键 | 作用 |
