@@ -33,63 +33,40 @@ use crate::scene::{ArenaAssets, Enemy, SceneReady};
 use crate::{ArenaState, CombatLog, Player};
 use app_core::{EventOffer, Gold, MetaShopOffer, RewardOffer, ShopOffer};
 
-/// 场景加载超时（帧）。数据正常时 2-3 帧就绪；超时说明资产/loader 出问题。
-pub const SCENE_READY_TIMEOUT_FRAMES: u32 = 240;
-/// 反应窗口出现后等几帧再提交（模拟玩家反应时间）。
-pub const REACT_DELAY_FRAMES: u32 = 6;
-
-/// 脚本状态。
-#[derive(Resource, Default)]
-pub struct HeadlessScript {
-    pub frame: u32,
-    /// 反应窗口出现后已等待的帧数。
-    pub react_hold: u32,
-    /// 观察到的反应窗口次数（上升沿）。
-    pub react_windows: u32,
-    /// 当前是否在反应窗口里（用于数上升沿）。
-    pub in_window: bool,
-    /// 被 `Time<Virtual>` 暂停的帧数（反应暂停/决策暂停生效的证据）。
-    pub paused_frames: u32,
-    /// 半即时（决策槽暂停）模式。
+/// 一次无头运行的配置（`--balance` 用它跑网格）。
+#[derive(Debug, Clone)]
+pub struct RunSetup {
+    pub frames: u32,
     pub stg: bool,
-    /// 半即时模式下的决策次数（每次槽空下一次意图）。
-    pub decisions: u32,
+    pub map_id: String,
+    pub plan: app_core::RunPlan,
+    pub difficulty: app_core::Difficulty,
+    pub class: app_core::PlayerClass,
+    pub branch: usize,
+    pub color_vision: app_core::ColorVision,
+    pub challenges: app_core::ChallengeChoice,
+    pub endless: bool,
 }
 
-/// 统计。
-#[derive(Resource, Default, Debug)]
-pub struct HeadlessStats {
-    pub damage_events: u32,
-    pub damage_total: i32,
-    pub crits: u32,
-    pub misses: u32,
-    pub casts_started: u32,
-    pub interrupts: u32,
+impl Default for RunSetup {
+    fn default() -> Self {
+        Self {
+            frames: 600,
+            stg: false,
+            map_id: "forest_clearing".to_string(),
+            plan: app_core::RunPlan::default_acts(),
+            difficulty: app_core::Difficulty::Normal,
+            class: app_core::PlayerClass::Pyromancer,
+            branch: 0,
+            color_vision: app_core::ColorVision::Default,
+            challenges: app_core::ChallengeChoice::default(),
+            endless: false,
+        }
+    }
 }
 
-/// 就绪帧。
-#[derive(Resource, Default)]
-pub struct HeadlessReport {
-    pub ready_frame: Option<u32>,
-}
-
-/// 无头入口：构建纯逻辑 App，跑 `frames` 帧后打印统计。
-#[expect(
-    clippy::print_stdout,
-    clippy::print_stderr,
-    reason = "无头模式把统计打到 stdout、失败信息打到 stderr，这就是它的产品行为"
-)]
-pub fn run(
-    frames: u32,
-    stg: bool,
-    map_id: &str,
-    plan: app_core::RunPlan,
-    difficulty: app_core::Difficulty,
-    class: app_core::PlayerClass,
-    branch: usize,
-    color_vision: app_core::ColorVision,
-    challenges: app_core::ChallengeChoice,
-) {
+/// 按配置构建无头 App（不打印；`run` 与 `--balance` 共用）。
+fn build_app(setup: &RunSetup) -> App {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -104,17 +81,15 @@ pub fn run(
         .insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
     app.add_plugins(crate::EmberLogicPlugin);
     // 场景选择：默认森林空地；`--map island_shallow` 切岛图。
-    app.insert_resource(app_core::MapChoice(map_id.to_string()));
-    app.insert_resource(app_core::ChallengeChoice(challenges.0.clone()));
-    app.insert_resource(app_core::EndlessMode(
-        std::env::args().any(|arg| arg == "--endless"),
-    ));
-    if stg {
+    app.insert_resource(app_core::MapChoice(setup.map_id.clone()));
+    app.insert_resource(app_core::ChallengeChoice(setup.challenges.0.clone()));
+    app.insert_resource(app_core::EndlessMode(setup.endless));
+    if setup.stg {
         // 半即时模式：窗口版同款决策槽暂停（槽空 → 冻结 → 下意图 → 继续）。
         app.add_plugins(app_sim::DecisionPausePlugin);
     }
     app.insert_resource(HeadlessScript {
-        stg,
+        stg: setup.stg,
         ..Default::default()
     })
     .init_resource::<HeadlessStats>()
@@ -126,16 +101,20 @@ pub fn run(
             headless_stats_system,
         ),
     );
-    app.insert_resource(plan);
-    app.insert_resource(difficulty);
-    app.insert_resource(app_core::ClassChoice(class));
-    app.insert_resource(app_core::BranchChoice(branch));
-    app.insert_resource(app_core::ColorMode(color_vision));
-    app.insert_resource(challenges);
-    app.insert_resource(app_core::ColorModeOverride(color_vision));
+    app.insert_resource(setup.plan.clone());
+    app.insert_resource(setup.difficulty);
+    app.insert_resource(app_core::ClassChoice(setup.class));
+    app.insert_resource(app_core::BranchChoice(setup.branch));
+    app.insert_resource(app_core::ColorMode(setup.color_vision));
+    app.insert_resource(setup.challenges.clone());
+    app.insert_resource(app_core::ColorModeOverride(setup.color_vision));
     app.finish();
     app.cleanup();
+    app
+}
 
+/// 跑 `frames` 帧，并在需要时替玩家做奖励/商店/事件选择（与窗口输入同一管线）。
+fn drive(app: &mut App, frames: u32) {
     let mut reward_picks = 0usize;
     for _ in 0..frames {
         app.update();
@@ -197,6 +176,39 @@ pub fn run(
                 .write_message(EventChoice { choose: Some(0) });
         }
     }
+}
+
+/// 无头入口：构建纯逻辑 App，跑 `frames` 帧后打印统计。
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "无头模式把统计打到 stdout、失败信息打到 stderr，这就是它的产品行为"
+)]
+pub fn run(
+    frames: u32,
+    stg: bool,
+    map_id: &str,
+    plan: app_core::RunPlan,
+    difficulty: app_core::Difficulty,
+    class: app_core::PlayerClass,
+    branch: usize,
+    color_vision: app_core::ColorVision,
+    challenges: app_core::ChallengeChoice,
+) {
+    let setup = RunSetup {
+        frames,
+        stg,
+        map_id: map_id.to_string(),
+        plan,
+        difficulty,
+        class,
+        branch,
+        color_vision,
+        challenges,
+        endless: std::env::args().any(|arg| arg == "--endless"),
+    };
+    let mut app = build_app(&setup);
+    drive(&mut app, frames);
 
     let report = build_report(&mut app, frames);
     for line in &report.lines {
@@ -210,6 +222,161 @@ pub fn run(
         );
         std::process::exit(1);
     }
+}
+
+/// 一行平衡取样结果（`--balance` 输出）。
+#[derive(Debug, Clone)]
+pub struct BalanceRow {
+    pub class: app_core::PlayerClass,
+    pub difficulty: app_core::Difficulty,
+    pub challenges: String,
+    pub ready_frame: u32,
+    pub wave: u32,
+    pub total_waves: u32,
+    pub hp: i32,
+    pub max_hp: i32,
+    pub kills: u32,
+    /// 对敌人造成的总伤害。
+    pub damage: i32,
+    pub gold: u32,
+    pub cleared: bool,
+    pub failed: bool,
+    pub sim_seconds: f32,
+}
+
+/// 跑一组平衡取样（构建/驱动/收集，不打印）。
+pub fn run_balance(setups: &[RunSetup]) -> Vec<BalanceRow> {
+    setups
+        .iter()
+        .map(|setup| {
+            let mut app = build_app(setup);
+            drive(&mut app, setup.frames);
+            let world = app.world_mut();
+            let (wave, total_waves, cleared, failed) = {
+                let state = world.resource::<ArenaState>();
+                (state.wave, state.total_waves, state.cleared, state.failed)
+            };
+            let (hp, max_hp) = {
+                let mut query = world.query_filtered::<PoolView<Health>, With<Player>>();
+                query.iter(world).next().map_or((0, 0), |health| {
+                    (health.current().to_int(), health.max().to_int())
+                })
+            };
+            let ready_frame = world
+                .resource::<HeadlessReport>()
+                .ready_frame
+                .unwrap_or(u32::MAX);
+            let sim_seconds = world.resource::<Time<Fixed>>().elapsed().as_secs_f32();
+            let gold = world.resource::<Gold>().0;
+            let stats = world.resource::<app_core::BattleStats>();
+            BalanceRow {
+                class: setup.class,
+                difficulty: setup.difficulty,
+                challenges: if setup.challenges.is_empty() {
+                    "-".to_string()
+                } else {
+                    setup.challenges.0.join("+")
+                },
+                ready_frame,
+                wave,
+                total_waves,
+                hp,
+                max_hp,
+                kills: stats.kills,
+                damage: i32::try_from(stats.damage_to_enemies).unwrap_or(i32::MAX),
+                gold,
+                cleared,
+                failed,
+                sim_seconds,
+            }
+        })
+        .collect()
+}
+
+/// 打印平衡取样表（`--balance` 的产品输出）。
+#[expect(clippy::print_stdout, reason = "`--balance` 的产品输出就是这张表")]
+pub fn print_balance(rows: &[BalanceRow]) {
+    println!(
+        "BALANCE | {:<11} | {:<6} | {:<18} | {:>6} | {:>5} | {:>7} | {:>5} | {:>6} | {:>6} | {:>5} | {:>4}",
+        "class",
+        "diff",
+        "challenges",
+        "wave",
+        "hp",
+        "dmg",
+        "kills",
+        "gold",
+        "ready",
+        "state",
+        "sim"
+    );
+    for row in rows {
+        let state = if row.cleared {
+            "CLEAR"
+        } else if row.failed {
+            "DEAD"
+        } else {
+            "OPEN"
+        };
+        println!(
+            "BALANCE | {:<11} | {:<6} | {:<18} | {:>2}/{:<2} | {:>2}/{:<2} | {:>7} | {:>5} | {:>6} | {:>6} | {:>5} | {:>4.1}s",
+            row.class.label(),
+            match row.difficulty {
+                app_core::Difficulty::Normal => "normal",
+                app_core::Difficulty::Hard => "hard",
+            },
+            row.challenges,
+            row.wave,
+            row.total_waves,
+            row.hp,
+            row.max_hp,
+            row.damage,
+            row.kills,
+            row.gold,
+            row.ready_frame,
+            state,
+            row.sim_seconds
+        );
+    }
+}
+/// 场景加载超时（帧）。数据正常时 2-3 帧就绪；超时说明资产/loader 出问题。
+pub const SCENE_READY_TIMEOUT_FRAMES: u32 = 240;
+/// 反应窗口出现后等几帧再提交（模拟玩家反应时间）。
+pub const REACT_DELAY_FRAMES: u32 = 6;
+
+/// 脚本状态。
+#[derive(Resource, Default)]
+pub struct HeadlessScript {
+    pub frame: u32,
+    /// 反应窗口出现后已等待的帧数。
+    pub react_hold: u32,
+    /// 观察到的反应窗口次数（上升沿）。
+    pub react_windows: u32,
+    /// 当前是否在反应窗口里（用于数上升沿）。
+    pub in_window: bool,
+    /// 被 `Time<Virtual>` 暂停的帧数（反应暂停/决策暂停生效的证据）。
+    pub paused_frames: u32,
+    /// 半即时（决策槽暂停）模式。
+    pub stg: bool,
+    /// 半即时模式下的决策次数（每次槽空下一次意图）。
+    pub decisions: u32,
+}
+
+/// 统计。
+#[derive(Resource, Default, Debug)]
+pub struct HeadlessStats {
+    pub damage_events: u32,
+    pub damage_total: i32,
+    pub crits: u32,
+    pub misses: u32,
+    pub casts_started: u32,
+    pub interrupts: u32,
+}
+
+/// 就绪帧。
+#[derive(Resource, Default)]
+pub struct HeadlessReport {
+    pub ready_frame: Option<u32>,
 }
 
 /// 按技能 id 查槽位（技能书顺序无关，换职业不用改脚本）。

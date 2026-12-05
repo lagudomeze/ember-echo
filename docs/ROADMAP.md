@@ -471,6 +471,9 @@
 - [x] **玩家盾牌 / 副手槽**：`ObjectKind::Shield` + `ObjectAsset.plate`（方向/耐久/破板金币）；
       `Loadout.offhand` 第四槽；装备同步时按已装备物品整体重建 `ArmorPlates`（卸下即移除）；
       2 面盾（木盾/塔盾）进 Boss 掉落；HUD 装备行追加 `SHIELD n/n`；装备管线/HUD/数据测试齐备
+- [x] **平衡取样与复盘**：`--headless --balance`（`RunSetup`/`run_balance`/`BalanceRow`）；
+      6 职业 + Hard/玻璃大炮/虫群 对照点，固定步长确定性；基线表写入平衡曲线文档；
+      CI 侧保留 `crates/app/tests/balance.rs` 两条快速回归（就绪/首波/生命方向）
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
@@ -619,6 +622,7 @@
 | 2026-12-05 | **无尽模式（打穿 5 幕继续递增幕）**；494 tests 全绿 |
 | 2026-12-05 | **数据驱动幕间事件（6 个，多类效果）**；496 tests 全绿 |
 | 2026-12-05 | **玩家盾牌（副手槽 + 护甲板 + HUD 耐久）**；497 tests 全绿 |
+| 2026-12-05 | **无头平衡取样网格 + 基线表**；499 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |
