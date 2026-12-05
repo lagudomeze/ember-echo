@@ -463,6 +463,8 @@
 - [x] **挑战词条（5 条，可叠加）**：`ChallengeAsset` loader + `--challenge` + `ChallengeMods` 汇总；
       玩家/敌人属性倍率走 `ModifierOf` 修正实体（等 NPC 属性包就位后再挂，避免 `Modifiers` 被覆盖）；
       虫群每波多刷 2 只狼（限制在地图包围盒内）；击杀金币与结算余烬按倍率/加成；HUD `TRIALS` 行
+- [x] **无尽模式**：`--endless`；清完原始 5 幕后 `wave_progress` 追加 `gen:<seed>` 新幕并继续，
+      复用幕数缩放；首次打穿计一次通关（`endless_cleared` 每局重置），死亡才结算余烬；有集成测试
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
@@ -608,6 +610,7 @@
 | 2026-12-05 | **部位定向（正面盾/背刺/侧击 + 方向门控护甲板）**；488 tests 全绿 |
 | 2026-12-05 | **诅咒装备（3 件 + 掉落/HUD/日志）**；490 tests 全绿 |
 | 2026-12-05 | **挑战词条（5 条可叠加 + 金币/余烬加成 + TRIALS HUD）**；493 tests 全绿 |
+| 2026-12-05 | **无尽模式（打穿 5 幕继续递增幕）**；494 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

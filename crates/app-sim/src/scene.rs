@@ -131,7 +131,8 @@ pub struct SceneReady {
 /// 幕/ meta 相关的读写资源打包（`wave_progress` 参数超 Bevy 16 上限）。
 #[derive(SystemParam)]
 struct ActResources<'w> {
-    plan: Res<'w, RunPlan>,
+    plan: ResMut<'w, RunPlan>,
+    endless: Option<Res<'w, app_core::EndlessMode>>,
     meta: ResMut<'w, MetaState>,
     meta_shop: ResMut<'w, MetaShopOffer>,
     event: ResMut<'w, EventOffer>,
@@ -534,6 +535,7 @@ fn restart_run(
     reset.meta.clear_counted = false;
     reset.meta.run_finished = false;
     reset.meta.boss_killed = false;
+    reset.meta.endless_cleared = false;
     reset.log.lines.clear();
     reset.log.push(
         app_core::LogKind::System,
@@ -963,7 +965,7 @@ fn act_enemy_scaling(
         let mut entity = commands.entity(enemy);
         insert_stat_modifier(&mut entity, "strength", StatOp::Add, bonus);
         insert_stat_modifier(&mut entity, "armor", StatOp::Add, bonus);
-        entity.insert(ActScaled);
+        entity.try_insert(ActScaled);
     }
 }
 /// 精英词缀：新生成的精英按实体种子获得一个增益（确定性，回放一致）。
@@ -983,7 +985,7 @@ fn apply_elite_affixes(
         let mut entity_commands = commands.entity(entity);
         insert_stat_modifier(&mut entity_commands, "strength", StatOp::Add, strength);
         insert_stat_modifier(&mut entity_commands, "armor", StatOp::Add, armor);
-        entity_commands.insert(Affixed);
+        entity_commands.try_insert(Affixed);
         log.push(
             app_core::LogKind::System,
             format!(
@@ -2247,6 +2249,39 @@ fn wave_progress(
         return;
     }
 
+    // 无尽模式：打穿原始幕数后继续生成下一幕（死亡才结算）。
+    if let Some(endless) = act.endless.as_deref().copied().filter(|mode| mode.0)
+        && assets.act_index + 1 >= act.plan.acts.len()
+    {
+        // 首次打穿原始幕数：计一次通关（无尽里 `arena.cleared` 永远不会置位）。
+        if !act.meta.endless_cleared {
+            act.meta.endless_cleared = true;
+            act.meta.profile.runs_cleared = act.meta.profile.runs_cleared.saturating_add(1);
+            act.meta.dirty = true;
+            log.push(
+                app_core::LogKind::System,
+                format!(
+                    "ENDLESS: base run cleared (runs {}) - keep going!",
+                    act.meta.profile.runs_cleared
+                ),
+            );
+        }
+        let next = assets.act_index + 1;
+        // 每幕多生成一张递增难度的程序化地图。
+        act.plan.acts.push(endless.extra_act_map(next));
+        act.pending_act.0 = Some(next);
+        state.act_count = act.plan.acts.len() as u32;
+        log.push(
+            app_core::LogKind::System,
+            format!(
+                "ENDLESS ACT {} - the rift deepens (base acts {})",
+                next + 1,
+                act.plan.acts.len()
+            ),
+        );
+        return;
+    }
+
     // 本幕最后一波清空：还有下一幕 → 先触发幕间事件，再开 meta 商店；否则整局通关。
     if assets.act_index + 1 < act.plan.acts.len() {
         let next_act = assets.act_index + 1;
@@ -2478,7 +2513,7 @@ fn apply_challenges_to_player(
                 insert_stat_modifier(&mut source, stat, StatOp::More, more);
             }
         }
-        commands.entity(player).insert(ChallengeApplied);
+        commands.entity(player).try_insert(ChallengeApplied);
     }
 }
 
@@ -2516,7 +2551,7 @@ fn apply_challenges_to_enemies(
                 mods.enemy_damage_mult - 1.0,
             );
         }
-        commands.entity(enemy).insert(ChallengeApplied);
+        commands.entity(enemy).try_insert(ChallengeApplied);
     }
 }
 
@@ -5309,6 +5344,72 @@ mod tests {
         assert!(
             log_text.contains("TRIAL:"),
             "日志应列出词条说明：{log_text}"
+        );
+    }
+
+    #[test]
+    fn endless_mode_extends_acts_after_base_run() {
+        let mut app = test_app();
+        app.insert_resource(app_core::EndlessMode(true));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        // 直接跳到最后一幕的最后一波：把当前幕设为第 5 幕（原始 5 幕）。
+        {
+            let mut assets = app.world_mut().resource_mut::<ArenaAssets>();
+            assets.act_index = 4;
+            let mut state = app.world_mut().resource_mut::<ArenaState>();
+            state.act = 5;
+        }
+        // 逐波清空（每帧把敌人血量清零），自动领奖/跳过商店/事件，直到幕数扩展。
+        let mut advanced = false;
+        for _ in 0..4000 {
+            if app.world().resource::<RewardOffer>().is_active() {
+                app.world_mut()
+                    .write_message(RewardChoiceRequest { option: 0 });
+            }
+            if app.world().resource::<ShopOffer>().is_active() {
+                app.world_mut().write_message(ShopChoice { buy: None });
+            }
+            if app.world().resource::<EventOffer>().active {
+                app.world_mut().write_message(EventChoice { choose: None });
+            }
+            if app.world().resource::<MetaShopOffer>().is_active() {
+                app.world_mut().write_message(MetaShopChoice { buy: None });
+            }
+            // 把这帧场上所有敌人直接清零（含新刷出来的波次）。
+            {
+                let enemies = enemy_entities(&mut app);
+                for enemy in enemies {
+                    if let Some(mut health) = app.world_mut().get_mut::<Current<Health>>(enemy) {
+                        *health.mut_current() = Milli::ZERO;
+                    }
+                }
+            }
+            app.update();
+            let plan_len = app.world().resource::<RunPlan>().acts.len();
+            if plan_len > 5 && app.world().resource::<ArenaState>().act > 5 {
+                advanced = true;
+                break;
+            }
+        }
+        assert!(advanced, "无尽模式应在清完第 5 幕后继续扩展幕数");
+        let plan_len = app.world().resource::<RunPlan>().acts.len();
+        assert!(plan_len >= 6, "计划里应多出一幕（实际 {plan_len}）");
+        // 通关计数只加一次（首次打穿原始幕数）。
+        let cleared = app.world().resource::<MetaState>().profile.runs_cleared;
+        assert!(cleared >= 1, "无尽首次打穿应计入通关");
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(
+            log_text.contains("ENDLESS"),
+            "日志应记录无尽推进：{log_text}"
         );
     }
 }

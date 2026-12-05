@@ -106,6 +106,9 @@ pub fn run(
     // 场景选择：默认森林空地；`--map island_shallow` 切岛图。
     app.insert_resource(app_core::MapChoice(map_id.to_string()));
     app.insert_resource(app_core::ChallengeChoice(challenges.0.clone()));
+    app.insert_resource(app_core::EndlessMode(
+        std::env::args().any(|arg| arg == "--endless"),
+    ));
     if stg {
         // 半即时模式：窗口版同款决策槽暂停（槽空 → 冻结 → 下意图 → 继续）。
         app.add_plugins(app_sim::DecisionPausePlugin);

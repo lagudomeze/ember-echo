@@ -182,6 +182,7 @@ impl Plugin for GameplayPlugin {
             .init_resource::<ComboState>()
             .init_resource::<BattleStats>()
             .init_resource::<Gold>()
+            .init_resource::<app_core::EndlessMode>()
             .init_resource::<ShopOffer>()
             .init_resource::<UserPaused>()
             .add_message::<UnitDefeated>()
