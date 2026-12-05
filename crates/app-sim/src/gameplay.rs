@@ -117,6 +117,20 @@ pub struct Trap {
     pub pos: TilePos,
 }
 
+/// 主动道具的听觉反馈事件（表现层音效插件消费）。
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConsumableSfx {
+    FireFlask,
+    TrapPlaced,
+    TrapTriggered,
+}
+
+/// Boss 阶段推进（表现层音效插件消费）。
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BossPhaseChanged {
+    pub phase: u8,
+}
+
 /// 玩家请求重开一局（R 键：结算后 / 任何时候）。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct RestartRequest;
@@ -220,6 +234,8 @@ impl Plugin for GameplayPlugin {
             .add_message::<RestartRequest>()
             .add_message::<ThrowFireFlask>()
             .add_message::<PlaceTrap>()
+            .add_message::<ConsumableSfx>()
+            .add_message::<BossPhaseChanged>()
             .add_message::<ToggleMute>()
             .add_message::<CycleColorVision>()
             .add_message::<SummonRequest>()
@@ -770,6 +786,7 @@ fn use_consumables_system(
     players: Query<&Footprint, With<Player>>,
     enemies: Query<(Entity, &Footprint), With<crate::scene::Enemy>>,
     mut effects: MessageWriter<combat_rules::combat::systems::ApplyEffect>,
+    mut sfx: MessageWriter<ConsumableSfx>,
     mut log: ResMut<CombatLog>,
 ) {
     let Ok(player_footprint) = players.single() else {
@@ -808,6 +825,7 @@ fn use_consumables_system(
                 hit += 1;
             }
         }
+        sfx.write(ConsumableSfx::FireFlask);
         log.push(
             app_core::LogKind::System,
             format!(
@@ -824,6 +842,7 @@ fn use_consumables_system(
         consumables.traps -= 1;
         let at = request.at.unwrap_or(player_pos);
         commands.spawn(Trap { pos: at });
+        sfx.write(ConsumableSfx::TrapPlaced);
         log.push(
             app_core::LogKind::System,
             format!(
@@ -841,6 +860,7 @@ fn trigger_traps_system(
     enemies: Query<(Entity, &Footprint), With<crate::scene::Enemy>>,
     asset_server: Res<AssetServer>,
     mut effects: MessageWriter<combat_rules::combat::systems::ApplyEffect>,
+    mut sfx: MessageWriter<ConsumableSfx>,
     mut log: ResMut<CombatLog>,
 ) {
     for (entity, trap) in &traps {
@@ -864,6 +884,7 @@ fn trigger_traps_system(
             });
         }
         commands.entity(entity).try_despawn();
+        sfx.write(ConsumableSfx::TrapTriggered);
         log.push(
             app_core::LogKind::System,
             format!(
