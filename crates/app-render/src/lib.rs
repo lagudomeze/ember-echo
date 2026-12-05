@@ -763,7 +763,8 @@ fn spawn_unit_visuals(
 ) {
     for (unit, look, footprint) in &units {
         let world = tile_to_world(footprint.origin);
-        let feet = world + Vec2::new(0.0, -TILE * 0.5 + 6.0);
+        // 等距格的中心就是角色脚底；HD 帧的脚底锚点/普通 sprite 的底边都对齐这里。
+        let feet = world;
         let z = layer_z(feet.y);
         let target = resolve_unit_art(&visuals, &images, &layouts, look.0);
 
@@ -897,10 +898,12 @@ fn animate_hd_units(
             continue;
         }
         let is_casting = casting.iter().any(|action| action.0 == visual.unit);
-        let target = tile_to_world(footprint.origin) + Vec2::new(0.0, -TILE * 0.5 + 6.0);
+        let target = tile_to_world(footprint.origin);
         let moving = smooth.is_some_and(|smooth| smooth.current.distance_squared(target) > 4.0);
         if let Some(facing) = facing {
-            state.row = direction_row(facing.dx, facing.dy);
+            // 逻辑朝向是 tile-space；先投影到等距屏幕方向，再选 8 方向图集行。
+            let heading = tile_to_world(TilePos::new(facing.dx, facing.dy));
+            state.row = direction_row(heading.x.signum() as i32, (-heading.y).signum() as i32);
         }
         let want = select_hd_kind(is_casting, moving);
         if want != state.kind {
@@ -940,7 +943,7 @@ fn update_unit_visuals(
         let Ok((footprint, facing)) = units.get(visual.unit) else {
             continue;
         };
-        let target = tile_to_world(footprint.origin) + Vec2::new(0.0, -TILE * 0.5 + 6.0);
+        let target = tile_to_world(footprint.origin);
         smooth.current = smooth.current.lerp(target, factor.clamp(0.0, 1.0));
         let z = layer_z(smooth.current.y);
         match visual.kind {
@@ -1152,7 +1155,7 @@ fn draw_cast_telegraphs(
         } else {
             cast.windup_progress(now)
         };
-        let feet = tile_to_world(footprint.origin) + Vec2::new(0.0, -TILE * 0.5 + 6.0);
+        let feet = tile_to_world(footprint.origin);
 
         if matches!(*faction, Faction::Hostile) {
             // 外层圆环：黄 → 红
@@ -1595,7 +1598,7 @@ mod tests {
             .hd_sheet(UnitLook::Player, HdAnimKind::Idle)
             .clone();
         app.update();
-        let expected_feet = tile_to_world(TilePos::new(3, 12)) + Vec2::new(0.0, -TILE * 0.5 + 6.0);
+        let expected_feet = tile_to_world(TilePos::new(3, 12));
         {
             let world = app.world_mut();
             let mut visuals = world.query::<&UnitVisual>();
@@ -1621,7 +1624,7 @@ mod tests {
             assert_eq!(
                 size,
                 Some(Vec2::splat(HD_FRAME as f32 * HD_SCALE)),
-                "HD 帧 128px × 0.5 = 64px"
+                "HD 帧 128px × HD_SCALE"
             );
             let atlas = atlas.expect("HD body 应带 TextureAtlas");
             let expected_layout = world
