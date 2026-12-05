@@ -70,13 +70,13 @@
 | 幕间事件 | **14 个**数据驱动事件（神龛/宝库/赌徒/受伤旅人/军械库/血祭坛/诅咒交易/铸造师/伏击 + 主题事件：岩浆熔炉/冰封宝库/废墟祭坛 + **深渊里程碑：深渊试炼/深渊王座**），面板支持 1-5 选项且按收益方向着色（绿=收益/红=代价/金=混合）；选项类型：金币/药水/回血/扣血/状态效果/本局永久属性（含负修正=扣上限）/**直接发装备**/**赌装备（掉落池+随机稀有度）**/**召唤精英伏击** |
 | 主动道具 | `G` 火焰瓶（火地表 + 半径 2 灼烧）、`V` 束缚陷阱（踩中冻结）；商店购买、HUD 计数 |
 | 音效 | 程序化正弦音（零素材）：命中/暴击/受击/施法/反应/九命/完美时机/地表反应/Boss 阶段/破板/道具 + Boss 入场/深渊里程碑/事件结算（收益/代价两色）/**成就解锁琶音**；无设备静默降级 |
-| 档案面板 | `P` 打开：`RUNS/CLEARS/KILLS`、`BEST A?-W?`、`EMBERS`、`BOSSES`、`ACHIEVEMENTS n/20` + 20 条成就 `[x]/[ ]` 列表（数据来自跨局档案） |
+| 档案面板 | `P` 打开：`RUNS/CLEARS/KILLS`、`BEST A?-W?`、`EMBERS`、`BOSSES`、`ACHIEVEMENTS n/20` + 20 条成就 `[x]/[ ]` 列表 + **`HISTORY` 本地前 5 局**（`名次 A?-W? K? CLEAR/ENDED 分数`，按分数降序持久化） |
 | 成就 | **20 条**：Boss/最深幕/连击/九命/完美时机/贪婪/全装/Hard 通关/无尽第 7 幕/带词条通关/5 Boss/破盾/4 事件/5 道具/2 诅咒装/80% 血通关/无尽第 10/15 幕/**9 Boss/7 事件**；HUD `ACH n/20` |
 | 存档/读档 | `RunSave`（地图/幕/当前波/金币/血量/技能等级）JSON 落盘；F5 存、F9 读；读档重打存档那一波；**跨幕/跨图读档已支持**（先换幕装载场景，再应用金币/血量/技能等级）；存档与 meta 档案都走**原子写**（临时文件 + rename），断电不丢半截文件 |
 | 跨局 meta | `MetaProfile`（局数/通关/击杀/金币/最深幕波/余烬/已购升级/**成就**/**静音**）持久化到 `target/save/profile.json`；解锁起始金币与「余烬传承」；每局结束金币收入 ÷4 折算「余烬」，**幕间 meta 商店**可买永久升级（余烬之心 +1 传承 40E / 战争钱箱 起始金 +5 30E / 活力刻印 幕间回血 +10 45E）；HUD 左侧显示 `RUNS/CLEARS/EMBERS/ACH/BEST` |
 | 无尽深度 | 奖励：第 6 幕起击杀金币/结算余烬 ×(1+0.12×深度)、掉落稀有度掷点 +3×深度（封顶 30）；**威胁**：敌人强度每 2 幕 +1 层（封顶 10）、**第 10/15 幕深渊压迫再 +1**、精英叠双词缀、Boss 波追加护卫；**里程碑**：第 10 幕前「深渊试炼」、第 15 幕前「深渊王座」；HUD 显示 `DEPTH n` |
 | 结算统计 | RANK + 伤害/暴击/施法/连击/九命/完美 + 击杀/金币 + 战利品/用时 + **历史最佳对比（NEW BEST!）** + 世界标注（ACT/深度/词条数） + 评级进度 + 道具/事件/格挡活跃度 + 死亡回顾 |
-| 反馈 | 顿帧、屏幕震动、受击闪白、HP 残影、伤害数字（元素配色/暴击）、状态色点、氛围粒子、技能名弹出、位移残影、地表反应电光、COUNTER 文字、RANK 评级、**成就解锁 toast（金色淡出 + 琶音）** |
+| 反馈 | 顿帧、屏幕震动、受击闪白、HP 残影、伤害数字（元素配色/暴击）、状态色点、氛围粒子、技能名弹出、位移残影、地表反应电光、COUNTER 文字、RANK 评级、**成就解锁 toast（金色淡出 + 琶音，**多条排队依次播放**）** |
 | 无障碍 | **色觉模式**：DEFAULT / DEUTERANOPIA（红绿）/ TRITANOPIA（蓝黄）三档，伤害数字换可区分色板并追加类型字母（`12 F` = 火焰），`C` 键循环 + 跨局记住；`--colorblind` 可启动即生效 |
 
 ## 4. 数值与平衡
@@ -127,7 +127,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **528 passed / 0 failed / 2 ignored**（连续多轮全绿）
+- `test --workspace` ✅ **531 passed / 0 failed / 2 ignored**（连续多轮全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动；截图自检可自动截屏
 - 视觉基线截图：`docs/screenshots/` 共 **20 张**（战斗/挑战词条/盾牌/事件/画面压力 40 敌/**火山主题/冰窟主题**/奖励/商店/meta 商店/通关/阵亡/暂停/职业/色盲）
 - 性能基线：`--headless --stress 60/200` 逻辑帧 avg 0.45~0.50ms、p95 ≤0.80ms（详见 6.4）
@@ -147,7 +147,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 | `--headless --acceptance` | 9 条端到端链路全 PASS | ✅ exit 0（9/9 checks passed） |
 | `--headless --balance --frames 1200` | 9 行平衡取样表 | ✅（基线 v3 见平衡曲线第 0 节） |
 | `--screenshot target/shots/x.png --demo combat` | 自动截屏 | ✅ `Screenshot saved` |
-| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 528 passed |
+| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 531 passed |
 
 ## 6. 视觉基线（截图）
 

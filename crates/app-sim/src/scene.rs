@@ -2324,6 +2324,19 @@ fn track_meta_progress(
             format!("ACHIEVEMENT: {}", achievement.label()),
         );
     }
+    // 走廊结束（通关或阵亡）时写入本地历史前 5（每局一次）。
+    if (arena.cleared || arena.failed) && !meta.history_recorded && arena.act > 0 {
+        let record = app_core::RunRecord {
+            act: arena.act,
+            wave: arena.wave,
+            kills: stats.kills,
+            cleared: arena.cleared,
+            score: app_core::RunRecord::score_for(arena.act, arena.wave, stats.kills),
+        };
+        app_core::record_run(&mut meta.profile, record);
+        meta.history_recorded = true;
+        meta.dirty = true;
+    }
     if arena.act > meta.profile.best_act {
         meta.profile.best_act = arena.act;
         meta.dirty = true;
@@ -4248,6 +4261,7 @@ mod tests {
             embers: 100,
             upgrades: Vec::new(),
             achievements: Vec::new(),
+            history: Vec::new(),
             sfx_muted: false,
             color_vision: app_core::ColorVision::Default,
             boss_kills: 0,

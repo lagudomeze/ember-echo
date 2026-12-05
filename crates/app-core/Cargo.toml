@@ -12,5 +12,8 @@ bevy.workspace = true
 serde = { workspace = true }
 spatial = { path = "../spatial" }
 
+[dev-dependencies]
+serde_json.workspace = true
+
 [lints]
 workspace = true
