@@ -234,9 +234,12 @@ fn seed_demo_profile() -> Option<app_sim::scene::ProfilePath> {
     "perfect_three",
     "greedy",
     "full_kit",
-    "shield_breaker"
+    "shield_breaker",
+    "theme_ember_clear",
+    "theme_frost_clear"
   ],
   "boss_kills": 2,
+  "cleared_themes": ["EMBER", "FROST"],
   "history": [
     { "act": 12, "wave": 4, "kills": 96, "cleared": false, "score": 1564, "class": "shade", "theme": "RUIN", "trials": 2 },
     { "act": 5, "wave": 6, "kills": 61, "cleared": true, "score": 1161, "class": "monk", "theme": "RUIN", "trials": 0 },

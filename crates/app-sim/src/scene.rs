@@ -426,6 +426,8 @@ pub struct ChallengeMods {
     pub gold_mult: f32,
     /// 结算余烬加成（0.25 = +25%）。
     pub ember_bonus: f32,
+    /// 额外精英化概率（多词条取最大，封顶 1）。
+    pub elite_chance: f32,
 }
 
 impl Default for ChallengeMods {
@@ -439,6 +441,7 @@ impl Default for ChallengeMods {
             extra_enemies: 0,
             gold_mult: 1.0,
             ember_bonus: 0.0,
+            elite_chance: 0.0,
         }
     }
 }
@@ -457,6 +460,7 @@ impl ChallengeMods {
             mods.extra_enemies = mods.extra_enemies.saturating_add(challenge.extra_enemies);
             mods.gold_mult *= challenge.gold_mult;
             mods.ember_bonus += challenge.ember_bonus;
+            mods.elite_chance = mods.elite_chance.max(challenge.elite_chance);
         }
         mods.active = active;
         mods
@@ -1408,6 +1412,18 @@ pub fn spawn_stress_enemies(
     spawned
 }
 
+/// 精英狩猎词条：某只普通敌人是否升为精英（确定性哈希，同 seed 同结果）。
+fn should_spawn_elite(wave_index: usize, index: usize, at_x: i32, elite_chance: f32) -> bool {
+    if elite_chance <= 0.0 {
+        return false;
+    }
+    let roll = (wave_index as u32)
+        .wrapping_mul(7_919)
+        .wrapping_add((index as u32).wrapping_mul(104_729))
+        .wrapping_add(at_x.unsigned_abs())
+        % 100;
+    roll < (elite_chance * 100.0).round() as u32
+}
 /// 生成一波敌人（`wave_index` 0 起）。
 fn spawn_wave(
     commands: &mut Commands,
@@ -1415,6 +1431,7 @@ fn spawn_wave(
     world: &VoxelWorld,
     extra: u8,
     wave_index: usize,
+    elite_chance: f32,
 ) -> usize {
     let Some(scenario) = assets.scenario_data.as_ref() else {
         return 0;
@@ -1423,12 +1440,16 @@ fn spawn_wave(
         return 0;
     };
     let mut spawned = 0;
-    for spawn in &wave.enemies {
+    for (index, spawn) in wave.enemies.iter().enumerate() {
         let Some(patch) = assets.npc(&spawn.npc) else {
             continue;
         };
         let look = look_for_npc(&spawn.npc);
-        spawn_unit(commands, patch, spawn, look, true);
+        let entity = spawn_unit(commands, patch, spawn, look, true);
+        // 挑战词条「精英狩猎」：按确定性哈希把部分普通敌人升为精英（Boss 不参与）。
+        if !spawn.boss && should_spawn_elite(wave_index, index, spawn.at[0], elite_chance) {
+            commands.entity(entity).insert(Elite);
+        }
         spawned += 1;
     }
     // 挑战词条「虫群」：每波额外刷 `extra` 只狼（找波次中心附近的空可走格）。
@@ -1535,12 +1556,15 @@ fn spawn_arena(
         );
         commands.entity(player).insert(Player);
     }
+    let extra_enemies = challenges.as_deref().map_or(0, |mods| mods.extra_enemies);
+    let elite_chance = challenges.as_deref().map_or(0.0, |mods| mods.elite_chance);
     spawn_wave(
         &mut commands,
         &assets,
         &world,
-        challenges.map_or(0, |mods| mods.extra_enemies),
+        extra_enemies,
         0,
+        elite_chance,
     );
 
     assets.player_spawned = true;
@@ -2631,6 +2655,10 @@ fn apply_loaded_save(
         &challenge.world,
         challenge.mods.as_ref().map_or(0, |mods| mods.extra_enemies),
         wave_index,
+        challenge
+            .mods
+            .as_ref()
+            .map_or(0.0, |mods| mods.elite_chance),
     );
     log.push(
         app_core::LogKind::System,
@@ -2815,6 +2843,10 @@ fn wave_progress(
             &challenge.world,
             challenge.mods.as_ref().map_or(0, |mods| mods.extra_enemies),
             next,
+            challenge
+                .mods
+                .as_ref()
+                .map_or(0.0, |mods| mods.elite_chance),
         );
         tracker.spawned_waves += 1;
         tracker.wave_started_at = Some(now);
@@ -3749,6 +3781,21 @@ mod tests {
         for tile in enemy_tiles {
             assert!(world.is_walkable(tile), "敌人应出生在可走格（{tile:?}）");
         }
+    }
+
+    #[test]
+    fn elite_hunt_rolls_are_deterministic_and_rare_at_zero() {
+        assert!(!should_spawn_elite(0, 0, 0, 0.0));
+        // 同一输入稳定。
+        let first = should_spawn_elite(2, 1, 5, 0.5);
+        assert_eq!(first, should_spawn_elite(2, 1, 5, 0.5));
+        // 50% 概率下 100 只里应有 30~70 只（哈希分布足够散）。
+        let count = (0..100)
+            .filter(|index| should_spawn_elite(0, *index, *index as i32, 0.5))
+            .count();
+        assert!((30..=70).contains(&count), "精英比例应接近 50%：{count}");
+        // 100% 时全部精英。
+        assert!((0..10).all(|index| should_spawn_elite(1, index, 3, 1.0)));
     }
 
     #[test]

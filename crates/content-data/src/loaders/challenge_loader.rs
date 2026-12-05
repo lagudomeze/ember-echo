@@ -31,6 +31,8 @@ pub struct ChallengeAsset {
     pub gold_mult: f32,
     /// 结算余烬加成（0.25 = +25%）。
     pub ember_bonus: f32,
+    /// 额外精英化概率（0..=1；每波普通敌人按此概率获得精英词缀）。
+    pub elite_chance: f32,
 }
 
 impl Default for ChallengeAsset {
@@ -46,6 +48,7 @@ impl Default for ChallengeAsset {
             extra_enemies: 0,
             gold_mult: 1.0,
             ember_bonus: 0.0,
+            elite_chance: 0.0,
         }
     }
 }
@@ -67,6 +70,7 @@ struct Group {
     extra_enemies: u8,
     gold_mult: f32,
     ember_bonus: f32,
+    elite_chance: f32,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -94,6 +98,7 @@ impl ChallengeFile {
             extra_enemies: group.extra_enemies,
             gold_mult: mult(group.gold_mult),
             ember_bonus: group.ember_bonus.max(0.0),
+            elite_chance: group.elite_chance.clamp(0.0, 1.0),
         }
     }
 }

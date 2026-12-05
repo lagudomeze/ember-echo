@@ -1633,7 +1633,14 @@ fn challenges_load_with_modifiers() {
 
     let mut app = build_app();
     let server = app.world().resource::<AssetServer>().clone();
-    let ids = ["glass_cannon", "swarm", "frenzy", "iron_hide", "blood_pact"];
+    let ids = [
+        "glass_cannon",
+        "swarm",
+        "frenzy",
+        "iron_hide",
+        "blood_pact",
+        "elite_hunt",
+    ];
     let handles: Vec<Handle<ChallengeAsset>> = ids
         .iter()
         .map(|id| server.load(challenge_path(id)))
@@ -1652,6 +1659,11 @@ fn challenges_load_with_modifiers() {
     let hide = assets.get(&handles[3]).expect("iron_hide");
     assert!((hide.enemy_hp_mult - 1.4).abs() < 1e-6);
     assert!((hide.gold_mult - 1.3).abs() < 1e-6);
+    // 精英狩猎：额外精英概率 + 金币/余烬加成。
+    let hunt = assets.get(&handles[5]).expect("elite_hunt");
+    assert!((hunt.elite_chance - 0.5).abs() < 1e-6);
+    assert!((hunt.gold_mult - 1.3).abs() < 1e-6);
+    assert!((hunt.ember_bonus - 0.35).abs() < 1e-6);
 }
 
 #[test]
