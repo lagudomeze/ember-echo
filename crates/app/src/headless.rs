@@ -652,6 +652,7 @@ fn headless_driver_system(
         .or_else(|| slot("quick_shot"))
         .or_else(|| slot("jab"))
         .or_else(|| slot("hex_bolt"))
+        .or_else(|| slot("shadow_slash"))
         .or_else(|| slot("smite"));
     // 远程技能的最远射程（法师/游侠 8，守卫近战 1）。
     let engage_range =
@@ -843,6 +844,9 @@ fn headless_driver_system(
             "jab",
             "palm_strike",
             "roundhouse",
+            "shadow_slash",
+            "throwing_fan",
+            "venom_strike",
         ]
         .iter()
         .find_map(|id| slot(id).filter(|index| ready(*index)))

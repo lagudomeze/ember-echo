@@ -788,17 +788,20 @@ pub enum PlayerClass {
     Priest,
     /// 余烬咒术师：持续伤害 + 吸血，7 技能。
     Warlock,
+    /// 余烬影刃：高速近战/暴击/流血，7 技能。
+    Shade,
 }
 
 impl PlayerClass {
     /// 全部职业（HUD / 文档 / 测试遍历用）。
-    pub const ALL: [PlayerClass; 6] = [
+    pub const ALL: [PlayerClass; 7] = [
         PlayerClass::Pyromancer,
         PlayerClass::Warden,
         PlayerClass::Ranger,
         PlayerClass::Monk,
         PlayerClass::Priest,
         PlayerClass::Warlock,
+        PlayerClass::Shade,
     ];
 
     /// 数据里的 NPC id（`data/npcs/{id}.npc.scn.json`）。
@@ -810,6 +813,7 @@ impl PlayerClass {
             PlayerClass::Monk => "player_monk",
             PlayerClass::Priest => "player_priest",
             PlayerClass::Warlock => "player_warlock",
+            PlayerClass::Shade => "player_shade",
         }
     }
 
@@ -822,6 +826,7 @@ impl PlayerClass {
             PlayerClass::Monk => "MONK",
             PlayerClass::Priest => "PRIEST",
             PlayerClass::Warlock => "WARLOCK",
+            PlayerClass::Shade => "SHADE",
         }
     }
 
@@ -834,6 +839,7 @@ impl PlayerClass {
             "monk" | "brawler" | "fist" => Some(PlayerClass::Monk),
             "priest" | "cleric" | "healer" => Some(PlayerClass::Priest),
             "warlock" | "hexer" | "summoner" => Some(PlayerClass::Warlock),
+            "shade" | "rogue" | "assassin" => Some(PlayerClass::Shade),
             _ => None,
         }
     }
@@ -853,8 +859,8 @@ pub struct BranchInfo {
     pub talents: &'static [&'static str],
 }
 
-/// 全部分支（6 职业 × 2）。
-pub const BRANCHES: [BranchInfo; 12] = [
+/// 全部分支（7 职业 × 2）。
+pub const BRANCHES: [BranchInfo; 14] = [
     BranchInfo {
         class: PlayerClass::Pyromancer,
         id: "ember",
@@ -926,6 +932,18 @@ pub const BRANCHES: [BranchInfo; 12] = [
         id: "soul",
         label: "SOUL",
         talents: &["soul_harvest"],
+    },
+    BranchInfo {
+        class: PlayerClass::Shade,
+        id: "umbra",
+        label: "UMBRA",
+        talents: &["umbra_veil"],
+    },
+    BranchInfo {
+        class: PlayerClass::Shade,
+        id: "venom",
+        label: "VENOM",
+        talents: &["toxic_bloom"],
     },
 ];
 
@@ -1843,7 +1861,7 @@ mod tests {
         assert_eq!(PlayerClass::Pyromancer.npc_id(), "player_pyromancer");
         assert_eq!(PlayerClass::Warden.npc_id(), "player_warden");
         assert_eq!(PlayerClass::Warden.label(), "WARDEN");
-        assert_eq!(PlayerClass::ALL.len(), 6);
+        assert_eq!(PlayerClass::ALL.len(), 7);
         // CLI 解析：大小写不敏感 + 常见别名 + 未知回退。
         assert_eq!(PlayerClass::parse("warden"), Some(PlayerClass::Warden));
         assert_eq!(PlayerClass::parse("WARDEN"), Some(PlayerClass::Warden));
@@ -1861,7 +1879,7 @@ mod tests {
     fn branches_cover_every_class_and_parse() {
         use super::{BRANCHES, BranchChoice, PlayerClass, class_branch_label, parse_branch};
 
-        assert_eq!(BRANCHES.len(), 12, "6 职业 × 2 分支");
+        assert_eq!(BRANCHES.len(), 14, "7 职业 × 2 分支");
         for class in PlayerClass::ALL {
             let branches = class.branches();
             assert_eq!(branches.len(), 2, "{} 应有两条分支", class.label());

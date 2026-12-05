@@ -7,7 +7,7 @@
 
 mod screenshot;
 
-/// `--balance` 取样网格：6 职业（Normal）+ 3 个 Hard/词条对照点，固定帧数。
+/// `--balance` 取样网格：7 职业（Normal）+ 3 个 Hard/词条对照点，固定帧数。
 ///
 /// 全部确定性（固定步长 + 固定种子），用于人工复盘与文档基线；不是 CI 门禁（跑得久）。
 fn balance_grid(

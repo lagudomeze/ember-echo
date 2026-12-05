@@ -5305,10 +5305,10 @@ mod tests {
     }
 
     #[test]
-    fn all_three_classes_are_selectable() {
+    fn all_classes_are_selectable() {
         use app_core::PlayerClass;
 
-        assert_eq!(PlayerClass::ALL.len(), 6, "六个可玩职业");
+        assert_eq!(PlayerClass::ALL.len(), 7, "七个可玩职业");
         assert_eq!(PlayerClass::parse("ranger"), Some(PlayerClass::Ranger));
         assert_eq!(PlayerClass::parse("hunter"), Some(PlayerClass::Ranger));
         assert_eq!(PlayerClass::parse("monk"), Some(PlayerClass::Monk));

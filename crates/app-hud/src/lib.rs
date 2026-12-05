@@ -2602,7 +2602,8 @@ fn update_skill_bar(
                 }
             }
             SkillPart::Name => {
-                let value = data.map_or_else(|| "--".to_string(), |data| data.name.clone());
+                let value =
+                    data.map_or_else(|| "--".to_string(), |data| skill_short_label(&data.name));
                 if let Some(mut text) = text {
                     set_text(&mut text, &value);
                 }
@@ -3774,6 +3775,17 @@ fn update_floating_texts(
 // ---------------------------------------------------------------------------
 
 /// 中文风险兜底：名字是纯 ASCII 就用名字，否则用 id（数据里的中文名在默认字体下是方块）。
+/// 技能格底部短名：超过 9 字符截断（`shadow_slash` → `shadow_s.`），避免压到相邻格。
+fn skill_short_label(name: &str) -> String {
+    const MAX: usize = 9;
+    if name.chars().count() <= MAX {
+        return name.to_string();
+    }
+    let mut out: String = name.chars().take(MAX - 1).collect();
+    out.push('.');
+    out
+}
+
 fn safe_label(name: &str, id: &str) -> String {
     let trimmed = name.trim();
     if !trimmed.is_empty() && trimmed.is_ascii() {
@@ -3788,6 +3800,13 @@ fn safe_label(name: &str, id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skill_short_label_truncates_long_ids() {
+        assert_eq!(skill_short_label("spark"), "spark");
+        assert_eq!(skill_short_label("shadow_slash"), "shadow_s.");
+        assert_eq!(skill_short_label("throwing_fan"), "throwing.");
+    }
 
     #[test]
     fn safe_label_falls_back_to_id_for_non_ascii() {

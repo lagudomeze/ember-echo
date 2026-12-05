@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "smoke_veil", "name": "烟幕", "class_id": "shade", "branch": "umbra" },
+  "scenes": [
+    { "kind": "instant" },
+    { "timing": { "windup": 0.2, "active": 0.0, "recovery": 0.2 } },
+    { "cooldown": { "seconds": 9.0, "from": "windup_start", "interrupt": 4.5, "interrupt_class": "magical" } },
+    { "cost": { "kind": "stamina", "base": 8, "per_level": 1.0 } },
+    { "targeting": { "mode": "self", "shape": { "kind": "point" }, "range": 0, "metric": "chebyshev" } },
+    { "applies": [ { "effect": "focus", "stacks": 1 } ] },
+    { "levels": { "max_level": 4, "damage_curve": [1.0, 1.15, 1.3, 1.45], "cooldown_curve": [1.0, 0.95, 0.9, 0.85] } }
+  ]
+}
