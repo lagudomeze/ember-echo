@@ -24,6 +24,9 @@ fn main() {
     let color_vision = parse_arg(&args, "--colorblind")
         .and_then(|raw| app_core::ColorVision::parse(&raw))
         .unwrap_or_default();
+    let challenges = parse_arg(&args, "--challenge")
+        .map(|raw| app_core::ChallengeChoice::parse(&raw))
+        .unwrap_or_default();
     if args.iter().any(|arg| arg == "--headless") {
         let frames = parse_frames(&args);
         let stg = args.iter().any(|arg| arg == "--stg");
@@ -41,6 +44,7 @@ fn main() {
             class,
             branch,
             color_vision,
+            challenges,
         );
     } else {
         let path = parse_screenshot_path(&args);
@@ -53,6 +57,7 @@ fn main() {
         app.insert_resource(app_core::ClassChoice(class));
         app.insert_resource(app_core::BranchChoice(branch));
         app.insert_resource(app_core::ColorMode(color_vision));
+        app.insert_resource(challenges);
         if parse_arg(&args, "--colorblind").is_some() {
             app.insert_resource(app_core::ColorModeOverride(color_vision));
         }

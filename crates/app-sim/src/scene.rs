@@ -50,12 +50,12 @@ use crate::gameplay::{
 };
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, AudioSettings, BattleStats, Boss, BossPhase, BranchChoice, ClassChoice, ColorMode,
-    ColorModeOverride, CombatLog, Difficulty, Elite, EliteAffix, EventKind, EventOffer,
-    GearQuality, Gold, LootAffix, LootRarity, LootRoll, MapChoice, MetaProfile, MetaShopItem,
-    MetaShopOffer, MetaState, POTION_CAP, Player, Potions, RewardOffer, RewardOption, RunPlan,
-    RunSave, RunTimer, ShopItem, ShopOffer, UnitDefeated, act_enemy_power_stacks, elite_affix_for,
-    event_for, meta_bonuses,
+    ArenaState, AudioSettings, BattleStats, Boss, BossPhase, BranchChoice, ChallengeChoice,
+    ClassChoice, ColorMode, ColorModeOverride, CombatLog, Difficulty, Elite, EliteAffix, EventKind,
+    EventOffer, GearQuality, Gold, LootAffix, LootRarity, LootRoll, MapChoice, MetaProfile,
+    MetaShopItem, MetaShopOffer, MetaState, POTION_CAP, Player, Potions, RewardOffer, RewardOption,
+    RunPlan, RunSave, RunTimer, ShopItem, ShopOffer, UnitDefeated, act_enemy_power_stacks,
+    elite_affix_for, event_for, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -273,6 +273,9 @@ impl Plugin for ArenaPlugin {
             .init_resource::<ClassChoice>()
             .init_resource::<BranchChoice>()
             .init_resource::<BranchApplied>()
+            .init_resource::<ChallengeMods>()
+            .init_resource::<app_core::ChallengeLabels>()
+            .init_resource::<ChallengeLoaded>()
             .init_resource::<Potions>()
             .init_resource::<Difficulty>()
             .init_resource::<ProfilePath>()
@@ -287,6 +290,9 @@ impl Plugin for ArenaPlugin {
                         advance_act,
                         install_scenario,
                         spawn_arena.after(install_loaded_voxels),
+                        load_challenges,
+                        apply_challenges_to_player,
+                        apply_challenges_to_enemies,
                         apply_class_branch,
                         apply_meta_start,
                     )
@@ -347,6 +353,102 @@ pub fn meta_shop_items(profile: &MetaProfile) -> Vec<MetaShopItem> {
         .filter(|item| !owned(item.upgrade_id()) && profile.embers >= item.cost())
         .take(3)
         .collect()
+}
+
+/// 波次推进要用到的经济资源（打包成 `SystemParam`：单系统参数有 16 个上限）。
+#[derive(bevy::ecs::system::SystemParam)]
+struct WaveEconomy<'w> {
+    reward: ResMut<'w, RewardOffer>,
+    shop: ResMut<'w, ShopOffer>,
+    gold: Res<'w, Gold>,
+}
+
+/// 挑战词条在波次系统里需要的资源（打包成 `SystemParam`：单系统参数有 16 个上限）。
+#[derive(bevy::ecs::system::SystemParam)]
+struct ChallengeCtx<'w> {
+    world: Res<'w, VoxelWorld>,
+    mods: Option<Res<'w, ChallengeMods>>,
+}
+
+/// 词条加载状态：句柄必须留在资源里，否则资产加载完成前句柄被 drop 会取消加载。
+#[derive(Resource, Debug, Default)]
+pub struct ChallengeLoaded {
+    pub done: bool,
+    pub handles: Vec<Handle<content_data::loaders::challenge_loader::ChallengeAsset>>,
+}
+/// 本局挑战词条汇总（开局从 `ChallengeChoice` 加载词条资产后算一次）。
+#[derive(Resource, Debug, Clone)]
+pub struct ChallengeMods {
+    /// 已加载的词条（HUD/日志展示）。
+    pub active: Vec<content_data::loaders::challenge_loader::ChallengeAsset>,
+    /// 玩家伤害倍率（多词条相乘）。
+    pub player_damage_mult: f32,
+    /// 玩家生命倍率。
+    pub player_hp_mult: f32,
+    /// 敌人生命倍率。
+    pub enemy_hp_mult: f32,
+    /// 敌人伤害倍率。
+    pub enemy_damage_mult: f32,
+    /// 每波额外敌人。
+    pub extra_enemies: u8,
+    /// 击杀金币倍率。
+    pub gold_mult: f32,
+    /// 结算余烬加成（0.25 = +25%）。
+    pub ember_bonus: f32,
+}
+
+impl Default for ChallengeMods {
+    fn default() -> Self {
+        Self {
+            active: Vec::new(),
+            player_damage_mult: 1.0,
+            player_hp_mult: 1.0,
+            enemy_hp_mult: 1.0,
+            enemy_damage_mult: 1.0,
+            extra_enemies: 0,
+            gold_mult: 1.0,
+            ember_bonus: 0.0,
+        }
+    }
+}
+
+impl ChallengeMods {
+    /// 多词条汇总（相乘倍率、相加额外敌人与余烬加成）。
+    pub fn from_active(
+        active: Vec<content_data::loaders::challenge_loader::ChallengeAsset>,
+    ) -> Self {
+        let mut mods = Self::default();
+        for challenge in &active {
+            mods.player_damage_mult *= challenge.player_damage_mult;
+            mods.player_hp_mult *= challenge.player_hp_mult;
+            mods.enemy_hp_mult *= challenge.enemy_hp_mult;
+            mods.enemy_damage_mult *= challenge.enemy_damage_mult;
+            mods.extra_enemies = mods.extra_enemies.saturating_add(challenge.extra_enemies);
+            mods.gold_mult *= challenge.gold_mult;
+            mods.ember_bonus += challenge.ember_bonus;
+        }
+        mods.active = active;
+        mods
+    }
+
+    /// 是否有任何词条生效。
+    pub fn is_active(&self) -> bool {
+        !self.active.is_empty()
+    }
+
+    /// HUD 文案：`TRIALS 2: GLASS CANNON, SWARM`。
+    pub fn hud_label(&self) -> String {
+        if self.active.is_empty() {
+            return "TRIALS -".to_string();
+        }
+        let names = self
+            .active
+            .iter()
+            .map(|challenge| challenge.name.clone())
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("TRIALS {}: {names}", self.active.len())
+    }
 }
 
 /// 分支签名天赋是否已经追加到玩家技能书（每次开局重置）。
@@ -1050,7 +1152,13 @@ fn boss_phase_system(
     }
 }
 /// 生成一波敌人（`wave_index` 0 起）。
-fn spawn_wave(commands: &mut Commands, assets: &ArenaAssets, wave_index: usize) -> usize {
+fn spawn_wave(
+    commands: &mut Commands,
+    assets: &ArenaAssets,
+    world: &VoxelWorld,
+    extra: u8,
+    wave_index: usize,
+) -> usize {
     let Some(scenario) = assets.scenario_data.as_ref() else {
         return 0;
     };
@@ -1066,6 +1174,45 @@ fn spawn_wave(commands: &mut Commands, assets: &ArenaAssets, wave_index: usize) 
         spawn_unit(commands, patch, spawn, look, true);
         spawned += 1;
     }
+    // 挑战词条「虫群」：每波额外刷 `extra` 只狼（找波次中心附近的空可走格）。
+    if extra > 0
+        && let Some(patch) = assets.npc("wolf")
+    {
+        let center = wave
+            .enemies
+            .first()
+            .map(|spawn| TilePos::new(spawn.at[0], spawn.at[1]))
+            .unwrap_or(TilePos::new(0, 0));
+        // 已占用格：本波所有预设敌人位置（避免叠在同格）。
+        let occupied: HashSet<TilePos> = wave
+            .enemies
+            .iter()
+            .map(|spawn| TilePos::new(spawn.at[0], spawn.at[1]))
+            .collect();
+        // 地图包围盒（体素里已有的格子范围），避免刷到地图外。
+        let mut min = TilePos::new(i32::MAX, i32::MAX);
+        let mut max = TilePos::new(i32::MIN, i32::MIN);
+        for (pos, _) in world.cells() {
+            min = TilePos::new(min.x.min(pos.x), min.y.min(pos.y));
+            max = TilePos::new(max.x.max(pos.x), max.y.max(pos.y));
+        }
+        let tiles = summon_tiles(center, 4, usize::from(extra), &occupied, |pos| {
+            pos.x >= min.x
+                && pos.y >= min.y
+                && pos.x <= max.x
+                && pos.y <= max.y
+                && world.is_walkable(pos)
+        });
+        for pos in tiles {
+            let spawn = SpawnSpec {
+                npc: "wolf".to_string(),
+                at: [pos.x, pos.y],
+                boss: false,
+            };
+            spawn_unit(commands, patch.clone(), &spawn, UnitLook::Wolf, true);
+            spawned += 1;
+        }
+    }
     spawned
 }
 
@@ -1080,6 +1227,7 @@ fn spawn_arena(
     mut players: Query<(Entity, &mut Footprint), (With<Player>, Without<PendingDespawn>)>,
     pending: Query<Entity, (With<Player>, With<PendingDespawn>)>,
     choice: Option<Res<ClassChoice>>,
+    challenges: Option<Res<ChallengeMods>>,
     mut log: ResMut<CombatLog>,
     time: Res<Time>,
 ) {
@@ -1130,7 +1278,13 @@ fn spawn_arena(
         );
         commands.entity(player).insert(Player);
     }
-    spawn_wave(&mut commands, &assets, 0);
+    spawn_wave(
+        &mut commands,
+        &assets,
+        &world,
+        challenges.map_or(0, |mods| mods.extra_enemies),
+        0,
+    );
 
     assets.player_spawned = true;
     tracker.spawned_waves = 1;
@@ -1594,6 +1748,7 @@ fn apply_meta_start(
 fn track_meta_progress(
     path: Res<ProfilePath>,
     mut meta: ResMut<MetaState>,
+    challenges: Option<Res<ChallengeMods>>,
     arena: Res<ArenaState>,
     stats: Res<BattleStats>,
     quality: Res<GearQuality>,
@@ -1662,7 +1817,10 @@ fn track_meta_progress(
     }
     // 一局结束（通关或阵亡）：金币收入折算成余烬，并只结算一次。
     if (arena.cleared || arena.failed) && !meta.run_finished {
-        let earned = app_core::embers_earned(meta.profile.gold_earned);
+        let base = app_core::embers_earned(meta.profile.gold_earned);
+        // 挑战词条：结算余烬加成（多条相加）。
+        let bonus = challenges.as_deref().map_or(0.0, |mods| mods.ember_bonus);
+        let earned = ((base as f32) * (1.0 + bonus)).round() as u32;
         meta.profile.embers = meta.profile.embers.saturating_add(earned);
         meta.run_finished = true;
         meta.dirty = true;
@@ -1838,6 +1996,7 @@ fn apply_loaded_save(
     )>,
     mut levels: Query<&mut TalentLevel>,
     enemies: Query<Entity, With<Enemy>>,
+    challenge: ChallengeCtx,
     mut log: ResMut<CombatLog>,
 ) {
     if !ready.ready || arena.wave == 0 {
@@ -1887,7 +2046,13 @@ fn apply_loaded_save(
     arena.failed = false;
     reward.clear();
     shop.clear();
-    spawn_wave(&mut commands, &assets, wave_index);
+    spawn_wave(
+        &mut commands,
+        &assets,
+        &challenge.world,
+        challenge.mods.as_ref().map_or(0, |mods| mods.extra_enemies),
+        wave_index,
+    );
     log.push(
         app_core::LogKind::System,
         format!(
@@ -1922,9 +2087,8 @@ fn wave_progress(
     talents: Query<TalentParts>,
     levels: Query<&TalentLevel>,
     players: Query<(Entity, &TalentList), With<Player>>,
-    mut reward: ResMut<RewardOffer>,
-    gold: Res<Gold>,
-    mut shop: ResMut<ShopOffer>,
+    mut economy: WaveEconomy,
+    challenge: ChallengeCtx,
     mut meta_choices: MessageReader<MetaShopChoice>,
     path: Res<ProfilePath>,
     mut act: ActResources,
@@ -1996,11 +2160,11 @@ fn wave_progress(
     }
 
     // 正在选奖励：先不刷下一波（resolve_reward_choice 结算后清空）。
-    if reward.is_active() {
+    if economy.reward.is_active() {
         return;
     }
     // 正在逛商店：先不刷下一波（resolve_shop_choice 结算后清空）。
-    if shop.is_active() {
+    if economy.shop.is_active() {
         return;
     }
     // 正在逛跨局 meta 商店：先不进入下一幕（resolve_meta_shop 结算后清空）。
@@ -2034,8 +2198,8 @@ fn wave_progress(
                 }
             }
             let options = pick_reward_options(&mut act.random, upgrade);
-            reward.options = options;
-            reward.cleared_wave = tracker.spawned_waves as u32;
+            economy.reward.options = options;
+            economy.reward.cleared_wave = tracker.spawned_waves as u32;
             tracker.rewarded_wave = tracker.spawned_waves;
             log.push(
                 app_core::LogKind::System,
@@ -2047,14 +2211,17 @@ fn wave_progress(
 
         // 清完一波且奖励已领：按金币开波间商店（买得起才有）。
         if tracker.spawned_waves >= 1 && tracker.shop_wave < tracker.spawned_waves {
-            let items = shop_items_for(gold.0, act.potions.0);
+            let items = shop_items_for(economy.gold.0, act.potions.0);
             if !items.is_empty() {
-                shop.items = items;
-                shop.cleared_wave = tracker.spawned_waves as u32;
+                economy.shop.items = items;
+                economy.shop.cleared_wave = tracker.spawned_waves as u32;
                 tracker.shop_wave = tracker.spawned_waves;
                 log.push(
                     app_core::LogKind::System,
-                    format!("SHOP - GOLD {}  [1]/[2] buy, SPACE continue", gold.0),
+                    format!(
+                        "SHOP - GOLD {}  [1]/[2] buy, SPACE continue",
+                        economy.gold.0
+                    ),
                 );
                 return;
             }
@@ -2062,7 +2229,13 @@ fn wave_progress(
 
         // 还有下一波：生成并推进计数。
         let next = tracker.spawned_waves;
-        spawn_wave(&mut commands, &assets, next);
+        spawn_wave(
+            &mut commands,
+            &assets,
+            &challenge.world,
+            challenge.mods.as_ref().map_or(0, |mods| mods.extra_enemies),
+            next,
+        );
         tracker.spawned_waves += 1;
         tracker.wave_started_at = Some(now);
         state.wave = tracker.spawned_waves as u32;
@@ -2212,6 +2385,144 @@ fn handle_toggle_mute(
         );
     }
 }
+
+/// 挑战词条：开局按 `ChallengeChoice` 加载资产并汇总成 [`ChallengeMods`]。
+fn load_challenges(
+    asset_server: Res<AssetServer>,
+    assets: Res<Assets<content_data::loaders::challenge_loader::ChallengeAsset>>,
+    choice: Option<Res<ChallengeChoice>>,
+    mut loaded: ResMut<ChallengeLoaded>,
+    mut mods: ResMut<ChallengeMods>,
+    mut labels: ResMut<app_core::ChallengeLabels>,
+    mut log: ResMut<CombatLog>,
+) {
+    if loaded.done {
+        return;
+    }
+    let Some(choice) = choice else {
+        loaded.done = true;
+        return;
+    };
+    if choice.is_empty() {
+        loaded.done = true;
+        return;
+    }
+    if loaded.handles.is_empty() {
+        loaded.handles = choice
+            .0
+            .iter()
+            .map(|id| {
+                asset_server.load::<content_data::loaders::challenge_loader::ChallengeAsset>(
+                    content_asset::challenge_path(id),
+                )
+            })
+            .collect();
+    }
+    let mut active = Vec::new();
+    for handle in &loaded.handles {
+        match assets.get(handle) {
+            Some(challenge) => active.push(challenge.clone()),
+            None => {
+                // 资产还没加载完：下一帧再试（不置位）。
+                return;
+            }
+        }
+    }
+    *mods = ChallengeMods::from_active(active);
+    loaded.done = true;
+    labels.0 = mods
+        .active
+        .iter()
+        .map(|challenge| challenge.name.clone())
+        .collect();
+    let label = mods.hud_label();
+    log.push(app_core::LogKind::System, format!("CHALLENGE: {label}"));
+    for challenge in &mods.active {
+        log.push(
+            app_core::LogKind::Info,
+            format!("TRIAL: {} - {}", challenge.name, challenge.description),
+        );
+    }
+}
+
+/// 挑战词条对玩家的数值修正（伤害/生命倍率 → 属性修正）。
+fn apply_challenges_to_player(
+    mods: Res<ChallengeMods>,
+    mut players: Query<
+        Entity,
+        (
+            With<Player>,
+            With<combat::Modifiers>,
+            Without<ChallengeApplied>,
+        ),
+    >,
+    mut commands: Commands,
+) {
+    if !mods.is_active() {
+        return;
+    }
+    for player in &mut players {
+        // 属性修正必须挂在 `ModifierOf` 实体上（重算链只收集装备/修正关系组）。
+        let mut source = commands.spawn(combat::ModifierOf(player));
+        if (mods.player_hp_mult - 1.0).abs() > f32::EPSILON {
+            insert_stat_modifier(
+                &mut source,
+                "constitution",
+                StatOp::More,
+                mods.player_hp_mult - 1.0,
+            );
+        }
+        if (mods.player_damage_mult - 1.0).abs() > f32::EPSILON {
+            let more = mods.player_damage_mult - 1.0;
+            for stat in ["physical_power", "spell_power", "mind_power"] {
+                insert_stat_modifier(&mut source, stat, StatOp::More, more);
+            }
+        }
+        commands.entity(player).insert(ChallengeApplied);
+    }
+}
+
+/// 挑战词条对敌人的数值修正（生命/伤害倍率 → 属性修正）。
+fn apply_challenges_to_enemies(
+    mods: Res<ChallengeMods>,
+    pending: Query<
+        Entity,
+        (
+            With<Enemy>,
+            With<combat::Modifiers>,
+            Without<ChallengeApplied>,
+        ),
+    >,
+    mut commands: Commands,
+) {
+    if !mods.is_active() {
+        return;
+    }
+    for enemy in &pending {
+        let mut source = commands.spawn(combat::ModifierOf(enemy));
+        if (mods.enemy_hp_mult - 1.0).abs() > f32::EPSILON {
+            insert_stat_modifier(
+                &mut source,
+                "constitution",
+                StatOp::More,
+                mods.enemy_hp_mult - 1.0,
+            );
+        }
+        if (mods.enemy_damage_mult - 1.0).abs() > f32::EPSILON {
+            insert_stat_modifier(
+                &mut source,
+                "strength",
+                StatOp::More,
+                mods.enemy_damage_mult - 1.0,
+            );
+        }
+        commands.entity(enemy).insert(ChallengeApplied);
+    }
+}
+
+/// 已应用挑战词条修正的单位。
+#[derive(Component, Debug, Clone, Copy)]
+struct ChallengeApplied;
 
 /// 职业分支：玩家装配完成后，把所选分支的签名天赋追加到技能书末尾。
 ///
@@ -4935,6 +5246,69 @@ mod tests {
         assert!(
             spawned >= before + 2,
             "应多出 2 个召唤物（{before} → {spawned}）"
+        );
+    }
+
+    #[test]
+    fn challenge_choice_loads_mods_and_applies_to_player() {
+        let mut app = test_app();
+        app.insert_resource(ChallengeChoice(
+            ChallengeChoice::parse("glass_cannon,swarm").0,
+        ));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        // 词条加载 + 汇总。
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<ChallengeMods>().is_active()
+        });
+        let mods = app.world().resource::<ChallengeMods>().clone();
+        assert!(
+            (mods.player_hp_mult - 0.7).abs() < 1e-6,
+            "玻璃大炮生命 -30%"
+        );
+        assert!((mods.player_damage_mult - 1.3).abs() < 1e-6);
+        assert_eq!(mods.extra_enemies, 2, "虫群每波 +2");
+        assert!(
+            (mods.ember_bonus - 0.5).abs() < 1e-6,
+            "两条词条的余烬加成相加 = 50%"
+        );
+        let labels = app.world().resource::<app_core::ChallengeLabels>();
+        assert!(
+            labels.hud_label().contains("玻璃大炮"),
+            "{}",
+            labels.hud_label()
+        );
+        // 玩家生命上限应被压低（constitution more 0.7）。
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            app.world()
+                .get::<recompute::Final<resource::Max<Health>>>(player)
+                .is_some_and(|max| max.value().to_int() < 60)
+        });
+        let max = app
+            .world()
+            .get::<recompute::Final<resource::Max<Health>>>(player)
+            .expect("生命上限")
+            .value()
+            .to_int();
+        assert!(max < 60, "玻璃大炮后生命上限应显著降低，实际 {max}");
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(log_text.contains("CHALLENGE"), "日志应记录词条：{log_text}");
+        assert!(
+            log_text.contains("TRIAL:"),
+            "日志应列出词条说明：{log_text}"
         );
     }
 }

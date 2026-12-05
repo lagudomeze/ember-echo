@@ -1,0 +1,17 @@
+{
+  "meta": { "id": "swarm", "name": "虫群" },
+  "scenes": [
+    {
+      "behavior": {
+        "description": "每波额外 2 名敌人。",
+        "player_damage_mult": 1,
+        "player_hp_mult": 1,
+        "enemy_hp_mult": 1,
+        "enemy_damage_mult": 1,
+        "extra_enemies": 2,
+        "gold_mult": 1,
+        "ember_bonus": 0.25
+      }
+    }
+  ]
+}

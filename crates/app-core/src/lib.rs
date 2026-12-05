@@ -901,6 +901,57 @@ impl ColorVision {
     }
 }
 
+/// 本局启用的挑战词条 id（资源；`--challenge glass_cannon,swarm`）。
+///
+/// 只存 id：词条数值由 app-sim 从 `data/challenges/*.challenge.scn.json` 加载装配。
+#[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChallengeChoice(pub Vec<String>);
+
+impl ChallengeChoice {
+    /// 解析逗号分隔的 id 列表（去空白、去重、忽略空项）。
+    #[must_use]
+    pub fn parse(raw: &str) -> Self {
+        let mut ids: Vec<String> = raw
+            .split(',')
+            .map(|id| id.trim().to_ascii_lowercase())
+            .filter(|id| !id.is_empty())
+            .collect();
+        ids.dedup();
+        ids.sort();
+        ids.dedup();
+        Self(ids)
+    }
+
+    /// 是否启用某词条。
+    pub fn contains(&self, id: &str) -> bool {
+        self.0.iter().any(|challenge| challenge == id)
+    }
+
+    /// 词条数量（HUD 显示用）。
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// 是否为空。
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// 本局挑战词条的展示名（app-sim 加载词条后写入，HUD 只读）。
+#[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChallengeLabels(pub Vec<String>);
+
+impl ChallengeLabels {
+    /// HUD 文案：`TRIALS 2: 玻璃大炮, 虫群`。
+    pub fn hud_label(&self) -> String {
+        if self.0.is_empty() {
+            return "TRIALS -".to_string();
+        }
+        format!("TRIALS {}: {}", self.0.len(), self.0.join(", "))
+    }
+}
+
 /// 色觉设置（资源；`C` 键循环，持久化在 meta 档案里）。
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ColorMode(pub ColorVision);
@@ -1557,5 +1608,17 @@ mod tests {
         assert_eq!(ColorVision::parse("off"), Some(ColorVision::Default));
         assert_eq!(ColorVision::parse("nope"), None);
         assert_eq!(ColorVision::Deuteranopia.label(), "DEUTERANOPIA");
+    }
+
+    #[test]
+    fn challenge_choice_parses_and_dedups() {
+        use super::ChallengeChoice;
+
+        let choice = ChallengeChoice::parse(" glass_cannon , swarm ,glass_cannon,");
+        assert_eq!(choice.0, vec!["glass_cannon", "swarm"]);
+        assert!(choice.contains("swarm"));
+        assert!(!choice.contains("frenzy"));
+        assert_eq!(choice.len(), 2);
+        assert!(ChallengeChoice::parse("").is_empty());
     }
 }

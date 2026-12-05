@@ -109,6 +109,7 @@ impl Plugin for HudPlugin {
                     update_gear_text,
                     update_audio_hint,
                     update_color_hint,
+                    update_trials_hint,
                     update_class_title,
                     update_meta_shop_panel,
                     update_event_panel,
@@ -246,6 +247,10 @@ struct HudAudioText;
 /// 色觉模式状态（左侧，音频下一行）。
 #[derive(Component)]
 struct HudColorText;
+
+/// 挑战词条状态（左侧，色觉下一行）。
+#[derive(Component)]
+struct HudTrialsText;
 
 /// 幕间随机事件（默认隐藏）。
 #[derive(Component)]
@@ -445,6 +450,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_gear_counter(root);
             spawn_audio_hint(root);
             spawn_color_hint(root);
+            spawn_trials_hint(root);
             spawn_meta_shop_panel(root);
             spawn_event_panel(root);
             spawn_cast_bar(root);
@@ -1112,6 +1118,35 @@ fn spawn_color_hint(root: &mut ChildSpawnerCommands<'_>) {
             HudColorText,
         ));
     });
+}
+
+/// 左侧（色觉下方）：本局挑战词条。
+fn spawn_trials_hint(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(16.0),
+        top: Val::Px(266.0),
+        ..default()
+    })
+    .with_children(|wrap| {
+        wrap.spawn((
+            label(11.0, Color::srgba(0.95, 0.78, 0.42, 0.85), ""),
+            HudTrialsText,
+        ));
+    });
+}
+
+/// 挑战词条刷新：`TRIALS 2: 玻璃大炮, 虫群`。
+fn update_trials_hint(
+    labels: Option<Res<app_core::ChallengeLabels>>,
+    mut texts: Query<&mut Text, With<HudTrialsText>>,
+) {
+    let value = labels
+        .as_deref()
+        .map_or_else(|| "TRIALS -".to_string(), |labels| labels.hud_label());
+    for mut text in &mut texts {
+        set_text(&mut text, &value);
+    }
 }
 
 /// 色觉模式刷新：`COLOR DEFAULT` / `COLOR DEUTERANOPIA`（C 切换）。

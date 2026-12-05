@@ -15,7 +15,7 @@
 |---|---|---|
 | 快照 commit | 见 `git log --oneline -1` | `git rev-parse --short HEAD` |
 | 工作区测试 | 最近一次全量测量 **453 passed / 0 failed / 2 ignored**（2026-12-04） | `cargo test --workspace --offline -j 2 --no-fail-fast` |
-| 内容配置 | 158 个 `.scn.json`（18 NPC / 55 天赋 / 7 地表 / 15 效果 / 21 物品 / 2 场景 / 8 伤害类型 / 7 AI / 5 变体 / 4 体素 / 2 片段 等） | `data/**/*.scn.json` |
+| 内容配置 | 163 个 `.scn.json`（18 NPC / 55 天赋 / 7 地表 / 15 效果 / 21 物品 / 2 场景 / 8 伤害类型 / 7 AI / 5 挑战 / 5 变体 / 4 体素 / 2 片段 等） | `data/**/*.scn.json` |
 | 代码规模 | 22 个 crate（机制 6 + 领域 8 + 表现 6 + 组合根 2），150 个 `.rs` 约 1.75 MB | `Get-ChildItem crates/*/src -Recurse` |
 | 可玩切片 | 窗口 + headless 两种模式；headless 支持 `--stg` 半即时、`--map`、`--hard`、`--screenshot` | `cargo run -p app -- --headless --frames 900 [--stg] [--map gen:7] [--hard]` |
 | CI | fmt + clippy `-D warnings` + test | `.github/workflows/ci.yml` |
@@ -460,6 +460,9 @@
 - [x] **诅咒装备**：`ObjectAsset.curse`（名字 + 负词条）；装备期间与正面词条同一 `Adjust<T>` 链
       （同属性 `add` 先合并再写入）；3 件诅咒装备（戒指/头冠/项链），第 5 幕 Boss 必掉；
       HUD 装备名带 `!`、掉落日志带 `CURSED: 名字`；有装备管线/数据两层测试
+- [x] **挑战词条（5 条，可叠加）**：`ChallengeAsset` loader + `--challenge` + `ChallengeMods` 汇总；
+      玩家/敌人属性倍率走 `ModifierOf` 修正实体（等 NPC 属性包就位后再挂，避免 `Modifiers` 被覆盖）；
+      虫群每波多刷 2 只狼（限制在地图包围盒内）；击杀金币与结算余烬按倍率/加成；HUD `TRIALS` 行
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
@@ -604,6 +607,7 @@
 | 2026-12-05 | **成组协同站位（front/back + 前排挡线）**；486 tests 全绿 |
 | 2026-12-05 | **部位定向（正面盾/背刺/侧击 + 方向门控护甲板）**；488 tests 全绿 |
 | 2026-12-05 | **诅咒装备（3 件 + 掉落/HUD/日志）**；490 tests 全绿 |
+| 2026-12-05 | **挑战词条（5 条可叠加 + 金币/余烬加成 + TRIALS HUD）**；493 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

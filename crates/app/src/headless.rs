@@ -88,6 +88,7 @@ pub fn run(
     class: app_core::PlayerClass,
     branch: usize,
     color_vision: app_core::ColorVision,
+    challenges: app_core::ChallengeChoice,
 ) {
     let mut app = App::new();
     app.add_plugins((
@@ -104,6 +105,7 @@ pub fn run(
     app.add_plugins(crate::EmberLogicPlugin);
     // 场景选择：默认森林空地；`--map island_shallow` 切岛图。
     app.insert_resource(app_core::MapChoice(map_id.to_string()));
+    app.insert_resource(app_core::ChallengeChoice(challenges.0.clone()));
     if stg {
         // 半即时模式：窗口版同款决策槽暂停（槽空 → 冻结 → 下意图 → 继续）。
         app.add_plugins(app_sim::DecisionPausePlugin);
@@ -126,6 +128,7 @@ pub fn run(
     app.insert_resource(app_core::ClassChoice(class));
     app.insert_resource(app_core::BranchChoice(branch));
     app.insert_resource(app_core::ColorMode(color_vision));
+    app.insert_resource(challenges);
     app.insert_resource(app_core::ColorModeOverride(color_vision));
     app.finish();
     app.cleanup();
