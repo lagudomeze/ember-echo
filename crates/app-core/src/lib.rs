@@ -216,6 +216,9 @@ pub struct MetaProfile {
     /// 色觉模式（无障碍配色，跨局记住）。
     #[serde(default)]
     pub color_vision: ColorVision,
+    /// 累计 Boss 击杀数（成就 `boss_hunter` 用）。
+    #[serde(default)]
+    pub boss_kills: u32,
 }
 
 /// 幕数 → 该幕敌人生成时的「empower」层数（纯函数；第 1-2 幕无加成）。
@@ -252,11 +255,19 @@ pub enum Achievement {
     FullKit,
     /// 用 Hard 难度通关。
     HardClear,
+    /// 无尽模式到达第 7 幕。
+    EndlessDeep,
+    /// 带挑战词条通关原始 5 幕。
+    ChallengeClear,
+    /// 档案累计击杀 5 个 Boss（含不同主题）。
+    BossHunter,
+    /// 单局被打碎 2 块玩家护甲板（盾牌/背甲）。
+    ShieldBreaker,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 8] = [
+    pub const ALL: [Achievement; 12] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -265,6 +276,10 @@ impl Achievement {
         Achievement::Greedy,
         Achievement::FullKit,
         Achievement::HardClear,
+        Achievement::EndlessDeep,
+        Achievement::ChallengeClear,
+        Achievement::BossHunter,
+        Achievement::ShieldBreaker,
     ];
 
     /// 档案里的稳定 id。
@@ -278,6 +293,10 @@ impl Achievement {
             Achievement::Greedy => "greedy",
             Achievement::FullKit => "full_kit",
             Achievement::HardClear => "hard_clear",
+            Achievement::EndlessDeep => "endless_deep",
+            Achievement::ChallengeClear => "challenge_clear",
+            Achievement::BossHunter => "boss_hunter",
+            Achievement::ShieldBreaker => "shield_breaker",
         }
     }
 
@@ -292,6 +311,10 @@ impl Achievement {
             Achievement::Greedy => "GREEDY",
             Achievement::FullKit => "FULL KIT",
             Achievement::HardClear => "HARD CLEAR",
+            Achievement::EndlessDeep => "ENDLESS DEEP",
+            Achievement::ChallengeClear => "CHALLENGED",
+            Achievement::BossHunter => "BOSS HUNTER",
+            Achievement::ShieldBreaker => "SHIELD BREAKER",
         }
     }
 
@@ -302,6 +325,10 @@ impl Achievement {
 }
 
 /// 成就评估输入（一局结束/过程中都可用）。
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "成就判定输入是一局结束时的快照：每个布尔各自独立、不构成互斥状态机"
+)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AchievementInput {
     pub best_act: u32,
@@ -313,6 +340,14 @@ pub struct AchievementInput {
     pub gear_slots: u32,
     pub cleared: bool,
     pub hard: bool,
+    /// 是否无尽模式（用于 `endless_deep`）。
+    pub endless: bool,
+    /// 本局启用词条数（用于 `challenge_clear`）。
+    pub challenges: u32,
+    /// 档案累计 Boss 击杀数（含本局；用于 `boss_hunter`）。
+    pub boss_kills: u32,
+    /// 本局玩家护甲板被击碎次数（用于 `shield_breaker`）。
+    pub shields_broken: u32,
 }
 
 /// 评估当前应解锁的成就（纯函数，幂等：已解锁的由调用方过滤）。
@@ -341,6 +376,18 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.cleared && input.hard {
         unlocked.push(Achievement::HardClear);
+    }
+    if input.endless && input.best_act >= 7 {
+        unlocked.push(Achievement::EndlessDeep);
+    }
+    if input.cleared && input.challenges >= 1 {
+        unlocked.push(Achievement::ChallengeClear);
+    }
+    if input.boss_kills >= 5 {
+        unlocked.push(Achievement::BossHunter);
+    }
+    if input.shields_broken >= 2 {
+        unlocked.push(Achievement::ShieldBreaker);
     }
     unlocked
 }
@@ -421,6 +468,8 @@ pub struct MetaState {
     pub endless_cleared: bool,
     /// 本局是否击杀过 Boss（成就判定用）。
     pub boss_killed: bool,
+    /// 档案累计 Boss 击杀数（成就 `boss_hunter` 用）。
+    pub boss_kills: u32,
 }
 
 /// meta 商店可购买项。
@@ -1194,6 +1243,10 @@ pub struct BattleStats {
     pub damage_taken: u32,
     /// 最后一击来源的显示名（死亡回顾用；`None` = 环境伤害或未记录）。
     pub death_blow: Option<String>,
+    /// 本局玩家护甲板被击碎次数（盾牌/背甲）。
+    pub shields_broken: u32,
+    /// 本局结算过的幕间事件数。
+    pub events_resolved: u32,
 }
 
 /// 本局计时（固定步长累计；结算界面显示用）。
@@ -1524,6 +1577,10 @@ mod tests {
             gear_slots: 0,
             cleared: false,
             hard: false,
+            endless: false,
+            challenges: 0,
+            boss_kills: 0,
+            shields_broken: 0,
         };
         assert!(
             evaluate_achievements(fresh).is_empty(),
@@ -1531,7 +1588,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 5,
+            best_act: 7,
             best_chain: 12,
             nine_lives: 1,
             perfects: 3,
@@ -1540,6 +1597,10 @@ mod tests {
             gear_slots: 3,
             cleared: true,
             hard: true,
+            endless: true,
+            challenges: 1,
+            boss_kills: 5,
+            shields_broken: 2,
         };
         let unlocked = evaluate_achievements(veteran);
         assert_eq!(unlocked.len(), Achievement::ALL.len(), "全部成就都应解锁");
@@ -1552,13 +1613,48 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/8");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/12");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
             ..fresh
         };
         assert!(!evaluate_achievements(normal_clear).contains(&Achievement::HardClear));
+        // 新成就各自有独立门槛（不互相误触发）。
+        assert_eq!(
+            evaluate_achievements(AchievementInput {
+                endless: true,
+                best_act: 6,
+                ..fresh
+            })
+            .iter()
+            .filter(|achievement| **achievement == Achievement::EndlessDeep)
+            .count(),
+            0,
+            "第 6 幕还不够 ENDLESS DEEP（要第 7 幕）"
+        );
+        assert!(
+            evaluate_achievements(AchievementInput {
+                cleared: true,
+                challenges: 2,
+                ..fresh
+            })
+            .contains(&Achievement::ChallengeClear)
+        );
+        assert!(
+            evaluate_achievements(AchievementInput {
+                boss_kills: 5,
+                ..fresh
+            })
+            .contains(&Achievement::BossHunter)
+        );
+        assert!(
+            evaluate_achievements(AchievementInput {
+                shields_broken: 2,
+                ..fresh
+            })
+            .contains(&Achievement::ShieldBreaker)
+        );
     }
 
     #[test]

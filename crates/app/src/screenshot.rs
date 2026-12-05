@@ -178,6 +178,8 @@ fn inject_demo(
                 gold_earned: 86,
                 damage_taken: 148,
                 death_blow: None,
+                shields_broken: 1,
+                events_resolved: 2,
             });
             commands.insert_resource(app_core::RunTimer(754.0));
             commands.insert_resource(app_core::GearQuality {
@@ -201,7 +203,9 @@ fn inject_demo(
                 kills: 6,
                 gold_earned: 34,
                 damage_taken: 151,
-                death_blow: Some("Rift Warlord".to_string()),
+                death_blow: Some("Ember Sovereign".to_string()),
+                shields_broken: 2,
+                events_resolved: 1,
             });
             commands.insert_resource(app_core::RunTimer(412.0));
             if let Some(arena) = arena {

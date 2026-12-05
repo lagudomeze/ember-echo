@@ -477,6 +477,9 @@
 - [x] **五幕 Boss 阵容**：新增霜语主母（冰/控）、毒母（毒/治疗/召唤）、余烬君主（最终）3 个 Boss；
       程序化地图按幕索引选 Boss（第 3/4/5 幕主题化，第 6 幕起无尽轮换）；
       新 Boss 各有独立 AI 档位/技能书/护甲板（方向、破板效果、奖励）；有内容/Boss 轮换测试
+- [x] **成就扩充（8 → 12 条）**：新增无尽第 7 幕、带词条通关、累计 5 Boss、单局破 2 盾；
+      `AchievementInput` 增加 endless/challenges/boss_kills/shields_broken；
+      `BattleStats` 增加破盾与事件结算计数、`MetaProfile.boss_kills` 持久化；HUD `ACH n/12`；有单测
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
@@ -627,6 +630,7 @@
 | 2026-12-05 | **玩家盾牌（副手槽 + 护甲板 + HUD 耐久）**；497 tests 全绿 |
 | 2026-12-05 | **无头平衡取样网格 + 基线表**；499 tests 全绿 |
 | 2026-12-05 | **五幕 Boss 阵容（3 个新 Boss + 按幕选择）**；501 tests 全绿 |
+| 2026-12-05 | **成就扩充（12 条，覆盖无尽/词条/破盾/Boss 猎人）**；502 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |
