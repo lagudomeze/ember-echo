@@ -1086,6 +1086,8 @@ fn spawn_impact_rings(
                 )
             }
         };
+        // 等距地面是 2:1 菱形：圆形命中环压扁成椭圆。
+        let base_size = Vec2::new(base_size.x, base_size.y * 0.5);
         commands.spawn((
             ImpactRing {
                 age: 0.0,
