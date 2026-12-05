@@ -486,6 +486,9 @@
 - [x] **收尾验收**：`docs/screenshots/` 重拍 17 张（新增挑战词条/盾牌/事件）；
       修正 HUD 中文豆腐块（挑战标签用 ASCII id、护甲板名走 `display_name` 映射）；
       新增 3 个截图 demo（trials/shield/event）
+- [x] **平衡二轮复盘 + 取样脚本增强**：机器人低血喝药/风筝/优先治疗奖励；
+      v2 基线只剩 Hard 阵亡（此前全职业第 1 波阵亡来自脚本强度）；记录咒术师/祭司低伤待查；
+      基线表更新到 `docs/design/平衡曲线-v1.md` 第 0 节
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
@@ -639,6 +642,7 @@
 | 2026-12-05 | **成就扩充（12 条，覆盖无尽/词条/破盾/Boss 猎人）**；502 tests 全绿 |
 | 2026-12-05 | **Boss 阶段技能（4 个阶段技 + 数据驱动门控）**；504 tests 全绿 |
 | 2026-12-05 | **收尾验收：截图重拍 17 张 + HUD ASCII 修正**；504 tests 全绿 |
+| 2026-12-05 | **平衡二轮复盘（脚本增强 + 基线 v2）**；505 tests 全绿 |
 | 2026-11-30 | **P1 完成**：属性块/装备/资源池切到 `combat::{stats,derived,pools}` + `adjust`/`recompute`/`resource`；删除 `content::resource` 重复实现；headless 600 帧复验通过 |
 | 2026-11-30 | **P3 第一批**：拆出 `content-asset`（机械工具）与 `voxel`（自带 `VoxelPlugin`），content 14.4k → 6.8k 行 |
 | 2026-11-30 | **P4 完成**：app 拆成 `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`，`app` 只剩装配（449 行）；headless 600 帧复验通过 |

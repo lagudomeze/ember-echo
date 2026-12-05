@@ -40,7 +40,7 @@
 | `--colorblind deu\|tri` | 启动即用色盲配色（优先于档案记忆值） |
 | `--challenge <id,id>` | 启用挑战词条（`glass_cannon` / `swarm` / `frenzy` / `iron_hide` / `blood_pact`，可叠加） |
 | `--endless` | 无尽模式：打穿 5 幕后继续生成递增难度的幕（死亡才结算，首次打穿计一次通关） |
-| `--headless --balance --frames 1200` | 无头平衡取样网格（6 职业 + 3 对照点），输出 wave/hp/dmg/kills/gold/state 表 |
+| `--headless --balance --frames 1200` | 无头平衡取样网格（6 职业 + 3 对照点），输出 wave/hp/dmg/kills/gold/state 表；脚本会低血喝药/风筝/优先治疗 |
 | F5 / F9 | 存档 / 读档（`target/save/run.json`；读档从当前波重开，保留金币/血量/技能等级） |
 
 ## 3. 核心系统
