@@ -460,10 +460,7 @@ pub fn print_balance(rows: &[BalanceRow]) {
                 .branches()
                 .get(row.branch)
                 .map_or("?", |branch| branch.label),
-            match row.difficulty {
-                app_core::Difficulty::Normal => "normal",
-                app_core::Difficulty::Hard => "hard",
-            },
+            row.difficulty.id(),
             row.challenges,
             row.wave,
             row.total_waves,

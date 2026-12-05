@@ -434,11 +434,13 @@ pub enum Achievement {
     EliteHunterClear,
     /// 带 ≥2 条挑战词条通关。
     DoubleTrialClear,
+    /// 以 Abyss（第三难度）通关。
+    AbyssClear,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 27] = [
+    pub const ALL: [Achievement; 28] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -466,6 +468,7 @@ impl Achievement {
         Achievement::ThemeRuinClear,
         Achievement::EliteHunterClear,
         Achievement::DoubleTrialClear,
+        Achievement::AbyssClear,
     ];
 
     /// 档案里的稳定 id。
@@ -498,6 +501,7 @@ impl Achievement {
             Achievement::ThemeRuinClear => "theme_ruin_clear",
             Achievement::EliteHunterClear => "elite_hunter_clear",
             Achievement::DoubleTrialClear => "double_trial_clear",
+            Achievement::AbyssClear => "abyss_clear",
         }
     }
 
@@ -531,6 +535,7 @@ impl Achievement {
             Achievement::ThemeRuinClear => "RUIN CLEAR",
             Achievement::EliteHunterClear => "ELITE HUNTER",
             Achievement::DoubleTrialClear => "DOUBLE TRIAL",
+            Achievement::AbyssClear => "ABYSS CLEAR",
         }
     }
 
@@ -582,6 +587,8 @@ pub struct AchievementInput {
     pub elite_hunt_cleared: bool,
     /// 是否带 ≥2 条挑战词条通关。
     pub multi_trial_cleared: bool,
+    /// 是否以 Abyss 难度通关。
+    pub abyss_clear: bool,
 }
 
 /// 评估当前应解锁的成就（纯函数，幂等：已解锁的由调用方过滤）。
@@ -667,6 +674,9 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.multi_trial_cleared {
         unlocked.push(Achievement::DoubleTrialClear);
+    }
+    if input.abyss_clear {
+        unlocked.push(Achievement::AbyssClear);
     }
     unlocked
 }
@@ -840,15 +850,28 @@ pub enum Difficulty {
     #[default]
     Normal,
     Hard,
+    /// 第三难度：深渊（通关 Hard 解锁；敌人 +2 层强化、Boss 二阶段多召唤 2）。
+    Abyss,
 }
 
 impl Difficulty {
-    /// 从命令行参数解析（`--hard`）。
+    /// 从命令行参数解析（`--hard` / `--abyss`）。
     pub fn from_args(args: &[String]) -> Self {
-        if args.iter().any(|arg| arg == "--hard") {
+        if args.iter().any(|arg| arg == "--abyss") {
+            Difficulty::Abyss
+        } else if args.iter().any(|arg| arg == "--hard") {
             Difficulty::Hard
         } else {
             Difficulty::Normal
+        }
+    }
+
+    /// 稳定 id（存档/CLI/日志用，小写）。
+    pub fn id(self) -> &'static str {
+        match self {
+            Difficulty::Normal => "normal",
+            Difficulty::Hard => "hard",
+            Difficulty::Abyss => "abyss",
         }
     }
 
@@ -857,6 +880,7 @@ impl Difficulty {
         match self {
             Difficulty::Normal => 0,
             Difficulty::Hard => 1,
+            Difficulty::Abyss => 2,
         }
     }
 
@@ -865,14 +889,16 @@ impl Difficulty {
         match self {
             Difficulty::Normal => 0,
             Difficulty::Hard => 1,
+            Difficulty::Abyss => 2,
         }
     }
 
-    /// 是否已解锁（Hard 需要至少通关 1 局）。
+    /// 是否已解锁（Hard 需要通关 1 局；Abyss 需要通关 3 局）。
     pub fn unlocked(self, profile: &MetaProfile) -> bool {
         match self {
             Difficulty::Normal => true,
             Difficulty::Hard => profile.runs_cleared >= 1,
+            Difficulty::Abyss => profile.runs_cleared >= 3,
         }
     }
 }
@@ -2021,6 +2047,22 @@ mod tests {
         assert_eq!(super::act_enemy_power_stacks(30), 10, "强度封顶 10 层");
         assert_eq!(super::Difficulty::Normal.enemy_stacks_bonus(), 0);
         assert_eq!(super::Difficulty::Hard.enemy_stacks_bonus(), 1);
+        assert_eq!(super::Difficulty::Abyss.enemy_stacks_bonus(), 2);
+        assert_eq!(super::Difficulty::Abyss.boss_summon_extra(), 2);
+        assert_eq!(super::Difficulty::Abyss.id(), "abyss");
+        assert_eq!(
+            super::Difficulty::from_args(&["--abyss".to_string()]),
+            super::Difficulty::Abyss
+        );
+        assert!(!super::Difficulty::Abyss.unlocked(&super::MetaProfile::default()));
+        assert!(super::Difficulty::Abyss.unlocked(&super::MetaProfile {
+            runs_cleared: 3,
+            ..Default::default()
+        }));
+        assert!(!super::Difficulty::Abyss.unlocked(&super::MetaProfile {
+            runs_cleared: 2,
+            ..Default::default()
+        }));
         assert_eq!(super::Difficulty::Hard.boss_summon_extra(), 1);
         assert!(!super::Difficulty::Hard.unlocked(&super::MetaProfile::default()));
         let cleared = super::MetaProfile {
@@ -2089,6 +2131,7 @@ mod tests {
             ruin_cleared: false,
             elite_hunt_cleared: false,
             multi_trial_cleared: false,
+            abyss_clear: false,
         };
         assert!(
             evaluate_achievements(fresh).is_empty(),
@@ -2118,6 +2161,7 @@ mod tests {
             ruin_cleared: true,
             elite_hunt_cleared: true,
             multi_trial_cleared: true,
+            abyss_clear: true,
         };
         let unlocked = evaluate_achievements(veteran);
         assert_eq!(unlocked.len(), Achievement::ALL.len(), "全部成就都应解锁");
@@ -2130,7 +2174,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/27");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/28");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -2338,7 +2382,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/27"));
+        assert!(text.contains("ACHIEVEMENTS 1/28"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
