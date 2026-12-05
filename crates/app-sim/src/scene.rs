@@ -1132,6 +1132,7 @@ fn boss_phase_system(
     mut bosses: Query<(Entity, PoolView<Health>, &mut BossPhase), With<Boss>>,
     footprints: Query<&Footprint>,
     mut effects: MessageWriter<ApplyEffect>,
+    mut sfx: MessageWriter<crate::gameplay::BossPhaseChanged>,
     mut log: ResMut<CombatLog>,
 ) {
     for (entity, health, mut phase) in &mut bosses {
@@ -1148,6 +1149,7 @@ fn boss_phase_system(
             continue;
         }
         phase.0 = want;
+        sfx.write(crate::gameplay::BossPhaseChanged { phase: want });
         let origin = footprints
             .get(entity)
             .ok()
@@ -2848,6 +2850,7 @@ fn handle_plate_breaks(
     mut bosses: Query<&mut BossPhase, With<Boss>>,
     names: Query<&Name>,
     mut gold: ResMut<Gold>,
+    mut sfx: MessageWriter<crate::gameplay::BossPhaseChanged>,
     mut log: ResMut<CombatLog>,
 ) {
     for event in broken.read() {
@@ -2888,6 +2891,7 @@ fn handle_plate_breaks(
             && phase.0 < 2
         {
             phase.0 = 2;
+            sfx.write(crate::gameplay::BossPhaseChanged { phase: 2 });
             log.push(
                 app_core::LogKind::Crit,
                 format!("{owner} ARMOR BROKEN  RAGES!"),

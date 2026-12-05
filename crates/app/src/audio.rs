@@ -14,15 +14,20 @@
 //! | 九命 | 160+640Hz 和弦 260ms |
 //! | 完美时机 | 880Hz 120ms |
 //! | 地表元素反应 | 1100Hz 60ms |
+//! | Boss 阶段推进 | 90+180Hz 和弦 320ms |
+//! | 护甲板破碎（敌人 / 玩家） | 300Hz 70ms / 120Hz 120ms |
+//! | 火焰瓶 / 放陷阱 / 陷阱触发 | 420Hz 110ms / 260Hz 50ms / 820Hz 90ms |
 //!
 //! 约束：无音频设备时**静默降级**（`Sfx(None)`），不 panic；每帧最多播 6 个音，
 //! 避免群伤时声音叠成一团。
 
 use core::time::Duration;
 
+use crate::gameplay::{BossPhaseChanged, ConsumableSfx};
 use bevy::prelude::*;
 use combat_rules::combat::cast::CastStarted;
 use combat_rules::combat::lethal_save::LethalSaved;
+use combat_rules::combat::plates::PlateBroken;
 use combat_rules::combat::react::CounterEvent;
 use combat_rules::combat::surface::SurfaceReacted;
 use combat_rules::combat::systems::DamageApplied;
@@ -73,6 +78,33 @@ fn init_sfx(mut sfx: ResMut<Sfx>) {
     }
 }
 
+/// 护甲板破碎音色 `(频率, 时长毫秒, 音量)`：玩家碎盾更低沉。
+fn plate_break_tone(is_player: bool) -> (f32, u64, f32) {
+    if is_player {
+        (120.0, 120, 0.24)
+    } else {
+        (300.0, 70, 0.18)
+    }
+}
+
+/// Boss 阶段推进音色：阶段越高越低沉叠加（换和弦，不换代码分支）。
+fn boss_phase_frequency(phase: u8) -> f32 {
+    match phase {
+        3 => 80.0,
+        2 => 90.0,
+        _ => 100.0,
+    }
+}
+
+/// 主动道具音色。
+fn consumable_tone(event: ConsumableSfx) -> (f32, u64, f32) {
+    match event {
+        ConsumableSfx::FireFlask => (420.0, 110, 0.22),
+        ConsumableSfx::TrapPlaced => (260.0, 50, 0.14),
+        ConsumableSfx::TrapTriggered => (820.0, 90, 0.22),
+    }
+}
+
 /// 一个短正弦音。
 fn play_tone(device: &SfxDevice, frequency: f32, millis: u64, volume: f32) {
     let source = SineWave::new(frequency)
@@ -95,6 +127,9 @@ fn feed_sfx(
     mut saved: MessageReader<LethalSaved>,
     mut perfect: MessageReader<app_core::PerfectTiming>,
     mut reacted: MessageReader<SurfaceReacted>,
+    mut plates: MessageReader<PlateBroken>,
+    mut phases: MessageReader<BossPhaseChanged>,
+    mut consumables: MessageReader<ConsumableSfx>,
     factions: Query<&Faction>,
 ) {
     // 静音：吞消息（不播、不积压）。
@@ -107,6 +142,9 @@ fn feed_sfx(
         saved.clear();
         perfect.clear();
         reacted.clear();
+        plates.clear();
+        phases.clear();
+        consumables.clear();
         return;
     };
     let mut budget = SFX_BUDGET_PER_FRAME;
@@ -173,5 +211,88 @@ fn feed_sfx(
             break;
         }
         play_tone(device, 1100.0, 60, 0.18);
+    }
+    for event in plates.read() {
+        if !take(&mut budget) {
+            break;
+        }
+        let is_player = factions
+            .get(event.unit)
+            .is_ok_and(|faction| *faction == Faction::Player);
+        let (frequency, millis, volume) = plate_break_tone(is_player);
+        play_tone(device, frequency, millis, volume);
+    }
+    for event in phases.read() {
+        if !take(&mut budget) {
+            break;
+        }
+        let low = boss_phase_frequency(event.phase);
+        let chord = SineWave::new(low)
+            .mix(SineWave::new(low * 2.0))
+            .take_duration(Duration::from_millis(320))
+            .amplify(0.30);
+        device.player.append(chord);
+    }
+    for event in consumables.read() {
+        if !take(&mut budget) {
+            break;
+        }
+        let (frequency, millis, volume) = consumable_tone(*event);
+        play_tone(device, frequency, millis, volume);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sfx_mappings_are_distinct_and_sane() {
+        // 玩家碎盾比敌人碎甲更低沉、更长（听觉上区分"自己吃亏"）。
+        let (player_freq, player_ms, _) = plate_break_tone(true);
+        let (enemy_freq, enemy_ms, _) = plate_break_tone(false);
+        assert!(player_freq < enemy_freq);
+        assert!(player_ms > enemy_ms);
+        // 阶段越高音高越低（压迫感递增）。
+        assert!(boss_phase_frequency(3) < boss_phase_frequency(2));
+        assert!(boss_phase_frequency(2) < boss_phase_frequency(1));
+        // 三种道具音色互不相同。
+        let fire = consumable_tone(ConsumableSfx::FireFlask);
+        let placed = consumable_tone(ConsumableSfx::TrapPlaced);
+        let triggered = consumable_tone(ConsumableSfx::TrapTriggered);
+        assert_ne!(fire.0, placed.0);
+        assert_ne!(placed.0, triggered.0);
+        assert!(triggered.0 > fire.0, "触发音应比投掷音更亮");
+    }
+
+    #[test]
+    fn feed_sfx_consumes_new_events_without_audio_device() {
+        use app_core::AudioSettings;
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        // 预置"无设备"状态：测试环境通常没有音频输出，静默降级路径必须不 panic。
+        app.insert_resource(Sfx(None));
+        app.init_resource::<AudioSettings>();
+        app.add_message::<DamageApplied>()
+            .add_message::<CastStarted>()
+            .add_message::<CounterEvent>()
+            .add_message::<LethalSaved>()
+            .add_message::<app_core::PerfectTiming>()
+            .add_message::<SurfaceReacted>()
+            .add_message::<PlateBroken>()
+            .add_message::<BossPhaseChanged>()
+            .add_message::<ConsumableSfx>();
+        app.add_systems(Update, feed_sfx);
+
+        let unit = app.world_mut().spawn(Faction::Player).id();
+        app.world_mut().write_message(PlateBroken {
+            unit,
+            name: "木盾".to_string(),
+        });
+        app.world_mut().write_message(BossPhaseChanged { phase: 2 });
+        app.world_mut().write_message(ConsumableSfx::FireFlask);
+        app.update();
+        app.update();
     }
 }
