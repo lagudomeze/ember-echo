@@ -1,0 +1,13 @@
+{
+  "meta": { "id": "thunder_palm", "name": "雷掌", "class_id": "monk", "branch": "storm" },
+  "scenes": [
+    { "kind": "instant" },
+    { "damage": { "type": "shock", "base": 10, "scaling": "player_dpr" } },
+    { "timing": { "windup": 0.4, "active": 0.0, "recovery": 0.25 } },
+    { "cooldown": { "seconds": 3.0, "from": "windup_start", "interrupt": 1.5, "interrupt_class": "physical" } },
+    { "cost": { "kind": "stamina", "base": 8, "per_level": 1.0 } },
+    { "targeting": { "mode": "unit", "shape": { "kind": "point" }, "range": 1, "metric": "chebyshev" } },
+    { "applies": [ { "effect": "stagger", "stacks": 1 } ] },
+    { "levels": { "max_level": 5, "damage_curve": [1.0, 1.2, 1.4, 1.6, 1.8], "cooldown_curve": [1.0, 0.9, 0.9, 0.9, 0.9] } }
+  ]
+}

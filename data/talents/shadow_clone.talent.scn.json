@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "shadow_clone", "name": "影分身", "class_id": "shade", "branch": "shadow" },
+  "scenes": [
+    { "kind": "instant" },
+    { "timing": { "windup": 0.3, "active": 0.0, "recovery": 0.25 } },
+    { "cooldown": { "seconds": 11.0, "from": "windup_start", "interrupt": 5.5, "interrupt_class": "magical" } },
+    { "cost": { "kind": "stamina", "base": 10, "per_level": 1.0 } },
+    { "targeting": { "mode": "self", "shape": { "kind": "point" }, "range": 0, "metric": "chebyshev" } },
+    { "applies": [ { "effect": "focus", "stacks": 1 }, { "effect": "empower", "stacks": 1 } ] },
+    { "levels": { "max_level": 4, "damage_curve": [1.0, 1.15, 1.3, 1.45], "cooldown_curve": [1.0, 0.95, 0.9, 0.85] } }
+  ]
+}

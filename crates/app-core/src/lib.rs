@@ -875,7 +875,7 @@ impl PlayerClass {
     }
 }
 
-/// 职业分支：每个职业两条（M5 "6 职业 × 2 分支"）。
+/// 职业分支：每个职业三条（首发两条 + 后续扩充的第三条）。
 ///
 /// 分支只决定"额外送哪条签名天赋"（追加到技能书末尾），不引入新的规则系统。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -889,8 +889,8 @@ pub struct BranchInfo {
     pub talents: &'static [&'static str],
 }
 
-/// 全部分支（7 职业 × 2）。
-pub const BRANCHES: [BranchInfo; 14] = [
+/// 全部分支（7 职业 × 3）。
+pub const BRANCHES: [BranchInfo; 21] = [
     BranchInfo {
         class: PlayerClass::Pyromancer,
         id: "ember",
@@ -902,6 +902,12 @@ pub const BRANCHES: [BranchInfo; 14] = [
         id: "inferno",
         label: "INFERNO",
         talents: &["inferno_wave"],
+    },
+    BranchInfo {
+        class: PlayerClass::Pyromancer,
+        id: "ash",
+        label: "ASH",
+        talents: &["cinder_ring"],
     },
     BranchInfo {
         class: PlayerClass::Warden,
@@ -916,6 +922,12 @@ pub const BRANCHES: [BranchInfo; 14] = [
         talents: &["shield_wall"],
     },
     BranchInfo {
+        class: PlayerClass::Warden,
+        id: "ironclad",
+        label: "IRONCLAD",
+        talents: &["retaliate"],
+    },
+    BranchInfo {
         class: PlayerClass::Ranger,
         id: "hunt",
         label: "HUNT",
@@ -926,6 +938,12 @@ pub const BRANCHES: [BranchInfo; 14] = [
         id: "trapper",
         label: "TRAPPER",
         talents: &["snare_trap"],
+    },
+    BranchInfo {
+        class: PlayerClass::Ranger,
+        id: "falcon",
+        label: "FALCON",
+        talents: &["volley"],
     },
     BranchInfo {
         class: PlayerClass::Monk,
@@ -940,6 +958,12 @@ pub const BRANCHES: [BranchInfo; 14] = [
         talents: &["flowing_water"],
     },
     BranchInfo {
+        class: PlayerClass::Monk,
+        id: "storm",
+        label: "STORM",
+        talents: &["thunder_palm"],
+    },
+    BranchInfo {
         class: PlayerClass::Priest,
         id: "ash",
         label: "ASH",
@@ -950,6 +974,12 @@ pub const BRANCHES: [BranchInfo; 14] = [
         id: "mercy",
         label: "MERCY",
         talents: &["benediction"],
+    },
+    BranchInfo {
+        class: PlayerClass::Priest,
+        id: "light",
+        label: "LIGHT",
+        talents: &["radiance"],
     },
     BranchInfo {
         class: PlayerClass::Warlock,
@@ -964,6 +994,12 @@ pub const BRANCHES: [BranchInfo; 14] = [
         talents: &["soul_harvest"],
     },
     BranchInfo {
+        class: PlayerClass::Warlock,
+        id: "void",
+        label: "VOID",
+        talents: &["void_rift"],
+    },
+    BranchInfo {
         class: PlayerClass::Shade,
         id: "umbra",
         label: "UMBRA",
@@ -975,20 +1011,26 @@ pub const BRANCHES: [BranchInfo; 14] = [
         label: "VENOM",
         talents: &["toxic_bloom"],
     },
+    BranchInfo {
+        class: PlayerClass::Shade,
+        id: "shadow",
+        label: "SHADOW",
+        talents: &["shadow_clone"],
+    },
 ];
 
 impl PlayerClass {
     /// 该职业的两条分支（顺序即 `--branch` 索引）。
-    pub fn branches(self) -> [BranchInfo; 2] {
+    pub fn branches(self) -> [BranchInfo; 3] {
         let mut out = [BranchInfo {
             class: self,
             id: "",
             label: "",
             talents: &[],
-        }; 2];
+        }; 3];
         let mut index = 0;
         for branch in BRANCHES {
-            if branch.class == self && index < 2 {
+            if branch.class == self && index < 3 {
                 out[index] = branch;
                 index += 1;
             }
@@ -1017,6 +1059,9 @@ pub fn parse_branch(class: PlayerClass, raw: &str) -> Option<usize> {
     }
     if raw == "1" {
         return Some(1);
+    }
+    if raw == "2" {
+        return Some(2);
     }
     class.branches().iter().position(|branch| branch.id == raw)
 }
@@ -1913,10 +1958,10 @@ mod tests {
     fn branches_cover_every_class_and_parse() {
         use super::{BRANCHES, BranchChoice, PlayerClass, class_branch_label, parse_branch};
 
-        assert_eq!(BRANCHES.len(), 14, "7 职业 × 2 分支");
+        assert_eq!(BRANCHES.len(), 21, "7 职业 × 3 分支");
         for class in PlayerClass::ALL {
             let branches = class.branches();
-            assert_eq!(branches.len(), 2, "{} 应有两条分支", class.label());
+            assert_eq!(branches.len(), 3, "{} 应有三条分支", class.label());
             assert_ne!(branches[0].id, branches[1].id, "分支 id 不能相同");
             assert_eq!(branches[0].class, class);
             assert_eq!(branches[1].class, class);
