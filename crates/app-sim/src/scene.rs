@@ -969,6 +969,10 @@ fn install_generated_scene(
                         enemies.push(spawn("ember_hound", 0.88));
                         enemies.push(spawn("abyss_spawn", 0.92));
                     }
+                    if act_index >= 29 {
+                        // 终局（第 30 幕起）：双 Boss（主 Boss 的轮换搭档）。
+                        enemies.push(spawn(second_boss_for(boss_id), 0.97));
+                    }
                     enemies
                 },
             },
@@ -1115,6 +1119,20 @@ fn boss_for_act(act_index: usize) -> (&'static str, &'static str) {
         2..=4 => THEMED[act_index - 2],
         index if index >= 5 => ROTATION[(index - 5) % ROTATION.len()],
         _ => ("rift_warlord", "RIFT WARLORD"),
+    }
+}
+
+/// 第 30 幕起第二个 Boss：与主 Boss 错开的轮换搭档。
+fn second_boss_for(primary: &str) -> &'static str {
+    match primary {
+        "cinder_tyrant" => "glacier_matron",
+        "glacier_matron" => "ruin_colossus",
+        "ruin_colossus" => "cinder_tyrant",
+        "rift_warlord" => "ember_sovereign",
+        "ember_sovereign" => "venom_mother",
+        "venom_mother" => "frost_matron",
+        "frost_matron" => "cinder_tyrant",
+        _ => "rift_warlord",
     }
 }
 
@@ -2349,6 +2367,7 @@ fn track_meta_progress(
         if event.boss {
             meta.boss_killed = true;
             boss_kills_now += 1;
+            stats.boss_kills_run = stats.boss_kills_run.saturating_add(1);
         }
         if event.elite {
             stats.elites_killed = stats.elites_killed.saturating_add(1);
@@ -2415,6 +2434,7 @@ fn track_meta_progress(
                 .is_some_and(|choice| choice.0.len() >= 3),
         elites_killed: stats.elites_killed,
         abyss_spawns_killed: stats.abyss_spawns_killed,
+        bosses_killed: stats.boss_kills_run,
     });
     for achievement in unlocked {
         if meta
@@ -6791,6 +6811,35 @@ mod tests {
     }
 
     #[test]
+    fn act_thirty_spawns_twin_bosses() {
+        let mut app = test_app();
+        app.world_mut().resource_mut::<ArenaAssets>().act_index = 29; // 第 30 幕
+        app.insert_resource(RunPlan {
+            acts: vec!["gen:7".to_string(); 30],
+        });
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let scenario = app
+            .world()
+            .resource::<ArenaAssets>()
+            .scenario_data
+            .as_ref()
+            .expect("生成场景")
+            .clone();
+        let bosses: Vec<&str> = scenario
+            .wave(5)
+            .expect("第 6 波")
+            .enemies
+            .iter()
+            .filter(|spawn| spawn.boss)
+            .map(|spawn| spawn.npc.as_str())
+            .collect();
+        assert_eq!(bosses.len(), 2, "第 30 幕应有双 Boss：{bosses:?}");
+        assert_ne!(bosses[0], bosses[1], "双 Boss 应不同：{bosses:?}");
+    }
+
+    #[test]
     fn abyss_acts_add_crawler_variants() {
         let mut app = test_app();
         app.world_mut().resource_mut::<ArenaAssets>().act_index = 14; // 第 15 幕
@@ -7006,7 +7055,15 @@ mod tests {
 
     #[test]
     fn deep_acts_add_boss_escorts() {
-        for (act_index, expected) in [(0usize, 3usize), (5, 4), (7, 5), (9, 6), (14, 7), (19, 9)] {
+        for (act_index, expected) in [
+            (0usize, 3usize),
+            (5, 4),
+            (7, 5),
+            (9, 6),
+            (14, 7),
+            (19, 9),
+            (29, 10),
+        ] {
             let mut app = test_app();
             app.world_mut().resource_mut::<ArenaAssets>().act_index = act_index;
             app.insert_resource(RunPlan::single("gen:7"));

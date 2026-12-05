@@ -613,6 +613,9 @@
       （猎犬 + 爬行者各再 1，共 9 只）；545 全绿，event 截图重拍
 - [x] **音效补齐（新内容）**：精英击杀双音、事件选项锁定低音、商店购买金币声、结算 CLEAR/DEFEATED 和弦；
       `feed_sfx` 参数超 16 改为 `SfxMessages` SystemParam 打包；无设备 smoke 注册新消息；545 全绿
+- [x] **第 30 幕双 Boss 终局 + 成就 36 条**：`second_boss_for` 为第 30 幕起追加轮换搭档 Boss（Boss 波 10 只），
+      `BattleStats.boss_kills_run` 记录本局 Boss 击杀；成就 `TWIN BOSS`（单局 2 Boss）/`CURSE MASTER`（4 诅咒装）；
+      测试 546 全绿，profile 截图重拍（36 条）
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
