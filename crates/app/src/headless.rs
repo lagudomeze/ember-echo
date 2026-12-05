@@ -439,6 +439,7 @@ fn headless_driver_system(
     players: PlayerScriptState,
     talents: Query<&combat_rules::combat::talent_instance::TalentList>,
     talent_ids: Query<&talent::TalentId>,
+    cooldowns: Query<&combat_rules::combat::CooldownRemaining>,
     slots: Query<&DecisionSlot>,
     enemies: Query<(Entity, &Footprint), With<Enemy>>,
     world: Res<VoxelWorld>,
@@ -479,14 +480,25 @@ fn headless_driver_system(
         })
         .unwrap_or_default();
     let slot = |wanted: &str| slot_of(&slot_ids, wanted);
+    let slots_entities: Vec<Entity> = talents
+        .get(actor)
+        .map(|list| list.collection().to_vec())
+        .unwrap_or_default();
+    // 技能是否冷却完毕（取样脚本按真实冷却选技能，避免"请求被拒但没换技能"浪费帧）。
+    let ready = |slot_index: usize| {
+        slots_entities
+            .get(slot_index)
+            .and_then(|instance| cooldowns.get(*instance).ok())
+            .is_none_or(|cooldown| cooldown.0 <= 0.0)
+    };
     // 通用普攻：法师火花 / 引燃、守卫横扫、游侠速射 —— 谁的技能书里有就用谁。
     let basic = slot("spark")
         .or_else(|| slot("ignite"))
         .or_else(|| slot("cleave"))
         .or_else(|| slot("quick_shot"))
         .or_else(|| slot("jab"))
-        .or_else(|| slot("smite"))
-        .or_else(|| slot("hex_bolt"));
+        .or_else(|| slot("hex_bolt"))
+        .or_else(|| slot("smite"));
     // 远程技能的最远射程（法师/游侠 8，守卫近战 1）。
     let engage_range =
         if slot("quick_shot").is_some() || slot("ignite").is_some() || slot("smite").is_some() {
@@ -645,6 +657,27 @@ fn headless_driver_system(
                 dir: desired,
             });
         }
+    }
+
+    // 通用伤害兜底：非火法职业没有上面那些专精技能（引燃/火花/水刃…），
+    // 这里按"职业自己的低频/平砍技能"周期出手，否则取样会把"脚本不会打"误读成"职业伤害低"。
+    if distance <= 7
+        && script.frame.is_multiple_of(30)
+        && let Some(slot) = [
+            "hex_bolt",
+            "smite",
+            "soul_rot",
+            "judgement",
+            "cleave",
+            "quick_shot",
+            "jab",
+            "palm_strike",
+            "roundhouse",
+        ]
+        .iter()
+        .find_map(|id| slot(id).filter(|index| ready(*index)))
+    {
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
 
     // 施法优先级：引燃（DoT 伤害/法力比最高）→ 火花补刀 → 偶尔火球覆盖投射物管线。
