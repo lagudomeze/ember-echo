@@ -452,11 +452,15 @@ pub enum Achievement {
     TwinBoss,
     /// 单局装备 4 件诅咒装备。
     CurseMaster,
+    /// 满血通关（100%）。
+    FullHealthClear,
+    /// Abyss 难度 + ≥2 条挑战词条通关。
+    AbyssTrialClear,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 36] = [
+    pub const ALL: [Achievement; 38] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -493,6 +497,8 @@ impl Achievement {
         Achievement::VoidHunter,
         Achievement::TwinBoss,
         Achievement::CurseMaster,
+        Achievement::FullHealthClear,
+        Achievement::AbyssTrialClear,
     ];
 
     /// 档案里的稳定 id。
@@ -534,6 +540,8 @@ impl Achievement {
             Achievement::VoidHunter => "void_hunter",
             Achievement::TwinBoss => "twin_boss",
             Achievement::CurseMaster => "curse_master",
+            Achievement::FullHealthClear => "full_health_clear",
+            Achievement::AbyssTrialClear => "abyss_trial_clear",
         }
     }
 
@@ -576,6 +584,8 @@ impl Achievement {
             Achievement::VoidHunter => "VOID HUNTER",
             Achievement::TwinBoss => "TWIN BOSS",
             Achievement::CurseMaster => "CURSE MASTER",
+            Achievement::FullHealthClear => "FULL HEALTH",
+            Achievement::AbyssTrialClear => "ABYSS TRIAL",
         }
     }
 
@@ -749,6 +759,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.curses_equipped >= 4 {
         unlocked.push(Achievement::CurseMaster);
+    }
+    if input.cleared && input.clear_hp_percent >= 100 {
+        unlocked.push(Achievement::FullHealthClear);
+    }
+    if input.abyss_clear && input.challenges >= 2 {
+        unlocked.push(Achievement::AbyssTrialClear);
     }
     unlocked
 }
@@ -2314,13 +2330,13 @@ mod tests {
             cleared: true,
             hard: true,
             endless: true,
-            challenges: 1,
+            challenges: 2,
             boss_kills: 12,
             shields_broken: 2,
             events_resolved: 7,
             consumables_used: 5,
             curses_equipped: 4,
-            clear_hp_percent: 90,
+            clear_hp_percent: 100,
             ember_cleared: true,
             frost_cleared: true,
             ruin_cleared: true,
@@ -2343,7 +2359,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/36");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/38");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -2551,7 +2567,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/36"));
+        assert!(text.contains("ACHIEVEMENTS 1/38"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
