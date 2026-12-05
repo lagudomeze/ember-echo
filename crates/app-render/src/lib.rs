@@ -73,9 +73,6 @@ const IMPACT_Z: f32 = 4.0;
 /// 火球 z（最高的一层）。
 const PROJECTILE_Z: f32 = 5.0;
 
-/// 等外部树/岩素材的最长秒数；超时回退程序化装饰（素材缺失也能跑）。
-const PROP_ART_WAIT_SECS: f32 = 2.0;
-
 /// 首帧相机取景用的占位场景尺寸（真实尺寸在体素资产加载后由 `render_terrain` 重算）。
 const DEFAULT_ARENA_TILES: (u32, u32) = (24, 16);
 
@@ -189,10 +186,6 @@ struct TerrainState {
     rendered: bool,
     /// handle 变了，需要清掉旧地形并重建。
     rebuild: bool,
-    /// 已等待外部树/岩素材的秒数（超时后回退程序化装饰）。
-    art_wait: f32,
-    /// 外部树/岩素材等待超时，已回退程序化装饰。
-    art_fallback: bool,
 }
 
 /// 相机基准中心：screen shake 在它上面加偏移，而不是每帧写死旧地图中心。
@@ -217,7 +210,6 @@ fn capture_terrain_handle(voxel_source: Option<Res<VoxelSource>>, mut state: Res
     if state.handle.as_ref() != Some(handle) {
         state.handle = Some(handle.clone());
         state.rebuild = true;
-        state.art_wait = 0.0;
     }
 }
 
@@ -230,10 +222,8 @@ fn render_terrain(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     voxel_assets: Res<Assets<VoxelAsset>>,
-    images: Res<Assets<Image>>,
     visuals: Res<VisualAssets>,
     mut state: ResMut<TerrainState>,
-    time: Res<Time>,
     choice: Res<app_core::MapChoice>,
     scenarios: Res<Assets<ScenarioAsset>>,
     mut cameras: Query<(&mut Transform, &mut Projection), With<Camera2d>>,
@@ -275,18 +265,6 @@ fn render_terrain(
         return;
     };
 
-    // 树/岩石仍用现有 iso45 prop 素材；等它就绪（超时回退程序化装饰）。
-    let props_ready = app_visuals::loaded_size(&images, &visuals.art_tree).is_some()
-        && app_visuals::loaded_size(&images, &visuals.art_rock).is_some();
-    if !props_ready && !state.art_fallback {
-        state.art_wait += time.delta_secs();
-        if state.art_wait < PROP_ART_WAIT_SECS {
-            return;
-        }
-        state.art_fallback = true;
-        warn!("render: 外部树/岩素材 {PROP_ART_WAIT_SECS}s 内未加载，回退程序化装饰");
-    }
-
     // 清掉上一张地图的地形实体。
     for entity in &terrain_entities {
         commands.entity(entity).despawn();
@@ -309,8 +287,23 @@ fn render_terrain(
     for piece in iso_terrain::plan_iso_terrain(asset) {
         let world = tile_to_world(piece.tile);
         match piece.kind {
-            IsoKind::Tree | IsoKind::Rock => {
-                let base_z = layer_z(world.y);
+            IsoKind::Tree => {
+                // 树素材暂时移除（与 scrabling 图块不统一）；先只保留脚下地面，后续再统一树。
+                if let Some(name) = ground_name.as_deref() {
+                    let tile_id = iso_terrain::ground_tile_id(name, piece.tile);
+                    spawn_iso_tile(
+                        &mut commands,
+                        &visuals,
+                        piece.tile,
+                        tile_id,
+                        Color::WHITE,
+                        UNDERLAY_Z,
+                        "terrain_tree_ground",
+                    );
+                }
+                ground_tiles += 1;
+            }
+            IsoKind::Rock => {
                 if let Some(name) = ground_name.as_deref() {
                     let tile_id = iso_terrain::ground_tile_id(name, piece.tile);
                     spawn_iso_tile(
@@ -323,22 +316,15 @@ fn render_terrain(
                         "terrain_underlay",
                     );
                 }
-                let color = material_color(asset, &piece.material);
-                let jitter = app_visuals::hash2(piece.tile.x, piece.tile.y);
-                let kind = if piece.kind == IsoKind::Tree {
-                    PropKind::Tree
-                } else {
-                    PropKind::Rock
-                };
-                spawn_prop(
+                // 岩石也用 scrabling 图块集的 prop 图块（53–67）。
+                spawn_iso_tile(
                     &mut commands,
                     &visuals,
-                    &images,
-                    world,
-                    base_z,
-                    jitter,
-                    kind,
-                    color,
+                    piece.tile,
+                    piece.tile_id,
+                    Color::WHITE,
+                    layer_z(world.y) + 0.004,
+                    "terrain_rock",
                 );
                 decorations += 1;
             }
@@ -483,173 +469,7 @@ fn material_color(asset: &VoxelAsset, name: &str) -> Color {
     })
 }
 
-/// 树：**优先 PixelForge 真素材**（`visuals/props/tree.png`，底边中点锚在格中心），
-/// 真素材未就绪时回退程序化「树干 + 两层树冠」。
-#[expect(
-    clippy::too_many_arguments,
-    reason = "单个装饰 sprite 的绘制参数（位置/层级/抖动/种类/颜色），拆结构体只在两个调用点间传递"
-)]
-fn spawn_prop(
-    commands: &mut Commands,
-    visuals: &VisualAssets,
-    images: &Assets<Image>,
-    world: Vec2,
-    base_z: f32,
-    jitter: u32,
-    kind: PropKind,
-    color: Color,
-) {
-    let art = match kind {
-        PropKind::Tree => &visuals.art_tree,
-        PropKind::Rock => &visuals.art_rock,
-    };
-    // 真素材：native 像素 1:1（不缩放），bottom-center 锚在格中心 = 脚底。
-    if let Some(size) = app_visuals::loaded_size(images, art) {
-        let shadow_size = Vec2::new(
-            (size.x * 0.62).clamp(24.0, 64.0),
-            (size.y * 0.13).clamp(10.0, 16.0),
-        );
-        commands.spawn((
-            Sprite {
-                image: visuals.shadow.clone(),
-                custom_size: Some(shadow_size),
-                ..default()
-            },
-            Transform::from_xyz(world.x, world.y - shadow_size.y * 0.30, base_z - 0.002),
-            TerrainEntity,
-            Name::new(match kind {
-                PropKind::Tree => "tree_shadow",
-                PropKind::Rock => "rock_shadow",
-            }),
-        ));
-        commands.spawn((
-            Sprite {
-                image: art.clone(),
-                custom_size: Some(size),
-                ..default()
-            },
-            Anchor::BOTTOM_CENTER,
-            Transform::from_xyz(world.x, world.y, base_z + 0.004),
-            TerrainEntity,
-            Name::new(match kind {
-                PropKind::Tree => "tree_art",
-                PropKind::Rock => "rock_art",
-            }),
-        ));
-        return;
-    }
-    // 程序化兜底（素材缺失/未加载）。jitter 只用于轻微左右偏移。
-    match kind {
-        PropKind::Tree => spawn_tree_fallback(commands, visuals, world, base_z, color, jitter),
-        PropKind::Rock => spawn_rock_fallback(commands, visuals, world, base_z, color, jitter),
-    }
-}
-
-/// 装饰物种类（树/岩石）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PropKind {
-    Tree,
-    Rock,
-}
-
-/// 程序化树兜底：阴影 + 树干 + 两层树冠（树冠色 = 材质色，纹理是灰阶圆）。
-fn spawn_tree_fallback(
-    commands: &mut Commands,
-    visuals: &VisualAssets,
-    world: Vec2,
-    base_z: f32,
-    canopy_color: Color,
-    jitter: u32,
-) {
-    let feet = world + Vec2::new(0.0, -TILE * 0.5 + 6.0);
-    // 阴影
-    commands.spawn((
-        Sprite {
-            image: visuals.shadow.clone(),
-            custom_size: Some(Vec2::new(36.0, 15.0)),
-            ..default()
-        },
-        Transform::from_xyz(feet.x, feet.y - 1.0, base_z - 0.002),
-        TerrainEntity,
-        Name::new("tree_shadow"),
-    ));
-    // 树干（深棕）
-    commands.spawn((
-        Sprite {
-            image: visuals.white.clone(),
-            color: Color::srgb(0.34, 0.23, 0.12),
-            custom_size: Some(Vec2::new(8.0, 22.0)),
-            ..default()
-        },
-        Anchor::BOTTOM_CENTER,
-        Transform::from_xyz(world.x, feet.y + 2.0, base_z),
-        TerrainEntity,
-        Name::new("tree_trunk"),
-    ));
-    // 树冠（下大上小两层；轻微左右偏移让每棵树不完全一样）
-    let lean = ((jitter % 7) as f32 - 3.0) * 0.8;
-    commands.spawn((
-        Sprite {
-            image: visuals.canopy.clone(),
-            color: canopy_color,
-            custom_size: Some(Vec2::new(48.0, 44.0)),
-            ..default()
-        },
-        Anchor::BOTTOM_CENTER,
-        Transform::from_xyz(world.x + lean, world.y + 4.0, base_z + 0.02),
-        TerrainEntity,
-        Name::new("tree_canopy_lower"),
-    ));
-    commands.spawn((
-        Sprite {
-            image: visuals.canopy.clone(),
-            color: lighten(canopy_color, 1.35),
-            custom_size: Some(Vec2::new(32.0, 30.0)),
-            ..default()
-        },
-        Anchor::BOTTOM_CENTER,
-        Transform::from_xyz(world.x - lean, world.y + 20.0, base_z + 0.021),
-        TerrainEntity,
-        Name::new("tree_canopy_upper"),
-    ));
-}
-
-/// 程序化岩石兜底：阴影 + 灰岩（灰阶纹理 tint 材质色）。
-fn spawn_rock_fallback(
-    commands: &mut Commands,
-    visuals: &VisualAssets,
-    world: Vec2,
-    base_z: f32,
-    color: Color,
-    jitter: u32,
-) {
-    let feet = world + Vec2::new(0.0, -TILE * 0.5 + 6.0);
-    let lean = ((jitter % 5) as f32 - 2.0) * 1.2;
-    commands.spawn((
-        Sprite {
-            image: visuals.shadow.clone(),
-            custom_size: Some(Vec2::new(32.0, 13.0)),
-            ..default()
-        },
-        Transform::from_xyz(feet.x, feet.y - 1.0, base_z - 0.002),
-        TerrainEntity,
-        Name::new("rock_shadow"),
-    ));
-    commands.spawn((
-        Sprite {
-            image: visuals.rock.clone(),
-            color,
-            custom_size: Some(Vec2::new(38.0, 30.0)),
-            ..default()
-        },
-        Anchor::BOTTOM_CENTER,
-        Transform::from_xyz(world.x + lean, feet.y + 4.0, base_z + 0.005),
-        TerrainEntity,
-        Name::new("rock"),
-    ));
-}
-
-/// sRGB 明度缩放（给树冠加一层更亮的高光冠）。
+/// sRGB 明度缩放（背景色/通用提亮）。
 fn lighten(color: Color, factor: f32) -> Color {
     let srgb = color.to_srgba();
     Color::srgba(
@@ -1730,31 +1550,19 @@ mod tests {
             assert!(UnitLook::TrainingDummy.idle_anim().is_none());
         }
 
-        // 树/岩石真的用真素材画进场景（外圈 + 内部树 79 棵、岩石 3 块）。
-        let tree_handle = app.world().resource::<VisualAssets>().art_tree.clone();
-        let rock_handle = app.world().resource::<VisualAssets>().art_rock.clone();
-        let (tree_sprites, rock_sprites) = {
+        // 地形应使用 scrabling 等距图集（树暂时不渲染，等素材统一后再接）。
+        let iso_handle = app.world().resource::<VisualAssets>().iso_sheet.clone();
+        let iso_sprites = {
             let world = app.world_mut();
             let mut sprites = world.query::<&Sprite>();
-            let mut trees = 0;
-            let mut rocks = 0;
-            for sprite in sprites.iter(world) {
-                if sprite.image == tree_handle {
-                    trees += 1;
-                }
-                if sprite.image == rock_handle {
-                    rocks += 1;
-                }
-            }
-            (trees, rocks)
+            sprites
+                .iter(world)
+                .filter(|sprite| sprite.image == iso_handle)
+                .count()
         };
         assert!(
-            tree_sprites >= 70,
-            "树应使用 PixelForge 真素材（>=70），实际 {tree_sprites}"
-        );
-        assert!(
-            rock_sprites >= 3,
-            "岩石应使用 PixelForge 真素材，实际 {rock_sprites}"
+            iso_sprites >= 384,
+            "地形应使用等距图块（>=384），实际 {iso_sprites}"
         );
 
         // HUD 文本节点应已生成（HP/MP/技能栏/日志/提示）。
