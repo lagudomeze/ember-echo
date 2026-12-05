@@ -214,12 +214,13 @@ fn render_terrain(
     //    场景都走这条；直接用，避免渲染层自己再猜路径（程序化地图没有文件）。
     if state.handle.is_none()
         && let Some(source) = voxel_source.as_deref()
-        && let Some(handle) = source.handles.last()
+        && let Some(handle) = source.handles.last().or_else(|| source.installed.last())
     {
         state.handle = Some(handle.clone());
     }
     // 1) 兜底（没有装配层，例如渲染 smoke 测试）：按场景配置加载体素地图。
-    if state.handle.is_none() {
+    //    程序化地图没有数据场景文件，等装配层放进 `installed` 即可，不要尝试 load 不存在的路径。
+    if state.handle.is_none() && !choice.id().starts_with("gen:") {
         let scenario_handle = match &state.scenario {
             Some(handle) => handle.clone(),
             None => {
@@ -369,7 +370,7 @@ fn render_terrain(
         }
     }
 
-    info!("render: 森林空地已渲染（{ground_tiles} 地面格 + {decorations} 装饰格）");
+    info!("render: 地形已渲染（{ground_tiles} 地面格 + {decorations} 装饰格）");
 }
 
 /// 取材质的调色板颜色（未知材质给灰）。

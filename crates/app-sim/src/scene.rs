@@ -106,6 +106,10 @@ pub struct ArenaAssets {
 #[derive(Resource, Debug, Default)]
 pub struct PendingAct(pub Option<usize>);
 
+/// 调试/截图用的起始幕下标（`--act N`）；默认 0，正常游玩不受影响。
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct ActStart(pub usize);
+
 impl ArenaAssets {
     /// 取 NPC 句柄（未加载返回 `None`）。
     pub fn npc(&self, id: &str) -> Option<Handle<ScenePatch>> {
@@ -660,6 +664,7 @@ fn install_scenario(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     plan: Res<RunPlan>,
+    start: Option<Res<ActStart>>,
     scenarios: Res<Assets<ScenarioAsset>>,
     mut voxel_assets: ResMut<Assets<VoxelAsset>>,
     mut assets: ResMut<ArenaAssets>,
@@ -699,9 +704,16 @@ fn install_scenario(
             .map(|id| asset_server.load(content_asset::object_path(id)))
             .collect();
     }
-    // 首次装配：从 RunPlan 取本幕地图 id。
+    // 首次装配：从 RunPlan 取本幕地图 id；`--act N` 可直接跳到某幕（截图/调试）。
     if assets.map_id.is_none() {
-        assets.map_id = plan.acts.get(assets.act_index).cloned();
+        if let Some(start) = start.as_deref() {
+            assets.act_index = start.0;
+        }
+        assets.map_id = plan
+            .acts
+            .get(assets.act_index)
+            .or_else(|| plan.acts.last())
+            .cloned();
     }
     let Some(map_id) = assets.map_id.clone() else {
         return;
@@ -720,6 +732,10 @@ fn install_scenario(
             &mut assets,
             &mut voxel_source,
         );
+        return;
+    }
+    // 程序化地图不走数据场景加载（场景数据已由 `install_generated_scene` 写好）。
+    if generated_seed(&map_id).is_some() {
         return;
     }
     // 1) 发起场景加载。
@@ -770,7 +786,14 @@ fn install_generated_scene(
     assets: &mut ArenaAssets,
     voxel_source: &mut VoxelSource,
 ) {
-    let arena = voxel::generator::generate_arena(seed, 26, 18);
+    let theme = theme_for_act(act_index);
+    let arena = voxel::generator::generate_arena_themed(
+        seed,
+        voxel::generator::ArenaStyle::from_seed(seed),
+        theme,
+        26,
+        18,
+    );
     let player = arena.player;
     let style = arena.style;
     // 可走格按 BFS（离玩家由近到远）排序：怪物点取后段，保证分散。
@@ -798,8 +821,9 @@ fn install_generated_scene(
         })
         .take(16)
         .collect::<Vec<_>>();
+    // 岸边地表跟随主题：草地→水、火山→火（岩浆岸边烧伤）、冰窟→冰面。
     let water_surface: Handle<SurfaceAsset> =
-        asset_server.load(content_asset::surface_path("water"));
+        asset_server.load(content_asset::surface_path(arena.liquid_surface));
     for pos in puddles {
         commands.spawn(Surface {
             asset: water_surface.clone(),
@@ -815,7 +839,11 @@ fn install_generated_scene(
     // 5 波递增难度：狼群 → 弓手/盾卫 → 混合，最后一波 4 个敌人。
     let scenario = ScenarioAsset {
         id: format!("gen:{seed}"),
-        name: format!("Procedural {} (seed {seed})", style.label()),
+        name: format!(
+            "Procedural {} / {} (seed {seed})",
+            style.label(),
+            theme.label()
+        ),
         voxel: "procedural".to_string(),
         player: SpawnSpec {
             npc: "player_pyromancer".to_string(),
@@ -960,6 +988,18 @@ pub const BOSS_IDS: [&str; 6] = [
 /// 是否 Boss NPC（生成波次时打 `boss` 标记）。
 fn is_boss_npc(npc_id: &str) -> bool {
     BOSS_IDS.contains(&npc_id)
+}
+
+/// 按幕选程序化地图主题：第 3 幕火山、第 4 幕冰窟、之后交替；前两幕是手写图。
+fn theme_for_act(act_index: usize) -> voxel::generator::ArenaTheme {
+    use voxel::generator::ArenaTheme;
+    if act_index < 2 {
+        ArenaTheme::Verdant
+    } else if (act_index - 2).is_multiple_of(2) {
+        ArenaTheme::Ember
+    } else {
+        ArenaTheme::Frost
+    }
 }
 
 /// 程序化地图按幕选 Boss：第 3/4/5 幕各一个主题 Boss，第 6 幕起进入无尽轮换。
@@ -6111,5 +6151,36 @@ mod tests {
             !early_ids.contains(&"ember_hound") && !early_ids.contains(&"frost_wisp"),
             "第 1 幕程序化地图不应有深层变体：{early_ids:?}"
         );
+    }
+
+    #[test]
+    fn deeper_acts_use_themed_generated_maps() {
+        // 第 3 幕（act_index 2）火山主题、第 4 幕（act_index 3）冰窟主题，前两幕草地。
+        for (act_index, theme_label, surface) in [
+            (0usize, "VERDANT", "water"),
+            (2, "EMBER", "fire"),
+            (3, "FROST", "ice"),
+            (4, "EMBER", "fire"),
+        ] {
+            let mut app = test_app();
+            app.world_mut().resource_mut::<ArenaAssets>().act_index = act_index;
+            app.insert_resource(RunPlan::single("gen:7"));
+            drive_until(&mut app, Duration::from_secs(10), |app| {
+                app.world().resource::<SceneReady>().ready
+            });
+            let name = app
+                .world()
+                .resource::<ArenaAssets>()
+                .scenario_data
+                .as_ref()
+                .expect("生成场景")
+                .name
+                .clone();
+            assert!(
+                name.contains(theme_label),
+                "act_index {act_index} 地图主题应为 {theme_label}：{name}"
+            );
+            let _ = surface; // 地表种类由 voxel 侧测试锁定，这里只验证主题接线。
+        }
     }
 }
