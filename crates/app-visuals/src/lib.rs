@@ -456,8 +456,10 @@ pub struct VisualAssets {
     pub canopy: Handle<Image>,
     /// 岩石（灰阶，Sprite color tint；程序化兜底）。
     pub rock: Handle<Image>,
-    /// 纯白 16×16（树干/色块用）。
+    /// 纯白 16×16（色块用）。
     pub white: Handle<Image>,
+    /// 纯白等距菱形（16×8 纹理；custom_size 拉伸成 64×32 世界菱形，危险格/地表用）。
+    pub diamond: Handle<Image>,
     /// 等距地形图集（`data/spritesheet.png`）。
     pub iso_sheet: Handle<Image>,
     /// 等距图集布局（11×11、32px 格）。
@@ -580,6 +582,7 @@ pub fn setup_visuals(
     visuals.canopy = images.add(canopy_image());
     visuals.rock = images.add(rock_image());
     visuals.white = images.add(white_image());
+    visuals.diamond = images.add(diamond_image());
     // 等距地形图集：地图渲染只依赖它 + texture atlas，不引入 Tiled 运行时。
     visuals.iso_sheet = asset_server.load(ISO_TILESET_PATH);
     visuals.iso_layout = atlas_layouts.add(TextureAtlasLayout::from_grid(
@@ -734,6 +737,23 @@ pub fn fireball_image() -> Image {
     // 火星
     for (x, y) in [(1i32, 3i32), (14, 2), (13, 13), (2, 12), (15, 8)] {
         canvas.set(x, y, Color::srgba(1.0, 0.72, 0.2, 0.85));
+    }
+    canvas.into_image()
+}
+
+/// 纯白等距菱形（16×8，菱形边界；`custom_size` 拉成 64×32 世界菱形）。
+pub fn diamond_image() -> Image {
+    let mut canvas = Canvas::new(TEX, TEX / 2);
+    let (cx, cy) = (8.0f32, 4.0f32);
+    let (rx, ry) = (8.0f32, 4.0f32);
+    for y in 0..TEX as i32 / 2 {
+        for x in 0..TEX as i32 {
+            let nx = (x as f32 + 0.5 - cx) / rx;
+            let ny = (y as f32 + 0.5 - cy) / ry;
+            if nx.abs() + ny.abs() <= 1.0 {
+                canvas.set(x, y, Color::WHITE);
+            }
+        }
     }
     canvas.into_image()
 }
@@ -1559,6 +1579,13 @@ mod tests {
         let px = pixel(&image, 0, 0);
         // 蓝色分量应大于红色分量（蓝色水面）
         assert!(px[2] > px[0], "水面纹理蓝色分量应高于红色：{px:?}");
+    }
+
+    #[test]
+    fn diamond_is_filled_center_and_transparent_corners() {
+        let image = diamond_image();
+        assert!(pixel(&image, 8, 4)[3] > 0, "菱形中心应有像素");
+        assert_eq!(pixel(&image, 0, 0)[3], 0, "菱形四角应透明");
     }
 
     #[test]

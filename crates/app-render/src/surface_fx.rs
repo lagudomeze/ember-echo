@@ -5,6 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use app_visuals::VisualAssets;
 use bevy::prelude::*;
 use combat::time::ExpiresAt;
 use combat_rules::combat::surface::Surface;
@@ -38,6 +39,7 @@ fn sync_surface_visuals(
     mut state: ResMut<SurfaceVisuals>,
     surfaces: Query<(Entity, &Surface)>,
     assets: Res<Assets<SurfaceAsset>>,
+    visuals: Res<VisualAssets>,
     time: Res<Time<Fixed>>,
 ) {
     let mut alive: HashSet<Entity> = HashSet::new();
@@ -56,8 +58,12 @@ fn sync_surface_visuals(
         let visual = commands
             .spawn((
                 Sprite {
+                    image: visuals.diamond.clone(),
                     color,
-                    custom_size: Some(Vec2::splat(TILE * SURFACE_TILE_SCALE)),
+                    custom_size: Some(Vec2::new(
+                        TILE * 2.0 * SURFACE_TILE_SCALE,
+                        TILE * SURFACE_TILE_SCALE,
+                    )),
                     ..default()
                 },
                 Transform::from_xyz(world.x, world.y, SURFACE_Z),
