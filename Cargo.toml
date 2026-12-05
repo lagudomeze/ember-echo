@@ -86,13 +86,19 @@ needless_pass_by_value = "allow"
 type_complexity = "allow"
 too_many_arguments = "allow"
 
+# 开发迭代：编译快、体积小；运行时性能不是重点。
 [profile.dev]
-opt-level = 1
-# Windows 下 Bevy 测试二进制的完整 PDB 会到 ~1GB/个；业务 crate 只保留行号表。
-debug = 1
+# 只保留行号表信息，足以处理 backtrace，但能大幅减小体积。
+debug = "line-tables-only"
 
-[profile.dev.package."*"]
+# 需要完整调试信息时：`cargo run --profile debugging`（会慢很多）。
+[profile.debugging]
+inherits = "dev"
+debug = true
+
+# 正式游玩 / 性能取样：优化 + LTO，编译时间长。
+[profile.release]
 opt-level = 3
-# 依赖（Bevy 等）不生成调试符号，避免 target/ 被 PDB 撑到上百 GB。
-# 需要完整调试信息时用 `CARGO_PROFILE_DEV_DEBUG=2 cargo build` 局部覆盖。
-debug = 0
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
