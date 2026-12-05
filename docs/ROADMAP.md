@@ -566,6 +566,9 @@
 - [x] **事件选项图标化 + 战绩分享文案**：事件行首 ASCII 图标（`event_option_icon`，装备>血>金币>药水>回血>伏击），
       `option_line` 兼容无图标旧数据；新增 `--headless --summary [--summary-out path]` 输出档案 ASCII 战绩卡
       （`profile_summary_text` 纯函数 + 单测），event 截图重拍；534 全绿
+- [x] **成就 20→22 + 平衡复核**：新增 `CHAIN x20`（单局连击≥20）与 `ABYSS 20`（无尽第 20 幕）；
+      档案面板/战绩卡同步 22 条；`--headless --balance --frames 1200` 复测并记录基线 v5
+      （7 职业全 OPEN、Hard 法师 DEAD 与历史一致、未改动数值曲线）；534 全绿，profile 截图重拍
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
