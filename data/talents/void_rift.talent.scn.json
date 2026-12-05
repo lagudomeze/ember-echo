@@ -1,0 +1,13 @@
+{
+  "meta": { "id": "void_rift", "name": "虚空裂口", "class_id": "warlock", "branch": "void" },
+  "scenes": [
+    { "kind": "instant" },
+    { "damage": { "type": "mental", "base": 7, "scaling": "player_dpr" } },
+    { "timing": { "windup": 0.8, "active": 0.1, "recovery": 0.3 } },
+    { "cooldown": { "seconds": 5.5, "from": "windup_start", "interrupt": 2.7, "interrupt_class": "magical" } },
+    { "cost": { "kind": "mana", "base": 13, "per_level": 1.5 } },
+    { "targeting": { "mode": "ground", "shape": { "kind": "circle", "radius": 2 }, "range": 7, "metric": "chebyshev" } },
+    { "applies": [ { "effect": "weakness", "stacks": 2 }, { "effect": "sunder", "stacks": 1 } ] },
+    { "levels": { "max_level": 5, "damage_curve": [1.0, 1.2, 1.4, 1.6, 1.8], "cooldown_curve": [1.0, 0.9, 0.9, 0.9, 0.9] } }
+  ]
+}
