@@ -212,7 +212,15 @@ fn inject_demo(
             });
             if let Some(arena) = arena {
                 arena.cleared = true;
+                // 结算徽章行演示：普通局第 5 幕 + 废墟主题 + 1 条词条。
+                arena.act = 5;
+                arena.wave = 6;
+                arena.theme = "RUIN".to_string();
             }
+            commands.insert_resource(app_core::Difficulty::Hard);
+            commands.insert_resource(app_core::ChallengeChoice(
+                app_core::ChallengeChoice::parse("elite_hunt").0,
+            ));
         }
         Some("trials") => {
             // 挑战词条 HUD：两条词条 + 对应加成（HUD 标签用 ASCII id）。
