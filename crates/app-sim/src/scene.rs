@@ -1007,12 +1007,17 @@ fn is_boss_npc(npc_id: &str) -> bool {
 /// 按幕选程序化地图主题：第 3 幕火山、第 4 幕冰窟、之后交替；前两幕是手写图。
 fn theme_for_act(act_index: usize) -> voxel::generator::ArenaTheme {
     use voxel::generator::ArenaTheme;
-    if act_index < 2 {
-        ArenaTheme::Verdant
-    } else if (act_index - 2).is_multiple_of(2) {
-        ArenaTheme::Ember
-    } else {
-        ArenaTheme::Frost
+    // 第 1/2 幕手写图；第 3 幕火山、第 4 幕冰窟、第 5 幕废墟；无尽里三档轮换。
+    match act_index {
+        0 | 1 => ArenaTheme::Verdant,
+        2 => ArenaTheme::Ember,
+        3 => ArenaTheme::Frost,
+        4 => ArenaTheme::Ruin,
+        _ => match (act_index - 5) % 3 {
+            0 => ArenaTheme::Ember,
+            1 => ArenaTheme::Frost,
+            _ => ArenaTheme::Ruin,
+        },
     }
 }
 
@@ -2752,6 +2757,25 @@ fn wave_progress(
                 .options
                 .iter()
                 .map(|option| (option.label.clone(), option.detail.clone()))
+                .collect();
+            act.event.tones = event
+                .options
+                .iter()
+                .map(|option| {
+                    // 装备/赌装备/伏击都算"gimmick"：有得有失时按实际代价判 Mixed。
+                    let gimmick = option.object.is_some()
+                        || option.gamble
+                        || option.spawn.is_some()
+                        || !option.modifiers.is_empty()
+                        || option.effect.is_some();
+                    app_core::EventTone::classify(
+                        option.gold,
+                        option.potions,
+                        option.heal,
+                        option.hp_cost,
+                        gimmick,
+                    )
+                })
                 .collect();
             act.event.active = true;
             log.push(
@@ -6314,7 +6338,10 @@ mod tests {
             (0usize, "VERDANT", "water"),
             (2, "EMBER", "fire"),
             (3, "FROST", "ice"),
-            (4, "EMBER", "fire"),
+            (4, "RUIN", "acid"),
+            (5, "EMBER", "fire"),
+            (6, "FROST", "ice"),
+            (7, "RUIN", "acid"),
         ] {
             let mut app = test_app();
             app.world_mut().resource_mut::<ArenaAssets>().act_index = act_index;

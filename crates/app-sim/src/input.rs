@@ -28,6 +28,15 @@ use app_core::{EventOffer, MetaShopOffer, Player, RewardOffer, ShopOffer};
 // 鼠标瞄准只在窗口模式下有意义；世界格尺寸复用渲染层的唯一常量。
 use app_core::TILE;
 
+/// 面板选择键（商店/事件最多 5 项）。
+const CHOICE_KEYS: [KeyCode; 5] = [
+    KeyCode::Digit1,
+    KeyCode::Digit2,
+    KeyCode::Digit3,
+    KeyCode::Digit4,
+    KeyCode::Digit5,
+];
+
 /// 按住方向的连发间隔（秒）。
 pub const MOVE_REPEAT_INTERVAL: f32 = 0.15;
 
@@ -156,13 +165,12 @@ fn keyboard_intent_system(
         return;
     }
 
-    // 波间商店：1/2 购买，SPACE 跳过；期间不移动/施法。
+    // 波间商店：1-5 购买（最多 5 件商品），SPACE 跳过；期间不移动/施法。
     if shop.is_active() {
-        if keys.just_pressed(KeyCode::Digit1) {
-            out.shop_choices.write(ShopChoice { buy: Some(0) });
-        }
-        if keys.just_pressed(KeyCode::Digit2) {
-            out.shop_choices.write(ShopChoice { buy: Some(1) });
+        for (index, key) in CHOICE_KEYS.iter().enumerate() {
+            if keys.just_pressed(*key) {
+                out.shop_choices.write(ShopChoice { buy: Some(index) });
+            }
         }
         if keys.just_pressed(KeyCode::Space) {
             out.shop_choices.write(ShopChoice { buy: None });
@@ -170,13 +178,14 @@ fn keyboard_intent_system(
         return;
     }
 
-    // 幕间随机事件：1/2 选择，SPACE 跳过。
+    // 幕间随机事件：1-5 选择（最多 5 个选项），SPACE 跳过。
     if event.is_active() {
-        if keys.just_pressed(KeyCode::Digit1) {
-            out.event_choices.write(EventChoice { choose: Some(0) });
-        }
-        if keys.just_pressed(KeyCode::Digit2) {
-            out.event_choices.write(EventChoice { choose: Some(1) });
+        for (index, key) in CHOICE_KEYS.iter().enumerate() {
+            if keys.just_pressed(*key) {
+                out.event_choices.write(EventChoice {
+                    choose: Some(index),
+                });
+            }
         }
         if keys.just_pressed(KeyCode::Space) {
             out.event_choices.write(EventChoice { choose: None });

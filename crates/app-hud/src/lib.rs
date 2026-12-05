@@ -1249,10 +1249,13 @@ fn spawn_event_panel(root: &mut ChildSpawnerCommands<'_>) {
             panel.spawn((label(18.0, GOLD, ""), HudEventTitle));
             panel.spawn((label(15.0, WHITE, ""), HudEventLine(0)));
             panel.spawn((label(15.0, WHITE, ""), HudEventLine(1)));
+            panel.spawn((label(15.0, WHITE, ""), HudEventLine(2)));
+            panel.spawn((label(15.0, WHITE, ""), HudEventLine(3)));
+            panel.spawn((label(15.0, WHITE, ""), HudEventLine(4)));
             panel.spawn(label(
                 12.0,
                 Color::srgba(0.82, 0.82, 0.78, 0.82),
-                "1/2 CHOOSE    SPACE SKIP",
+                "1-5 CHOOSE    SPACE SKIP",
             ));
         });
     });
@@ -1261,9 +1264,17 @@ fn spawn_event_panel(root: &mut ChildSpawnerCommands<'_>) {
 /// 事件面板刷新。
 fn update_event_panel(
     event: Option<Res<EventOffer>>,
-    mut roots: Query<&mut Node, With<HudEventRoot>>,
+    mut roots: Query<&mut Node, (With<HudEventRoot>, Without<HudEventLine>)>,
     mut titles: Query<&mut Text, (With<HudEventTitle>, Without<HudEventLine>)>,
-    mut lines: Query<(&HudEventLine, &mut Text), Without<HudEventTitle>>,
+    mut lines: Query<
+        (
+            &HudEventLine,
+            &mut Text,
+            Option<&mut TextColor>,
+            Option<&mut Node>,
+        ),
+        (Without<HudEventTitle>, Without<HudEventRoot>),
+    >,
 ) {
     let active = event.as_deref().is_some_and(|event| event.is_active());
     for mut root in &mut roots {
@@ -1282,9 +1293,30 @@ fn update_event_panel(
     for mut text in &mut titles {
         set_text(&mut text, &title);
     }
-    for (line, mut text) in &mut lines {
+    for (line, mut text, color, node) in &mut lines {
         let value = offer.option_line(line.0);
         set_text(&mut text, &value);
+        if let Some(mut color) = color {
+            let tone = offer.tones.get(line.0).copied().unwrap_or_default();
+            color.0 = event_tone_color(tone);
+        }
+        if let Some(mut node) = node {
+            node.display = if value.is_empty() {
+                Display::None
+            } else {
+                Display::Flex
+            };
+        }
+    }
+}
+
+/// 事件选项色调 → 颜色（纯函数，单测用）：有益绿 / 代价红 / 混合金 / 中性白。
+pub fn event_tone_color(tone: app_core::EventTone) -> Color {
+    match tone {
+        app_core::EventTone::Good => Color::srgb(0.55, 0.95, 0.55),
+        app_core::EventTone::Bad => Color::srgb(0.98, 0.52, 0.48),
+        app_core::EventTone::Mixed => GOLD,
+        app_core::EventTone::Neutral => Color::WHITE,
     }
 }
 /// 屏幕中央：幕间 meta 商店面板（默认隐藏）。
@@ -1418,10 +1450,12 @@ fn spawn_shop_panel(root: &mut ChildSpawnerCommands<'_>) {
             panel.spawn((label(15.0, WHITE, ""), HudShopLine(0)));
             panel.spawn((label(15.0, WHITE, ""), HudShopLine(1)));
             panel.spawn((label(15.0, WHITE, ""), HudShopLine(2)));
+            panel.spawn((label(15.0, WHITE, ""), HudShopLine(3)));
+            panel.spawn((label(15.0, WHITE, ""), HudShopLine(4)));
             panel.spawn(label(
                 12.0,
                 Color::srgba(0.82, 0.82, 0.78, 0.82),
-                "1-3 BUY    SPACE CONTINUE",
+                "1-5 BUY    SPACE CONTINUE",
             ));
         });
     });
@@ -1444,9 +1478,12 @@ fn spawn_gold_counter(root: &mut ChildSpawnerCommands<'_>) {
 fn update_shop_panel(
     shop: Option<Res<ShopOffer>>,
     gold: Option<Res<Gold>>,
-    mut roots: Query<&mut Node, With<HudShopRoot>>,
+    mut roots: Query<&mut Node, (With<HudShopRoot>, Without<HudShopLine>)>,
     mut titles: Query<&mut Text, (With<HudShopTitle>, Without<HudShopLine>)>,
-    mut lines: Query<(&HudShopLine, &mut Text), Without<HudShopTitle>>,
+    mut lines: Query<
+        (&HudShopLine, &mut Text, Option<&mut Node>),
+        (Without<HudShopTitle>, Without<HudShopRoot>),
+    >,
 ) {
     let active = shop.as_deref().is_some_and(ShopOffer::is_active);
     for mut root in &mut roots {
@@ -1465,12 +1502,19 @@ fn update_shop_panel(
     for mut title in &mut titles {
         set_text(&mut title, &gold_text);
     }
-    for (line, mut text) in &mut lines {
+    for (line, mut text, node) in &mut lines {
         let value = shop
             .items
             .get(line.0)
             .map_or_else(String::new, |item| shop_item_line(line.0, *item));
         set_text(&mut text, &value);
+        if let Some(mut node) = node {
+            node.display = if value.is_empty() {
+                Display::None
+            } else {
+                Display::Flex
+            };
+        }
     }
 }
 
@@ -3943,6 +3987,18 @@ mod tests {
         assert_eq!(skill_short_label("spark"), "spark");
         assert_eq!(skill_short_label("shadow_slash"), "shadow_s.");
         assert_eq!(skill_short_label("throwing_fan"), "throwing.");
+    }
+
+    #[test]
+    fn event_tone_colors_are_distinct() {
+        use app_core::EventTone;
+        let good = event_tone_color(EventTone::Good);
+        let bad = event_tone_color(EventTone::Bad);
+        let mixed = event_tone_color(EventTone::Mixed);
+        assert_ne!(good, bad);
+        assert_ne!(bad, mixed);
+        assert_ne!(good, mixed);
+        assert_eq!(event_tone_color(EventTone::Neutral), Color::WHITE);
     }
 
     #[test]
