@@ -1,0 +1,23 @@
+{
+  "meta": { "id": "tower_helm", "name": "高塔盔", "description": "厚重的防护挡住了视线，也挡住了偷袭。" },
+  "scenes": [
+    { "item": { "kind": "armor", "slot": "head", "tier": 2, "requires_level": 1 } },
+    { "combat": { "damage": 0, "armor": 4, "accuracy": 0, "evasion": 0 } },
+    {
+      "modifiers": [
+        { "stat": "constitution", "op": "add", "value": 2 },
+        { "stat": "armor", "op": "add", "value": 2 }
+      ]
+    },
+    { "tags": { "material_tag": "iron", "quality": 1, "magic_tag": null } },
+    {
+      "curse": {
+        "name": "视野狭隘",
+        "modifiers": [
+          { "stat": "accuracy", "op": "add", "value": -2 },
+          { "stat": "cunning", "op": "add", "value": -2 }
+        ]
+      }
+    }
+  ]
+}

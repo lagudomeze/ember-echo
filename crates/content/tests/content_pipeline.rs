@@ -1567,7 +1567,14 @@ fn cursed_objects_load_with_negative_modifiers() {
 
     let mut app = build_app();
     let server = app.world().resource::<AssetServer>().clone();
-    let ids = ["blood_oath_ring", "ashen_crown", "greed_amulet"];
+    let ids = [
+        "blood_oath_ring",
+        "ashen_crown",
+        "greed_amulet",
+        "blood_gauntlet",
+        "frost_heart",
+        "tower_helm",
+    ];
     let handles: Vec<Handle<ObjectAsset>> =
         ids.iter().map(|id| server.load(object_path(id))).collect();
     drive(&mut app, "诅咒装备加载", |app| loaded(app, &handles));
@@ -1590,7 +1597,7 @@ fn cursed_objects_load_with_negative_modifiers() {
         // 正词条也存在（诅咒装备 = 高收益 + 代价）。
         assert!(!object.modifiers.is_empty(), "{id} 应有正面词条");
     }
-    // 三件诅咒装备分别是饰品/头部护甲/饰品（覆盖不同槽位）。
+    // 六件诅咒装备覆盖武器/护甲/饰品与不同正负词条组合。
     let kinds: Vec<bool> = ids
         .iter()
         .zip(&handles)
@@ -1674,16 +1681,20 @@ fn events_load_with_rich_options() {
     assert!(altar.options[0].hp_cost > 0 && altar.options[0].potions > 0);
     // 诅咒交易：选项直接发放装备（loader 已解析成 ObjectAsset 句柄）。
     let bargain = assets.get(&handles[6]).expect("cursed_bargain");
-    assert_eq!(bargain.options.len(), 4);
+    assert_eq!(bargain.options.len(), 5);
     assert!(
         bargain.options[0].object.is_some(),
         "TAKE CROWN 应带装备句柄"
     );
     assert!(
-        bargain.options[2].object.is_some() && !bargain.options[2].modifiers.is_empty(),
+        bargain.options[2].object.is_some(),
+        "TAKE GAUNTLET 应带装备句柄"
+    );
+    assert!(
+        bargain.options[3].object.is_some() && !bargain.options[3].modifiers.is_empty(),
         "BLOOD FORGE 应同时发装备并扣属性"
     );
-    assert!(bargain.options[3].object.is_none());
+    assert!(bargain.options[4].object.is_none());
     // 铸造师：赌装备选项（gamble 标记）。
     let forge = assets.get(&handles[7]).expect("forgemaster");
     assert!(forge.options[0].gamble, "GAMBLE 选项应带 gamble 标记");

@@ -2158,6 +2158,10 @@ fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
             column.spawn((label(18.0, WHITE, ""), HudResultStats));
             column.spawn((label(18.0, WHITE, ""), HudResultDetail(0)));
             column.spawn((
+                label(15.0, Color::srgba(0.78, 0.92, 0.80, 0.95), ""),
+                HudResultDetail(4),
+            ));
+            column.spawn((
                 label(14.0, Color::srgba(0.80, 0.88, 0.95, 0.95), ""),
                 HudResultDetail(1),
             ));
@@ -3204,6 +3208,15 @@ pub fn result_loot_text(quality: app_core::GearQuality, seconds: f32) -> String 
     )
 }
 
+/// 结算活跃度行（纯函数）：`ITEMS 3   EVENTS 2   BLOCKS 1`（全 0 时显示 `NO EXTRAS`）。
+pub fn result_activity_text(items: u32, events: u32, blocks: u32) -> String {
+    if items == 0 && events == 0 && blocks == 0 {
+        "NO EXTRAS".to_string()
+    } else {
+        format!("ITEMS {items}   EVENTS {events}   BLOCKS {blocks}")
+    }
+}
+
 /// 死亡回顾（纯函数）：`KILLED BY Ember Warlord   DMG TAKEN 148`。
 ///
 /// 通关时没有"最后一击"，只显示承伤总量。
@@ -3572,10 +3585,18 @@ fn update_result_banner(
                 .and_then(|stats| stats.death_blow.as_deref()),
             stats.as_deref().map_or(0, |stats| stats.damage_taken),
         );
+        let (items, events, blocks) = stats.as_deref().map_or((0, 0, 0), |stats| {
+            (
+                stats.consumables_used,
+                stats.events_resolved,
+                stats.shields_broken,
+            )
+        });
         let lines = [
             result_stats_text2(kills, gold_earned, best_chain),
             result_loot_text(quality, seconds),
             rank_progress_text(rank, score),
+            result_activity_text(items, events, blocks),
             death_recap,
         ];
         for (line, mut text) in &mut detail_texts {
@@ -3806,6 +3827,15 @@ mod tests {
         assert_eq!(skill_short_label("spark"), "spark");
         assert_eq!(skill_short_label("shadow_slash"), "shadow_s.");
         assert_eq!(skill_short_label("throwing_fan"), "throwing.");
+    }
+
+    #[test]
+    fn result_activity_line_lists_run_extras() {
+        assert_eq!(result_activity_text(0, 0, 0), "NO EXTRAS");
+        assert_eq!(
+            result_activity_text(3, 2, 1),
+            "ITEMS 3   EVENTS 2   BLOCKS 1"
+        );
     }
 
     #[test]
