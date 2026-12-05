@@ -448,11 +448,15 @@ pub enum Achievement {
     EliteSlayer,
     /// 单局击杀 10 只深渊爬行者。
     VoidHunter,
+    /// 单局击杀 2 个 Boss（第 30 幕双 Boss）。
+    TwinBoss,
+    /// 单局装备 4 件诅咒装备。
+    CurseMaster,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 34] = [
+    pub const ALL: [Achievement; 36] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -487,6 +491,8 @@ impl Achievement {
         Achievement::TripleTrialClear,
         Achievement::EliteSlayer,
         Achievement::VoidHunter,
+        Achievement::TwinBoss,
+        Achievement::CurseMaster,
     ];
 
     /// 档案里的稳定 id。
@@ -526,6 +532,8 @@ impl Achievement {
             Achievement::TripleTrialClear => "triple_trial_clear",
             Achievement::EliteSlayer => "elite_slayer",
             Achievement::VoidHunter => "void_hunter",
+            Achievement::TwinBoss => "twin_boss",
+            Achievement::CurseMaster => "curse_master",
         }
     }
 
@@ -566,6 +574,8 @@ impl Achievement {
             Achievement::TripleTrialClear => "TRIPLE TRIAL",
             Achievement::EliteSlayer => "ELITE SLAYER",
             Achievement::VoidHunter => "VOID HUNTER",
+            Achievement::TwinBoss => "TWIN BOSS",
+            Achievement::CurseMaster => "CURSE MASTER",
         }
     }
 
@@ -625,6 +635,8 @@ pub struct AchievementInput {
     pub elites_killed: u32,
     /// 单局击杀深渊爬行者数。
     pub abyss_spawns_killed: u32,
+    /// 单局击杀 Boss 数。
+    pub bosses_killed: u32,
 }
 
 /// 评估当前应解锁的成就（纯函数，幂等：已解锁的由调用方过滤）。
@@ -731,6 +743,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.abyss_spawns_killed >= 10 {
         unlocked.push(Achievement::VoidHunter);
+    }
+    if input.bosses_killed >= 2 {
+        unlocked.push(Achievement::TwinBoss);
+    }
+    if input.curses_equipped >= 4 {
+        unlocked.push(Achievement::CurseMaster);
     }
     unlocked
 }
@@ -1882,6 +1900,8 @@ pub struct BattleStats {
     pub elites_killed: u32,
     /// 本局击杀的深渊爬行者数。
     pub abyss_spawns_killed: u32,
+    /// 本局击杀的 Boss 数。
+    pub boss_kills_run: u32,
 }
 
 /// 本局计时（固定步长累计；结算界面显示用）。
@@ -2276,6 +2296,7 @@ mod tests {
             triple_trial_cleared: false,
             elites_killed: 0,
             abyss_spawns_killed: 0,
+            bosses_killed: 0,
         };
         assert!(
             evaluate_achievements(fresh).is_empty(),
@@ -2298,7 +2319,7 @@ mod tests {
             shields_broken: 2,
             events_resolved: 7,
             consumables_used: 5,
-            curses_equipped: 2,
+            curses_equipped: 4,
             clear_hp_percent: 90,
             ember_cleared: true,
             frost_cleared: true,
@@ -2309,6 +2330,7 @@ mod tests {
             triple_trial_cleared: true,
             elites_killed: 8,
             abyss_spawns_killed: 10,
+            bosses_killed: 2,
         };
         let unlocked = evaluate_achievements(veteran);
         assert_eq!(unlocked.len(), Achievement::ALL.len(), "全部成就都应解锁");
@@ -2321,7 +2343,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/34");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/36");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -2529,7 +2551,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/34"));
+        assert!(text.contains("ACHIEVEMENTS 1/36"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
