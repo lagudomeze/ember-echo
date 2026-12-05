@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "void_feast", "name": "虚空盛宴", "title": "VOID FEAST", "body": "At act thirty-five the void sets a table, and the plates are still warm." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "EAT", "detail": "heal 25 HP, +1 POTION", "heal": 25, "potions": 1 },
+        { "label": "FEED THE VOID", "detail": "lose 15 HP, +5 ALL STATS", "hp_cost": 15, "modifiers": [ { "stat": "strength", "op": "add", "value": 5 }, { "stat": "dexterity", "op": "add", "value": 5 }, { "stat": "constitution", "op": "add", "value": 5 }, { "stat": "willpower", "op": "add", "value": 5 } ] },
+        { "label": "LEAVE", "detail": "+40 GOLD", "gold": 40 }
+      ]
+    }
+  ]
+}
