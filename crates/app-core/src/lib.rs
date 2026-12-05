@@ -540,11 +540,15 @@ pub enum Achievement {
     ShieldLegend,
     /// Abyss 难度 + 无尽第 20 幕（深渊航行者）。
     AbyssVoyager,
+    /// 无尽模式到达第 50 幕（虚空五十）。
+    VoidFifty,
+    /// 单局结算 15 个幕间事件。
+    GrandSage,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 46] = [
+    pub const ALL: [Achievement; 48] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -591,6 +595,8 @@ impl Achievement {
         Achievement::ShieldVeteran,
         Achievement::ShieldLegend,
         Achievement::AbyssVoyager,
+        Achievement::VoidFifty,
+        Achievement::GrandSage,
     ];
 
     /// 档案里的稳定 id。
@@ -642,6 +648,8 @@ impl Achievement {
             Achievement::ShieldVeteran => "shield_veteran",
             Achievement::ShieldLegend => "shield_legend",
             Achievement::AbyssVoyager => "abyss_voyager",
+            Achievement::VoidFifty => "void_fifty",
+            Achievement::GrandSage => "grand_sage",
         }
     }
 
@@ -694,6 +702,8 @@ impl Achievement {
             Achievement::ShieldVeteran => "SHIELD VETERAN",
             Achievement::ShieldLegend => "SHIELD LEGEND",
             Achievement::AbyssVoyager => "ABYSS VOYAGER",
+            Achievement::VoidFifty => "VOID 50",
+            Achievement::GrandSage => "GRAND SAGE",
         }
     }
 
@@ -899,6 +909,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.abyss_difficulty && input.endless && input.best_act >= 20 {
         unlocked.push(Achievement::AbyssVoyager);
+    }
+    if input.endless && input.best_act >= 50 {
+        unlocked.push(Achievement::VoidFifty);
+    }
+    if input.events_resolved >= 15 {
+        unlocked.push(Achievement::GrandSage);
     }
     unlocked
 }
@@ -1167,7 +1183,7 @@ pub fn elite_affix_for(seed: u32) -> EliteAffix {
         _ => EliteAffix::Hardened,
     }
 }
-pub const EVENT_IDS: [&str; 19] = [
+pub const EVENT_IDS: [&str; 22] = [
     "shrine",
     "treasure",
     "gambler",
@@ -1187,6 +1203,9 @@ pub const EVENT_IDS: [&str; 19] = [
     "ember_rites",
     "frost_rites",
     "ruin_rites",
+    "abyss_throne",
+    "abyss_core",
+    "void_feast",
 ];
 
 /// 下一幕索引（0 起）→ 幕间事件 id（确定性轮转；第 1 幕前没有事件，无尽里持续轮转）。
@@ -2422,7 +2441,7 @@ mod tests {
         assert_eq!(super::event_id_for(1), Some("shrine"));
         assert_eq!(super::event_id_for(2), Some("treasure"));
         assert_eq!(
-            super::event_id_for(20),
+            super::event_id_for(23),
             Some(super::EVENT_IDS[0]),
             "无尽模式越过原始幕数后继续轮转"
         );
@@ -2492,7 +2511,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 40,
+            best_act: 50,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -2505,7 +2524,7 @@ mod tests {
             challenges: 2,
             boss_kills: 12,
             shields_broken: 6,
-            events_resolved: 10,
+            events_resolved: 15,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -2560,7 +2579,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/46");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/48");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -2768,7 +2787,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/46"));
+        assert!(text.contains("ACHIEVEMENTS 1/48"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");

@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_throne", "name": "深渊王座·终", "title": "ABYSS THRONE", "body": "At act forty the throne is empty, and it knows your name." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "CLAIM THRONE", "detail": "+4 ALL STATS, lose 20 HP", "hp_cost": 20, "modifiers": [ { "stat": "strength", "op": "add", "value": 4 }, { "stat": "dexterity", "op": "add", "value": 4 }, { "stat": "constitution", "op": "add", "value": 4 }, { "stat": "willpower", "op": "add", "value": 4 } ] },
+        { "label": "TAKE TRIBUTE", "detail": "+150 GOLD", "gold": 150 },
+        { "label": "WITHDRAW", "detail": "heal 30 HP", "heal": 30 }
+      ]
+    }
+  ]
+}
