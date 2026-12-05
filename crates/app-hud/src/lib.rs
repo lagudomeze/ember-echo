@@ -2313,8 +2313,23 @@ pub fn profile_panel_lines(profile: &app_core::MetaProfile) -> Vec<String> {
     } else {
         for (index, record) in profile.history.iter().enumerate() {
             let clear = if record.cleared { "CLEAR" } else { "ENDED" };
+            let class = if record.class.is_empty() {
+                "?"
+            } else {
+                record.class.as_str()
+            };
+            let theme = if record.theme.is_empty() {
+                "-"
+            } else {
+                record.theme.as_str()
+            };
+            let trials = if record.trials > 0 {
+                format!(" T{}", record.trials)
+            } else {
+                String::new()
+            };
             lines.push(format!(
-                "{}. A{}-W{}  K{}  {}  {}",
+                "{}. A{}-W{}  K{}  {class} {theme}{trials}  {}  {}",
                 index + 1,
                 record.act,
                 record.wave,
@@ -2332,7 +2347,7 @@ fn spawn_profile_panel(root: &mut ChildSpawnerCommands<'_>) {
         Node {
             position_type: PositionType::Absolute,
             left: Val::Px(250.0),
-            top: Val::Px(40.0),
+            top: Val::Px(28.0),
             width: Val::Px(620.0),
             flex_direction: FlexDirection::Column,
             padding: UiRect::all(Val::Px(14.0)),
@@ -2348,7 +2363,7 @@ fn spawn_profile_panel(root: &mut ChildSpawnerCommands<'_>) {
     ))
     .with_children(|panel| {
         panel.spawn((
-            label(14.0, Color::srgba(0.92, 0.96, 0.88, 0.98), ""),
+            label(13.0, Color::srgba(0.92, 0.96, 0.88, 0.98), ""),
             HudProfileText,
         ));
     });
@@ -4188,11 +4203,14 @@ mod tests {
             kills: 44,
             cleared: false,
             score: 774,
+            class: "shade".into(),
+            theme: "RUIN".into(),
+            trials: 2,
         }];
         let history_lines = profile_panel_lines(&with_history);
         assert_eq!(
             history_lines.last().map(String::as_str),
-            Some("1. A7-W3  K44  ENDED  774")
+            Some("1. A7-W3  K44  shade RUIN T2  ENDED  774")
         );
     }
 

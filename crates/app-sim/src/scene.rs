@@ -2250,6 +2250,7 @@ fn track_meta_progress(
     mut meta: ResMut<MetaState>,
     players: Query<PoolView<Health>, With<Player>>,
     endless: Option<Res<app_core::EndlessMode>>,
+    class_choice: Option<Res<ClassChoice>>,
     challenge_choice: Option<Res<ChallengeChoice>>,
     challenges: Option<Res<ChallengeMods>>,
     arena: Res<ArenaState>,
@@ -2336,6 +2337,15 @@ fn track_meta_progress(
             kills: stats.kills,
             cleared: arena.cleared,
             score: app_core::RunRecord::score_for(arena.act, arena.wave, stats.kills),
+            class: class_choice
+                .as_deref()
+                .map_or_else(String::new, |choice| choice.0.id().to_string()),
+            theme: theme_for_act(arena.act.saturating_sub(1) as usize)
+                .label()
+                .to_string(),
+            trials: challenge_choice
+                .as_deref()
+                .map_or(0, |choice| choice.0.len() as u32),
         };
         app_core::record_run(&mut meta.profile, record);
         meta.history_recorded = true;
@@ -6443,6 +6453,56 @@ mod tests {
                 && !early_ids.contains(&"goblin_shaman"),
             "第 1 幕程序化地图不应有主题变体：{early_ids:?}"
         );
+    }
+
+    #[test]
+    fn run_history_records_class_theme_and_trials() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let profile_path =
+            std::env::temp_dir().join(format!("ember-echo-test-history-{unique}.json"));
+        let _ = std::fs::remove_file(&profile_path);
+        let mut app = test_app();
+        app.insert_resource(ProfilePath(profile_path.clone()));
+        app.init_resource::<ClassChoice>();
+        app.insert_resource(ClassChoice(app_core::PlayerClass::Monk));
+        app.insert_resource(ChallengeChoice(vec!["hard".to_string()]));
+        app.insert_resource(RunPlan::single("gen:7"));
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        {
+            let mut arena = app.world_mut().resource_mut::<ArenaState>();
+            arena.act = 3;
+            arena.wave = 4;
+            arena.failed = true;
+        }
+        {
+            let mut stats = app.world_mut().resource_mut::<BattleStats>();
+            stats.kills = 33;
+        }
+        for _ in 0..10 {
+            app.update();
+        }
+        let meta = app.world().resource::<MetaState>();
+        assert!(meta.history_recorded, "阵亡后应写入历史");
+        let record = meta.profile.history.first().expect("历史记录");
+        assert_eq!(record.act, 3);
+        assert_eq!(record.wave, 4);
+        assert_eq!(record.kills, 33);
+        assert_eq!(record.class, "monk", "历史应带职业 id");
+        assert_eq!(record.theme, "EMBER", "第 3 幕应为火山主题");
+        assert_eq!(record.trials, 1, "历史应带词条数");
+        // 落盘后可被再次读出（`--summary` 依赖）。
+        let saved = std::fs::read_to_string(&profile_path).expect("档案已写");
+        let parsed: MetaProfile = serde_json::from_str(&saved).expect("JSON");
+        assert_eq!(
+            parsed.history.first().map(|entry| entry.class.as_str()),
+            Some("monk")
+        );
+        let _ = std::fs::remove_file(&profile_path);
     }
 
     #[test]

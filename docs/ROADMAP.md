@@ -569,6 +569,9 @@
 - [x] **成就 20→22 + 平衡复核**：新增 `CHAIN x20`（单局连击≥20）与 `ABYSS 20`（无尽第 20 幕）；
       档案面板/战绩卡同步 22 条；`--headless --balance --frames 1200` 复测并记录基线 v5
       （7 职业全 OPEN、Hard 法师 DEAD 与历史一致、未改动数值曲线）；534 全绿，profile 截图重拍
+- [x] **无尽排行榜增强**：`RunRecord` 增加 `class/theme/trials`（旧档 serde 默认值兼容），回合结束时从
+      `ClassChoice`/`theme_for_act`/`ChallengeChoice` 写入；档案面板/`--summary` 显示 `职业 主题 词条`；
+      `PlayerClass::id()` 新增；面板字号/位置微调容纳 22 成就 + 历史；535 全绿，profile 截图重拍
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
