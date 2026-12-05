@@ -6,8 +6,13 @@
       "skills": [
         { "talent": "inferno_wave", "priority": 10, "range": 2 },
         { "talent": "fireball", "priority": 8, "range": 8 },
-        { "talent": "meteor", "priority": 6, "range": 7 },
         { "talent": "execution_ember", "priority": 9, "range": 3 }
+      ]
+    },
+    {
+      "phase_skills": [
+        { "phase": 2, "talent": "sovereign_wrath", "priority": 12, "range": 8 },
+        { "phase": 3, "talent": "meteor", "priority": 14, "range": 7 }
       ]
     },
     { "reaction_talents": ["block", "reflect"] },

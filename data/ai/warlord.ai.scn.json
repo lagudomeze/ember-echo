@@ -9,6 +9,12 @@
         { "talent": "execution_ember", "priority": 8, "range": 3 }
       ]
     },
+    {
+      "phase_skills": [
+        { "phase": 2, "talent": "shield_slam", "priority": 12, "range": 1 },
+        { "phase": 3, "talent": "cleave", "priority": 14, "range": 1 }
+      ]
+    },
     { "reaction_talents": ["block", "reflect"] },
     {
       "summons": [

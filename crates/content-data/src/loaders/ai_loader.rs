@@ -90,10 +90,34 @@ pub struct AiProfileAsset {
     pub role: AiRole,
     /// 技能优先级列表。
     pub skills: Vec<AiSkill>,
+    /// 分阶段技能（Boss 专用）：`min_phase` 及之后才可用。
+    pub phase_skills: Vec<AiPhaseSkill>,
     /// 可用的反应技句柄列表。
     pub reaction_talents: Vec<Handle<ScenePatch>>,
     /// 召唤行为（空 = 不召唤）。
     pub summons: Vec<AiSummon>,
+}
+
+/// 分阶段技能：Boss 进入 `min_phase` 后才会被 AI 纳入候选。
+#[derive(Debug, Clone)]
+pub struct AiPhaseSkill {
+    /// 生效阶段（2 或 3；Boss 血量跌破 66% / 33% 时推进）。
+    pub min_phase: u8,
+    pub skill: AiSkill,
+}
+
+impl AiProfileAsset {
+    /// 当前阶段可用的技能：基础技能 + 已解锁的分阶段技能（Boss 专用）。
+    ///
+    /// 普通单位阶段固定为 1，行为与旧版完全一致。
+    pub fn skills_for_phase(&self, phase: u8) -> impl Iterator<Item = &AiSkill> {
+        self.skills.iter().chain(
+            self.phase_skills
+                .iter()
+                .filter(move |phase_skill| phase_skill.min_phase <= phase)
+                .map(|phase_skill| &phase_skill.skill),
+        )
+    }
 }
 
 impl Default for AiProfileAsset {
@@ -107,6 +131,7 @@ impl Default for AiProfileAsset {
             reaction_chance: 0.0,
             role: AiRole::Any,
             skills: Vec::new(),
+            phase_skills: Vec::new(),
             reaction_talents: Vec::new(),
             summons: Vec::new(),
         }
@@ -144,8 +169,32 @@ struct AiMeta {
 struct AiFile {
     behavior: Option<BehaviorGroup>,
     skills: Option<Vec<RawAiSkill>>,
+    phase_skills: Option<Vec<RawPhaseSkill>>,
     reaction_talents: Option<Vec<String>>,
     summons: Option<Vec<RawSummon>>,
+}
+
+/// 分阶段技能 raw 形态（`phase` 缺省 2）。
+#[derive(Debug, Deserialize)]
+#[serde(default)]
+struct RawPhaseSkill {
+    phase: u8,
+    #[serde(flatten)]
+    skill: RawAiSkill,
+}
+
+impl Default for RawPhaseSkill {
+    fn default() -> Self {
+        Self {
+            phase: 2,
+            skill: RawAiSkill {
+                talent: String::new(),
+                priority: 0,
+                range: 1,
+                target: None,
+            },
+        }
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -189,6 +238,28 @@ impl Default for BehaviorGroup {
 // loader
 // ---------------------------------------------------------------------------
 
+/// raw 技能 → 运行期技能（解析天赋句柄、校验目标类型）。
+fn build_skill(skill: &RawAiSkill, load_context: &mut LoadContext<'_>) -> io::Result<AiSkill> {
+    let target = match skill.target.as_deref() {
+        None | Some("enemy") => AiTarget::Enemy,
+        Some("ally") => AiTarget::Ally,
+        Some("self") => AiTarget::SelfOnly,
+        Some(other) => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("ai: 未知技能目标 '{other}'（只支持 enemy/ally/self）"),
+            ));
+        }
+    };
+    Ok(AiSkill {
+        // 资产根相对路径；`LoadContext::load` 会把依赖登记进资产图。
+        talent: load_context.load(content_asset::talent_path(&skill.talent)),
+        priority: skill.priority,
+        range: skill.range,
+        target,
+    })
+}
+
 /// `data/ai/{id}.ai.scn.json` 的 loader（复合扩展名精确匹配）。
 #[derive(Debug, TypePath)]
 pub struct AiLoader;
@@ -213,25 +284,27 @@ impl AssetLoader for AiLoader {
         let skills = file
             .skills
             .unwrap_or_default()
-            .into_iter()
-            .map(|skill| {
-                let target = match skill.target.as_deref() {
-                    None | Some("enemy") => AiTarget::Enemy,
-                    Some("ally") => AiTarget::Ally,
-                    Some("self") => AiTarget::SelfOnly,
-                    Some(other) => {
-                        return Err(io::Error::new(
-                            io::ErrorKind::InvalidData,
-                            format!("ai: 未知技能目标 '{other}'（只支持 enemy/ally/self）"),
-                        ));
-                    }
-                };
-                Ok(AiSkill {
-                    // 资产根相对路径；`LoadContext::load` 会把依赖登记进资产图。
-                    talent: load_context.load(content_asset::talent_path(&skill.talent)),
-                    priority: skill.priority,
-                    range: skill.range,
-                    target,
+            .iter()
+            .map(|skill| build_skill(skill, load_context))
+            .collect::<io::Result<Vec<_>>>()?;
+
+        let phase_skills = file
+            .phase_skills
+            .unwrap_or_default()
+            .iter()
+            .map(|raw| {
+                if !(2..=3).contains(&raw.phase) {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!(
+                            "ai: phase_skills[].phase 只能是 2 或 3（收到 {}）",
+                            raw.phase
+                        ),
+                    ));
+                }
+                Ok(AiPhaseSkill {
+                    min_phase: raw.phase,
+                    skill: build_skill(&raw.skill, load_context)?,
                 })
             })
             .collect::<io::Result<Vec<_>>>()?;
@@ -273,6 +346,7 @@ impl AssetLoader for AiLoader {
             reaction_chance: behavior.reaction_chance,
             role: behavior.role,
             skills,
+            phase_skills,
             reaction_talents,
             summons,
         })
@@ -378,5 +452,47 @@ mod tests {
         let file: AiFile = serde_json::from_str("{}").expect("空对象");
         assert_eq!(BehaviorGroup::default().role, AiRole::Any);
         assert!(file.behavior.is_none());
+    }
+
+    #[test]
+    fn skills_for_phase_gates_boss_skills() {
+        let skill = |priority: i32| AiSkill {
+            talent: Handle::default(),
+            priority,
+            range: 1,
+            target: AiTarget::Enemy,
+        };
+        let profile = AiProfileAsset {
+            id: "boss".into(),
+            name: "测试 Boss".into(),
+            skills: vec![skill(5)],
+            phase_skills: vec![
+                AiPhaseSkill {
+                    min_phase: 2,
+                    skill: skill(10),
+                },
+                AiPhaseSkill {
+                    min_phase: 3,
+                    skill: skill(15),
+                },
+            ],
+            ..AiProfileAsset::default()
+        };
+        let phases = |phase: u8| -> Vec<i32> {
+            profile
+                .skills_for_phase(phase)
+                .map(|skill| skill.priority)
+                .collect()
+        };
+        assert_eq!(phases(1), vec![5], "阶段 1 只有基础技能");
+        assert_eq!(phases(2), vec![5, 10], "阶段 2 解锁第一个阶段技");
+        assert_eq!(phases(3), vec![5, 10, 15], "阶段 3 解锁全部");
+        // 普通单位（无 BossPhase）按阶段 1 处理，行为与旧版一致。
+        let plain = AiProfileAsset {
+            id: "wolf".into(),
+            skills: vec![skill(3)],
+            ..AiProfileAsset::default()
+        };
+        assert_eq!(plain.skills_for_phase(1).count(), 1);
     }
 }

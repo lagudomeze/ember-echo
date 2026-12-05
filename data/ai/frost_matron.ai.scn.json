@@ -9,6 +9,12 @@
         { "talent": "snare_trap", "priority": 5, "range": 5 }
       ]
     },
+    {
+      "phase_skills": [
+        { "phase": 2, "talent": "shatter_storm", "priority": 12, "range": 7 },
+        { "phase": 3, "talent": "absolute_zero", "priority": 14, "range": 8 }
+      ]
+    },
     { "reaction_talents": ["block"] }
   ]
 }

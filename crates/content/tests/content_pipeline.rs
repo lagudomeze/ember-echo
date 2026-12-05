@@ -182,8 +182,8 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
 
     assert_eq!(
         talent_ids.len(),
-        55,
-        "talents 数量（玩家技能 + 6 职业 × 2 分支 + 油瓶 + 萨满 2 个）"
+        59,
+        "talents 数量（玩家技能 + 6 职业 × 2 分支 + 油瓶 + 萨满 2 个 + 4 个 Boss 阶段技）"
     );
     assert_eq!(effect_ids.len(), 15, "effects 数量");
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
@@ -253,7 +253,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         let mut query = world.query::<&TalentId>();
         query.iter(world).count()
     };
-    assert_eq!(talent_id_count, 55, "55 条天赋应各生成一个实例");
+    assert_eq!(talent_id_count, 59, "59 条天赋应各生成一个实例");
 
     let execution = talent_entity(&mut app, "execution_ember");
     let fireball = talent_entity(&mut app, "fireball");
@@ -1732,4 +1732,68 @@ fn five_act_bosses_have_distinct_kits() {
         .get::<combat_rules::combat::plates::ArmorPlates>(last)
         .expect("ArmorPlates");
     assert_eq!(plates.total_hp().to_int(), 36, "最终 Boss 护甲板最厚");
+}
+
+#[test]
+fn boss_profiles_unlock_phase_skills() {
+    use content_data::loaders::ai_loader::AiProfileAsset;
+
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let cases = [
+        ("warlord", "shield_slam", "cleave"),
+        ("frost_matron", "shatter_storm", "absolute_zero"),
+        ("venom_mother", "plague_bloom", "drain_life"),
+        ("sovereign", "sovereign_wrath", "meteor"),
+    ];
+    let mut handles = Vec::new();
+    for (id, _, _) in cases {
+        let handle: Handle<AiProfileAsset> = server.load(ai_path(id));
+        handles.push((id, handle));
+    }
+    drive(&mut app, "Boss 阶段技能加载", |app| {
+        let assets = app.world().resource::<Assets<AiProfileAsset>>();
+        handles
+            .iter()
+            .all(|(_, handle)| assets.get(handle).is_some())
+    });
+    let assets = app.world().resource::<Assets<AiProfileAsset>>();
+    for (id, phase2, phase3) in cases {
+        let handle = handles
+            .iter()
+            .find(|(case_id, _)| *case_id == id)
+            .map(|(_, handle)| handle.clone())
+            .expect("handle");
+        let profile = assets
+            .get(&handle)
+            .unwrap_or_else(|| panic!("{id} 档案应加载"));
+        assert_eq!(profile.phase_skills.len(), 2, "{id} 应有两个阶段技能");
+        let skills_of = |phase: u8| -> Vec<String> {
+            profile
+                .skills_for_phase(phase)
+                .map(|skill| {
+                    skill
+                        .talent
+                        .path()
+                        .map_or_else(String::new, |path| path.to_string())
+                })
+                .collect()
+        };
+        // 阶段 1 只包含基础技能；阶段 2/3 逐级解锁。
+        let is = |paths: &[String], talent: &str| {
+            let file = format!("{talent}.talent.scn.json");
+            paths.iter().any(|path| {
+                path.rsplit(['/', '\\'])
+                    .next()
+                    .is_some_and(|name| name == file)
+            })
+        };
+        let phase1 = skills_of(1);
+        assert!(!is(&phase1, phase2), "{id} 阶段 1 不应有 {phase2}");
+        let phase2_skills = skills_of(2);
+        assert!(is(&phase2_skills, phase2), "{id} 阶段 2 应有 {phase2}");
+        assert!(!is(&phase2_skills, phase3), "{id} 阶段 2 还不应有 {phase3}");
+        let phase3_skills = skills_of(3);
+        assert!(is(&phase3_skills, phase3), "{id} 阶段 3 应有 {phase3}");
+    }
 }

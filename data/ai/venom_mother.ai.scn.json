@@ -9,6 +9,12 @@
         { "talent": "mend", "priority": 8, "range": 6, "target": "ally" }
       ]
     },
+    {
+      "phase_skills": [
+        { "phase": 2, "talent": "plague_bloom", "priority": 12, "range": 7 },
+        { "phase": 3, "talent": "drain_life", "priority": 14, "range": 6 }
+      ]
+    },
     { "reaction_talents": ["block"] },
     {
       "summons": [

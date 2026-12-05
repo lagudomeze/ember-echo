@@ -14,7 +14,7 @@
     },
     {
       "talent_book": {
-        "talents": ["plague", "curse", "mend", "block"]
+        "talents": ["plague", "curse", "mend", "block", "plague_bloom", "drain_life"]
       }
     },
     { "ai_brain": { "profile": "venom_mother" } },

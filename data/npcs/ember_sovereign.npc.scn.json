@@ -14,7 +14,7 @@
     },
     {
       "talent_book": {
-        "talents": ["inferno_wave", "fireball", "meteor", "execution_ember", "block"]
+        "talents": ["inferno_wave", "fireball", "meteor", "execution_ember", "block", "sovereign_wrath"]
       }
     },
     { "ai_brain": { "profile": "sovereign" } },
