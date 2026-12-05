@@ -31,6 +31,7 @@
 | TAB | 锁定最近敌人 |
 | SPACE | 反应窗口内提交反制/闪避/反射 |
 | 1-4（奖励期间） | 选择清波奖励 |
+| 1-5（商店/事件期间） | 购买商品 / 选择事件选项（选项按收益方向着色） |
 | ESC | 暂停（显示 `PAUSED` 遮罩） |
 | `--hard` | 启动困难难度（需先通关 1 局解锁；未解锁自动降级并提示） |
 | `--class warden\|ranger\|monk\|priest\|warlock` | 六个职业任选开局（守卫/游侠/武僧/祭司/咒术师；默认法师） |
@@ -61,12 +62,12 @@
 | 状态/元素 | 燃烧、冻结、濡湿、专注、破甲、虚弱、标记、硬直、流血、赋能、永久成长；**7 种地表 / 21 条元素反应**（水↔电、火→油爆炸、火势蔓延等） |
 | 敌人 | **17 种敌方 NPC**（普通狼/弓手/盾卫、精英、施法者、治疗萨满、召唤军阀、**余烬猎犬/霜灵**）+ **6 个 Boss**（余烬领主/潮汐领主/裂隙领主/霜语主母/毒母/余烬君主）；AI 会走位/施法/治疗/召唤，按档案概率格挡/闪避/反射；**前后排站位**（前排会替后排挡刀）、**精英 5 档词缀**（EMPOWERED/RALLYING/VITAL/SWIFT/HARDENED）、**Boss 3 阶段**（阶段 2/3 解锁专属技能+召唤） |
 | 部位护甲 | 护甲板（耐久/破板奖励/破板效果/方向）：正面盾、背面甲、全向甲；**方向打击**（背刺 ×1.25 / 侧击 ×1.10，正面盾格挡正面）；玩家盾牌装备也走同一套 |
-| 地图 | 手写 2 张 + 程序化 3 种布局 × **3 种主题**（VERDANT/EMBER/FROST：材质配色 + 液体种类 + 岸边地表联动）；`--map gen[:seed]` 同 seed 同地图同布局（只换主题材质），BFS 连通区保证可走；**默认 5 幕**（森林→岛→gen:101/202/303），第 3 幕火山、第 4 幕冰窟、之后交替；`--act N` 可直接跳到某幕（截图/调试）；`--endless` 打穿后继续 `gen:<seed>`；第 3 幕起生成波次混入主题变体（余烬猎犬/霜灵），越深越杂 |
+| 地图 | 手写 2 张 + 程序化 3 种布局 × **4 种主题**（VERDANT/EMBER/FROST/**RUIN 废墟**：材质配色 + 液体种类 + 岸边地表联动）；`--map gen[:seed]` 同 seed 同地图同布局（只换主题材质），BFS 连通区保证可走；**默认 5 幕**（森林→岛→gen:101/202/303），第 3 幕火山、第 4 幕冰窟、第 5 幕废墟、无尽三档轮换；`--act N` 可直接跳到某幕（截图/调试）；`--endless` 打穿后继续 `gen:<seed>`；第 3 幕起生成波次混入主题变体（余烬猎犬/霜灵），越深越杂 |
 | `--act <n>` | 调试/截图：直接以第 `n+1` 幕开局（主题 Boss/地图主题/变体波次一起变化） |
 | 经济/商店 | 击杀金币（普通 3 / 精英 8 / Boss 25；无尽按深度 ×(1+0.12×深度)）+ 波间商店（Heal 5G / Might 12G / Potion 8G / 火焰瓶 9G / 陷阱 10G）；HUD 左侧金币计数 + 商店面板 |
 | 战利品/装备 | 四槽（武器/副手/护甲/饰品）+ **6 件诅咒装备**（护手/霜心坠饰/高塔盔等，正词条+负词条）；9 件掉落池按幕轮转；Boss 按幕掉落并自动装备，每件掷稀有度+词缀（权重 60/30/10%，无尽深度再加成），日志 `LOOT: equipped ... [EPIC] +3 MIGHT`；HUD `GEAR ... / SHIELD n/n` |
 | 挑战词条 | 5 条可叠加：玻璃大炮/虫群/狂暴之敌/铁壁/血契（玩家/敌人数值倍率、每波额外敌人、金币与结算余烬加成） |
-| 幕间事件 | **9 个**数据驱动事件（神龛/宝库/赌徒/受伤旅人/军械库/血祭坛/诅咒交易（5 个选项）/铸造师/伏击），选项类型：金币/药水/回血/扣血/状态效果/本局永久属性（含负修正=扣上限）/**直接发装备**/**赌装备（掉落池+随机稀有度）**/**召唤精英伏击** |
+| 幕间事件 | **9 个**数据驱动事件（神龛/宝库/赌徒/受伤旅人/军械库/血祭坛/诅咒交易（5 个选项）/铸造师/伏击），面板支持 1-5 选项且按收益方向着色（绿=收益/红=代价/金=混合）；选项类型：金币/药水/回血/扣血/状态效果/本局永久属性（含负修正=扣上限）/**直接发装备**/**赌装备（掉落池+随机稀有度）**/**召唤精英伏击** |
 | 主动道具 | `G` 火焰瓶（火地表 + 半径 2 灼烧）、`V` 束缚陷阱（踩中冻结）；商店购买、HUD 计数 |
 | 音效 | 程序化正弦音（零素材）：命中/暴击/受击/施法/反应/九命/完美时机/地表反应/Boss 阶段/破板/道具；无设备静默降级 |
 | 档案面板 | `P` 打开：`RUNS/CLEARS/KILLS`、`BEST A?-W?`、`EMBERS`、`BOSSES`、`ACHIEVEMENTS n/18` + 18 条成就 `[x]/[ ]` 列表（数据来自跨局档案） |
@@ -126,7 +127,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **523 passed / 0 failed / 2 ignored**（连续多轮全绿）
+- `test --workspace` ✅ **524 passed / 0 failed / 2 ignored**（连续多轮全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动；截图自检可自动截屏
 - 视觉基线截图：`docs/screenshots/` 共 **20 张**（战斗/挑战词条/盾牌/事件/画面压力 40 敌/**火山主题/冰窟主题**/奖励/商店/meta 商店/通关/阵亡/暂停/职业/色盲）
 - 性能基线：`--headless --stress 60/200` 逻辑帧 avg 0.45~0.50ms、p95 ≤0.80ms（详见 6.4）
@@ -146,7 +147,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 | `--headless --acceptance` | 9 条端到端链路全 PASS | ✅ exit 0（9/9 checks passed） |
 | `--headless --balance --frames 1200` | 9 行平衡取样表 | ✅（基线 v3 见平衡曲线第 0 节） |
 | `--screenshot target/shots/x.png --demo combat` | 自动截屏 | ✅ `Screenshot saved` |
-| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 523 passed |
+| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 524 passed |
 
 ## 6. 视觉基线（截图）
 
@@ -181,9 +182,10 @@ cargo run -p app -- --screenshot target/shots/profile.png --demo profile
 |---|---|---|
 | ![trials](screenshots/trials.png) | ![shield](screenshots/shield.png) | ![event](screenshots/event.png) |
 
-| 画面压力（`--demo horde`：40 只狼同屏） | 火山主题（`--map gen:7 --act 2`） | 冰窟主题（`--map gen:7 --act 3`） |
+| 画面压力（`--demo horde`：40 只狼同屏） | 火山主题（`--map gen:7 --act 2`） | 冰窟主题（`--map gen:7 --act 3`） | 废墟主题（`--map gen:7 --act 4`） |
+|---|---|---|---|
 |---|---|---|
-| ![horde](screenshots/horde.png) | ![ember](screenshots/theme-ember.png) | ![frost](screenshots/theme-frost.png) |
+| ![horde](screenshots/horde.png) | ![ember](screenshots/theme-ember.png) | ![frost](screenshots/theme-frost.png) | ![ruin](screenshots/theme-ruin.png) |
 
 | 档案/成就面板（`--demo profile` 或 `P` 键） |
 |---|

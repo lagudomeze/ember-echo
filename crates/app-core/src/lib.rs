@@ -734,6 +734,34 @@ pub fn event_id_for(next_act: usize) -> Option<&'static str> {
     }
     Some(EVENT_IDS[(next_act - 1) % EVENT_IDS.len()])
 }
+/// 事件选项的"收益方向"（HUD 上色用）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EventTone {
+    /// 中性（纯说明/无收益）。
+    #[default]
+    Neutral,
+    /// 有益（金币/药水/回血/装备/增益）。
+    Good,
+    /// 有代价（扣血/扣金币/扣属性/伏击/赌装备）。
+    Bad,
+    /// 混合（有得有失，如血祭坛）。
+    Mixed,
+}
+
+impl EventTone {
+    /// 由选项的收益/代价字段判定色调（纯函数）。
+    pub fn classify(gold: i32, potions: i32, heal: i32, hp_cost: i32, gimmick: bool) -> EventTone {
+        let benefit = gold > 0 || potions > 0 || heal > 0 || gimmick;
+        let cost = gold < 0 || hp_cost > 0;
+        match (benefit, cost) {
+            (true, true) => EventTone::Mixed,
+            (true, false) => EventTone::Good,
+            (false, true) => EventTone::Bad,
+            (false, false) => EventTone::Neutral,
+        }
+    }
+}
+
 /// 幕间事件面板（`app-sim` 从事件资产填好后，HUD 只读展示）。
 #[derive(Resource, Debug, Default, Clone)]
 pub struct EventOffer {
@@ -745,6 +773,8 @@ pub struct EventOffer {
     pub body: String,
     /// 选项文案 `(label, detail)`，与 `resolve_event` 的下标一一对应。
     pub options: Vec<(String, String)>,
+    /// 每个选项的色调（与 `options` 同下标；HUD 上色）。
+    pub tones: Vec<EventTone>,
     pub active: bool,
 }
 
