@@ -19,6 +19,8 @@ const DIRT: [u32; 24] = [
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 25, 26,
 ];
 const GRASS: [u32; 7] = [22, 23, 24, 37, 38, 39, 40];
+/// 陆地岩石 prop（53–67）；树暂时移除以统一素材，后续再补。
+const ROCK_PROP: [u32; 15] = [53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67];
 const DEEP_WATER: [u32; 9] = [99, 100, 101, 102, 103, 104, 105, 106, 107];
 /// 浅水平面。
 const SHALLOW_WATER: u32 = 110;
@@ -142,7 +144,9 @@ fn piece_for(tile: TilePos, material: &str, materials: &HashMap<(i32, i32), &str
                 variant(&DEEP_WATER, tile)
             }
         }
-        IsoKind::Tree | IsoKind::Rock => 0,
+        IsoKind::Rock => variant(&ROCK_PROP, tile),
+        // 树暂时只保留脚下地面；树素材统一后再接。
+        IsoKind::Tree => 0,
     };
     IsoPiece {
         tile,
@@ -235,7 +239,8 @@ mod tests {
                 IsoKind::Grass | IsoKind::DryGrass => variant(&GRASS, tile),
                 IsoKind::DeepWater => variant(&DEEP_WATER, tile),
                 IsoKind::Water => water_tile(tile, &materials),
-                IsoKind::Tree | IsoKind::Rock => 0,
+                IsoKind::Tree => 0,
+                IsoKind::Rock => variant(&ROCK_PROP, tile),
             };
             assert!(id < TILE_COUNT, "{kind:?} 生成了越界图块 {id}");
         }
