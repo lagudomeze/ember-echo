@@ -43,6 +43,7 @@ use combat_rules::combat::talent_instance::{
     TalentLevelUp, sync_react_ready_system, sync_talents, talent_level_up_system,
 };
 use content_data::loaders::challenge_loader::{ChallengeAsset, ChallengeLoader};
+use content_data::loaders::event_loader::{EventAsset, EventLoader};
 use content_data::loaders::scenario_loader::{ScenarioAsset, ScenarioLoader};
 use content_data::loaders::surface_loader::{SurfaceAsset, SurfaceLoader};
 use crafting::loader::{RecipeAsset, RecipeLoader, WorkbenchAsset, WorkbenchLoader};
@@ -90,6 +91,8 @@ impl Plugin for ContentPlugin {
             // 场景配置（地图 + 出生点 + 波次）：纯数据，由 app-sim 的 ArenaPlugin 消费。
             .init_asset::<ChallengeAsset>()
             .register_asset_loader(ChallengeLoader)
+            .init_asset::<EventAsset>()
+            .register_asset_loader(EventLoader)
             .init_asset::<ScenarioAsset>()
             .register_asset_loader(ScenarioLoader)
             .init_asset::<SurfaceAsset>()

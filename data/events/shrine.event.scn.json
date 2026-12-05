@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "id": "shrine",
+    "name": "余烬神龛",
+    "title": "SHRINE",
+    "body": "An ember shrine flickers. Offer or pray?"
+  },
+  "scenes": [
+    {
+      "options": [
+    { "label": "PRAY", "detail": "gain 30s empower", "effect": "empower", "stacks": 1 },
+    { "label": "TRIBUTE", "detail": "+20 GOLD", "gold": 20 }
+      ]
+    }
+  ]
+}

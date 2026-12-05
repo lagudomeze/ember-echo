@@ -1622,3 +1622,48 @@ fn challenges_load_with_modifiers() {
     assert!((hide.enemy_hp_mult - 1.4).abs() < 1e-6);
     assert!((hide.gold_mult - 1.3).abs() < 1e-6);
 }
+
+#[test]
+fn events_load_with_rich_options() {
+    use content_data::loaders::event_loader::{EventAsset, event_path};
+
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let ids = [
+        "shrine",
+        "treasure",
+        "gambler",
+        "wanderer",
+        "armory",
+        "blood_altar",
+    ];
+    let handles: Vec<Handle<EventAsset>> =
+        ids.iter().map(|id| server.load(event_path(id))).collect();
+    drive(&mut app, "事件加载", |app| {
+        let assets = app.world().resource::<Assets<EventAsset>>();
+        handles.iter().all(|handle| assets.get(handle).is_some())
+    });
+    let assets = app.world().resource::<Assets<EventAsset>>();
+    for (id, handle) in ids.iter().zip(&handles) {
+        let event = assets.get(handle).unwrap_or_else(|| panic!("{id} 缺失"));
+        assert_eq!(&event.id, id);
+        assert!(!event.title.is_empty(), "{id} 应有 ASCII 标题");
+        assert!(event.options.len() >= 2, "{id} 至少两个选项");
+        for option in &event.options {
+            assert!(!option.label.is_empty());
+            assert!(!option.detail.is_empty());
+        }
+    }
+    // 覆盖三种效果形态：资源（金币/药水/生命）、状态效果、永久属性修正。
+    let shrine = assets.get(&handles[0]).expect("shrine");
+    assert!(shrine.options[0].effect.is_some(), "神龛祷告应施加效果");
+    let treasure = assets.get(&handles[1]).expect("treasure");
+    assert_eq!(treasure.options[0].gold, 25);
+    let armory = assets.get(&handles[4]).expect("armory");
+    assert!(
+        !armory.options[0].modifiers.is_empty(),
+        "军械库应有永久属性修正"
+    );
+    let altar = assets.get(&handles[5]).expect("blood_altar");
+    assert!(altar.options[0].hp_cost > 0 && altar.options[0].potions > 0);
+}

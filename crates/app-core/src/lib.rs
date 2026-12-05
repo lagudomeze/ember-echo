@@ -573,49 +573,35 @@ pub fn elite_affix_for(seed: u32) -> EliteAffix {
         _ => EliteAffix::Rallying,
     }
 }
-/// 幕间随机事件（确定性：按下一幕索引挑选）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EventKind {
-    /// 余烬神龛：祷告换力量 / 献金换金币。
-    Shrine,
-    /// 遗落宝库：金币 / 遗物（力量）。
-    Treasure,
-}
+pub const EVENT_IDS: [&str; 6] = [
+    "shrine",
+    "treasure",
+    "gambler",
+    "wanderer",
+    "armory",
+    "blood_altar",
+];
 
-impl EventKind {
-    /// 标题（ASCII）。
-    pub fn title(self) -> &'static str {
-        match self {
-            EventKind::Shrine => "SHRINE",
-            EventKind::Treasure => "TREASURE",
-        }
+/// 下一幕索引（0 起）→ 幕间事件 id（确定性轮转；第 1 幕前没有事件，无尽里持续轮转）。
+///
+/// 不写死死表：按"进入的幕序号"在 [`EVENT_IDS`] 上轮转，新增内容只要加数据 + 改数组。
+pub fn event_id_for(next_act: usize) -> Option<&'static str> {
+    if next_act == 0 {
+        return None;
     }
+    Some(EVENT_IDS[(next_act - 1) % EVENT_IDS.len()])
 }
-
-/// 事件两个选项的文案（纯函数，ASCII）。
-pub fn event_option_line(kind: EventKind, index: usize) -> String {
-    match (kind, index) {
-        (EventKind::Shrine, 0) => "1  PRAY  - gain 30s empower".to_string(),
-        (EventKind::Shrine, _) => "2  TRIBUTE - +20 GOLD".to_string(),
-        (EventKind::Treasure, 0) => "1  TAKE COINS - +25 GOLD".to_string(),
-        (EventKind::Treasure, _) => "2  TAKE RELIC - gain 30s empower".to_string(),
-    }
-}
-
-/// 下一幕索引（0 起）→ 幕间事件（确定性；某些幕没有事件）。
-pub fn event_for(next_act: usize) -> Option<EventKind> {
-    match next_act {
-        1 => Some(EventKind::Shrine),
-        2 => Some(EventKind::Treasure),
-        3 => Some(EventKind::Shrine),
-        _ => None,
-    }
-}
-
-/// 幕间事件面板（`app-sim` 生成与结算，HUD 只读展示）。
+/// 幕间事件面板（`app-sim` 从事件资产填好后，HUD 只读展示）。
 #[derive(Resource, Debug, Default, Clone)]
 pub struct EventOffer {
-    pub event: Option<EventKind>,
+    /// 事件 id（`data/events/{id}.event.scn.json`）。
+    pub event_id: Option<String>,
+    /// 面板标题（资产里的 ASCII 标题）。
+    pub title: String,
+    /// 正文说明（ASCII）。
+    pub body: String,
+    /// 选项文案 `(label, detail)`，与 `resolve_event` 的下标一一对应。
+    pub options: Vec<(String, String)>,
     pub active: bool,
 }
 
@@ -624,9 +610,21 @@ impl EventOffer {
         self.active
     }
 
+    /// 一行选项文案：`1  PRAY - gain 30s empower`。
+    pub fn option_line(&self, index: usize) -> String {
+        self.options
+            .get(index)
+            .map_or_else(String::new, |(label, detail)| {
+                format!("{}  {label} - {detail}", index + 1)
+            })
+    }
+
     pub fn clear(&mut self) {
         self.active = false;
-        self.event = None;
+        self.event_id = None;
+        self.title.clear();
+        self.body.clear();
+        self.options.clear();
     }
 }
 /// 可玩职业（当前 2 个：法师 / 守卫）。
@@ -1490,22 +1488,24 @@ mod tests {
         assert_eq!(super::elite_affix_for(0), super::EliteAffix::Empowered);
         assert_eq!(super::elite_affix_for(1), super::EliteAffix::Rallying);
         assert_eq!(super::EliteAffix::Empowered.label(), "EMPOWERED");
+        // 事件 id 按幕序号在 EVENT_IDS 上轮转：第 1 幕前没有事件。
+        assert_eq!(super::event_id_for(0), None);
+        assert_eq!(super::event_id_for(1), Some("shrine"));
+        assert_eq!(super::event_id_for(2), Some("treasure"));
         assert_eq!(
-            super::event_for(1),
-            Some(super::EventKind::Shrine),
-            "第 2 幕前应有神龛事件"
+            super::event_id_for(7),
+            Some(super::EVENT_IDS[0]),
+            "无尽模式越过原始幕数后继续轮转"
         );
-        assert_eq!(super::event_for(2), Some(super::EventKind::Treasure));
-        assert_eq!(super::event_for(0), None);
-        assert_eq!(super::event_for(9), None);
-        assert_eq!(
-            super::event_option_line(super::EventKind::Shrine, 0),
-            "1  PRAY  - gain 30s empower"
-        );
-        assert_eq!(
-            super::event_option_line(super::EventKind::Treasure, 1),
-            "2  TAKE RELIC - gain 30s empower"
-        );
+        // 事件面板文案由资产填充：`option_line` 按下标拼 label/detail。
+        let offer = super::EventOffer {
+            title: "SHRINE".into(),
+            options: vec![("PRAY".into(), "gain 30s empower".into())],
+            active: true,
+            ..Default::default()
+        };
+        assert_eq!(offer.option_line(0), "1  PRAY - gain 30s empower");
+        assert!(offer.option_line(3).is_empty());
     }
 
     #[test]
