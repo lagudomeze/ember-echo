@@ -1312,8 +1312,12 @@ fn update_event_panel(
         let value = offer.option_line(line.0);
         set_text(&mut text, &value);
         if let Some(mut color) = color {
-            let tone = offer.tones.get(line.0).copied().unwrap_or_default();
-            color.0 = event_tone_color(tone);
+            if offer.option_locked(line.0) {
+                color.0 = Color::srgba(0.58, 0.58, 0.58, 0.85);
+            } else {
+                let tone = offer.tones.get(line.0).copied().unwrap_or_default();
+                color.0 = event_tone_color(tone);
+            }
         }
         if let Some(mut node) = node {
             node.display = if value.is_empty() {

@@ -1141,12 +1141,21 @@ pub struct EventOffer {
     pub icons: Vec<&'static str>,
     /// 每个选项的机械代价预览（与 `options` 同下标；如 `HP -10  GOLD +20`）。
     pub previews: Vec<String>,
+    /// 每个选项的锁定原因（空串 = 可选；如 `NEED 20G`）。
+    pub locked: Vec<String>,
     pub active: bool,
 }
 
 impl EventOffer {
     pub fn is_active(&self) -> bool {
         self.active
+    }
+
+    /// 该选项是否被资源条件锁住（金币/药水不足）。
+    pub fn option_locked(&self, index: usize) -> bool {
+        self.locked
+            .get(index)
+            .is_some_and(|reason| !reason.is_empty())
     }
 
     /// 一行选项文案：`1  PRAY - gain 30s empower`。
@@ -1158,8 +1167,12 @@ impl EventOffer {
                     Some(icon) => format!("{} {icon} {label} - {detail}", index + 1),
                     None => format!("{}  {label} - {detail}", index + 1),
                 };
-                match self.previews.get(index) {
+                let base = match self.previews.get(index) {
                     Some(preview) if !preview.is_empty() => format!("{base}  |  {preview}"),
+                    _ => base,
+                };
+                match self.locked.get(index) {
+                    Some(reason) if !reason.is_empty() => format!("{base}   [LOCKED: {reason}]"),
                     _ => base,
                 }
             })
@@ -1174,6 +1187,7 @@ impl EventOffer {
         self.tones.clear();
         self.icons.clear();
         self.previews.clear();
+        self.locked.clear();
     }
 }
 /// 可玩职业（当前 2 个：法师 / 守卫）。
@@ -2220,6 +2234,13 @@ mod tests {
         assert_eq!(
             offer.option_line(0),
             "1 [HP+] PRAY - gain 30s empower  |  HP +10"
+        );
+        assert!(!offer.option_locked(0));
+        offer.locked = vec!["NEED 20G".to_string()];
+        assert!(offer.option_locked(0));
+        assert_eq!(
+            offer.option_line(0),
+            "1 [HP+] PRAY - gain 30s empower  |  HP +10   [LOCKED: NEED 20G]"
         );
         assert!(offer.option_line(3).is_empty());
     }
