@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_echo", "name": "深渊回响", "title": "ABYSS ECHO", "body": "At act twenty the rift repeats your own voice back, warped." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "ECHO BACK", "detail": "lose 15 HP, +1 ALL STATS this run", "hp_cost": 15, "modifiers": [ { "stat": "strength", "op": "add", "value": 1 }, { "stat": "dexterity", "op": "add", "value": 1 }, { "stat": "constitution", "op": "add", "value": 1 }, { "stat": "willpower", "op": "add", "value": 1 } ] },
+        { "label": "REFLECT", "detail": "+45 GOLD", "gold": 45 },
+        { "label": "SILENCE", "detail": "heal 15 HP", "heal": 15 }
+      ]
+    }
+  ]
+}

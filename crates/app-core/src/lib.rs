@@ -440,11 +440,15 @@ pub enum Achievement {
     AbyssTwentyFive,
     /// 档案累计击杀 12 个 Boss。
     BossLegend,
+    /// 无尽模式到达第 30 幕（虚空行者）。
+    VoidWalker,
+    /// 带 ≥3 条挑战词条通关。
+    TripleTrialClear,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 30] = [
+    pub const ALL: [Achievement; 32] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -475,6 +479,8 @@ impl Achievement {
         Achievement::AbyssClear,
         Achievement::AbyssTwentyFive,
         Achievement::BossLegend,
+        Achievement::VoidWalker,
+        Achievement::TripleTrialClear,
     ];
 
     /// 档案里的稳定 id。
@@ -510,6 +516,8 @@ impl Achievement {
             Achievement::AbyssClear => "abyss_clear",
             Achievement::AbyssTwentyFive => "abyss_25",
             Achievement::BossLegend => "boss_legend",
+            Achievement::VoidWalker => "void_walker",
+            Achievement::TripleTrialClear => "triple_trial_clear",
         }
     }
 
@@ -546,6 +554,8 @@ impl Achievement {
             Achievement::AbyssClear => "ABYSS CLEAR",
             Achievement::AbyssTwentyFive => "ABYSS 25",
             Achievement::BossLegend => "BOSS LEGEND",
+            Achievement::VoidWalker => "VOID WALKER",
+            Achievement::TripleTrialClear => "TRIPLE TRIAL",
         }
     }
 
@@ -599,6 +609,8 @@ pub struct AchievementInput {
     pub multi_trial_cleared: bool,
     /// 是否以 Abyss 难度通关。
     pub abyss_clear: bool,
+    /// 是否带 ≥3 条挑战词条通关。
+    pub triple_trial_cleared: bool,
 }
 
 /// 评估当前应解锁的成就（纯函数，幂等：已解锁的由调用方过滤）。
@@ -693,6 +705,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.boss_kills >= 12 {
         unlocked.push(Achievement::BossLegend);
+    }
+    if input.endless && input.best_act >= 30 {
+        unlocked.push(Achievement::VoidWalker);
+    }
+    if input.triple_trial_cleared {
+        unlocked.push(Achievement::TripleTrialClear);
     }
     unlocked
 }
@@ -961,7 +979,7 @@ pub fn elite_affix_for(seed: u32) -> EliteAffix {
         _ => EliteAffix::Hardened,
     }
 }
-pub const EVENT_IDS: [&str; 15] = [
+pub const EVENT_IDS: [&str; 16] = [
     "shrine",
     "treasure",
     "gambler",
@@ -977,6 +995,7 @@ pub const EVENT_IDS: [&str; 15] = [
     "abyss_trial",
     "abyss_crown",
     "abyss_ascension",
+    "echo_chamber",
 ];
 
 /// 下一幕索引（0 起）→ 幕间事件 id（确定性轮转；第 1 幕前没有事件，无尽里持续轮转）。
@@ -2156,7 +2175,7 @@ mod tests {
         assert_eq!(super::event_id_for(1), Some("shrine"));
         assert_eq!(super::event_id_for(2), Some("treasure"));
         assert_eq!(
-            super::event_id_for(16),
+            super::event_id_for(17),
             Some(super::EVENT_IDS[0]),
             "无尽模式越过原始幕数后继续轮转"
         );
@@ -2207,6 +2226,7 @@ mod tests {
             elite_hunt_cleared: false,
             multi_trial_cleared: false,
             abyss_clear: false,
+            triple_trial_cleared: false,
         };
         assert!(
             evaluate_achievements(fresh).is_empty(),
@@ -2214,7 +2234,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 25,
+            best_act: 30,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -2237,6 +2257,7 @@ mod tests {
             elite_hunt_cleared: true,
             multi_trial_cleared: true,
             abyss_clear: true,
+            triple_trial_cleared: true,
         };
         let unlocked = evaluate_achievements(veteran);
         assert_eq!(unlocked.len(), Achievement::ALL.len(), "全部成就都应解锁");
@@ -2249,7 +2270,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/30");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/32");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -2457,7 +2478,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/30"));
+        assert!(text.contains("ACHIEVEMENTS 1/32"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");

@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "echo_chamber", "name": "回声室", "title": "ECHO CHAMBER", "body": "A narrow chamber where every step answers twice." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "LISTEN", "detail": "+1 POTION, heal 10 HP", "potions": 1, "heal": 10 },
+        { "label": "SHOUT", "detail": "an elite archer attacks, +25 GOLD", "spawn": "goblin_archer_elite", "gold": 25 },
+        { "label": "PASS", "detail": "heal 8 HP", "heal": 8 }
+      ]
+    }
+  ]
+}

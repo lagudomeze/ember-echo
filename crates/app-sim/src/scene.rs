@@ -1079,6 +1079,9 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         9 => Some("abyss_trial"),
         14 => Some("abyss_crown"),
         24 => Some("abyss_ascension"),
+        // 深层里程碑：第 20 幕前回响、第 30 幕前空洞。
+        19 => Some("abyss_echo"),
+        29 => Some("abyss_hollow"),
         _ => app_core::event_id_for(next_act),
     }
 }
@@ -2379,6 +2382,10 @@ fn track_meta_progress(
                 .as_deref()
                 .is_some_and(|choice| choice.0.len() >= 2),
         abyss_clear: arena.cleared && *difficulty == Difficulty::Abyss,
+        triple_trial_cleared: arena.cleared
+            && challenge_choice
+                .as_deref()
+                .is_some_and(|choice| choice.0.len() >= 3),
     });
     for achievement in unlocked {
         if meta
@@ -2920,7 +2927,7 @@ fn wave_progress(
                 ((app_core::depth_reward_multiplier(next as u32 + 1) - 1.0) * 100.0).round() as u32
             ),
         );
-        if matches!(next + 1, 10 | 15 | 25) {
+        if matches!(next + 1, 10 | 15 | 20 | 25 | 30) {
             abyss.write(crate::gameplay::AbyssMilestone {
                 act: (next + 1) as u32,
             });
@@ -6738,6 +6745,8 @@ mod tests {
         assert_eq!(event_for_next_act(9), Some("abyss_trial"));
         assert_eq!(event_for_next_act(14), Some("abyss_crown"));
         assert_eq!(event_for_next_act(24), Some("abyss_ascension"));
+        assert_eq!(event_for_next_act(19), Some("abyss_echo"));
+        assert_eq!(event_for_next_act(29), Some("abyss_hollow"));
         // 其它幕回落到轮转表。
         assert_eq!(event_for_next_act(1), app_core::event_id_for(1));
         assert_eq!(event_for_next_act(5), app_core::event_id_for(5));
