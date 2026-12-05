@@ -137,6 +137,25 @@ fn main() {
                 challenges,
             );
         }
+    } else if let Some(index) = args.iter().position(|arg| arg == "--perf") {
+        // 窗口版性能取样：`--perf [enemies] --frames N`（默认 100 敌人 / 240 采样帧）。
+        let enemies = args
+            .get(index + 1)
+            .and_then(|raw| raw.parse::<u32>().ok())
+            .unwrap_or(100);
+        let mut app = if explicit_map {
+            build_windowed_app_with_map(map_id.id())
+        } else {
+            app::build_windowed_app()
+        };
+        app.insert_resource(difficulty);
+        app.insert_resource(app_core::ClassChoice(class));
+        app.insert_resource(app_core::BranchChoice(branch));
+        app.insert_resource(app_core::ColorMode(color_vision));
+        app.insert_resource(challenges);
+        app.insert_resource(endless);
+        app::perf::install(&mut app, enemies, parse_frames(&args));
+        app.run();
     } else {
         let path = parse_screenshot_path(&args);
         let mut app = if explicit_map {

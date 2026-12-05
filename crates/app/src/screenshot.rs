@@ -83,6 +83,8 @@ fn drive_screenshot(
     mut pause: Option<ResMut<app_sim::flow::PauseReasons>>,
     players: Query<Entity, With<app_core::Player>>,
     asset_server: Option<Res<AssetServer>>,
+    assets: Option<Res<app_sim::scene::ArenaAssets>>,
+    world: Option<Res<voxel::query::VoxelWorld>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if !rig.injected {
@@ -97,6 +99,8 @@ fn drive_screenshot(
             pause.as_deref_mut(),
             &players,
             asset_server.as_deref(),
+            assets.as_deref(),
+            world.as_deref(),
             rig.demo.as_deref(),
         );
         rig.injected = true;
@@ -128,6 +132,8 @@ fn inject_demo(
     pause: Option<&mut app_sim::flow::PauseReasons>,
     players: &[Entity],
     asset_server: Option<&AssetServer>,
+    assets: Option<&app_sim::scene::ArenaAssets>,
+    world: Option<&voxel::query::VoxelWorld>,
     demo: Option<&str>,
 ) {
     match demo {
@@ -258,6 +264,24 @@ fn inject_demo(
                 ],
                 active: true,
             });
+        }
+        Some("horde") => {
+            // 画面压力：在玩家周围刷 40 只狼，用于渲染层截图核对（同 `--perf` 生成逻辑）。
+            if let (Some(assets), Some(world)) = (assets, world) {
+                let positions: Vec<spatial::TilePos> = players
+                    .iter()
+                    .filter_map(|player| {
+                        // 位置从 Footprint 取；这里没有 query，用玩家实体反查不可行，退化为地图中心。
+                        let _ = player;
+                        None::<spatial::TilePos>
+                    })
+                    .collect();
+                let center = positions
+                    .first()
+                    .copied()
+                    .unwrap_or(spatial::TilePos::new(12, 9));
+                app_sim::scene::spawn_stress_enemies(commands, assets, world, &[center], 40);
+            }
         }
         Some("defeat") => {
             commands.insert_resource(app_core::BattleStats {

@@ -43,6 +43,7 @@
 | `--challenge <id,id>` | 启用挑战词条（`glass_cannon` / `swarm` / `frenzy` / `iron_hide` / `blood_pact`，可叠加） |
 | `--endless` | 无尽模式：打穿 5 幕后继续生成递增难度的幕（死亡才结算，首次打穿计一次通关） |
 | `G` / `V` | 投掷火焰瓶 / 放置束缚陷阱（准星格；无准星落脚下） |
+| `--perf [n] --frames N` | 窗口版性能取样：关垂直同步，额外刷 `n` 敌人（默认 100），采 `N` 帧渲染+逻辑耗时后打印 `PERF` 并自动退出 |
 | `--headless --stress [n] --frames N` | 性能压力测试：场景就绪后额外刷 `n` 个敌人（默认 60），统计逐帧耗时与 entities/surfaces/traps |
 | `--headless --balance --frames 1200` | 无头平衡取样网格（6 职业 + 3 对照点），输出 wave/hp/dmg/kills/gold/state 表；脚本会低血喝药/风筝/优先治疗/按冷却选技能 |
 | F5 / F9 | 存档 / 读档（`target/save/run.json`；读档从当前波重开，保留金币/血量/技能等级） |
@@ -122,7 +123,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 - `clippy -D warnings` ✅ 0 warning
 - `test --workspace` ✅ **511 passed / 0 failed / 2 ignored**（连续多轮全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动；截图自检可自动截屏
-- 视觉基线截图：`docs/screenshots/` 共 **17 张**（战斗/挑战词条/盾牌/事件/奖励/商店/meta 商店/通关/阵亡/暂停/职业/色盲）
+- 视觉基线截图：`docs/screenshots/` 共 **18 张**（战斗/挑战词条/盾牌/事件/**画面压力 40 敌**/奖励/商店/meta 商店/通关/阵亡/暂停/职业/色盲）
 - 性能基线：`--headless --stress 60/200` 逻辑帧 avg 0.45~0.50ms、p95 ≤0.80ms（详见 6.4）
 
 **验收矩阵（2026-12-05 逐条实跑）**
@@ -173,16 +174,30 @@ cargo run -p app -- --screenshot target/shots/event.png --demo event
 |---|---|---|
 | ![trials](screenshots/trials.png) | ![shield](screenshots/shield.png) | ![event](screenshots/event.png) |
 
-## 6.4 性能基线（`--stress`）
+| 画面压力（`--demo horde`：40 只狼同屏） |
+|---|
+| ![horde](screenshots/horde.png) |
 
-| 场景（无头，固定 60Hz 步长） | 平均帧耗时 | p95 | 最坏帧 | 实体数 |
+## 6.4 性能基线
+
+**逻辑帧（`--headless --stress`，固定 60Hz，无渲染）**
+
+| 场景 | 平均帧耗时 | p95 | 最坏帧 | 实体数 |
 |---|---|---|---|---|
-| 普通战斗（1 波） | ~0.5ms | ~0.8ms | ~4ms | ~5 |
-| +60 敌人（`--stress 60`） | 0.50ms | 0.80ms | 3.86ms | 61 |
-| +200 敌人（`--stress 200`） | 0.50ms | 0.77ms | 3.59ms | 202 |
+| 普通战斗（1 波） | ~0.50ms | ~0.80ms | ~4ms | ~5 |
+| +60 敌人 | 0.50ms | 0.80ms | 3.86ms | 61 |
+| +200 敌人 | 0.50ms | 0.77ms | 3.59ms | 202 |
 
-> 结论：200 敌人时逻辑帧仍在 1ms 内（AI 决策有节流、寻路只对近距单位生效）；
-> 压力主要来自渲染层（本基线不含渲染）。CI 回归锁定 24 敌人时的 avg<8ms / max<80ms 阈值。
+**渲染 + 逻辑帧（`--perf`，窗口 1280×720，AutoNoVsync，AMD Radeon 840M / Vulkan）**
+
+| 场景 | 平均帧耗时 | p95 | 最坏帧 | FPS |
+|---|---|---|---|---|
+| 正常画面（2 敌） | 3.90ms | 4.92ms | 5.88ms | ~257 |
+| +150 敌人（152 敌同屏） | 4.50ms | 5.79ms | 8.16ms | ~222 |
+
+> 结论：窗口版在 152 个敌人同屏时仍 ~222 FPS（帧预算 4.5ms/16.6ms），
+> 渲染层不是瓶颈；逻辑帧在 200 敌人时 <1ms。`--perf` 需要图形环境，不进 CI；
+> CI 用 `--stress` 的逻辑帧阈值（24 敌人 avg<8ms / max<80ms）做回归。
 
 ## 6.5 交付状态（M1–M5）
 
