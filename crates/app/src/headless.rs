@@ -46,6 +46,8 @@ pub struct RunSetup {
     pub color_vision: app_core::ColorVision,
     pub challenges: app_core::ChallengeChoice,
     pub endless: bool,
+    /// 压力测试：场景就绪后额外生成的敌人数（0 = 正常游玩）。
+    pub stress_enemies: u32,
 }
 
 impl Default for RunSetup {
@@ -61,6 +63,7 @@ impl Default for RunSetup {
             color_vision: app_core::ColorVision::Default,
             challenges: app_core::ChallengeChoice::default(),
             endless: false,
+            stress_enemies: 0,
         }
     }
 }
@@ -87,6 +90,13 @@ fn build_app(setup: &RunSetup) -> App {
     if setup.stg {
         // 半即时模式：窗口版同款决策槽暂停（槽空 → 冻结 → 下意图 → 继续）。
         app.add_plugins(app_sim::DecisionPausePlugin);
+    }
+    if setup.stress_enemies > 0 {
+        app.insert_resource(StressPending {
+            remaining: setup.stress_enemies,
+            ..Default::default()
+        })
+        .add_systems(Update, stress_spawn_system);
     }
     app.insert_resource(HeadlessScript {
         stg: setup.stg,
@@ -220,6 +230,7 @@ pub fn run(
         color_vision,
         challenges,
         endless: std::env::args().any(|arg| arg == "--endless"),
+        stress_enemies: 0,
     };
     let mut app = build_app(&setup);
     drive(&mut app, frames);
@@ -305,6 +316,112 @@ pub fn run_balance(setups: &[RunSetup]) -> Vec<BalanceRow> {
             }
         })
         .collect()
+}
+
+/// 压力测试报告。
+#[derive(Debug, Clone)]
+pub struct StressReport {
+    pub enemies: u32,
+    pub spawned: usize,
+    pub frames: u32,
+    pub avg_ms: f64,
+    pub p95_ms: f64,
+    pub max_ms: f64,
+    pub entity_count: usize,
+    pub surface_count: usize,
+    pub trap_count: usize,
+    pub sim_seconds: f32,
+    pub ready_frame: u32,
+}
+
+/// 跑压力测试：场景就绪后刷 `enemies` 个额外敌人，再测 `frames` 帧的 wall-clock 耗时。
+pub fn run_stress(setup: RunSetup, enemies: u32) -> StressReport {
+    let mut app = build_app(&RunSetup {
+        stress_enemies: enemies,
+        ..setup.clone()
+    });
+    // 先跑到场景就绪 + 压力敌人刷出（上限 600 帧，避免死等）。
+    let mut spawned = 0usize;
+    for _ in 0..600 {
+        app.update();
+        if let Some(pending) = app.world().get_resource::<StressPending>()
+            && pending.done
+        {
+            spawned = pending.spawned;
+            break;
+        }
+    }
+    // 计时：只测稳态帧（跳过刷怪后的前 10 帧，让场景/装备系统就位）。
+    for _ in 0..10 {
+        app.update();
+    }
+    let mut samples = Vec::with_capacity(setup.frames as usize);
+    for _ in 0..setup.frames {
+        let started = std::time::Instant::now();
+        app.update();
+        samples.push(started.elapsed().as_secs_f64() * 1000.0);
+    }
+    samples.sort_by(f64::total_cmp);
+    let avg = if samples.is_empty() {
+        0.0
+    } else {
+        samples.iter().sum::<f64>() / samples.len() as f64
+    };
+    let p95 = samples
+        .get((samples.len() * 95 / 100).min(samples.len().saturating_sub(1)))
+        .copied()
+        .unwrap_or(0.0);
+    let max = samples.last().copied().unwrap_or(0.0);
+    let world = app.world_mut();
+    let entity_count = {
+        let mut query = world.query_filtered::<Entity, With<Enemy>>();
+        query.iter(world).count()
+    };
+    let surface_count = {
+        let mut query = world.query::<&combat_rules::combat::surface::Surface>();
+        query.iter(world).count()
+    };
+    let trap_count = {
+        let mut query = world.query::<&crate::gameplay::Trap>();
+        query.iter(world).count()
+    };
+    let sim_seconds = world.resource::<Time<Fixed>>().elapsed().as_secs_f32();
+    let ready_frame = world
+        .resource::<HeadlessReport>()
+        .ready_frame
+        .unwrap_or(u32::MAX);
+    StressReport {
+        enemies,
+        spawned,
+        frames: setup.frames,
+        avg_ms: avg,
+        p95_ms: p95,
+        max_ms: max,
+        entity_count,
+        surface_count,
+        trap_count,
+        sim_seconds,
+        ready_frame,
+    }
+}
+
+/// 打印压力测试报告（`--stress` 的产品输出）。
+#[expect(clippy::print_stdout, reason = "`--stress` 的产品输出就是这份性能报告")]
+pub fn print_stress(report: &StressReport) {
+    println!(
+        "STRESS | enemies_requested={} spawned={} frames={} ready_frame={}",
+        report.enemies, report.spawned, report.frames, report.ready_frame
+    );
+    println!(
+        "STRESS | frame_ms avg={:.2} p95={:.2} max={:.2} | entities={} surfaces={} traps={} | sim={:.1}s",
+        report.avg_ms,
+        report.p95_ms,
+        report.max_ms,
+        report.entity_count,
+        report.surface_count,
+        report.trap_count,
+        report.sim_seconds
+    );
 }
 
 /// 打印平衡取样表（`--balance` 的产品输出）。
@@ -409,6 +526,41 @@ type PlayerScriptState<'w, 's> = Query<
     ),
     (With<Player>, Without<Dead>),
 >;
+
+/// 压力测试：待生成的额外敌人（`--stress` 使用）。
+#[derive(Resource, Debug, Default)]
+pub struct StressPending {
+    pub remaining: u32,
+    pub spawned: usize,
+    pub done: bool,
+}
+
+/// 压力测试：场景就绪后在玩家周围刷一波额外敌人（只跑一次）。
+fn stress_spawn_system(
+    mut pending: ResMut<StressPending>,
+    mut commands: Commands,
+    ready: Res<SceneReady>,
+    assets: Res<ArenaAssets>,
+    world: Res<VoxelWorld>,
+    players: Query<&Footprint, With<Player>>,
+) {
+    if pending.done || !ready.ready {
+        return;
+    }
+    let positions: Vec<TilePos> = players.iter().map(|footprint| footprint.origin).collect();
+    let Some(_) = positions.first() else {
+        return;
+    };
+    let spawned = crate::scene::spawn_stress_enemies(
+        &mut commands,
+        &assets,
+        &world,
+        &positions,
+        pending.remaining,
+    );
+    pending.spawned = spawned;
+    pending.done = true;
+}
 
 /// 脚本意图通道（打包成 `SystemParam`：驱动系统已接近 16 参数上限）。
 #[derive(bevy::ecs::system::SystemParam)]

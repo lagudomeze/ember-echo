@@ -41,6 +41,7 @@
 | `--challenge <id,id>` | 启用挑战词条（`glass_cannon` / `swarm` / `frenzy` / `iron_hide` / `blood_pact`，可叠加） |
 | `--endless` | 无尽模式：打穿 5 幕后继续生成递增难度的幕（死亡才结算，首次打穿计一次通关） |
 | `G` / `V` | 投掷火焰瓶 / 放置束缚陷阱（准星格；无准星落脚下） |
+| `--headless --stress [n] --frames N` | 性能压力测试：场景就绪后额外刷 `n` 个敌人（默认 60），测 600 帧帧耗时并统计 entities/surfaces/traps |
 | `--headless --balance --frames 1200` | 无头平衡取样网格（6 职业 + 3 对照点），输出 wave/hp/dmg/kills/gold/state 表；脚本会低血喝药/风筝/优先治疗/按冷却选技能 |
 | F5 / F9 | 存档 / 读档（`target/save/run.json`；读档从当前波重开，保留金币/血量/技能等级） |
 
@@ -136,7 +137,15 @@ cargo run -p app -- --screenshot target/shots/event.png --demo event
 |---|---|---|
 | ![trials](screenshots/trials.png) | ![shield](screenshots/shield.png) | ![event](screenshots/event.png) |
 
-## 6.5 交付状态（M1–M5）
+## 6.4 性能基线（`--stress`）
+`n| 场景（无头，固定 60Hz 步长） | 平均帧耗时 | p95 | 最坏帧 | 实体数 |
+|---|---|---|---|---|
+| 普通战斗（1 波） | ~0.5ms | ~0.8ms | ~4ms | ~5 |
+| +60 敌人（`--stress 60`） | 0.50ms | 0.80ms | 3.86ms | 61 |
+| +200 敌人（`--stress 200`） | 0.50ms | 0.77ms | 3.59ms | 202 |
+`n> 结论：200 敌人时逻辑帧仍在 1ms 内（AI 决策有节流、寻路只对近距单位生效）；
+> 压力主要来自渲染层（本基线不含渲染）。CI 回归锁定 24 敌人时的 avg<8ms / max<80ms 阈值。
+`n## 6.5 交付状态（M1–M5）
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|

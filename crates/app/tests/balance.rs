@@ -74,3 +74,33 @@ fn balance_sample_hard_does_not_break_startup() {
     assert!(row.ready_frame < 240);
     assert!(row.wave >= 1 && row.hp > 0, "Hard 也应正常开局");
 }
+
+#[test]
+fn stress_mode_spawns_requested_enemies_and_reports_frames() {
+    use app::headless::{RunSetup, run_stress};
+
+    let setup = RunSetup {
+        frames: 120,
+        stress_enemies: 24,
+        ..RunSetup::default()
+    };
+    let report = run_stress(setup, 24);
+    assert_eq!(report.spawned, 24, "应按请求刷出额外敌人");
+    assert_eq!(report.frames, 120);
+    assert!(
+        report.entity_count >= report.spawned,
+        "报告应统计到全部压力敌人（含本波普通敌人）：entities={} spawned={}",
+        report.entity_count,
+        report.spawned
+    );
+    assert!(
+        report.avg_ms < 8.0,
+        "24 敌人的平均帧耗时应在 8ms 以内（实际 {:.2}ms）",
+        report.avg_ms
+    );
+    assert!(
+        report.max_ms < 80.0,
+        "单帧最坏耗时不应超过 80ms（实际 {:.2}ms）",
+        report.max_ms
+    );
+}
