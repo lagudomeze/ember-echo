@@ -122,6 +122,13 @@ pub const UNIT_ART_PATHS: [&str; UnitLook::COUNT] = [
     "visuals/units/spell_wraith.png",
 ];
 
+/// 等距地形图集：`data/spritesheet.png`（352×352 = 11×11 个 32px 图块）。
+pub const ISO_TILESET_PATH: &str = "spritesheet.png";
+/// 等距图块的美术单元（不是世界菱形尺寸；世界菱形见 `app_core::ISO_TILE_W/H`）。
+pub const ISO_TILE_ART: UVec2 = UVec2::new(32, 32);
+pub const ISO_COLUMNS: u32 = 11;
+pub const ISO_ROWS: u32 = 11;
+
 /// 装饰物：树。
 pub const TREE_ART_PATH: &str = "visuals/props/tree.png";
 /// 装饰物：岩石。
@@ -451,6 +458,10 @@ pub struct VisualAssets {
     pub rock: Handle<Image>,
     /// 纯白 16×16（树干/色块用）。
     pub white: Handle<Image>,
+    /// 等距地形图集（`data/spritesheet.png`）。
+    pub iso_sheet: Handle<Image>,
+    /// 等距图集布局（11×11、32px 格）。
+    pub iso_layout: Handle<TextureAtlasLayout>,
     /// 材质名 → 4 个确定性变体纹理。
     materials: HashMap<String, [Handle<Image>; 4]>,
 
@@ -569,6 +580,15 @@ pub fn setup_visuals(
     visuals.canopy = images.add(canopy_image());
     visuals.rock = images.add(rock_image());
     visuals.white = images.add(white_image());
+    // 等距地形图集：地图渲染只依赖它 + texture atlas，不引入 Tiled 运行时。
+    visuals.iso_sheet = asset_server.load(ISO_TILESET_PATH);
+    visuals.iso_layout = atlas_layouts.add(TextureAtlasLayout::from_grid(
+        ISO_TILE_ART,
+        ISO_COLUMNS,
+        ISO_ROWS,
+        None,
+        None,
+    ));
 
     // 外部素材：只发起加载，不阻塞；加载失败的句柄永远不会 ready，
     // 渲染层用 `Assets<Image>::get` 判断后回退程序化纹理。
