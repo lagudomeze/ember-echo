@@ -555,12 +555,14 @@ fn install_scenario(
             .collect();
     }
     if assets.loot_pool.is_empty() {
-        const LOOT_IDS: [&str; 5] = [
+        // 前 4 幕按池序掉普通装备，第 5 幕掉诅咒装备（高风险高回报的收尾）。
+        const LOOT_IDS: [&str; 6] = [
             "ember_ring",
             "leather_armor",
             "iron_helmet",
             "iron_sword",
-            "ember_heart",
+            "blood_oath_ring",
+            "ashen_crown",
         ];
         assets.loot_pool = LOOT_IDS
             .iter()
@@ -2399,10 +2401,14 @@ fn grant_boss_loot(
         let bonus = roll.rarity.bonus();
         let mut entity = commands.entity(player);
         insert_stat_modifier(&mut entity, roll.affix.stat(), StatOp::Add, bonus as f32);
+        let curse = object
+            .curse
+            .as_ref()
+            .map_or(String::new(), |curse| format!("  CURSED: {}", curse.name));
         log.push(
             app_core::LogKind::Kill,
             format!(
-                "LOOT: equipped {} [{}] +{} {}",
+                "LOOT: equipped {} [{}] +{} {}{curse}",
                 object.id,
                 roll.rarity.label(),
                 bonus,

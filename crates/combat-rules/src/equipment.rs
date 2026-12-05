@@ -39,6 +39,8 @@ pub struct EquippedItem {
     pub source: Handle<ObjectAsset>,
     pub kind: ObjectKind,
     pub slot: EquipSlot,
+    /// 是否诅咒装备（HUD 标记/日志用）。
+    pub cursed: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -72,6 +74,7 @@ pub fn sync_equipment(
                     source: handle.clone(),
                     kind: object.kind,
                     slot: object.slot,
+                    cursed: object.has_curse(),
                 },
             ));
             apply_object(&mut entity, object);
@@ -90,8 +93,27 @@ fn apply_object(entity: &mut EntityCommands, object: &ObjectAsset) {
     if object.armor != 0 {
         entity.insert(flat::<Armor>(object.armor));
     }
-    for modifier in &object.modifiers {
-        apply_modifier(entity, modifier);
+    // 同一属性可能出现在多条词条里（正词条 + 诅咒是典型情况）；`Adjust<T>` 是单个
+    // 组件，逐条 insert 会互相覆盖，所以先把 `add` 类词条按属性合并，再一次性写入。
+    let mut adds: std::collections::HashMap<&str, f32> = std::collections::HashMap::new();
+    let curse_modifiers = object
+        .curse
+        .as_ref()
+        .map_or(&[][..], |curse| curse.modifiers.as_slice())
+        .iter();
+    for modifier in object.modifiers.iter().chain(curse_modifiers) {
+        match modifier.op {
+            ObjectModifierOp::Add => {
+                *adds.entry(modifier.stat.as_str()).or_default() += modifier.value;
+            }
+            _ => apply_modifier(entity, modifier),
+        }
+    }
+    for (stat, value) in adds {
+        if value.abs() < f32::EPSILON {
+            continue;
+        }
+        insert_stat_modifier(entity, stat, StatOp::Add, value);
     }
 }
 

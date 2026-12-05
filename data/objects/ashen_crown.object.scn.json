@@ -1,0 +1,23 @@
+{
+  "meta": { "id": "ashen_crown", "name": "灰烬王冠", "description": "戴上它，智慧与防护大增，但心火渐熄。" },
+  "scenes": [
+    { "item": { "kind": "armor", "slot": "head", "tier": 3, "requires_level": 1 } },
+    { "combat": { "damage": 0, "armor": 5, "accuracy": 0, "evasion": 0 } },
+    {
+      "modifiers": [
+        { "stat": "willpower", "op": "add", "value": 4 },
+        { "stat": "spell_power", "op": "add", "value": 2 }
+      ]
+    },
+    { "tags": { "material_tag": null, "quality": 2, "magic_tag": "fire" } },
+    {
+      "curse": {
+        "name": "心火渐熄",
+        "modifiers": [
+          { "stat": "constitution", "op": "add", "value": -3 },
+          { "stat": "physical_save", "op": "add", "value": -2 }
+        ]
+      }
+    }
+  ]
+}

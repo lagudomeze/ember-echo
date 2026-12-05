@@ -1,0 +1,23 @@
+{
+  "meta": { "id": "greed_amulet", "name": "贪婪护符", "description": "手更快、眼更准，但意志被贪念侵蚀。" },
+  "scenes": [
+    { "item": { "kind": "accessory", "slot": "amulet", "tier": 2, "requires_level": 1 } },
+    { "combat": { "damage": 0, "armor": 0, "accuracy": 3, "evasion": 1 } },
+    {
+      "modifiers": [
+        { "stat": "dexterity", "op": "add", "value": 3 },
+        { "stat": "cunning", "op": "add", "value": 2 }
+      ]
+    },
+    { "tags": { "material_tag": null, "quality": 1, "magic_tag": null } },
+    {
+      "curse": {
+        "name": "贪念",
+        "modifiers": [
+          { "stat": "willpower", "op": "add", "value": -4 },
+          { "stat": "mind_save", "op": "add", "value": -2 }
+        ]
+      }
+    }
+  ]
+}

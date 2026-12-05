@@ -932,6 +932,15 @@ fn update_potion_text(
     }
 }
 /// 跨局 meta 文案（纯函数）：`RUNS 3  CLEARS 1  BEST A2-W6`。
+/// 装备名 + 诅咒标记：`blood_oath_ring!`（`!` = 带诅咒）。
+pub fn gear_name(id: &str, cursed: bool) -> String {
+    if cursed {
+        format!("{id}!")
+    } else {
+        id.to_string()
+    }
+}
+
 /// 装备行文案（纯函数）：`GEAR ember_ring / leather_armor[R] / -`。
 ///
 /// 有掉落品质时在物品名后加单字母标签（`C/R/E`），一眼看出这件是不是 Boss 掉的好货。
@@ -983,7 +992,7 @@ fn update_gear_text(
             handle
                 .as_ref()
                 .and_then(|handle| objects.as_deref()?.get(handle))
-                .map(|object| object.id.as_str())
+                .map(|object| gear_name(&object.id, object.has_curse()))
         };
         (
             resolve(&loadout.weapon),
@@ -996,9 +1005,9 @@ fn update_gear_text(
         || gear_line(None, None, None),
         |(weapon, armor, accessory)| {
             gear_line(
-                weapon.map(|name| (name, quality.weapon)),
-                armor.map(|name| (name, quality.armor)),
-                accessory.map(|name| (name, quality.accessory)),
+                weapon.as_deref().map(|name| (name, quality.weapon)),
+                armor.as_deref().map(|name| (name, quality.armor)),
+                accessory.as_deref().map(|name| (name, quality.accessory)),
             )
         },
     );
@@ -4109,6 +4118,8 @@ mod tests {
 
     #[test]
     fn gear_line_lists_equipped_items() {
+        assert_eq!(gear_name("blood_oath_ring", true), "blood_oath_ring!");
+        assert_eq!(gear_name("iron_sword", false), "iron_sword");
         assert_eq!(gear_line(None, None, None), "GEAR - / - / -");
         assert_eq!(
             gear_line(

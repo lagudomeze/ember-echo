@@ -1,0 +1,23 @@
+{
+  "meta": { "id": "blood_oath_ring", "name": "血誓戒指", "description": "以血为契：力量暴涨，代价是失血与迟钝。" },
+  "scenes": [
+    { "item": { "kind": "accessory", "slot": "ring", "tier": 3, "requires_level": 1 } },
+    { "combat": { "damage": 0, "armor": 0, "accuracy": 1, "evasion": 0 } },
+    {
+      "modifiers": [
+        { "stat": "strength", "op": "add", "value": 5 },
+        { "stat": "constitution", "op": "add", "value": 2 }
+      ]
+    },
+    { "tags": { "material_tag": null, "quality": 2, "magic_tag": "blood" } },
+    {
+      "curse": {
+        "name": "血誓",
+        "modifiers": [
+          { "stat": "strength", "op": "add", "value": -2 },
+          { "stat": "evasion", "op": "add", "value": -3 }
+        ]
+      }
+    }
+  ]
+}

@@ -38,6 +38,7 @@ fn sword() -> ObjectAsset {
         quality: 1,
         magic_tag: None,
         description: String::new(),
+        curse: None,
     }
 }
 
@@ -126,4 +127,88 @@ fn unequipping_reverts_the_adjustments() {
     world.entity_mut(actor).insert(Loadout::default());
     step_n(&mut world, &mut schedule, 3);
     assert_eq!(strength(&world, actor), 10, "卸下后回到原始值，没有残留");
+}
+
+#[test]
+fn cursed_equipment_applies_bonuses_and_penalties_together() {
+    use combat_rules::attributes::Evasion;
+    use content_data::loaders::object_loader::CurseSpec;
+
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let actor = attributes::spawn_block(
+        &mut world,
+        AttributesProps {
+            strength: 10,
+            dexterity: 10,
+            ..AttributesProps::default()
+        },
+        stats(),
+    );
+    // 诅咒戒指：+4 力量（正词条），诅咒 -2 力量 / -3 闪避。
+    let cursed = ObjectAsset {
+        id: "test_curse_ring".into(),
+        name: "测试诅咒戒指".into(),
+        kind: ObjectKind::Accessory,
+        slot: EquipSlot::Ring,
+        tier: 2,
+        requires_level: 1,
+        damage: 0,
+        armor: 0,
+        accuracy: 0,
+        evasion: 0,
+        modifiers: vec![ModifierSpec {
+            stat: "strength".into(),
+            op: ObjectModifierOp::Add,
+            value: 4.0,
+        }],
+        material_tag: None,
+        quality: 2,
+        magic_tag: None,
+        description: String::new(),
+        curse: Some(CurseSpec {
+            name: "血誓".into(),
+            modifiers: vec![
+                ModifierSpec {
+                    stat: "strength".into(),
+                    op: ObjectModifierOp::Add,
+                    value: -2.0,
+                },
+                ModifierSpec {
+                    stat: "evasion".into(),
+                    op: ObjectModifierOp::Add,
+                    value: -3.0,
+                },
+            ],
+        }),
+    };
+    let handle = world.resource_mut::<Assets<ObjectAsset>>().add(cursed);
+    // 先跑两拍把初始 `Final<...>` 派生出来，再取基线。
+    step_n(&mut world, &mut schedule, 2);
+    let evasion_now = |world: &World| {
+        world
+            .get::<FinalValue<Evasion>>(actor)
+            .expect("Final<Evasion>")
+            .value()
+            .to_int()
+    };
+    let evasion_before = evasion_now(&world);
+    let strength_before = strength(&world, actor);
+    world.entity_mut(actor).insert(Loadout {
+        weapon: None,
+        armor: None,
+        accessory: Some(handle),
+    });
+    step_n(&mut world, &mut schedule, 2);
+    // +4 与 -2 同时生效 → 净 +2。
+    assert_eq!(
+        strength(&world, actor),
+        strength_before + 2,
+        "正词条与诅咒应叠加"
+    );
+    assert_eq!(evasion_now(&world), evasion_before - 3, "诅咒应扣闪避");
+    // 装备实体标记 cursed（HUD/日志用）。
+    let mut query = world.query::<&combat_rules::equipment::EquippedItem>();
+    let items: Vec<bool> = query.iter(&world).map(|item| item.cursed).collect();
+    assert_eq!(items, vec![true], "装备实体应标记诅咒");
 }
