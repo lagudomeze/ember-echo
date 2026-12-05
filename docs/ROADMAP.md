@@ -619,6 +619,9 @@
 - [x] **成就 38 条 + 档案面板双列**：新增 `FULL HEALTH`（满血通关）/`ABYSS TRIAL`（Abyss + ≥2 词条）；
       档案面板成就改两列排版（47 行→28 行），38 条成就 + 历史不再溢出；
       测试 546 全绿，profile 截图重拍
+- [x] **音量设置 + 战绩卡导出**：`[`/`]` 调整主音量（10% 步进，`AudioSettings.volume` 统一乘到 player，
+      `MetaProfile.sfx_volume` 跨局记住，HUD 显示 `SFX n%`）；`K` 键把 `result_export_text` 写到
+      `target/last_result.txt`（含难度/主题/词条/深度/战绩，ASCII）；测试 548 全绿
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），

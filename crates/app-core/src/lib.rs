@@ -219,6 +219,66 @@ impl RunRecord {
     }
 }
 
+/// 单局战绩卡文本（`K` 键导出；纯函数，便于测试与分享）。
+pub fn result_export_text(
+    arena: &ArenaState,
+    stats: &BattleStats,
+    difficulty: &str,
+    theme: &str,
+    trials: u32,
+    profile: &MetaProfile,
+) -> String {
+    let outcome = if arena.cleared {
+        "CLEAR"
+    } else if arena.failed {
+        "DEFEATED"
+    } else {
+        "IN PROGRESS"
+    };
+    let theme = if theme.is_empty() { "-" } else { theme };
+    let depth = arena.act.saturating_sub(5);
+    let mut lines = vec![
+        "EMBER ECHO - RUN CARD".to_string(),
+        format!(
+            "{outcome}  A{}/{}  W{}  {} {}",
+            arena.act,
+            arena.act_count,
+            arena.wave,
+            theme,
+            difficulty.to_uppercase()
+        ),
+        format!(
+            "KILLS {}  DMG {}  CRITS {}  CHAIN x{}",
+            stats.kills, stats.damage_to_enemies, stats.crits, stats.best_chain
+        ),
+        format!(
+            "GOLD {}  TAKEN {}  EVENTS {}  ITEMS {}  BLOCKS {}",
+            stats.gold_earned,
+            stats.damage_taken,
+            stats.events_resolved,
+            stats.consumables_used,
+            stats.shields_broken
+        ),
+        format!(
+            "ELITES {}  SPAWNS {}  BOSSES {}  TRIALS {}",
+            stats.elites_killed, stats.abyss_spawns_killed, stats.boss_kills_run, trials
+        ),
+    ];
+    if depth > 0 {
+        lines.push(format!("DEPTH {depth}"));
+    }
+    lines.push(format!(
+        "BEST A{}-W{}  TAKEN {:.0}%",
+        profile.best_act.max(1),
+        profile.best_wave.max(1),
+        if stats.clear_hp_percent > 0 {
+            f64::from(100 - stats.clear_hp_percent.min(100))
+        } else {
+            0.0
+        }
+    ));
+    lines.join("\n")
+}
 /// 跨局档案的 ASCII 战绩卡（`--headless --summary` 与控制台分享用）。
 pub fn profile_summary_text(profile: &MetaProfile) -> String {
     let mut lines = vec![
@@ -298,8 +358,13 @@ pub fn record_run(profile: &mut MetaProfile, record: RunRecord) -> bool {
         .is_some_and(|entry| entry.score == score)
 }
 
+/// 旧档案缺 `sfx_volume` 时的默认音量。
+fn default_sfx_volume() -> f32 {
+    1.0
+}
+
 /// 跨局 meta 档案（持久化到 `target/save/profile.json`）。
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MetaProfile {
     /// 开始过多少局。
     pub runs_started: u32,
@@ -331,6 +396,9 @@ pub struct MetaProfile {
     /// 静音开关（记住玩家选择）。
     #[serde(default)]
     pub sfx_muted: bool,
+    /// 主音量 0..=1（旧档用默认 1.0）。
+    #[serde(default = "default_sfx_volume")]
+    pub sfx_volume: f32,
     /// 色觉模式（无障碍配色，跨局记住）。
     #[serde(default)]
     pub color_vision: ColorVision,
@@ -1649,20 +1717,54 @@ pub struct ColorMode(pub ColorVision);
 pub struct ColorModeOverride(pub ColorVision);
 
 /// 音频设置（窗口版用；M 键切换静音）。持久化在 meta 档案里。
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct AudioSettings {
     pub muted: bool,
+    /// 主音量（0..=1，音效统一乘以此值）。
+    pub volume: f32,
+}
+
+impl Default for AudioSettings {
+    fn default() -> Self {
+        Self {
+            muted: false,
+            volume: 1.0,
+        }
+    }
 }
 
 impl AudioSettings {
     /// 切换静音并返回新状态（纯函数，便于测试）。
     pub fn toggled(self) -> Self {
-        Self { muted: !self.muted }
+        Self {
+            muted: !self.muted,
+            volume: self.volume,
+        }
+    }
+
+    /// 调高音量（+10%，封顶 1.0）。
+    pub fn volume_up(self) -> Self {
+        Self {
+            muted: self.muted,
+            volume: (self.volume + 0.1).min(1.0),
+        }
+    }
+
+    /// 调低音量（-10%，封底 0.0）。
+    pub fn volume_down(self) -> Self {
+        Self {
+            muted: self.muted,
+            volume: (self.volume - 0.1).max(0.0),
+        }
     }
 
     /// HUD 文案（纯函数）：`SFX ON` / `SFX MUTED`。
-    pub fn label(self) -> &'static str {
-        if self.muted { "SFX MUTED" } else { "SFX ON" }
+    pub fn label(&self) -> String {
+        if self.muted {
+            "SFX MUTED".to_string()
+        } else {
+            format!("SFX {}%", (self.volume * 100.0).round() as u32)
+        }
     }
 }
 /// 治疗药水库存（酒馆购买；F 键饮用）。
@@ -2605,6 +2707,68 @@ mod tests {
         assert_eq!(event_option_icon(0, 0, 10, 0, false, false), "[HP+]");
         assert_eq!(event_option_icon(0, 0, 0, 0, false, true), "[!]");
         assert_eq!(event_option_icon(0, 0, 0, 0, false, false), "[?]");
+    }
+
+    #[test]
+    fn audio_settings_volume_and_labels() {
+        use super::AudioSettings;
+        let base = AudioSettings::default();
+        assert_eq!(base.label(), "SFX 100%");
+        let louder = base.volume_up();
+        assert!((louder.volume - 1.0).abs() < 1e-6, "音量封顶 1.0");
+        let down = base.volume_down().volume_down();
+        assert!((down.volume - 0.8).abs() < 1e-6);
+        assert_eq!(down.label(), "SFX 80%");
+        assert!(down.toggled().muted);
+        assert!((down.toggled().volume - 0.8).abs() < 1e-6, "静音保留音量");
+    }
+
+    #[test]
+    fn result_export_contains_run_facts() {
+        use super::{ArenaState, BattleStats, MetaProfile, result_export_text};
+        let arena = ArenaState {
+            act: 12,
+            act_count: 12,
+            wave: 5,
+            cleared: false,
+            failed: true,
+            theme: "RUIN".to_string(),
+            ..ArenaState::default()
+        };
+        let stats = BattleStats {
+            kills: 42,
+            damage_to_enemies: 900,
+            crits: 3,
+            best_chain: 9,
+            gold_earned: 120,
+            damage_taken: 340,
+            events_resolved: 2,
+            consumables_used: 1,
+            shields_broken: 1,
+            elites_killed: 4,
+            abyss_spawns_killed: 6,
+            boss_kills_run: 1,
+            ..BattleStats::default()
+        };
+        let text = result_export_text(
+            &arena,
+            &stats,
+            "abyss",
+            "RUIN",
+            2,
+            &MetaProfile {
+                best_act: 20,
+                best_wave: 6,
+                ..Default::default()
+            },
+        );
+        assert!(text.starts_with("EMBER ECHO - RUN CARD"));
+        assert!(text.contains("DEFEATED  A12/12  W5  RUIN ABYSS"));
+        assert!(text.contains("KILLS 42"));
+        assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
+        assert!(text.contains("DEPTH 7"));
+        assert!(text.contains("BEST A20-W6"));
+        assert!(text.is_ascii(), "导出卡应为 ASCII");
     }
 
     #[test]

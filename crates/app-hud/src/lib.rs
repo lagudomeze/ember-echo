@@ -1230,7 +1230,7 @@ fn update_audio_hint(
 ) {
     let value = audio.as_deref().copied().unwrap_or_default().label();
     for mut text in &mut texts {
-        set_text(&mut text, value);
+        set_text(&mut text, &value);
     }
 }
 
@@ -4915,6 +4915,7 @@ mod tests {
             history: Vec::new(),
             cleared_themes: Vec::new(),
             sfx_muted: false,
+            sfx_volume: 1.0,
             color_vision: app_core::ColorVision::Default,
             boss_kills: 0,
         };
