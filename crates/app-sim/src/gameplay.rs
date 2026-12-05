@@ -99,6 +99,24 @@ pub struct MetaShopChoice {
 #[derive(Message, Debug, Clone, Copy)]
 pub struct UsePotion;
 
+/// 玩家投掷火焰瓶（`G`：在本格/准星格生成火地表并灼烧周围敌人）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct ThrowFireFlask {
+    pub at: Option<TilePos>,
+}
+
+/// 玩家放置束缚陷阱（`V`：踩中的敌人被冻结一次）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct PlaceTrap {
+    pub at: Option<TilePos>,
+}
+
+/// 已放置的束缚陷阱（一次性；敌人进入 1 格内触发）。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Trap {
+    pub pos: TilePos,
+}
+
 /// 玩家请求重开一局（R 键：结算后 / 任何时候）。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct RestartRequest;
@@ -183,6 +201,7 @@ impl Plugin for GameplayPlugin {
             .init_resource::<BattleStats>()
             .init_resource::<Gold>()
             .init_resource::<app_core::EndlessMode>()
+            .init_resource::<app_core::Consumables>()
             .init_resource::<ShopOffer>()
             .init_resource::<UserPaused>()
             .add_message::<UnitDefeated>()
@@ -199,6 +218,8 @@ impl Plugin for GameplayPlugin {
             .add_message::<MetaShopChoice>()
             .add_message::<UsePotion>()
             .add_message::<RestartRequest>()
+            .add_message::<ThrowFireFlask>()
+            .add_message::<PlaceTrap>()
             .add_message::<ToggleMute>()
             .add_message::<CycleColorVision>()
             .add_message::<SummonRequest>()
@@ -235,6 +256,8 @@ impl Plugin for GameplayPlugin {
                     track_combo,
                     track_battle_stats,
                     track_shield_breaks,
+                    use_consumables_system,
+                    trigger_traps_system,
                     grant_kill_gold,
                     apply_move_mode_step,
                     drink_potion,
@@ -735,6 +758,121 @@ fn grant_kill_gold(
         meta.dirty = true;
         stats.kills = stats.kills.saturating_add(1);
         stats.gold_earned = stats.gold_earned.saturating_add(reward);
+    }
+}
+/// 玩家主动道具：`G` 火焰瓶（火地表 + 范围灼烧）/ `V` 束缚陷阱（踩中冻结）。
+fn use_consumables_system(
+    mut flasks: MessageReader<ThrowFireFlask>,
+    mut traps: MessageReader<PlaceTrap>,
+    mut consumables: ResMut<app_core::Consumables>,
+    asset_server: Res<AssetServer>,
+    mut commands: Commands,
+    players: Query<&Footprint, With<Player>>,
+    enemies: Query<(Entity, &Footprint), With<crate::scene::Enemy>>,
+    mut effects: MessageWriter<combat_rules::combat::systems::ApplyEffect>,
+    mut log: ResMut<CombatLog>,
+) {
+    let Ok(player_footprint) = players.single() else {
+        return;
+    };
+    let player_pos = player_footprint.origin;
+    for request in flasks.read() {
+        if consumables.fire_flasks == 0 {
+            log.push(app_core::LogKind::Info, "FLASK: none left".to_string());
+            continue;
+        }
+        consumables.fire_flasks -= 1;
+        let at = request.at.unwrap_or(player_pos);
+        let surface: Handle<content_data::loaders::surface_loader::SurfaceAsset> =
+            asset_server.load(content_asset::surface_path("fire"));
+        commands.spawn((
+            combat_rules::combat::surface::Surface {
+                asset: surface,
+                pos: at,
+            },
+            combat_rules::combat::surface::SurfaceHazardTimer { remaining: 0.6 },
+        ));
+        // 范围灼烧：半径 2 内的敌人各挂 2 层 burning。
+        let burning: Handle<content_data::loaders::effect_loader::EffectAsset> =
+            asset_server.load(content_asset::effect_path("burning"));
+        let mut hit = 0u32;
+        for (entity, footprint) in &enemies {
+            if chebyshev(footprint.origin, at) <= 2 {
+                effects.write(combat_rules::combat::systems::ApplyEffect {
+                    target: entity,
+                    effect: burning.clone(),
+                    stacks: 2,
+                    power: value::Milli::from_int(500),
+                    kind: content_data::loaders::damage_loader::PowerKind::Spell,
+                });
+                hit += 1;
+            }
+        }
+        log.push(
+            app_core::LogKind::System,
+            format!(
+                "FLASK: fire at ({}, {}) (+{hit} burning, {} left)",
+                at.x, at.y, consumables.fire_flasks
+            ),
+        );
+    }
+    for request in traps.read() {
+        if consumables.traps == 0 {
+            log.push(app_core::LogKind::Info, "TRAP: none left".to_string());
+            continue;
+        }
+        consumables.traps -= 1;
+        let at = request.at.unwrap_or(player_pos);
+        commands.spawn(Trap { pos: at });
+        log.push(
+            app_core::LogKind::System,
+            format!(
+                "TRAP: placed at ({}, {}) ({} left)",
+                at.x, at.y, consumables.traps
+            ),
+        );
+    }
+}
+
+/// 陷阱触发：敌人进入 1 格内 → 冻结 + 消耗陷阱。
+fn trigger_traps_system(
+    mut commands: Commands,
+    traps: Query<(Entity, &Trap)>,
+    enemies: Query<(Entity, &Footprint), With<crate::scene::Enemy>>,
+    asset_server: Res<AssetServer>,
+    mut effects: MessageWriter<combat_rules::combat::systems::ApplyEffect>,
+    mut log: ResMut<CombatLog>,
+) {
+    for (entity, trap) in &traps {
+        let caught: Vec<Entity> = enemies
+            .iter()
+            .filter(|(_, footprint)| chebyshev(footprint.origin, trap.pos) <= 1)
+            .map(|(enemy, _)| enemy)
+            .collect();
+        if caught.is_empty() {
+            continue;
+        }
+        let frozen: Handle<content_data::loaders::effect_loader::EffectAsset> =
+            asset_server.load(content_asset::effect_path("frozen"));
+        for enemy in &caught {
+            effects.write(combat_rules::combat::systems::ApplyEffect {
+                target: *enemy,
+                effect: frozen.clone(),
+                stacks: 1,
+                power: value::Milli::from_int(500),
+                kind: content_data::loaders::damage_loader::PowerKind::Spell,
+            });
+        }
+        commands.entity(entity).try_despawn();
+        log.push(
+            app_core::LogKind::System,
+            format!(
+                "TRAP: triggered at ({}, {}) (+{} frozen)",
+                trap.pos.x,
+                trap.pos.y,
+                caught.len()
+            ),
+        );
     }
 }
 /// 玩家护甲板破碎统计（成就 `shield_breaker` 用）：只数玩家身上的板子。

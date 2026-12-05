@@ -414,6 +414,8 @@ type PlayerScriptState<'w, 's> = Query<
 #[derive(bevy::ecs::system::SystemParam)]
 struct ScriptIntents<'w> {
     moves: MessageWriter<'w, MoveRequest>,
+    flasks: MessageWriter<'w, crate::gameplay::ThrowFireFlask>,
+    traps: MessageWriter<'w, crate::gameplay::PlaceTrap>,
     casts: MessageWriter<'w, PlayerCastIntent>,
     reacts: MessageWriter<'w, PlayerReactIntent>,
     choices: MessageWriter<'w, ReactChoice>,
@@ -657,6 +659,22 @@ fn headless_driver_system(
                 dir: desired,
             });
         }
+    }
+
+    // 主动道具：附近敌人 ≥2 时扔火焰瓶（每 3 秒最多一次），偶尔放陷阱。
+    let nearby = enemies
+        .iter()
+        .filter(|(_, footprint)| chebyshev(footprint.origin, pos) <= 3)
+        .count();
+    if nearby >= 2 && script.frame.is_multiple_of(180) {
+        intents.flasks.write(crate::gameplay::ThrowFireFlask {
+            at: Some(target_pos),
+        });
+    }
+    if script.frame.is_multiple_of(420) {
+        intents.traps.write(crate::gameplay::PlaceTrap {
+            at: Some(target_pos),
+        });
     }
 
     // 通用伤害兜底：非火法职业没有上面那些专精技能（引燃/火花/水刃…），

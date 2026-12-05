@@ -58,6 +58,8 @@ struct IntentWriters<'w> {
     meta_shop: MessageWriter<'w, MetaShopChoice>,
     event_choices: MessageWriter<'w, EventChoice>,
     use_potions: MessageWriter<'w, UsePotion>,
+    fire_flasks: MessageWriter<'w, crate::gameplay::ThrowFireFlask>,
+    traps: MessageWriter<'w, crate::gameplay::PlaceTrap>,
     restarts: MessageWriter<'w, RestartRequest>,
     mutes: MessageWriter<'w, ToggleMute>,
     colors: MessageWriter<'w, CycleColorVision>,
@@ -201,6 +203,15 @@ fn keyboard_intent_system(
     // F：饮用药水（随时可用，不打断其它输入）。
     if keys.just_pressed(KeyCode::KeyF) {
         out.use_potions.write(UsePotion);
+    }
+    // G：投掷火焰瓶（准星格；没有准星就落在脚下）。
+    if keys.just_pressed(KeyCode::KeyG) {
+        out.fire_flasks
+            .write(crate::gameplay::ThrowFireFlask { at: cursor.0 });
+    }
+    // V：放置束缚陷阱（准星格；没有准星就放在脚下）。
+    if keys.just_pressed(KeyCode::KeyV) {
+        out.traps.write(crate::gameplay::PlaceTrap { at: cursor.0 });
     }
     // C：色觉模式循环（跨局记住）。
     if keys.just_pressed(KeyCode::KeyC) {

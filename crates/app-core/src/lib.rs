@@ -1068,6 +1068,10 @@ pub enum ShopItem {
     },
     /// 购买治疗药水（库存，最多 [`POTION_CAP`] 瓶）。
     Potion { count: u32, cost: u32 },
+    /// 购买火焰瓶（`G` 投掷：范围灼烧 + 火地表）。
+    FireFlask { cost: u32 },
+    /// 购买束缚陷阱（`V` 放置：敌人踩中冻结）。
+    Trap { cost: u32 },
 }
 
 impl ShopItem {
@@ -1076,8 +1080,27 @@ impl ShopItem {
         match self {
             ShopItem::Heal { cost, .. }
             | ShopItem::Might { cost, .. }
-            | ShopItem::Potion { cost, .. } => *cost,
+            | ShopItem::Potion { cost, .. }
+            | ShopItem::FireFlask { cost }
+            | ShopItem::Trap { cost } => *cost,
         }
+    }
+}
+
+/// 主动道具库存（火焰瓶 / 束缚陷阱；`G` / `V` 使用）。
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Consumables {
+    pub fire_flasks: u32,
+    pub traps: u32,
+}
+
+/// 主动道具库存上限。
+pub const CONSUMABLE_CAP: u32 = 3;
+
+impl Consumables {
+    /// HUD 文案：`FLASK 1  TRAP 2`。
+    pub fn hud_label(self) -> String {
+        format!("FLASK {}  TRAP {}", self.fire_flasks, self.traps)
     }
 }
 /// 波间商店（`app-sim` 生成与结算，HUD 只读展示）。

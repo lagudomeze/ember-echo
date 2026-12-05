@@ -783,7 +783,7 @@ fn spawn_onboarding(root: &mut ChildSpawnerCommands<'_>) {
             label(
                 14.0,
                 Color::srgba(0.90, 0.90, 0.86, 0.85),
-                "SPACE REACT   ESC PAUSE   HOVER SKILL = DETAILS",
+                "SPACE REACT   F POTION   G FLASK   V TRAP   ESC PAUSE",
             ),
             HudOnboardingText,
         ));
@@ -926,11 +926,17 @@ fn spawn_potion_counter(root: &mut ChildSpawnerCommands<'_>) {
 /// 药水库存刷新。
 fn update_potion_text(
     potions: Option<Res<Potions>>,
+    consumables: Option<Res<app_core::Consumables>>,
     mut texts: Query<&mut Text, With<HudPotionText>>,
 ) {
     let value = format!(
-        "POTIONS {}",
-        potions.as_deref().map_or(0, |potions| potions.0)
+        "POTIONS {}   {}",
+        potions.as_deref().map_or(0, |potions| potions.0),
+        consumables
+            .as_deref()
+            .copied()
+            .unwrap_or_default()
+            .hud_label()
     );
     for mut text in &mut texts {
         set_text(&mut text, &value);
@@ -1351,6 +1357,12 @@ pub fn shop_item_line(index: usize, item: ShopItem) -> String {
             "{}  MIGHT +{strength} STR/+{armor} ARMOR   ({cost} G)",
             index + 1
         ),
+        ShopItem::FireFlask { cost } => {
+            format!("{}  FIRE FLASK x1   ({cost} G)", index + 1)
+        }
+        ShopItem::Trap { cost } => {
+            format!("{}  TRAP x1   ({cost} G)", index + 1)
+        }
         ShopItem::Potion { count, cost } => {
             format!("{}  POTION x{count}   ({cost} G)", index + 1)
         }
