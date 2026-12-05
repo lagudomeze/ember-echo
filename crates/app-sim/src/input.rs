@@ -25,8 +25,8 @@ use crate::gameplay::{
 };
 use app_core::{EventOffer, MetaShopOffer, Player, RewardOffer, ShopOffer};
 
-// 鼠标瞄准只在窗口模式下有意义；世界格尺寸复用渲染层的唯一常量。
-use app_core::TILE;
+// 鼠标瞄准只在窗口模式下有意义；等距投影复用 app_core 的唯一实现。
+use app_core::world_to_tile;
 
 /// 按住方向的连发间隔（秒）。
 pub const MOVE_REPEAT_INTERVAL: f32 = 0.15;
@@ -295,11 +295,8 @@ fn pointer_aim_system(
         && let Some(screen_pos) = window.cursor_position()
         && let Ok(world_pos) = camera.viewport_to_world_2d(camera_transform, screen_pos)
     {
-        // 世界坐标 = (tile.x * TILE, -tile.y * TILE)（M1 文档 §2 的 2.5D 规则）。
-        tile = Some(TilePos::new(
-            (world_pos.x / TILE).floor() as i32,
-            (-world_pos.y / TILE).floor() as i32,
-        ));
+        // 等距逆投影：与 `app_core::tile_to_world` 共用同一套 2:1 菱形公式。
+        tile = Some(world_to_tile(world_pos));
     }
     cursor.0 = tile;
 

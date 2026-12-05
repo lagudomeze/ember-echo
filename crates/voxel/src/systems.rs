@@ -29,6 +29,10 @@ use crate::query::VoxelWorld;
 pub struct VoxelSource {
     /// 要装进 [`VoxelWorld`] 的资产；装载成功后被系统清空。
     pub handles: Vec<Handle<VoxelAsset>>,
+    /// 最近一次成功 install 的资产句柄（不会被清空）。
+    ///
+    /// 表现层（地形渲染）用它检测地图切换；`handles` 是 one-shot 队列，install 后为空。
+    pub installed: Vec<Handle<VoxelAsset>>,
 }
 
 /// 请求对某格体素造成结构伤害（战斗/环境系统写）。
@@ -95,6 +99,7 @@ pub fn install_loaded_voxels(
     }
 
     let handles = std::mem::take(&mut source.handles);
+    source.installed = handles.clone();
     for handle in handles {
         if let Some(asset) = assets.get(&handle) {
             world.install(asset);
