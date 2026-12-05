@@ -39,6 +39,7 @@ fn sword() -> ObjectAsset {
         magic_tag: None,
         description: String::new(),
         curse: None,
+        plate: None,
     }
 }
 
@@ -166,6 +167,7 @@ fn cursed_equipment_applies_bonuses_and_penalties_together() {
         quality: 2,
         magic_tag: None,
         description: String::new(),
+        plate: None,
         curse: Some(CurseSpec {
             name: "血誓".into(),
             modifiers: vec![
@@ -196,6 +198,7 @@ fn cursed_equipment_applies_bonuses_and_penalties_together() {
     let strength_before = strength(&world, actor);
     world.entity_mut(actor).insert(Loadout {
         weapon: None,
+        offhand: None,
         armor: None,
         accessory: Some(handle),
     });
@@ -211,4 +214,87 @@ fn cursed_equipment_applies_bonuses_and_penalties_together() {
     let mut query = world.query::<&combat_rules::equipment::EquippedItem>();
     let items: Vec<bool> = query.iter(&world).map(|item| item.cursed).collect();
     assert_eq!(items, vec![true], "装备实体应标记诅咒");
+}
+
+#[test]
+fn shield_equipment_grants_front_armor_plate() {
+    use combat_rules::combat::plates::{ArmorPlates, HitSide, PlateSide};
+    use content_data::loaders::object_loader::{PlateSideSpec, PlateSpec};
+
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let actor = attributes::spawn_block(
+        &mut world,
+        AttributesProps {
+            strength: 10,
+            dexterity: 10,
+            ..AttributesProps::default()
+        },
+        stats(),
+    );
+    let shield = ObjectAsset {
+        id: "test_buckler".into(),
+        name: "测试小盾".into(),
+        kind: ObjectKind::Shield,
+        slot: EquipSlot::OffHand,
+        tier: 1,
+        requires_level: 1,
+        damage: 0,
+        armor: 2,
+        accuracy: 0,
+        evasion: 0,
+        modifiers: Vec::new(),
+        material_tag: None,
+        quality: 1,
+        magic_tag: None,
+        description: String::new(),
+        curse: None,
+        plate: Some(PlateSpec {
+            name: "小盾".into(),
+            hp: 15,
+            break_gold: 5,
+            side: PlateSideSpec::Front,
+        }),
+    };
+    let handle = world.resource_mut::<Assets<ObjectAsset>>().add(shield);
+    step_n(&mut world, &mut schedule, 2);
+    assert!(
+        world.get::<ArmorPlates>(actor).is_none(),
+        "未装备时没有护甲板"
+    );
+
+    world.entity_mut(actor).insert(Loadout {
+        weapon: None,
+        offhand: Some(handle),
+        armor: None,
+        accessory: None,
+    });
+    step_n(&mut world, &mut schedule, 3);
+    let plates = world
+        .get::<ArmorPlates>(actor)
+        .expect("装备盾牌后应有护甲板");
+    assert_eq!(plates.plates.len(), 1, "当前只支持一块盾牌护甲板");
+    let plate = &plates.plates[0];
+    assert_eq!(plate.name, "小盾");
+    assert_eq!(plate.hp, value::Milli::from_int(15));
+    assert_eq!(plate.side, PlateSide::Front, "盾牌只挡正面");
+    assert_eq!(plate.break_gold, 5);
+    assert!(!plate.broken);
+    // 正面吸收、背面绕过。
+    let mut probe = plates.clone();
+    let (through_front, broken) = probe.absorb(HitSide::Front, value::Milli::from_int(5));
+    assert_eq!(through_front, value::Milli::ZERO, "正面伤害应被盾吸收");
+    assert!(broken.is_none(), "5 < 15 不应破板");
+    let mut probe = plates.clone();
+    let (through_back, broken) = probe.absorb(HitSide::Back, value::Milli::from_int(5));
+    assert_eq!(through_back, value::Milli::from_int(5), "背面应绕过盾牌");
+    assert!(broken.is_none());
+
+    // 卸下盾牌：护甲板移除。
+    world.entity_mut(actor).insert(Loadout::default());
+    step_n(&mut world, &mut schedule, 3);
+    assert!(
+        world.get::<ArmorPlates>(actor).is_none(),
+        "卸下盾牌后护甲板应移除"
+    );
 }

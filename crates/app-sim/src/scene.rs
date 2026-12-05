@@ -686,10 +686,10 @@ fn install_scenario(
     if assets.loot_pool.is_empty() {
         // 前 4 幕按池序掉普通装备，第 5 幕掉诅咒装备（高风险高回报的收尾）。
         const LOOT_IDS: [&str; 6] = [
-            "ember_ring",
-            "leather_armor",
-            "iron_helmet",
             "iron_sword",
+            "wooden_buckler",
+            "leather_armor",
+            "tower_shield",
             "blood_oath_ring",
             "ashen_crown",
         ];
@@ -2861,6 +2861,9 @@ fn grant_boss_loot(
         let slot = if object.is_weapon() {
             loadout.weapon = Some(handle.clone());
             &mut quality.weapon
+        } else if object.is_shield() {
+            loadout.offhand = Some(handle.clone());
+            &mut quality.offhand
         } else if object.is_armor() {
             loadout.armor = Some(handle.clone());
             &mut quality.armor

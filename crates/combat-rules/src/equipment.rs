@@ -14,6 +14,7 @@ use bevy::prelude::*;
 use value::Milli;
 
 use crate::attributes::{Accuracy, Armor, Evasion};
+use crate::combat::plates::{ArmorPlates, Plate, PlateSide};
 use crate::components::Loadout;
 use crate::stat_modifiers::{StatOp, insert_stat_modifier};
 use content_data::loaders::object_loader::{EquipSlot, ObjectAsset, ObjectKind, ObjectModifierOp};
@@ -53,21 +54,37 @@ pub struct EquippedItem {
 /// 增量更新容易残留（换掉武器后旧武器的 +2 力量还在）。
 pub fn sync_equipment(
     mut commands: Commands,
-    actors: Query<(Entity, &Loadout, Option<&Equipment>), Changed<Loadout>>,
+    actors: Query<
+        (
+            Entity,
+            &Loadout,
+            Option<&Equipment>,
+            Option<&EquipmentPlates>,
+        ),
+        Changed<Loadout>,
+    >,
     objects: Res<Assets<ObjectAsset>>,
 ) {
-    for (actor, loadout, current) in &actors {
+    for (actor, loadout, current, had_equipment_plates) in &actors {
         if let Some(equipment) = current {
             for entity in equipment.collection() {
                 commands.entity(*entity).try_despawn();
             }
         }
+        // 护甲板来自装备（盾牌）：每次 Loadout 变化都整体重建，卸下即移除。
+        let mut plates = Vec::new();
         for handle in loadout.all() {
             let Some(object) = objects.get(handle) else {
                 // 资产还没加载完：`Loadout` 不变就不会重试，这里只记录。
                 warn!("装备 {:?} 尚未加载", handle.path());
                 continue;
             };
+            if let Some(spec) = &object.plate {
+                plates.push(
+                    Plate::with_gold(spec.name.clone(), spec.hp, None, 1, spec.break_gold)
+                        .with_side(plate_side(spec.side)),
+                );
+            }
             let mut entity = commands.spawn((
                 EquipOf(actor),
                 EquippedItem {
@@ -79,8 +96,31 @@ pub fn sync_equipment(
             ));
             apply_object(&mut entity, object);
         }
+        let mut actor_commands = commands.entity(actor);
+        if plates.is_empty() {
+            // 只清理**装备提供过**的护甲板：NPC 数据自带的护甲板不能被装备同步抹掉。
+            if had_equipment_plates.is_some() {
+                actor_commands.remove::<(EquipmentPlates, ArmorPlates)>();
+            }
+        } else {
+            actor_commands.insert((EquipmentPlates, ArmorPlates::new(plates)));
+        }
     }
 }
+
+/// 装备域方向 → 战斗规则方向。
+fn plate_side(side: content_data::loaders::object_loader::PlateSideSpec) -> PlateSide {
+    use content_data::loaders::object_loader::PlateSideSpec;
+    match side {
+        PlateSideSpec::Front => PlateSide::Front,
+        PlateSideSpec::Back => PlateSide::Back,
+        PlateSideSpec::All => PlateSide::All,
+    }
+}
+
+/// 标记：角色身上的护甲板由装备提供（卸下时只清理这类护甲板）。
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct EquipmentPlates;
 
 /// 把物品的数值转成关系实体上的 `Adjust<T>`。
 fn apply_object(entity: &mut EntityCommands, object: &ObjectAsset) {

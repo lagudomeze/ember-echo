@@ -182,6 +182,7 @@ fn inject_demo(
             commands.insert_resource(app_core::RunTimer(754.0));
             commands.insert_resource(app_core::GearQuality {
                 weapon: Some(app_core::LootRarity::Epic),
+                offhand: Some(app_core::LootRarity::Common),
                 armor: Some(app_core::LootRarity::Rare),
                 accessory: Some(app_core::LootRarity::Common),
             });

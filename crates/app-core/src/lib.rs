@@ -181,6 +181,8 @@ pub struct LootRoll {
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct GearQuality {
     pub weapon: Option<LootRarity>,
+    /// 副手（盾牌）掉落品质。
+    pub offhand: Option<LootRarity>,
     pub armor: Option<LootRarity>,
     pub accessory: Option<LootRarity>,
 }

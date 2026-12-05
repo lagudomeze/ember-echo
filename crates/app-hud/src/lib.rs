@@ -946,11 +946,13 @@ pub fn gear_name(id: &str, cursed: bool) -> String {
     }
 }
 
-/// 装备行文案（纯函数）：`GEAR ember_ring / leather_armor[R] / -`。
+/// 装备行文案（纯函数）：`GEAR sword / buckler[R] / leather_armor / -`。
 ///
-/// 有掉落品质时在物品名后加单字母标签（`C/R/E`），一眼看出这件是不是 Boss 掉的好货。
+/// 顺序：武器 → 副手 → 护甲 → 饰品；有掉落品质时在物品名后加单字母标签（`C/R/E`），
+/// 一眼看出这件是不是 Boss 掉的好货。
 pub fn gear_line(
     weapon: Option<(&str, Option<app_core::LootRarity>)>,
+    offhand: Option<(&str, Option<app_core::LootRarity>)>,
     armor: Option<(&str, Option<app_core::LootRarity>)>,
     accessory: Option<(&str, Option<app_core::LootRarity>)>,
 ) -> String {
@@ -962,10 +964,27 @@ pub fn gear_line(
         }
     }
     format!(
-        "GEAR {} / {} / {}",
+        "GEAR {} / {} / {} / {}",
         show(weapon),
+        show(offhand),
         show(armor),
         show(accessory)
+    )
+}
+
+/// 盾牌耐久文案（纯函数）：`SHIELD 木盾 12/12`；没有护甲板时为 `SHIELD -`。
+pub fn shield_line(plates: Option<&combat_rules::combat::plates::ArmorPlates>) -> String {
+    let Some(plates) = plates else {
+        return "SHIELD -".to_string();
+    };
+    let Some(plate) = plates.first_unbroken() else {
+        return "SHIELD BROKEN".to_string();
+    };
+    format!(
+        "SHIELD {} {}/{}",
+        plate.name,
+        plate.hp.to_int(),
+        plate.max_hp.to_int()
     )
 }
 
@@ -988,6 +1007,7 @@ fn spawn_gear_counter(root: &mut ChildSpawnerCommands<'_>) {
 /// 装备行刷新：从 `Loadout` 句柄查 `ObjectAsset.id`。
 fn update_gear_text(
     players: Query<&Loadout, With<Player>>,
+    plates: Query<&combat_rules::combat::plates::ArmorPlates, With<Player>>,
     quality: Option<Res<app_core::GearQuality>>,
     objects: Option<Res<Assets<ObjectAsset>>>,
     mut texts: Query<&mut Text, With<HudGearText>>,
@@ -1001,21 +1021,25 @@ fn update_gear_text(
         };
         (
             resolve(&loadout.weapon),
+            resolve(&loadout.offhand),
             resolve(&loadout.armor),
             resolve(&loadout.accessory),
         )
     });
     let quality = quality.as_deref().copied().unwrap_or_default();
     let value = labels.map_or_else(
-        || gear_line(None, None, None),
-        |(weapon, armor, accessory)| {
+        || gear_line(None, None, None, None),
+        |(weapon, offhand, armor, accessory)| {
             gear_line(
                 weapon.as_deref().map(|name| (name, quality.weapon)),
+                offhand.as_deref().map(|name| (name, quality.offhand)),
                 armor.as_deref().map(|name| (name, quality.armor)),
                 accessory.as_deref().map(|name| (name, quality.accessory)),
             )
         },
     );
+    let shield = shield_line(plates.iter().next());
+    let value = format!("{value}  |  {shield}");
     for mut text in &mut texts {
         set_text(&mut text, &value);
     }
@@ -4152,24 +4176,39 @@ mod tests {
 
     #[test]
     fn gear_line_lists_equipped_items() {
+        use combat_rules::combat::plates::{ArmorPlates, Plate, PlateSide};
+
+        assert_eq!(shield_line(None), "SHIELD -");
+        assert_eq!(
+            shield_line(Some(&ArmorPlates::new(vec![
+                Plate::with_gold("木盾", 12, None, 1, 6).with_side(PlateSide::Front)
+            ]))),
+            "SHIELD 木盾 12/12"
+        );
+        let mut broken = ArmorPlates::new(vec![Plate::with_gold("木盾", 12, None, 1, 6)]);
+        broken.plates[0].hp = value::Milli::ZERO;
+        broken.plates[0].broken = true;
+        assert_eq!(shield_line(Some(&broken)), "SHIELD BROKEN");
         assert_eq!(gear_name("blood_oath_ring", true), "blood_oath_ring!");
         assert_eq!(gear_name("iron_sword", false), "iron_sword");
-        assert_eq!(gear_line(None, None, None), "GEAR - / - / -");
+        assert_eq!(gear_line(None, None, None, None), "GEAR - / - / - / -");
         assert_eq!(
             gear_line(
                 Some(("iron_sword", None)),
+                Some(("wooden_buckler", None)),
                 Some(("leather_armor", None)),
                 Some(("ember_ring", None)),
             ),
-            "GEAR iron_sword / leather_armor / ember_ring"
+            "GEAR iron_sword / wooden_buckler / leather_armor / ember_ring"
         );
         assert_eq!(
             gear_line(
                 Some(("iron_sword", Some(app_core::LootRarity::Epic))),
+                Some(("tower_shield", Some(app_core::LootRarity::Common))),
                 Some(("leather_armor", Some(app_core::LootRarity::Rare))),
                 None,
             ),
-            "GEAR iron_sword[E] / leather_armor[R] / -"
+            "GEAR iron_sword[E] / tower_shield[C] / leather_armor[R] / -"
         );
     }
 
@@ -4297,6 +4336,7 @@ mod tests {
         );
         let quality = GearQuality {
             weapon: Some(LootRarity::Epic),
+            offhand: Some(LootRarity::Common),
             armor: Some(LootRarity::Rare),
             accessory: Some(LootRarity::Common),
         };

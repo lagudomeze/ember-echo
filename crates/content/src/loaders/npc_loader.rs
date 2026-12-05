@@ -308,6 +308,7 @@ impl Scene for NpcComp {
                     scene,
                     Loadout {
                         weapon,
+                        offhand: None,
                         armor,
                         accessory,
                     },

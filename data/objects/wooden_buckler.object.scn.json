@@ -1,0 +1,9 @@
+{
+  "meta": { "id": "wooden_buckler", "name": "木制小圆盾", "description": "轻便的圆盾，能挡住正面的第一击。" },
+  "scenes": [
+    { "item": { "kind": "shield", "slot": "off_hand", "tier": 1, "requires_level": 1 } },
+    { "combat": { "damage": 0, "armor": 1, "accuracy": 0, "evasion": 0 } },
+    { "tags": { "material_tag": "wood", "quality": 1, "magic_tag": null } },
+    { "plate": { "name": "木盾", "hp": 12, "break_gold": 6, "side": "front" } }
+  ]
+}
