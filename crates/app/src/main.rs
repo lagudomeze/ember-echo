@@ -7,6 +7,63 @@
 
 mod screenshot;
 
+/// `--balance` 取样网格：6 职业（Normal）+ 3 个 Hard/词条对照点，固定帧数。
+///
+/// 全部确定性（固定步长 + 固定种子），用于人工复盘与文档基线；不是 CI 门禁（跑得久）。
+fn balance_grid(
+    frames: u32,
+    stg: bool,
+    map_id: &str,
+    difficulty: app_core::Difficulty,
+    color_vision: app_core::ColorVision,
+    challenges: &app_core::ChallengeChoice,
+) -> Vec<headless::RunSetup> {
+    let mut setups = Vec::new();
+    for class in app_core::PlayerClass::ALL {
+        setups.push(headless::RunSetup {
+            frames,
+            stg,
+            map_id: map_id.to_string(),
+            plan: app_core::RunPlan::default_acts(),
+            difficulty,
+            class,
+            branch: 0,
+            color_vision,
+            challenges: challenges.clone(),
+            endless: false,
+        });
+    }
+    // 对照点：Hard 难度 + 挑战词条（验证难度/词条杠杆方向）。
+    for (difficulty, challenges) in [
+        (
+            app_core::Difficulty::Hard,
+            app_core::ChallengeChoice::default(),
+        ),
+        (
+            app_core::Difficulty::Normal,
+            app_core::ChallengeChoice::parse("glass_cannon"),
+        ),
+        (
+            app_core::Difficulty::Normal,
+            app_core::ChallengeChoice::parse("swarm"),
+        ),
+    ] {
+        setups.push(headless::RunSetup {
+            frames,
+            stg,
+            map_id: map_id.to_string(),
+            plan: app_core::RunPlan::default_acts(),
+            difficulty,
+            class: app_core::PlayerClass::Pyromancer,
+            branch: 0,
+            color_vision,
+            challenges,
+            endless: false,
+        });
+    }
+    setups
+}
+
 use app::{build_windowed_app_with_map, headless};
 use screenshot::ScreenshotPlugin;
 
@@ -36,17 +93,28 @@ fn main() {
         } else {
             app_core::RunPlan::default_acts()
         };
-        headless::run(
-            frames,
-            stg,
-            map_id.id(),
-            plan,
-            difficulty,
-            class,
-            branch,
-            color_vision,
-            challenges,
-        );
+        if args.iter().any(|arg| arg == "--balance") {
+            headless::print_balance(&headless::run_balance(&balance_grid(
+                frames,
+                stg,
+                map_id.id(),
+                difficulty,
+                color_vision,
+                &challenges,
+            )));
+        } else {
+            headless::run(
+                frames,
+                stg,
+                map_id.id(),
+                plan,
+                difficulty,
+                class,
+                branch,
+                color_vision,
+                challenges,
+            );
+        }
     } else {
         let path = parse_screenshot_path(&args);
         let mut app = if explicit_map {
