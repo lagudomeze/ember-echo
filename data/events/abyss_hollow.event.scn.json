@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_hollow", "name": "深渊空洞", "title": "ABYSS HOLLOW", "body": "At act thirty the rift offers a hollow place where fear used to be." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "HOLLOW OUT", "detail": "equip blood_gauntlet, +2 ALL STATS, lose 30 HP", "grant": "blood_gauntlet", "hp_cost": 30, "modifiers": [ { "stat": "strength", "op": "add", "value": 2 }, { "stat": "dexterity", "op": "add", "value": 2 }, { "stat": "constitution", "op": "add", "value": 2 }, { "stat": "willpower", "op": "add", "value": 2 } ] },
+        { "label": "TAKE TITHE", "detail": "+90 GOLD", "gold": 90 },
+        { "label": "RETREAT", "detail": "heal 20 HP", "heal": 20 }
+      ]
+    }
+  ]
+}

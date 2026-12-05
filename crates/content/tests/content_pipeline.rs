@@ -1694,6 +1694,9 @@ fn events_load_with_rich_options() {
         "abyss_trial",
         "abyss_crown",
         "abyss_ascension",
+        "abyss_echo",
+        "abyss_hollow",
+        "echo_chamber",
     ];
     let handles: Vec<Handle<EventAsset>> =
         ids.iter().map(|id| server.load(event_path(id))).collect();
