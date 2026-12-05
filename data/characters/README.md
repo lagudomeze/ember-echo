@@ -2,7 +2,8 @@
 
 | 目录 | 内容 | 来源 |
 |---|---|---|
-| `3wizard/` | 8 方向角色图集：`Idle.png` / `Walk.png` / `CastSpell.png`，每张 1920×1024 = 15 列 × 8 行、帧 128×128 | smallscaleint *HD 8 Directional Top Down Character Pack 1*（经 `test-iso-map` 分支合并入仓库） |
+| `3wizard/` | 8 方向法师图集：`Idle.png` / `Walk.png` / `CastSpell.png`，每张 1920×1024 = 15 列 × 8 行、帧 128×128 | [smallscaleint · HD 8 Directional Top Down Character Pack 1](https://smallscaleint.itch.io/hd-8-directional-top-down-character-pack-1)（已购买） |
+| `knight/` | 8 方向骑士图集：`Idle.png` / `Walk.png` / `CastSpell.png`，同规格 15×8 / 128px | 同上（Knight 子集，已购买） |
 | `pack/` | 完整角色包（本地导入，约 189MB，**不入库**；`crates/test_tiled` 查看器用） | 同上，`crates/test_tiled/tools/import_character_pack.py` 导入 |
 
 ## 图集约定（15×8）
@@ -15,4 +16,6 @@
 
 ## 许可
 
-素材来自用户本地素材包（smallscaleint 角色包），仅在本仓库内使用；对外发布前需确认授权。
+素材来自用户**已购买**的 smallscaleint 角色包（
+<https://smallscaleint.itch.io/hd-8-directional-top-down-character-pack-1>）。
+仅在本仓库内使用；对外发布前请按购买条款确认分发范围。完整素材清单见 `../ASSETS.md`。

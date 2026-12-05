@@ -13,12 +13,17 @@
 | **`data/spritesheet.png`**（仓库根） | 352×352 等距图集（11×11 个 32×32 图块），`terrain.tsx` 引用它 |
 | **`data/tiled/`**（仓库根） | Tiled 项目：概念图块集、规则地图、样板地图（游戏共用资产根） |
 | `tools/tiled_pipeline.py` | 生成 `data/tiled/` 下所有 tsx/tmx/规则（含布局自检 + 参考实现） |
-| **`data/characters/3wizard/`**（仓库根） | 8 方向角色图集：`Idle / Walk / CastSpell`（128×128 帧，15 列 × 8 行）；正式游戏里用作玩家 HD 角色 |
+| **`data/characters/3wizard/`**（仓库根） | 8 方向法师图集：`Idle / Walk / CastSpell`（128×128 帧，15 列 × 8 行）；正式游戏里用作玩家 HD 角色 |
+| **`data/characters/knight/`**（仓库根） | 8 方向骑士图集，同规格 15×8 / 128px；demo 里按 `K` 切换 |
+| **`data/critters/`**（仓库根） | 狼/鹿/野猪/獾的 4 方向待机/移动帧；等距场景环境展示 |
+| **`data/spell_of_mastery/`**（仓库根） | 19 个 128px 网格怪物 sheet；环境展示与正式游戏 Boss 立绘 |
+| **`data/low_poly_blocks/50x50/`**（仓库根） | 231 个 50×50 等距方块；demo 场景装饰 |
 | `data/characters/pack/` | **本地导入**的完整角色包（9 角色 × 29~30 动作，约 189MB，**不入库**），查看器用 |
 | `tools/import_character_pack.py` | 从 `tield/Spritesheets/With shadow` 导入完整角色包到 `data/characters/pack/` |
 | `src/main.rs` | App 组装：插件、HUD、`DemoSet` 系统顺序 |
 | `src/map.rs` | `MapPlugin`：地图加载、`MapGeometry`（格子 ↔ 世界坐标） |
-| `src/character.rs` | `CharacterPlugin`：角色资产、实体层级、`bevy_tweening` 帧动画 |
+| `src/character.rs` | `CharacterPlugin`：角色资产、实体层级、`bevy_tweening` 帧动画、`K` 切换法师/骑士 |
+| `src/ambient.rs` | `AmbientPlugin`：critters、低多边形道具、Spell of Mastery 怪物的环境展示（不参与玩法） |
 | `src/movement.rs` | `MovementPlugin`：按格移动（`Tween<Transform>`）、落格 |
 | `src/controller.rs` | `ControllerPlugin`：键盘输入、自动演示（只产意图消息） |
 | `src/viewer.rs` | `ViewerPlugin`：扫描角色包目录、按需加载 sheet、查看器模式 |
@@ -39,6 +44,7 @@ cargo run -p test_tiled
 |---|---|
 | `WASD` / 方向键 | **按一下走一格**（8 邻域；按住不放不会连续走；手动操作会自动关掉自动演示） |
 | `空格` / `J` | 施法攻击（播完整段 CastSpell，期间不能走） |
+| `K` | 切换玩家外观：WIZARD（3wizard）/ KNIGHT（knight） |
 | `Tab` | 自动演示 开 / 关 |
 | `[` / `]` | 角色缩放（0.25 一档；默认 1.0 = 原生像素，本体约 1 格高） |
 | `-` / `=`（也可 `Z` / `X`） | 相机 zoom（默认 2× 放大；调到 1× 可看整张地图） |
@@ -53,6 +59,19 @@ cargo run -p test_tiled
 移动是**格子制**的：每次按键把角色从当前 `TilePos` 挪到 8 邻域之一，用 0.22s 插值过去，
 落地时脚底正好落在目标格的菱形中心（世界坐标用 `TilePos::center_in_world` + `TilemapAnchor::Center` 算，
 再乘地图放大系数，见下）。
+
+## 环境展示（`src/ambient.rs`）
+
+等距地图上额外摆了三类**不参与玩法**的展示物，用来验证外部素材进仓库后能正确加载：
+
+| 类型 | 素材 | 位置 | 动画 |
+|---|---|---|---|
+| critters | `data/critters/` 狼 / 鹿 / 野猪 / 獾 | 四象限各一只 | 待机（狼 4 帧 / 鹿 24 帧 / 獾 22 帧 / 野猪 7 帧） |
+| 低多边形道具 | `data/low_poly_blocks/50x50/` 6 个 | 地图边缘 | 静态 |
+| Spell 怪物 | `data/spell_of_mastery/monsters/` golem / ifrit / wraith | 地图边缘 | 128px 网格第一行前 6 帧 |
+
+素材来源与许可见 [`data/ASSETS.md`](../../data/ASSETS.md)。这些实体只在地图几何就绪后生成一次，
+系统顺序为 `DemoSet::Input`（生成）→ `DemoSet::Sync`（推进图集/逐帧动画）。
 
 ## 实现结构（ECS / bevy_tweening）
 
