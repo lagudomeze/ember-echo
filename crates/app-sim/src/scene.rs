@@ -1989,6 +1989,7 @@ fn resolve_shop_choice(
         Query<&mut Current<Health>, With<Player>>,
     )>,
     mut effects: MessageWriter<ApplyEffect>,
+    mut purchase_sfx: MessageWriter<crate::gameplay::PurchaseSfx>,
     mut log: ResMut<CombatLog>,
 ) {
     if !shop.is_active() {
@@ -2080,6 +2081,7 @@ fn resolve_shop_choice(
             );
         }
     }
+    purchase_sfx.write(crate::gameplay::PurchaseSfx);
     shop.clear();
 }
 

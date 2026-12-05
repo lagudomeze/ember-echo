@@ -21,6 +21,8 @@
 //! | 深渊里程碑 | 55+110+220Hz 和弦 700ms（更深的三层低音） |
 //! | 事件结算 | 收益 760Hz 120ms / 代价 150Hz 140ms |
 //! | 成就解锁 | 660+880+1320Hz 琶音和弦 320ms |
+//! | 精英击杀 / 选项锁定 / 商店购买 | 620+930Hz / 180+140Hz / 980+1320Hz |
+//! | 结算（CLEAR / DEFEATED） | 523+659+784Hz 和弦 420ms / 110Hz 320ms |
 //!
 //! 约束：无音频设备时**静默降级**（`Sfx(None)`），不 panic；每帧最多播 6 个音，
 //! 避免群伤时声音叠成一团。
@@ -28,7 +30,8 @@
 use core::time::Duration;
 
 use crate::gameplay::{
-    AbyssMilestone, BossEncountered, BossPhaseChanged, ConsumableSfx, EventResolvedTone,
+    AbyssMilestone, BossEncountered, BossPhaseChanged, ConsumableSfx, EventChoiceLocked,
+    EventResolvedTone, PurchaseSfx,
 };
 use bevy::prelude::*;
 use combat_rules::combat::cast::CastStarted;
@@ -44,6 +47,26 @@ use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 /// 每帧最多播放的音效数（防群伤叠音）。
 pub const SFX_BUDGET_PER_FRAME: u32 = 6;
 
+/// 音效系统消费的消息集合（参数超 Bevy 16 个上限，打包成 SystemParam）。
+#[derive(bevy::ecs::system::SystemParam)]
+struct SfxMessages<'w, 's> {
+    applied: MessageReader<'w, 's, DamageApplied>,
+    started: MessageReader<'w, 's, CastStarted>,
+    counters: MessageReader<'w, 's, CounterEvent>,
+    saved: MessageReader<'w, 's, LethalSaved>,
+    perfect: MessageReader<'w, 's, app_core::PerfectTiming>,
+    reacted: MessageReader<'w, 's, SurfaceReacted>,
+    plates: MessageReader<'w, 's, PlateBroken>,
+    phases: MessageReader<'w, 's, BossPhaseChanged>,
+    consumables: MessageReader<'w, 's, ConsumableSfx>,
+    boss_entries: MessageReader<'w, 's, BossEncountered>,
+    abyss_events: MessageReader<'w, 's, AbyssMilestone>,
+    event_tones: MessageReader<'w, 's, EventResolvedTone>,
+    achievements: MessageReader<'w, 's, app_core::AchievementUnlocked>,
+    locked_choices: MessageReader<'w, 's, EventChoiceLocked>,
+    purchases: MessageReader<'w, 's, PurchaseSfx>,
+    defeats: MessageReader<'w, 's, app_core::UnitDefeated>,
+}
 /// 音效输出设备（`None` = 无设备/打开失败，静默降级）。
 #[derive(Resource, Default)]
 struct Sfx(Option<SfxDevice>);
@@ -130,28 +153,32 @@ fn play_tone(device: &SfxDevice, frequency: f32, millis: u64, volume: f32) {
 }
 
 /// 事件 → 音效（每帧有预算）。
-#[expect(
-    clippy::too_many_arguments,
-    reason = "音效系统要同时接多个战斗事件消息，显式展开便于核对事件-音色映射"
-)]
 fn feed_sfx(
     sfx: Option<Res<Sfx>>,
     audio: Res<app_core::AudioSettings>,
-    mut applied: MessageReader<DamageApplied>,
-    mut started: MessageReader<CastStarted>,
-    mut counters: MessageReader<CounterEvent>,
-    mut saved: MessageReader<LethalSaved>,
-    mut perfect: MessageReader<app_core::PerfectTiming>,
-    mut reacted: MessageReader<SurfaceReacted>,
-    mut plates: MessageReader<PlateBroken>,
-    mut phases: MessageReader<BossPhaseChanged>,
-    mut consumables: MessageReader<ConsumableSfx>,
-    mut boss_entries: MessageReader<BossEncountered>,
-    mut abyss_events: MessageReader<AbyssMilestone>,
-    mut event_tones: MessageReader<EventResolvedTone>,
-    mut achievements: MessageReader<app_core::AchievementUnlocked>,
+    messages: SfxMessages,
+    arena: Option<Res<app_core::ArenaState>>,
+    mut run_state: Local<(bool, bool)>,
     factions: Query<&Faction>,
 ) {
+    let SfxMessages {
+        mut applied,
+        mut started,
+        mut counters,
+        mut saved,
+        mut perfect,
+        mut reacted,
+        mut plates,
+        mut phases,
+        mut consumables,
+        mut boss_entries,
+        mut abyss_events,
+        mut event_tones,
+        mut achievements,
+        mut locked_choices,
+        mut purchases,
+        mut defeats,
+    } = messages;
     // 静音：吞消息（不播、不积压）。
     let device = sfx.as_deref().and_then(|sfx| sfx.0.as_ref());
     let Some(device) = device.filter(|_| !audio.muted) else {
@@ -169,6 +196,9 @@ fn feed_sfx(
         abyss_events.clear();
         event_tones.clear();
         achievements.clear();
+        locked_choices.clear();
+        purchases.clear();
+        defeats.clear();
         return;
     };
     let mut budget = SFX_BUDGET_PER_FRAME;
@@ -294,6 +324,48 @@ fn feed_sfx(
         let (frequency, millis, volume) = event_resolved_tone(event.tone);
         play_tone(device, frequency, millis, volume);
     }
+    for _ in locked_choices.read() {
+        if !take(&mut budget) {
+            break;
+        }
+        // 选项锁定：两声短促低音（"不行"）。
+        play_tone(device, 180.0, 70, 0.20);
+        play_tone(device, 140.0, 90, 0.18);
+    }
+    for _ in purchases.read() {
+        if !take(&mut budget) {
+            break;
+        }
+        // 购买成功：金币声 980Hz + 1320Hz。
+        play_tone(device, 980.0, 80, 0.16);
+        play_tone(device, 1320.0, 90, 0.14);
+    }
+    for event in defeats.read() {
+        if !event.hostile || !event.elite {
+            continue;
+        }
+        if !take(&mut budget) {
+            break;
+        }
+        // 精英击杀：比普通击杀更亮的双音。
+        play_tone(device, 620.0, 90, 0.18);
+        play_tone(device, 930.0, 110, 0.16);
+    }
+    if let Some(arena) = arena.as_deref() {
+        if arena.cleared && !run_state.0 {
+            run_state.0 = true;
+            let clear = SineWave::new(523.0)
+                .mix(SineWave::new(659.0))
+                .mix(SineWave::new(784.0))
+                .take_duration(Duration::from_millis(420))
+                .amplify(0.22);
+            device.player.append(clear);
+        }
+        if arena.failed && !run_state.1 {
+            run_state.1 = true;
+            play_tone(device, 110.0, 320, 0.26);
+        }
+    }
     for _ in achievements.read() {
         if !take(&mut budget) {
             break;
@@ -352,7 +424,10 @@ mod tests {
             .add_message::<BossEncountered>()
             .add_message::<AbyssMilestone>()
             .add_message::<EventResolvedTone>()
-            .add_message::<app_core::AchievementUnlocked>();
+            .add_message::<app_core::AchievementUnlocked>()
+            .add_message::<EventChoiceLocked>()
+            .add_message::<PurchaseSfx>()
+            .add_message::<app_core::UnitDefeated>();
         app.add_systems(Update, feed_sfx);
 
         let unit = app.world_mut().spawn(Faction::Player).id();
