@@ -587,6 +587,9 @@
 - [x] **第三难度 Abyss + 成就 28 条**：`Difficulty::Abyss`（敌人 +2 层 empower、Boss 二阶段多召唤 2、
       通关 3 局解锁），`--abyss` CLI；难度 id/解锁/加成单测；成就 `ABYSS CLEAR`；
       平衡网格新增 Abyss 对照点（11 配置）；539 全绿，profile 截图重拍（28 条）
+- [x] **商店/事件信息细节**：商店行按状态着色并标注 `[NEED GOLD]`/`[FULL]`（`shop_item_state` 纯函数 + 单测）；
+      事件行尾追加机械代价预览（`event_option_preview`，如 `| HP -10  GOLD +20  POT +2`）；
+      event/shop 截图重拍；测试 541 全绿
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），

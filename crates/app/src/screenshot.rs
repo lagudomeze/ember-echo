@@ -275,6 +275,11 @@ fn inject_demo(
                     app_core::EventTone::Bad,
                 ],
                 icons: vec!["[HP-]", "[HP+]", "[EQ]"],
+                previews: vec![
+                    "HP -10  GOLD +20  POT +2".to_string(),
+                    "HP +10".to_string(),
+                    "EQUIP".to_string(),
+                ],
                 active: true,
             });
         }

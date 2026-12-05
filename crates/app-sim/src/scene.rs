@@ -2945,6 +2945,21 @@ fn wave_progress(
                     )
                 })
                 .collect();
+            act.event.previews = event
+                .options
+                .iter()
+                .map(|option| {
+                    app_core::event_option_preview(
+                        option.gold,
+                        option.potions,
+                        option.heal,
+                        option.hp_cost,
+                        option.object.is_some(),
+                        option.spawn.is_some() || option.gamble,
+                        option.modifiers.len(),
+                    )
+                })
+                .collect();
             act.event.active = true;
             log.push(
                 app_core::LogKind::System,

@@ -1409,6 +1409,64 @@ fn update_meta_shop_panel(
     }
 }
 /// 商店条目文案（纯函数）：`1  HEAL +20 HP   (5 G)`。
+/// 商店条目的可购买状态（HUD 置灰提示用）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShopItemState {
+    /// 买得起且未满。
+    Affordable,
+    /// 金币不足。
+    TooExpensive,
+    /// 道具已满（药水/火焰瓶/陷阱上限）。
+    Full,
+}
+
+impl ShopItemState {
+    /// 状态 → 行文本颜色（纯函数）：可买白、买不起红、已满灰。
+    pub fn color(self) -> Color {
+        match self {
+            ShopItemState::Affordable => WHITE,
+            ShopItemState::TooExpensive => Color::srgb(0.92, 0.55, 0.50),
+            ShopItemState::Full => Color::srgba(0.62, 0.62, 0.62, 0.85),
+        }
+    }
+}
+
+/// 判定商店条目状态（纯函数）。
+///
+/// `gold` = 当前金币；`potions/flasks/traps` = 已有数量（用于上限判断）。
+pub fn shop_item_state(
+    item: ShopItem,
+    gold: u32,
+    potions: u32,
+    flasks: u32,
+    traps: u32,
+) -> ShopItemState {
+    let cost = shop_item_cost(item);
+    let full = match item {
+        ShopItem::Potion { .. } => potions >= app_core::POTION_CAP,
+        ShopItem::FireFlask { .. } => flasks >= app_core::CONSUMABLE_CAP,
+        ShopItem::Trap { .. } => traps >= app_core::CONSUMABLE_CAP,
+        ShopItem::Heal { .. } | ShopItem::Might { .. } => false,
+    };
+    if full {
+        ShopItemState::Full
+    } else if gold < cost {
+        ShopItemState::TooExpensive
+    } else {
+        ShopItemState::Affordable
+    }
+}
+
+/// 商店条目价格（纯函数）。
+pub fn shop_item_cost(item: ShopItem) -> u32 {
+    match item {
+        ShopItem::Heal { cost, .. }
+        | ShopItem::Might { cost, .. }
+        | ShopItem::FireFlask { cost }
+        | ShopItem::Trap { cost }
+        | ShopItem::Potion { cost, .. } => cost,
+    }
+}
 pub fn shop_item_line(index: usize, item: ShopItem) -> String {
     match item {
         ShopItem::Heal { amount, cost } => {
@@ -1493,10 +1551,17 @@ fn spawn_gold_counter(root: &mut ChildSpawnerCommands<'_>) {
 fn update_shop_panel(
     shop: Option<Res<ShopOffer>>,
     gold: Option<Res<Gold>>,
+    potions: Option<Res<Potions>>,
+    consumables: Option<Res<app_core::Consumables>>,
     mut roots: Query<&mut Node, (With<HudShopRoot>, Without<HudShopLine>)>,
     mut titles: Query<&mut Text, (With<HudShopTitle>, Without<HudShopLine>)>,
     mut lines: Query<
-        (&HudShopLine, &mut Text, Option<&mut Node>),
+        (
+            &HudShopLine,
+            &mut Text,
+            Option<&mut Node>,
+            Option<&mut TextColor>,
+        ),
         (Without<HudShopTitle>, Without<HudShopRoot>),
     >,
 ) {
@@ -1517,18 +1582,32 @@ fn update_shop_panel(
     for mut title in &mut titles {
         set_text(&mut title, &gold_text);
     }
-    for (line, mut text, node) in &mut lines {
-        let value = shop
-            .items
-            .get(line.0)
-            .map_or_else(String::new, |item| shop_item_line(line.0, *item));
+    let gold_now = gold.as_deref().map_or(0, |gold| gold.0);
+    let potions_now = potions.as_deref().map_or(0, |potions| potions.0);
+    let (flasks_now, traps_now) = consumables
+        .as_deref()
+        .map_or((0, 0), |bag| (bag.fire_flasks, bag.traps));
+    for (line, mut text, node, color) in &mut lines {
+        let Some(item) = shop.items.get(line.0).copied() else {
+            set_text(&mut text, "");
+            if let Some(mut node) = node {
+                node.display = Display::None;
+            }
+            continue;
+        };
+        let state = shop_item_state(item, gold_now, potions_now, flasks_now, traps_now);
+        let mut value = shop_item_line(line.0, item);
+        match state {
+            ShopItemState::Affordable => {}
+            ShopItemState::TooExpensive => value.push_str("   [NEED GOLD]"),
+            ShopItemState::Full => value.push_str("   [FULL]"),
+        }
         set_text(&mut text, &value);
+        if let Some(mut color) = color {
+            color.0 = state.color();
+        }
         if let Some(mut node) = node {
-            node.display = if value.is_empty() {
-                Display::None
-            } else {
-                Display::Flex
-            };
+            node.display = Display::Flex;
         }
     }
 }
@@ -4220,6 +4299,47 @@ mod tests {
             history_lines.last().map(String::as_str),
             Some("1. A7-W3  K44  shade RUIN T2  ENDED  774")
         );
+    }
+
+    #[test]
+    fn shop_item_state_marks_expensive_and_full() {
+        use app_core::ShopItem;
+        let heal = ShopItem::Heal {
+            amount: 20,
+            cost: 15,
+        };
+        assert_eq!(
+            shop_item_state(heal, 20, 0, 0, 0),
+            ShopItemState::Affordable
+        );
+        assert_eq!(
+            shop_item_state(heal, 10, 0, 0, 0),
+            ShopItemState::TooExpensive
+        );
+        // 药水/道具到上限显示 FULL（即使金币够）。
+        let potion = ShopItem::Potion { count: 1, cost: 5 };
+        assert_eq!(
+            shop_item_state(potion, 999, app_core::POTION_CAP, 0, 0),
+            ShopItemState::Full
+        );
+        let flask = ShopItem::FireFlask { cost: 9 };
+        assert_eq!(
+            shop_item_state(flask, 999, 0, app_core::CONSUMABLE_CAP, 0),
+            ShopItemState::Full
+        );
+        let trap = ShopItem::Trap { cost: 10 };
+        assert_eq!(
+            shop_item_state(trap, 999, 0, 0, app_core::CONSUMABLE_CAP),
+            ShopItemState::Full
+        );
+        // 三种状态颜色互不相同。
+        let colors = [
+            ShopItemState::Affordable.color(),
+            ShopItemState::TooExpensive.color(),
+            ShopItemState::Full.color(),
+        ];
+        assert_ne!(colors[0], colors[1]);
+        assert_ne!(colors[1], colors[2]);
     }
 
     #[test]
