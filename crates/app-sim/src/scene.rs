@@ -1062,6 +1062,7 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         // 无尽里程碑：第 10/15 幕前触发深渊事件（试炼 / 王座）。
         9 => Some("abyss_trial"),
         14 => Some("abyss_crown"),
+        24 => Some("abyss_ascension"),
         _ => app_core::event_id_for(next_act),
     }
 }
@@ -2902,7 +2903,7 @@ fn wave_progress(
                 ((app_core::depth_reward_multiplier(next as u32 + 1) - 1.0) * 100.0).round() as u32
             ),
         );
-        if next + 1 == 10 || next + 1 == 15 {
+        if matches!(next + 1, 10 | 15 | 25) {
             abyss.write(crate::gameplay::AbyssMilestone {
                 act: (next + 1) as u32,
             });
@@ -6678,6 +6679,7 @@ mod tests {
         // 深渊里程碑：第 10 幕前试炼、第 15 幕前王座。
         assert_eq!(event_for_next_act(9), Some("abyss_trial"));
         assert_eq!(event_for_next_act(14), Some("abyss_crown"));
+        assert_eq!(event_for_next_act(24), Some("abyss_ascension"));
         // 其它幕回落到轮转表。
         assert_eq!(event_for_next_act(1), app_core::event_id_for(1));
         assert_eq!(event_for_next_act(5), app_core::event_id_for(5));
