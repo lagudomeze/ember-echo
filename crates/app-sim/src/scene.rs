@@ -904,7 +904,7 @@ fn install_generated_scene(
                             enemies.push(spawn("frost_wisp", 0.70));
                         }
                         voxel::generator::ArenaTheme::Ruin => {
-                            enemies.push(spawn("goblin_shaman", 0.72));
+                            enemies.push(spawn("ruin_sentinel", 0.72));
                         }
                         voxel::generator::ArenaTheme::Verdant => {}
                     }
@@ -934,6 +934,10 @@ fn install_generated_scene(
                     }
                     if act_index >= 7 {
                         enemies.push(spawn("frost_wisp", 0.35));
+                    }
+                    if act_index >= 9 {
+                        // 深渊（第 10 幕起）：Boss 波追加心智 AoE 使者。
+                        enemies.push(spawn("abyss_herald", 0.30));
                     }
                     enemies
                 },
@@ -6385,6 +6389,19 @@ mod tests {
                 "第 {} 幕主题波应混入 {expected}：{ids:?}",
                 act_index + 1
             );
+            if act_index == 4 {
+                let wave4: Vec<&str> = scenario
+                    .wave(3)
+                    .expect("第 4 波")
+                    .enemies
+                    .iter()
+                    .map(|spawn| spawn.npc.as_str())
+                    .collect();
+                assert!(
+                    wave4.contains(&"ruin_sentinel"),
+                    "废墟第 4 波应混入石像：{wave4:?}"
+                );
+            }
         }
         // 第 1 幕程序化地图不混入主题变体。
         let mut shallow = test_app();
@@ -6586,7 +6603,7 @@ mod tests {
 
     #[test]
     fn deep_acts_add_boss_escorts() {
-        for (act_index, expected) in [(0usize, 3usize), (5, 4), (7, 5)] {
+        for (act_index, expected) in [(0usize, 3usize), (5, 4), (7, 5), (9, 6)] {
             let mut app = test_app();
             app.world_mut().resource_mut::<ArenaAssets>().act_index = act_index;
             app.insert_resource(RunPlan::single("gen:7"));

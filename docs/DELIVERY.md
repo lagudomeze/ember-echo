@@ -87,8 +87,8 @@
 `crates/content/tests/content_pipeline.rs` 里的 `balance_curve_is_locked` 一一对应：
 改数值必须同时更新两处。另有 `--headless --balance` 无头取样网格做横向复盘（见该文档第 0 节）。
 
-**数据规模（2026-12-05）**：`data/**/*.scn.json` 共 **218** 个：
-27 NPC / 75 天赋 / 15 AI 档位 / 26 物品 / 7 地表 / 15 状态效果 / 8 伤害类型 /
+**数据规模（2026-12-05）**：`data/**/*.scn.json` 共 **224** 个：
+29 NPC / 77 天赋 / 17 AI 档位 / 26 物品 / 7 地表 / 15 状态效果 / 8 伤害类型 /
 5 挑战词条 / 14 幕间事件 / 5 变体 / 2 场景 / 4 体素 / 2 片段。
 
 ## 4.5 术语
@@ -127,7 +127,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **531 passed / 0 failed / 2 ignored**（连续多轮全绿）
+- `test --workspace` ✅ **532 passed / 0 failed / 2 ignored**（连续多轮全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动；截图自检可自动截屏
 - 视觉基线截图：`docs/screenshots/` 共 **20 张**（战斗/挑战词条/盾牌/事件/画面压力 40 敌/**火山主题/冰窟主题**/奖励/商店/meta 商店/通关/阵亡/暂停/职业/色盲）
 - 性能基线：`--headless --stress 60/200` 逻辑帧 avg 0.45~0.50ms、p95 ≤0.80ms（详见 6.4）
@@ -147,7 +147,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 | `--headless --acceptance` | 9 条端到端链路全 PASS | ✅ exit 0（9/9 checks passed） |
 | `--headless --balance --frames 1200` | 9 行平衡取样表 | ✅（基线 v3 见平衡曲线第 0 节） |
 | `--screenshot target/shots/x.png --demo combat` | 自动截屏 | ✅ `Screenshot saved` |
-| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 531 passed |
+| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 532 passed |
 
 ## 6. 视觉基线（截图）
 

@@ -1,0 +1,8 @@
+{
+  "meta": { "id": "abyss_herald", "name": "深渊使者（心智 AoE）" },
+  "scenes": [
+    { "behavior": { "aggression": 0.4, "preferred_range": 6, "flee_hp_pct": 0.2, "reaction_chance": 0.25, "role": "back" } },
+    { "skills": [ { "talent": "abyss_wave", "priority": 10, "range": 6 }, { "talent": "shadow_bolt", "priority": 7, "range": 7 } ] },
+    { "reaction_talents": ["block"] }
+  ]
+}

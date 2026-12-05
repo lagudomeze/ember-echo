@@ -1,0 +1,7 @@
+{
+  "meta": { "id": "ruin_sentinel", "name": "废墟石像（重装）" },
+  "scenes": [
+    { "behavior": { "aggression": 0.55, "preferred_range": 1, "flee_hp_pct": 0.0, "reaction_chance": 0.05, "role": "front" } },
+    { "skills": [ { "talent": "stone_slam", "priority": 10, "range": 1 }, { "talent": "cleave", "priority": 8, "range": 1 } ] }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "meta": { "id": "ruin_sentinel", "name": "废墟石像" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "废墟石像" },
+    {
+      "attributes": { "level": 5, "strength": 18, "dexterity": 6, "constitution": 26, "willpower": 10 }
+    },
+    { "talent_book": { "talents": ["stone_slam", "cleave"] } },
+    { "ai_brain": { "profile": "ruin_sentinel" } },
+    { "loadout": { "weapon": null, "armor": null, "accessory": null } },
+    {
+      "armor_plates": [
+        { "name": "石壳", "hp": 16, "break_effect": "sunder", "break_stacks": 1, "break_gold": 10, "side": "front" }
+      ]
+    },
+    {
+      "combat_stats": { "hardiness": 0.4, "crit_chance": 0.0, "crit_mult": 1.4, "speed": 0.7, "armor_pen": 3 }
+    },
+    { "resistances": [{ "key": "physical", "percent": 0.3 }, { "key": "mental", "percent": 0.3 }] }
+  ]
+}
