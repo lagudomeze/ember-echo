@@ -253,6 +253,8 @@ pub fn run(
 #[derive(Debug, Clone)]
 pub struct BalanceRow {
     pub class: app_core::PlayerClass,
+    /// 职业分支序号（0/1/2；`--balance --branches` 用）。
+    pub branch: usize,
     pub difficulty: app_core::Difficulty,
     pub challenges: String,
     pub ready_frame: u32,
@@ -296,6 +298,7 @@ pub fn run_balance(setups: &[RunSetup]) -> Vec<BalanceRow> {
             let stats = world.resource::<app_core::BattleStats>();
             BalanceRow {
                 class: setup.class,
+                branch: setup.branch,
                 difficulty: setup.difficulty,
                 challenges: if setup.challenges.is_empty() {
                     "-".to_string()
@@ -428,8 +431,9 @@ pub fn print_stress(report: &StressReport) {
 #[expect(clippy::print_stdout, reason = "`--balance` 的产品输出就是这张表")]
 pub fn print_balance(rows: &[BalanceRow]) {
     println!(
-        "BALANCE | {:<11} | {:<6} | {:<18} | {:>6} | {:>5} | {:>7} | {:>5} | {:>6} | {:>6} | {:>5} | {:>4}",
+        "BALANCE | {:<11} | {:<9} | {:<6} | {:<18} | {:>6} | {:>5} | {:>7} | {:>5} | {:>6} | {:>6} | {:>5} | {:>4}",
         "class",
+        "branch",
         "diff",
         "challenges",
         "wave",
@@ -450,8 +454,12 @@ pub fn print_balance(rows: &[BalanceRow]) {
             "OPEN"
         };
         println!(
-            "BALANCE | {:<11} | {:<6} | {:<18} | {:>2}/{:<2} | {:>2}/{:<2} | {:>7} | {:>5} | {:>6} | {:>6} | {:>5} | {:>4.1}s",
+            "BALANCE | {:<11} | {:<9} | {:<6} | {:<18} | {:>2}/{:<2} | {:>2}/{:<2} | {:>7} | {:>5} | {:>6} | {:>6} | {:>5} | {:>4.1}s",
             row.class.label(),
+            row.class
+                .branches()
+                .get(row.branch)
+                .map_or("?", |branch| branch.label),
             match row.difficulty {
                 app_core::Difficulty::Normal => "normal",
                 app_core::Difficulty::Hard => "hard",

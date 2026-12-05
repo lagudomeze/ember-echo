@@ -10,6 +10,33 @@ mod screenshot;
 /// `--balance` 取样网格：7 职业（Normal）+ 3 个 Hard/词条对照点，固定帧数。
 ///
 /// 全部确定性（固定步长 + 固定种子），用于人工复盘与文档基线；不是 CI 门禁（跑得久）。
+/// `--balance --branches`：21 条职业分支 × Normal（每职业 3 条），用于分支平衡复盘。
+fn balance_branch_grid(
+    frames: u32,
+    stg: bool,
+    map_id: &str,
+    color_vision: app_core::ColorVision,
+) -> Vec<headless::RunSetup> {
+    let mut setups = Vec::new();
+    for class in app_core::PlayerClass::ALL {
+        for branch in 0..class.branches().len() {
+            setups.push(headless::RunSetup {
+                frames,
+                stg,
+                map_id: map_id.to_string(),
+                plan: app_core::RunPlan::default_acts(),
+                difficulty: app_core::Difficulty::Normal,
+                class,
+                branch,
+                color_vision,
+                challenges: app_core::ChallengeChoice::default(),
+                endless: false,
+                stress_enemies: 0,
+            });
+        }
+    }
+    setups
+}
 fn balance_grid(
     frames: u32,
     stg: bool,
@@ -144,14 +171,19 @@ fn main() {
             };
             headless::print_stress(&headless::run_stress(setup, enemies));
         } else if args.iter().any(|arg| arg == "--balance") {
-            headless::print_balance(&headless::run_balance(&balance_grid(
-                frames,
-                stg,
-                map_id.id(),
-                difficulty,
-                color_vision,
-                &challenges,
-            )));
+            let setups = if args.iter().any(|arg| arg == "--branches") {
+                balance_branch_grid(frames, stg, map_id.id(), color_vision)
+            } else {
+                balance_grid(
+                    frames,
+                    stg,
+                    map_id.id(),
+                    difficulty,
+                    color_vision,
+                    &challenges,
+                )
+            };
+            headless::print_balance(&headless::run_balance(&setups));
         } else {
             headless::run(
                 frames,

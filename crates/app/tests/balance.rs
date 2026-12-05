@@ -104,3 +104,27 @@ fn stress_mode_spawns_requested_enemies_and_reports_frames() {
         report.max_ms
     );
 }
+#[test]
+fn balance_rows_carry_branch_index() {
+    // `--balance --branches` 依赖 `BalanceRow.branch` 区分三条分支；这里锁字段传递。
+    let setups: Vec<RunSetup> = (0..3)
+        .map(|branch| RunSetup {
+            frames: 180,
+            class: app_core::PlayerClass::Monk,
+            difficulty: app_core::Difficulty::Normal,
+            branch,
+            ..RunSetup::default()
+        })
+        .collect();
+    let rows = run_balance(&setups);
+    assert_eq!(rows.len(), 3);
+    for (index, row) in rows.iter().enumerate() {
+        assert_eq!(row.branch, index, "分支序号应原样带回");
+        assert!(row.wave >= 1, "第 {index} 条分支应至少进入第 1 波");
+        assert!(row.max_hp > 0);
+    }
+    // 三条分支的 id 各不相同（分支表完整）。
+    let monk = app_core::PlayerClass::Monk;
+    let ids: Vec<&str> = monk.branches().iter().map(|branch| branch.id).collect();
+    assert_eq!(ids, vec!["fist", "flow", "storm"]);
+}
