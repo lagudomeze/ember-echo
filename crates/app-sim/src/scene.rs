@@ -829,7 +829,18 @@ fn install_generated_scene(
             },
             WaveSpec {
                 log: "Wave 2: Goblin Archer and Shield Guard emerge".to_string(),
-                enemies: vec![spawn("goblin_archer", 0.72), spawn("shield_guard", 0.85)],
+                enemies: {
+                    let mut enemies =
+                        vec![spawn("goblin_archer", 0.72), spawn("shield_guard", 0.85)];
+                    // 第 3 幕起混入主题变体（火猎犬/霜灵），越深越杂。
+                    if act_index >= 2 {
+                        enemies.push(spawn("ember_hound", 0.65));
+                    }
+                    if act_index >= 3 {
+                        enemies.push(spawn("frost_wisp", 0.78));
+                    }
+                    enemies
+                },
             },
             WaveSpec {
                 log: "Wave 3: the pack circles - 3 wolves".to_string(),
@@ -841,11 +852,20 @@ fn install_generated_scene(
             },
             WaveSpec {
                 log: "Wave 4: elite archers pin you down".to_string(),
-                enemies: vec![
-                    spawn("goblin_archer_elite", 0.55),
-                    spawn("ember_acolyte", 0.80),
-                    spawn("shield_guard_elite", 0.93),
-                ],
+                enemies: {
+                    let mut enemies = vec![
+                        spawn("goblin_archer_elite", 0.55),
+                        spawn("ember_acolyte", 0.80),
+                        spawn("shield_guard_elite", 0.93),
+                    ];
+                    if act_index >= 2 {
+                        enemies.push(spawn("ember_hound", 0.62));
+                    }
+                    if act_index >= 3 {
+                        enemies.push(spawn("frost_wisp", 0.70));
+                    }
+                    enemies
+                },
             },
             WaveSpec {
                 log: "Wave 5: final guard - elites hold the line".to_string(),
@@ -965,10 +985,12 @@ fn boss_for_act(act_index: usize) -> (&'static str, &'static str) {
 fn look_for_npc(npc_id: &str) -> UnitLook {
     match npc_id {
         "player_pyromancer" => UnitLook::Player,
-        "wolf" | "wolf_elite" => UnitLook::Wolf,
-        "goblin_archer" | "goblin_archer_elite" | "ember_acolyte" | "goblin_shaman" => {
-            UnitLook::GoblinArcher
-        }
+        "wolf" | "wolf_elite" | "ember_hound" => UnitLook::Wolf,
+        "goblin_archer"
+        | "goblin_archer_elite"
+        | "ember_acolyte"
+        | "goblin_shaman"
+        | "frost_wisp" => UnitLook::GoblinArcher,
         "ember_sovereign" | "rift_warlord" => UnitLook::ShieldGuard,
         "frost_matron" | "venom_mother" => UnitLook::GoblinArcher,
         "shield_guard" | "shield_guard_elite" | "ember_warlord" | "tide_warlord" => {
@@ -1468,6 +1490,8 @@ fn resolve_event(
     )>,
     mut effects: MessageWriter<ApplyEffect>,
     mut commands: Commands,
+    mut loadouts: Query<&mut Loadout, With<Player>>,
+    objects: Res<Assets<ObjectAsset>>,
     mut stats: ResMut<BattleStats>,
     mut log: ResMut<CombatLog>,
 ) {
@@ -1543,7 +1567,25 @@ fn resolve_event(
         });
     }
 
-    // ④ 本局永久属性修正：挂 `ModifierOf` 实体（与装备/挑战同一条重算链）。
+    // ④ 直接发放装备：按品类落到四槽（诅咒装备也在这里自动上身）。
+    let mut granted = None;
+    if let Some(handle) = &option.object
+        && let Some(object) = objects.get(handle)
+        && let Ok(mut loadout) = loadouts.single_mut()
+    {
+        if object.is_weapon() {
+            loadout.weapon = Some(handle.clone());
+        } else if object.is_shield() {
+            loadout.offhand = Some(handle.clone());
+        } else if object.is_armor() {
+            loadout.armor = Some(handle.clone());
+        } else if object.is_accessory() {
+            loadout.accessory = Some(handle.clone());
+        }
+        granted = Some(object.id.clone());
+    }
+
+    // ⑤ 本局永久属性修正：挂 `ModifierOf` 实体（与装备/挑战同一条重算链）。
     if !option.modifiers.is_empty()
         && let Ok(player) = players.p2().single()
     {
@@ -1582,10 +1624,11 @@ fn resolve_event(
         parts.join(" / ")
     };
     stats.events_resolved = stats.events_resolved.saturating_add(1);
+    let grant = granted.map_or(String::new(), |id| format!("  GRANTED: {id}"));
     log.push(
         app_core::LogKind::System,
         format!(
-            "EVENT {}: {}{}",
+            "EVENT {}: {}{}{grant}",
             asset.title,
             option.label,
             if summary.is_empty() {
@@ -5962,6 +6005,111 @@ mod tests {
         assert!(
             log_text.contains("TRAP: triggered"),
             "应有陷阱日志：{log_text}"
+        );
+    }
+
+    #[test]
+    fn event_can_grant_cursed_equipment_into_loadout() {
+        use crate::gameplay::EventChoice;
+        use combat_rules::components::Loadout;
+
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        // 清空槽位，确保能观察到发放结果。
+        app.world_mut()
+            .entity_mut(player)
+            .insert(Loadout::default());
+        {
+            let mut event = app.world_mut().resource_mut::<EventOffer>();
+            event.event_id = Some("cursed_bargain".to_string());
+            event.title = "CURSED BARGAIN".to_string();
+            event.options = vec![
+                ("TAKE CROWN".to_string(), "equip ashen_crown".to_string()),
+                ("REFUSE".to_string(), "+15 GOLD".to_string()),
+            ];
+            event.active = true;
+        }
+        app.world_mut()
+            .write_message(EventChoice { choose: Some(0) });
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            !app.world().resource::<EventOffer>().is_active()
+        });
+        let loadout = app.world().get::<Loadout>(player).expect("Loadout");
+        assert!(loadout.armor.is_some(), "灰烬王冠应装进护甲槽：{loadout:?}");
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(
+            log_text.contains("GRANTED: ashen_crown"),
+            "日志应记录发放装备：{log_text}"
+        );
+    }
+
+    #[test]
+    fn deeper_generated_acts_mix_theme_variants() {
+        let mut app = test_app();
+        app.world_mut().resource_mut::<ArenaAssets>().act_index = 3;
+        app.insert_resource(RunPlan {
+            acts: vec!["gen:7".to_string(); 4],
+        });
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let scenario = app
+            .world()
+            .resource::<ArenaAssets>()
+            .scenario_data
+            .as_ref()
+            .expect("生成场景")
+            .clone();
+        let wave2 = scenario.wave(1).expect("第 2 波");
+        let ids: Vec<&str> = wave2
+            .enemies
+            .iter()
+            .map(|spawn| spawn.npc.as_str())
+            .collect();
+        assert!(
+            ids.contains(&"ember_hound"),
+            "第 4 幕生成地图应混入余烬猎犬：{ids:?}"
+        );
+        assert!(
+            ids.contains(&"frost_wisp"),
+            "第 4 幕生成地图应混入霜灵：{ids:?}"
+        );
+        // 浅层地图不混入变体（保持前两幕手写图与早期程序化图的节奏）。
+        let mut shallow = test_app();
+        shallow.insert_resource(RunPlan::single("gen:7"));
+        drive_until(&mut shallow, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let early = shallow
+            .world()
+            .resource::<ArenaAssets>()
+            .scenario_data
+            .as_ref()
+            .expect("生成场景")
+            .clone();
+        let early_ids: Vec<&str> = early
+            .wave(1)
+            .expect("第 2 波")
+            .enemies
+            .iter()
+            .map(|spawn| spawn.npc.as_str())
+            .collect();
+        assert!(
+            !early_ids.contains(&"ember_hound") && !early_ids.contains(&"frost_wisp"),
+            "第 1 幕程序化地图不应有深层变体：{early_ids:?}"
         );
     }
 }

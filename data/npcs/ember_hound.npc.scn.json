@@ -1,0 +1,17 @@
+{
+  "meta": { "id": "ember_hound", "name": "余烬猎犬" },
+  "scenes": [
+    { "include": { "type": "npc", "id": "fragments/hostile" } },
+    { "name": "余烬猎犬" },
+    {
+      "attributes": { "level": 4, "strength": 14, "dexterity": 16, "constitution": 12, "willpower": 6 }
+    },
+    { "talent_book": { "talents": ["ember_bite"] } },
+    { "ai_brain": { "profile": "hound" } },
+    { "loadout": { "weapon": null, "armor": null, "accessory": null } },
+    {
+      "combat_stats": { "hardiness": 0.15, "crit_chance": 0.1, "crit_mult": 1.6, "speed": 1.25, "armor_pen": 0 }
+    },
+    { "resistances": [{ "key": "fire", "percent": 0.5 }] }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "id": "cursed_bargain",
+    "name": "诅咒交易",
+    "title": "CURSED BARGAIN",
+    "body": "A hooded figure offers cursed relics. Power has a price."
+  },
+  "scenes": [
+    {
+      "options": [
+        { "label": "TAKE CROWN", "detail": "equip ashen_crown (cursed)", "grant": "ashen_crown" },
+        { "label": "TAKE AMULET", "detail": "equip greed_amulet (cursed)", "grant": "greed_amulet" },
+        { "label": "REFUSE", "detail": "+15 GOLD", "gold": 15 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "meta": { "id": "hound", "name": "余烬猎犬（近战火伤）" },
+  "scenes": [
+    { "behavior": { "aggression": 0.85, "preferred_range": 1, "flee_hp_pct": 0.0, "reaction_chance": 0.15, "role": "front" } },
+    { "skills": [ { "talent": "ember_bite", "priority": 10, "range": 1 } ] }
+  ]
+}
