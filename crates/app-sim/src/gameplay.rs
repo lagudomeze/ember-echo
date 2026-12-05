@@ -150,6 +150,14 @@ pub struct EventResolvedTone {
 /// 成就解锁（定义在 app-core：HUD 也要读，避免表现层依赖 app-sim）。
 pub use app_core::AchievementUnlocked;
 
+/// 事件选项被资源条件锁住（音效提示）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct EventChoiceLocked;
+
+/// 商店购买成功（音效提示）。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct PurchaseSfx;
+
 /// 玩家请求重开一局（R 键：结算后 / 任何时候）。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct RestartRequest;
@@ -263,6 +271,8 @@ impl Plugin for GameplayPlugin {
             .add_message::<AbyssMilestone>()
             .add_message::<EventResolvedTone>()
             .add_message::<AchievementUnlocked>()
+            .add_message::<EventChoiceLocked>()
+            .add_message::<PurchaseSfx>()
             .add_message::<ToggleMute>()
             .add_message::<CycleColorVision>()
             .add_message::<SummonRequest>()
