@@ -1649,6 +1649,9 @@ fn events_load_with_rich_options() {
         "cursed_bargain",
         "forgemaster",
         "ambush",
+        "magma_forge",
+        "frost_cache",
+        "ruin_offering",
     ];
     let handles: Vec<Handle<EventAsset>> =
         ids.iter().map(|id| server.load(event_path(id))).collect();

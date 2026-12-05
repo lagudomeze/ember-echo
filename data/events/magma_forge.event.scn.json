@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "magma_forge", "name": "岩浆熔炉", "title": "MAGMA FORGE", "body": "Lava runs in channels here. The forge never cooled." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "TEMPER", "detail": "equip blood_gauntlet, lose 8 HP", "grant": "blood_gauntlet", "hp_cost": 8 },
+        { "label": "SKIM", "detail": "+25 GOLD", "gold": 25 },
+        { "label": "COOL OFF", "detail": "heal 10 HP", "heal": 10 }
+      ]
+    }
+  ]
+}
