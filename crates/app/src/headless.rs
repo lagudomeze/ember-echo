@@ -31,7 +31,7 @@ use crate::gameplay::{
 };
 use crate::scene::{ArenaAssets, Enemy, SceneReady};
 use crate::{ArenaState, CombatLog, Player};
-use app_core::{EventOffer, Gold, MetaShopOffer, RewardOffer, ShopOffer};
+use app_core::{EventOffer, Gold, MetaShopOffer, RewardOffer, RewardOption, ShopOffer};
 
 /// 一次无头运行的配置（`--balance` 用它跑网格）。
 #[derive(Debug, Clone)]
@@ -119,13 +119,27 @@ fn drive(app: &mut App, frames: u32) {
     for _ in 0..frames {
         app.update();
         // 清波奖励：无头脚本替玩家做选择（奇偶轮换 heal/upgrade），避免卡在选奖励。
-        let reward_options = app
+        let (reward_options, reward_kinds) = app
             .world()
             .get_resource::<RewardOffer>()
-            .map(|reward| reward.options.len())
-            .unwrap_or(0);
+            .map(|reward| (reward.options.len(), reward.options.clone()))
+            .unwrap_or((0, Vec::new()));
         if reward_options > 0 {
-            let option = reward_picks % reward_options;
+            // 低血优先治疗，否则轮换（让平衡取样的职业差异来自战斗而不是随机选奖）。
+            let hp_ratio = app
+                .world_mut()
+                .query_filtered::<PoolView<Health>, With<Player>>()
+                .iter(app.world())
+                .next()
+                .map_or(1.0, |health| health.ratio().to_f32_for_display());
+            let heal_index = reward_kinds
+                .iter()
+                .position(|reward| matches!(reward, RewardOption::Heal { .. }));
+            let option = if hp_ratio < 0.55 {
+                heal_index.unwrap_or(reward_picks % reward_options)
+            } else {
+                reward_picks % reward_options
+            };
             reward_picks += 1;
             app.world_mut()
                 .write_message(RewardChoiceRequest { option });
@@ -396,6 +410,22 @@ type PlayerScriptState<'w, 's> = Query<
     (With<Player>, Without<Dead>),
 >;
 
+/// 脚本意图通道（打包成 `SystemParam`：驱动系统已接近 16 参数上限）。
+#[derive(bevy::ecs::system::SystemParam)]
+struct ScriptIntents<'w> {
+    moves: MessageWriter<'w, MoveRequest>,
+    casts: MessageWriter<'w, PlayerCastIntent>,
+    reacts: MessageWriter<'w, PlayerReactIntent>,
+    choices: MessageWriter<'w, ReactChoice>,
+}
+
+/// 药水控制（打包成 `SystemParam`：驱动系统已接近 16 参数上限）。
+#[derive(bevy::ecs::system::SystemParam)]
+struct PotionCtl<'w> {
+    potions: Option<Res<'w, app_core::Potions>>,
+    drink: MessageWriter<'w, crate::gameplay::UsePotion>,
+}
+
 /// 脚本 driver：只通过意图消息驱动（与窗口输入同一管线）。
 #[expect(
     clippy::too_many_arguments,
@@ -414,10 +444,8 @@ fn headless_driver_system(
     world: Res<VoxelWorld>,
     bounds: Option<Res<ArenaBounds>>,
     combo: Option<Res<app_core::ComboState>>,
-    mut moves: MessageWriter<MoveRequest>,
-    mut casts: MessageWriter<PlayerCastIntent>,
-    mut reacts: MessageWriter<PlayerReactIntent>,
-    mut choices: MessageWriter<ReactChoice>,
+    mut potions: PotionCtl,
+    mut intents: ScriptIntents,
 ) {
     script.frame += 1;
     if virtual_time.is_paused() {
@@ -471,11 +499,11 @@ fn headless_driver_system(
     if let Some(window) = react_window {
         script.react_hold += 1;
         if script.react_hold >= REACT_DELAY_FRAMES {
-            choices.write(ReactChoice {
+            intents.choices.write(ReactChoice {
                 actor,
                 kind: window.allowed,
             });
-            reacts.write(PlayerReactIntent { actor });
+            intents.reacts.write(PlayerReactIntent { actor });
             script.react_hold = 0;
         }
         return;
@@ -493,6 +521,46 @@ fn headless_driver_system(
         return;
     };
     let pos = footprint.origin;
+    let hp_ratio = if health.max() > value::Milli::ZERO {
+        health.ratio().to_f32_for_display()
+    } else {
+        0.0
+    };
+
+    // 低血喝药：让平衡取样能跑到更深波次，而不是一被围就死。
+    if hp_ratio < 0.35
+        && potions
+            .potions
+            .as_deref()
+            .is_some_and(|potions| potions.0 > 0)
+        && script.frame.is_multiple_of(20)
+    {
+        potions.drink.write(crate::gameplay::UsePotion);
+        return;
+    }
+
+    // 低血风筝：贴太近就往远离目标的方向退（找可走空格，没有就沿主轴退）。
+    let kiting = hp_ratio < 0.4 && distance <= 3;
+    if kiting {
+        let away = direction_toward(target_pos, pos);
+        let step = if away == TilePos::new(0, 0) {
+            TilePos::new(0, 1)
+        } else {
+            away
+        };
+        let candidate = TilePos::new(pos.x + step.x, pos.y + step.y);
+        let walkable = world.is_walkable(candidate)
+            && bounds.as_deref().is_none_or(|bounds| {
+                candidate.x >= bounds.min.x
+                    && candidate.y >= bounds.min.y
+                    && candidate.x <= bounds.max.x
+                    && candidate.y <= bounds.max.y
+            });
+        if walkable && script.frame.is_multiple_of(6) {
+            intents.moves.write(MoveRequest { actor, dir: step });
+            return;
+        }
+    }
 
     // ---- 半即时模式：每个"槽空"决策点只下一次意图，然后等行动结束再暂停 ----
     if script.stg {
@@ -522,7 +590,7 @@ fn headless_driver_system(
                 .filter(|dir| *dir != TilePos::new(0, 0))
                 .unwrap_or_else(|| direction_toward(pos, target_pos));
             if desired != TilePos::new(0, 0) {
-                moves.write(MoveRequest {
+                intents.moves.write(MoveRequest {
                     actor,
                     dir: desired,
                 });
@@ -540,7 +608,7 @@ fn headless_driver_system(
             } else {
                 main
             };
-            casts.write(PlayerCastIntent {
+            intents.casts.write(PlayerCastIntent {
                 slot: chosen,
                 at: None,
             });
@@ -572,7 +640,7 @@ fn headless_driver_system(
             TilePos::new(0, 0)
         };
         if desired != TilePos::new(0, 0) {
-            moves.write(MoveRequest {
+            intents.moves.write(MoveRequest {
                 actor,
                 dir: desired,
             });
@@ -584,27 +652,27 @@ fn headless_driver_system(
         && script.frame % 30 == 30
         && let Some(slot) = slot("ignite")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     // S5 新技能 smoke：中距离冲锋（槽位 5）、贴身猛踹（槽位 6）。
     if (2..=6).contains(&distance)
         && script.frame % 300 == 60
         && let Some(slot) = slot("charge")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     if distance <= 1
         && script.frame % 300 == 150
         && let Some(slot) = slot("trample")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     // S6b 地表/元素反应 smoke：造水术（地面点）→ 电击（触发转化 + 濡湿）。
     if distance <= 6
         && script.frame % 300 == 90
         && let Some(slot) = slot("water_jet")
     {
-        casts.write(PlayerCastIntent {
+        intents.casts.write(PlayerCastIntent {
             slot,
             at: Some(target_pos),
         });
@@ -613,20 +681,20 @@ fn headless_driver_system(
         && script.frame % 300 == 210
         && let Some(slot) = slot("shock")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     // 扩展技能 smoke：引爆（槽位 10）/ 灼烧（槽位 11，地面点）。
     if distance <= 6
         && script.frame % 300 == 240
         && let Some(slot) = slot("detonate")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     if distance <= 6
         && script.frame % 300 == 270
         && let Some(slot) = slot("scorch")
     {
-        casts.write(PlayerCastIntent {
+        intents.casts.write(PlayerCastIntent {
             slot,
             at: Some(target_pos),
         });
@@ -636,7 +704,7 @@ fn headless_driver_system(
         && script.frame % 450 == 330
         && let Some(slot) = slot("conflagration")
     {
-        casts.write(PlayerCastIntent {
+        intents.casts.write(PlayerCastIntent {
             slot,
             at: Some(target_pos),
         });
@@ -645,7 +713,7 @@ fn headless_driver_system(
         && script.frame % 450 == 420
         && let Some(slot) = slot("fire_wall")
     {
-        casts.write(PlayerCastIntent {
+        intents.casts.write(PlayerCastIntent {
             slot,
             at: Some(target_pos),
         });
@@ -657,7 +725,7 @@ fn headless_driver_system(
         && script.frame % 450 == 60
         && let Some(slot) = slot("meteor")
     {
-        casts.write(PlayerCastIntent {
+        intents.casts.write(PlayerCastIntent {
             slot,
             at: Some(target_pos),
         });
@@ -666,13 +734,13 @@ fn headless_driver_system(
         && script.frame % 30 == 15
         && let Some(slot) = slot("spark")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     if distance <= 8
         && script.frame % 300 == 120
         && let Some(slot) = slot("fireball")
     {
-        casts.write(PlayerCastIntent {
+        intents.casts.write(PlayerCastIntent {
             slot,
             at: Some(target_pos),
         });
@@ -682,27 +750,27 @@ fn headless_driver_system(
         && script.frame % 240 == 80
         && let Some(slot) = slot("roundhouse")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     if chain >= 3
         && distance <= 1
         && script.frame % 120 == 40
         && let Some(slot) = slot("flurry")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     // 咒术师：汲魂（自愈）/ 瘟疫（地面 DoT）。
     if distance <= 4
         && script.frame % 300 == 90
         && let Some(slot) = slot("drain_life")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     if distance <= 7
         && script.frame % 300 == 210
         && let Some(slot) = slot("plague")
     {
-        casts.write(PlayerCastIntent {
+        intents.casts.write(PlayerCastIntent {
             slot,
             at: Some(target_pos),
         });
@@ -717,52 +785,52 @@ fn headless_driver_system(
         && script.frame % 90 == 30
         && let Some(slot) = slot("mend")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     if distance <= 8
         && script.frame % 300 == 180
         && let Some(slot) = slot("judgement")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     if distance <= 8
         && script.frame % 300 == 60
         && let Some(slot) = slot("curse")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     // 游侠：瞄准射击（远距离高伤）/ 猎人印记（上标记）。
     if distance <= 10
         && script.frame % 300 == 150
         && let Some(slot) = slot("aimed_shot")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     if distance <= 9
         && script.frame % 300 == 240
         && let Some(slot) = slot("hunter_mark")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     // 守卫近战连招：只在技能书里有对应技能时触发（换职业共用同一套脚本）。
     if distance <= 1
         && script.frame % 40 == 20
         && let Some(slot) = slot("cleave")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     if distance <= 1
         && script.frame % 240 == 100
         && let Some(slot) = slot("shield_slam")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
     // 偶尔战吼（自施法 buff）：验证 buff → 数值变化在真实战斗里跑通。
     if distance <= 3
         && script.frame % 240 == 60
         && let Some(slot) = slot("warcry")
     {
-        casts.write(PlayerCastIntent { slot, at: None });
+        intents.casts.write(PlayerCastIntent { slot, at: None });
     }
 }
 

@@ -20,6 +20,7 @@ talent = { path = "../talent" }
 content = { path = "../content" }
 content-data = { path = "../content-data" }
 content-asset = { path = "../content-asset" }
+value = { path = "../value" }
 resource = { path = "../resource" }
 spatial = { path = "../spatial" }
 voxel = { path = "../voxel" }
