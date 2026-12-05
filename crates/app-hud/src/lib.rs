@@ -3324,6 +3324,7 @@ pub fn wave_text_color(pulse: f32) -> Color {
 
 fn update_wave_text(
     arena: Option<Res<ArenaState>>,
+    endless: Option<Res<app_core::EndlessMode>>,
     real: Res<Time<Real>>,
     mut anim: ResMut<HudAnim>,
     mut texts: Query<(&mut Text, Option<&mut TextColor>), With<HudWaveText>>,
@@ -3341,12 +3342,21 @@ fn update_wave_text(
     }
     anim.wave_pulse = (anim.wave_pulse - WAVE_PULSE_DECAY * real.delta_secs()).max(0.0);
     let color = wave_text_color(anim.wave_pulse);
-    let value = format!(
-        "ACT {} / {}   WAVE {wave} / {}",
-        arena.act.max(1),
-        arena.act_count.max(1),
-        arena.total_waves.max(1)
-    );
+    let value = if endless.as_deref().is_some_and(|mode| mode.0) {
+        format!(
+            "ACT {}   DEPTH {}   WAVE {wave} / {}",
+            arena.act.max(1),
+            app_core::endless_depth(arena.act),
+            arena.total_waves.max(1)
+        )
+    } else {
+        format!(
+            "ACT {} / {}   WAVE {wave} / {}",
+            arena.act.max(1),
+            arena.act_count.max(1),
+            arena.total_waves.max(1)
+        )
+    };
     for (mut text, text_color) in &mut texts {
         set_text(&mut text, &value);
         if let Some(mut text_color) = text_color
@@ -4249,7 +4259,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/16  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/18  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),

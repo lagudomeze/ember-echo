@@ -67,10 +67,10 @@
 | 幕间事件 | **9 个**数据驱动事件（神龛/宝库/赌徒/受伤旅人/军械库/血祭坛/诅咒交易/**铸造师/伏击**），选项类型：金币/药水/回血/扣血/状态效果/本局永久属性（含负修正=扣上限）/**直接发装备**/**赌装备（掉落池+随机稀有度）**/**召唤精英伏击** |
 | 主动道具 | `G` 火焰瓶（火地表 + 半径 2 灼烧）、`V` 束缚陷阱（踩中冻结）；商店购买、HUD 计数 |
 | 音效 | 程序化正弦音（零素材）：命中/暴击/受击/施法/反应/九命/完美时机/地表反应/Boss 阶段/破板/道具；无设备静默降级 |
-| 成就 | **16 条**：Boss/最深幕/连击/九命/完美时机/贪婪/全装/Hard 通关/无尽第 7 幕/带词条通关/5 Boss/破盾/**4 事件/5 道具/2 诅咒装/80% 血通关**；HUD `ACH n/16` |
+| 成就 | **18 条**：Boss/最深幕/连击/九命/完美时机/贪婪/全装/Hard 通关/无尽第 7 幕/带词条通关/5 Boss/破盾/4 事件/5 道具/2 诅咒装/80% 血通关/**无尽第 10 幕/第 15 幕**；HUD `ACH n/18` |
 | 存档/读档 | `RunSave`（地图/幕/当前波/金币/血量/技能等级）JSON 落盘；F5 存、F9 读；读档重打存档那一波；**跨幕/跨图读档已支持**（先换幕装载场景，再应用金币/血量/技能等级）；存档与 meta 档案都走**原子写**（临时文件 + rename），断电不丢半截文件 |
 | 跨局 meta | `MetaProfile`（局数/通关/击杀/金币/最深幕波/余烬/已购升级/**成就**/**静音**）持久化到 `target/save/profile.json`；解锁起始金币与「余烬传承」；每局结束金币收入 ÷4 折算「余烬」，**幕间 meta 商店**可买永久升级（余烬之心 +1 传承 40E / 战争钱箱 起始金 +5 30E / 活力刻印 幕间回血 +10 45E）；HUD 左侧显示 `RUNS/CLEARS/EMBERS/ACH/BEST` |
-| 无尽奖励 | 深度奖励曲线：第 6 幕起击杀金币/结算余烬 ×(1+0.12×深度)、Boss 掉落稀有度掷点 +3×深度（封顶 30）；普通 5 幕局恒无加成；开新幕日志提示 `rewards +N%` |
+| 无尽深度 | 奖励：第 6 幕起击杀金币/结算余烬 ×(1+0.12×深度)、掉落稀有度掷点 +3×深度（封顶 30）；**威胁**：敌人强度每 2 幕 +1 层（封顶 10）、精英叠双词缀、Boss 波追加护卫；HUD 显示 `DEPTH n`；普通 5 幕局全部恒为基线 |
 | 反馈 | 顿帧、屏幕震动、受击闪白、HP 残影、伤害数字（元素配色/暴击）、状态色点、氛围粒子、技能名弹出、位移残影、地表反应电光、COUNTER 文字、RANK 评级 |
 | 无障碍 | **色觉模式**：DEFAULT / DEUTERANOPIA（红绿）/ TRITANOPIA（蓝黄）三档，伤害数字换可区分色板并追加类型字母（`12 F` = 火焰），`C` 键循环 + 跨局记住；`--colorblind` 可启动即生效 |
 
@@ -122,7 +122,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 - `fmt --check` ✅
 - `clippy -D warnings` ✅ 0 warning
-- `test --workspace` ✅ **517 passed / 0 failed / 2 ignored**（连续多轮全绿）
+- `test --workspace` ✅ **519 passed / 0 failed / 2 ignored**（连续多轮全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动；截图自检可自动截屏
 - 视觉基线截图：`docs/screenshots/` 共 **20 张**（战斗/挑战词条/盾牌/事件/画面压力 40 敌/**火山主题/冰窟主题**/奖励/商店/meta 商店/通关/阵亡/暂停/职业/色盲）
 - 性能基线：`--headless --stress 60/200` 逻辑帧 avg 0.45~0.50ms、p95 ≤0.80ms（详见 6.4）
@@ -141,7 +141,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 | `--headless --stress 60 --frames 600` | 60 敌人压测报告 | ✅ exit 0（avg 0.45ms / p95 0.66ms） |
 | `--headless --balance --frames 1200` | 9 行平衡取样表 | ✅（基线 v3 见平衡曲线第 0 节） |
 | `--screenshot target/shots/x.png --demo combat` | 自动截屏 | ✅ `Screenshot saved` |
-| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 517 passed |
+| `fmt --check` / `clippy -D warnings` / `test --workspace` | 全绿 | ✅ 519 passed |
 
 ## 6. 视觉基线（截图）
 

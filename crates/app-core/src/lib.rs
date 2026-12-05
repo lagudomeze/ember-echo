@@ -222,13 +222,17 @@ pub struct MetaProfile {
 }
 
 /// 幕数 → 该幕敌人生成时的「empower」层数（纯函数；第 1-2 幕无加成）。
+///
+/// 普通 5 幕封顶 3 层；**无尽深度每 2 幕再 +1**（第 6 幕 4 层、第 8 幕 5 层…），
+/// 上限 10 层，避免无限堆叠到数值失控。
 pub fn act_enemy_power_stacks(act: u32) -> u8 {
-    match act {
+    let base = match act {
         0..=2 => 0,
         3 => 1,
         4 => 2,
         _ => 3,
-    }
+    };
+    (base + endless_depth(act).div_ceil(2) as u8).min(10)
 }
 
 /// 无尽深度（第 5 幕之后每多一幕 +1；普通 5 幕局恒为 0）。
@@ -288,11 +292,15 @@ pub enum Achievement {
     CursedCollector,
     /// 通关时生命 ≥80%（几乎没挨打）。
     Untouched,
+    /// 无尽模式到达第 10 幕（深层）。
+    EndlessTen,
+    /// 无尽模式到达第 15 幕（深渊）。
+    EndlessFifteen,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 16] = [
+    pub const ALL: [Achievement; 18] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -309,6 +317,8 @@ impl Achievement {
         Achievement::Tinkerer,
         Achievement::CursedCollector,
         Achievement::Untouched,
+        Achievement::EndlessTen,
+        Achievement::EndlessFifteen,
     ];
 
     /// 档案里的稳定 id。
@@ -330,6 +340,8 @@ impl Achievement {
             Achievement::Tinkerer => "tinkerer",
             Achievement::CursedCollector => "cursed_collector",
             Achievement::Untouched => "untouched",
+            Achievement::EndlessTen => "endless_ten",
+            Achievement::EndlessFifteen => "endless_fifteen",
         }
     }
 
@@ -352,6 +364,8 @@ impl Achievement {
             Achievement::Tinkerer => "TINKERER",
             Achievement::CursedCollector => "CURSED x2",
             Achievement::Untouched => "UNTOUCHED",
+            Achievement::EndlessTen => "ENDLESS 10",
+            Achievement::EndlessFifteen => "ENDLESS 15",
         }
     }
 
@@ -445,6 +459,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.cleared && input.clear_hp_percent >= 80 {
         unlocked.push(Achievement::Untouched);
+    }
+    if input.endless && input.best_act >= 10 {
+        unlocked.push(Achievement::EndlessTen);
+    }
+    if input.endless && input.best_act >= 15 {
+        unlocked.push(Achievement::EndlessFifteen);
     }
     unlocked
 }
@@ -1631,7 +1651,9 @@ mod tests {
         assert_eq!(super::act_enemy_power_stacks(3), 1);
         assert_eq!(super::act_enemy_power_stacks(4), 2);
         assert_eq!(super::act_enemy_power_stacks(5), 3);
-        assert_eq!(super::act_enemy_power_stacks(9), 3);
+        assert_eq!(super::act_enemy_power_stacks(6), 4, "无尽每 2 幕 +1 层");
+        assert_eq!(super::act_enemy_power_stacks(8), 5);
+        assert_eq!(super::act_enemy_power_stacks(30), 10, "强度封顶 10 层");
         assert_eq!(super::Difficulty::Normal.enemy_stacks_bonus(), 0);
         assert_eq!(super::Difficulty::Hard.enemy_stacks_bonus(), 1);
         assert_eq!(super::Difficulty::Hard.boss_summon_extra(), 1);
@@ -1701,7 +1723,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 7,
+            best_act: 15,
             best_chain: 12,
             nine_lives: 1,
             perfects: 3,
@@ -1730,7 +1752,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/16");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/18");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
