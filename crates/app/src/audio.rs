@@ -17,13 +17,18 @@
 //! | Boss 阶段推进 | 90+180Hz 和弦 320ms |
 //! | 护甲板破碎（敌人 / 玩家） | 300Hz 70ms / 120Hz 120ms |
 //! | 火焰瓶 / 放陷阱 / 陷阱触发 | 420Hz 110ms / 260Hz 50ms / 820Hz 90ms |
+//! | Boss 入场 | 70+140Hz 和弦 520ms（低频压迫） |
+//! | 深渊里程碑 | 55+110+220Hz 和弦 700ms（更深的三层低音） |
+//! | 事件结算 | 收益 760Hz 120ms / 代价 150Hz 140ms |
 //!
 //! 约束：无音频设备时**静默降级**（`Sfx(None)`），不 panic；每帧最多播 6 个音，
 //! 避免群伤时声音叠成一团。
 
 use core::time::Duration;
 
-use crate::gameplay::{BossPhaseChanged, ConsumableSfx};
+use crate::gameplay::{
+    AbyssMilestone, BossEncountered, BossPhaseChanged, ConsumableSfx, EventResolvedTone,
+};
 use bevy::prelude::*;
 use combat_rules::combat::cast::CastStarted;
 use combat_rules::combat::lethal_save::LethalSaved;
@@ -96,6 +101,16 @@ fn boss_phase_frequency(phase: u8) -> f32 {
     }
 }
 
+/// 事件结算音色：收益高亮、代价低沉。
+fn event_resolved_tone(tone: app_core::EventTone) -> (f32, u64, f32) {
+    match tone {
+        app_core::EventTone::Good => (760.0, 120, 0.20),
+        app_core::EventTone::Bad => (150.0, 140, 0.24),
+        app_core::EventTone::Mixed => (420.0, 150, 0.22),
+        app_core::EventTone::Neutral => (520.0, 90, 0.14),
+    }
+}
+
 /// 主动道具音色。
 fn consumable_tone(event: ConsumableSfx) -> (f32, u64, f32) {
     match event {
@@ -130,6 +145,9 @@ fn feed_sfx(
     mut plates: MessageReader<PlateBroken>,
     mut phases: MessageReader<BossPhaseChanged>,
     mut consumables: MessageReader<ConsumableSfx>,
+    mut boss_entries: MessageReader<BossEncountered>,
+    mut abyss_events: MessageReader<AbyssMilestone>,
+    mut event_tones: MessageReader<EventResolvedTone>,
     factions: Query<&Faction>,
 ) {
     // 静音：吞消息（不播、不积压）。
@@ -145,6 +163,9 @@ fn feed_sfx(
         plates.clear();
         phases.clear();
         consumables.clear();
+        boss_entries.clear();
+        abyss_events.clear();
+        event_tones.clear();
         return;
     };
     let mut budget = SFX_BUDGET_PER_FRAME;
@@ -240,6 +261,36 @@ fn feed_sfx(
         let (frequency, millis, volume) = consumable_tone(*event);
         play_tone(device, frequency, millis, volume);
     }
+    for _ in boss_entries.read() {
+        if !take(&mut budget) {
+            break;
+        }
+        let chord = SineWave::new(70.0)
+            .mix(SineWave::new(140.0))
+            .take_duration(Duration::from_millis(520))
+            .amplify(0.30);
+        device.player.append(chord);
+    }
+    for event in abyss_events.read() {
+        if !take(&mut budget) {
+            break;
+        }
+        // 里程碑：三层低音，层数按幕数（10/15）略微收紧。
+        let base = if event.act >= 15 { 50.0 } else { 55.0 };
+        let chord = SineWave::new(base)
+            .mix(SineWave::new(base * 2.0))
+            .mix(SineWave::new(base * 4.0))
+            .take_duration(Duration::from_millis(700))
+            .amplify(0.28);
+        device.player.append(chord);
+    }
+    for event in event_tones.read() {
+        if !take(&mut budget) {
+            break;
+        }
+        let (frequency, millis, volume) = event_resolved_tone(event.tone);
+        play_tone(device, frequency, millis, volume);
+    }
 }
 
 #[cfg(test)]
@@ -282,7 +333,10 @@ mod tests {
             .add_message::<SurfaceReacted>()
             .add_message::<PlateBroken>()
             .add_message::<BossPhaseChanged>()
-            .add_message::<ConsumableSfx>();
+            .add_message::<ConsumableSfx>()
+            .add_message::<BossEncountered>()
+            .add_message::<AbyssMilestone>()
+            .add_message::<EventResolvedTone>();
         app.add_systems(Update, feed_sfx);
 
         let unit = app.world_mut().spawn(Faction::Player).id();

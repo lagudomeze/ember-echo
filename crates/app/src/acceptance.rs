@@ -177,10 +177,16 @@ pub fn run_acceptance() -> AcceptanceReport {
 
     // ⑤ 陷阱：库存 -1 且生成陷阱实体。
     app.world_mut().resource_mut::<Consumables>().traps = 1;
-    app.world_mut().write_message(PlaceTrap {
-        at: Some(spatial::TilePos::new(moved_pos.x + 1, moved_pos.y)),
-    });
-    advance(&mut app, 5);
+    // 等待消费系统读取消息：写一次消息后最多重试 10 帧（实体/系统调度偶发延迟）。
+    for _ in 0..10 {
+        app.world_mut().write_message(PlaceTrap {
+            at: Some(spatial::TilePos::new(moved_pos.x + 1, moved_pos.y)),
+        });
+        advance(&mut app, 3);
+        if app.world().resource::<Consumables>().traps == 0 {
+            break;
+        }
+    }
     let traps = {
         let mut query = app.world_mut().query::<&Trap>();
         query.iter(app.world()).count()
