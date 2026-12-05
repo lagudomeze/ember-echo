@@ -232,7 +232,9 @@ pub fn act_enemy_power_stacks(act: u32) -> u8 {
         4 => 2,
         _ => 3,
     };
-    (base + endless_depth(act).div_ceil(2) as u8).min(10)
+    // 深渊里程碑：第 10/15 幕额外各 +1 层压迫（配合深层 Boss/事件）。
+    let milestone = u8::from(act >= 10) + u8::from(act >= 15);
+    (base + endless_depth(act).div_ceil(2) as u8 + milestone).min(10)
 }
 
 /// 无尽深度（第 5 幕之后每多一幕 +1；普通 5 幕局恒为 0）。
@@ -296,11 +298,15 @@ pub enum Achievement {
     EndlessTen,
     /// 无尽模式到达第 15 幕（深渊）。
     EndlessFifteen,
+    /// 档案累计击杀 9 个 Boss（含主题 Boss）。
+    BossRush,
+    /// 单局结算 7 个幕间事件。
+    EventLegend,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 18] = [
+    pub const ALL: [Achievement; 20] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -319,6 +325,8 @@ impl Achievement {
         Achievement::Untouched,
         Achievement::EndlessTen,
         Achievement::EndlessFifteen,
+        Achievement::BossRush,
+        Achievement::EventLegend,
     ];
 
     /// 档案里的稳定 id。
@@ -342,6 +350,8 @@ impl Achievement {
             Achievement::Untouched => "untouched",
             Achievement::EndlessTen => "endless_ten",
             Achievement::EndlessFifteen => "endless_fifteen",
+            Achievement::BossRush => "boss_rush",
+            Achievement::EventLegend => "event_legend",
         }
     }
 
@@ -366,6 +376,8 @@ impl Achievement {
             Achievement::Untouched => "UNTOUCHED",
             Achievement::EndlessTen => "ENDLESS 10",
             Achievement::EndlessFifteen => "ENDLESS 15",
+            Achievement::BossRush => "BOSS RUSH",
+            Achievement::EventLegend => "EVENT LEGEND",
         }
     }
 
@@ -465,6 +477,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.endless && input.best_act >= 15 {
         unlocked.push(Achievement::EndlessFifteen);
+    }
+    if input.boss_kills >= 9 {
+        unlocked.push(Achievement::BossRush);
+    }
+    if input.events_resolved >= 7 {
+        unlocked.push(Achievement::EventLegend);
     }
     unlocked
 }
@@ -713,7 +731,7 @@ pub fn elite_affix_for(seed: u32) -> EliteAffix {
         _ => EliteAffix::Hardened,
     }
 }
-pub const EVENT_IDS: [&str; 12] = [
+pub const EVENT_IDS: [&str; 14] = [
     "shrine",
     "treasure",
     "gambler",
@@ -726,6 +744,8 @@ pub const EVENT_IDS: [&str; 12] = [
     "magma_forge",
     "frost_cache",
     "ruin_offering",
+    "abyss_trial",
+    "abyss_crown",
 ];
 
 /// 下一幕索引（0 起）→ 幕间事件 id（确定性轮转；第 1 幕前没有事件，无尽里持续轮转）。
@@ -1753,6 +1773,12 @@ mod tests {
         assert_eq!(super::act_enemy_power_stacks(5), 3);
         assert_eq!(super::act_enemy_power_stacks(6), 4, "无尽每 2 幕 +1 层");
         assert_eq!(super::act_enemy_power_stacks(8), 5);
+        assert_eq!(super::act_enemy_power_stacks(10), 7, "第 10 幕深渊压迫 +1");
+        assert_eq!(
+            super::act_enemy_power_stacks(15),
+            10,
+            "第 15 幕再 +1（封顶）"
+        );
         assert_eq!(super::act_enemy_power_stacks(30), 10, "强度封顶 10 层");
         assert_eq!(super::Difficulty::Normal.enemy_stacks_bonus(), 0);
         assert_eq!(super::Difficulty::Hard.enemy_stacks_bonus(), 1);
@@ -1779,7 +1805,7 @@ mod tests {
         assert_eq!(super::event_id_for(1), Some("shrine"));
         assert_eq!(super::event_id_for(2), Some("treasure"));
         assert_eq!(
-            super::event_id_for(13),
+            super::event_id_for(15),
             Some(super::EVENT_IDS[0]),
             "无尽模式越过原始幕数后继续轮转"
         );
@@ -1834,9 +1860,9 @@ mod tests {
             hard: true,
             endless: true,
             challenges: 1,
-            boss_kills: 5,
+            boss_kills: 9,
             shields_broken: 2,
-            events_resolved: 4,
+            events_resolved: 7,
             consumables_used: 5,
             curses_equipped: 2,
             clear_hp_percent: 90,
@@ -1852,7 +1878,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/18");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/20");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,

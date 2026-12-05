@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_trial", "name": "深渊试炼", "title": "ABYSS TRIAL", "body": "The rift answers with a champion. It wants to see you bleed." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "FACE CHAMPION", "detail": "an elite shield guard attacks", "spawn": "shield_guard_elite" },
+        { "label": "POWER THROUGH", "detail": "lose 20 HP, +3 STRENGTH this run", "hp_cost": 20, "modifiers": [ { "stat": "strength", "op": "add", "value": 3 } ] },
+        { "label": "SLIP AWAY", "detail": "lose 15 GOLD", "gold": -15 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_crown", "name": "深渊王座", "title": "ABYSS CROWN", "body": "At the bottom of the rift, a crown waits on a throne of embers." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "CLAIM CROWN", "detail": "equip ashen_crown, lose 15 HP", "grant": "ashen_crown", "hp_cost": 15 },
+        { "label": "CLAIM GAUNTLET", "detail": "equip blood_gauntlet", "grant": "blood_gauntlet" },
+        { "label": "REFUSE", "detail": "+30 GOLD", "gold": 30 }
+      ]
+    }
+  ]
+}
