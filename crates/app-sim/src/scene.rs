@@ -2630,17 +2630,18 @@ fn load_challenges(
     }
     *mods = ChallengeMods::from_active(active);
     loaded.done = true;
+    // HUD 默认字体没有中文字形：标签用大写 id，日志也只用 id（中文留在数据文件里）。
     labels.0 = mods
         .active
         .iter()
-        .map(|challenge| challenge.name.clone())
+        .map(|challenge| challenge.id.to_ascii_uppercase())
         .collect();
     let label = mods.hud_label();
     log.push(app_core::LogKind::System, format!("CHALLENGE: {label}"));
     for challenge in &mods.active {
         log.push(
             app_core::LogKind::Info,
-            format!("TRIAL: {} - {}", challenge.name, challenge.description),
+            format!("TRIAL: {}", challenge.id.to_ascii_uppercase()),
         );
     }
 }
@@ -5537,8 +5538,8 @@ mod tests {
         );
         let labels = app.world().resource::<app_core::ChallengeLabels>();
         assert!(
-            labels.hud_label().contains("玻璃大炮"),
-            "{}",
+            labels.hud_label().contains("GLASS_CANNON"),
+            "HUD 标签用 ASCII id（默认字体无中文）：{}",
             labels.hud_label()
         );
         // 玩家生命上限应被压低（constitution more 0.7）。

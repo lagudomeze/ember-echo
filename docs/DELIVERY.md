@@ -102,7 +102,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 - `test --workspace` ✅ **504 passed / 0 failed / 2 ignored**（2026-12-05 复测，连续多次全绿）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动（25 秒无 panic）
 - **截图自检**：`cargo run -p app -- --screenshot target/shots/game.png` 自动截屏；已用截图核对 HUD 布局（左侧状态/金币/meta/药水/装备、右上战斗日志、底部 17 技能栏、玩家 HD 立绘），并修复统计信息与战斗日志重叠、永久 buff 显示、玩家出生点被树墙遮挡等问题
-- 视觉基线截图：`docs/screenshots/`（战斗/奖励/商店/meta 商店/通关结算/阵亡结算/暂停 共 7 张）
+- 视觉基线截图：`docs/screenshots/`（战斗/挑战词条/盾牌/事件/奖励/商店/meta 商店/通关结算/阵亡结算/暂停/职业/色盲 共 17 张）
 - headless 默认 / --stg / 岛图 / `gen:*`（覆盖 Cave/Arena/Rift 三种布局）/ `--hard` ✅ 多轮运行全部退出码 0
 
 ## 6. 视觉基线（截图）
@@ -112,6 +112,9 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 ```bash
 cargo run -p app -- --screenshot target/shots/combat.png
 cargo run -p app -- --screenshot target/shots/reward.png --demo reward
+cargo run -p app -- --screenshot target/shots/trials.png --demo trials
+cargo run -p app -- --screenshot target/shots/shield.png --demo shield
+cargo run -p app -- --screenshot target/shots/event.png --demo event
 ```
 
 | 战斗 | 清波奖励 | 波间商店 | 职业分支（法师 / INFERNO） |
@@ -127,6 +130,10 @@ cargo run -p app -- --screenshot target/shots/reward.png --demo reward
 `n| 祭司（`--class priest`） | 咒术师（`--class warlock`） | 色盲配色（DEUTERANOPIA） |
 |---|---|---|
 | ![priest](screenshots/priest.png) | ![warlock](screenshots/warlock.png) | ![colorblind](screenshots/colorblind.png) |
+
+| 挑战词条（`--demo trials`：TRIALS + 玻璃大炮/虫群） | 玩家盾牌（`--demo shield`：GEAR 四槽 + SHIELD 耐久） | 幕间事件（`--demo event`：血祭坛） |
+|---|---|---|
+| ![trials](screenshots/trials.png) | ![shield](screenshots/shield.png) | ![event](screenshots/event.png) |
 
 ## 6.5 交付状态（M1–M5）
 
