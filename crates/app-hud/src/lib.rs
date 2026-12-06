@@ -1173,15 +1173,26 @@ fn spawn_audio_hint(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
-/// 职业标题刷新：`WARDEN  Lv.1`（`--class` 或默认职业）。
+/// 职业标题文案：基础 `标签  Lv.1`；精通满级（5 级）追加 `  ★MASTER` 称号。
+pub fn class_title_text(label: &str, mastery: u8) -> String {
+    if mastery >= app_core::CLASS_MASTERY_MAX {
+        format!("{label}  Lv.1  ★MASTER")
+    } else {
+        format!("{label}  Lv.1")
+    }
+}
+
+/// 职业标题刷新：`WARDEN  Lv.1`；精通满级时追加 `★MASTER` 称号。
 fn update_class_title(
     choice: Option<Res<app_core::ClassChoice>>,
     branch: Option<Res<app_core::BranchChoice>>,
+    meta: Option<Res<MetaState>>,
     mut texts: Query<&mut Text, With<HudClassTitle>>,
 ) {
     let class = choice.map_or(app_core::PlayerClass::Pyromancer, |choice| choice.0);
     let branch = branch.map_or(app_core::BranchChoice(0), |choice| *choice);
-    let value = format!("{}  Lv.1", app_core::class_branch_label(class, branch));
+    let mastery = meta.map_or(0, |meta| app_core::class_mastery(&meta.profile, class));
+    let value = class_title_text(&app_core::class_branch_label(class, branch), mastery);
     for mut text in &mut texts {
         set_text(&mut text, &value);
     }
@@ -2492,7 +2503,7 @@ fn spawn_profile_panel(root: &mut ChildSpawnerCommands<'_>) {
     ))
     .with_children(|panel| {
         panel.spawn((
-            label(6.5, Color::srgba(0.92, 0.96, 0.88, 0.98), ""),
+            label(6.2, Color::srgba(0.92, 0.96, 0.88, 0.98), ""),
             HudProfileText,
         ));
     });
@@ -4404,6 +4415,27 @@ mod tests {
     }
 
     #[test]
+    fn class_title_shows_master_star_at_max_mastery() {
+        use super::class_title_text;
+        assert_eq!(
+            class_title_text("WARDEN / BULWARK", 0),
+            "WARDEN / BULWARK  Lv.1"
+        );
+        assert_eq!(
+            class_title_text("WARDEN / BULWARK", 3),
+            "WARDEN / BULWARK  Lv.1"
+        );
+        assert_eq!(
+            class_title_text("WARDEN / BULWARK", app_core::CLASS_MASTERY_MAX),
+            "WARDEN / BULWARK  Lv.1  ★MASTER"
+        );
+        assert_eq!(
+            class_title_text("SHADE / UMBRA", 5),
+            "SHADE / UMBRA  Lv.1  ★MASTER"
+        );
+    }
+
+    #[test]
     fn profile_panel_lists_all_achievements_with_state() {
         let profile = app_core::MetaProfile {
             runs_started: 4,
@@ -4421,16 +4453,16 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/180");
-        assert_eq!(lines.len(), 69);
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/182");
+        assert_eq!(lines.len(), 70);
         assert!(
-            lines[66].starts_with("BESTIARY 0/27"),
+            lines[67].starts_with("BESTIARY 0/27"),
             "图鉴行：{}",
-            lines[66]
+            lines[67]
         );
-        assert!(lines[66].contains("MASTERY P 0"), "精通行：{}", lines[92]);
-        assert_eq!(lines[67], "HISTORY");
-        assert_eq!(lines[68], "NO RUNS YET");
+        assert!(lines[67].contains("MASTERY P 0"), "精通行：{}", lines[92]);
+        assert_eq!(lines[68], "HISTORY");
+        assert_eq!(lines[69], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
@@ -5041,7 +5073,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/180  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/182  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),
