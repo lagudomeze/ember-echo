@@ -914,11 +914,15 @@ pub enum Achievement {
     VoidTwoThousandTwoHundred,
     /// 单局结算 215 个幕间事件。
     EventCrescendo,
+    /// 无尽模式到达第 2300 幕（虚空千十三）。
+    VoidTwoThousandThreeHundred,
+    /// 单局结算 220 个幕间事件。
+    EventCadence,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 138] = [
+    pub const ALL: [Achievement; 140] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1057,6 +1061,8 @@ impl Achievement {
         Achievement::EventApexFinal,
         Achievement::VoidTwoThousandTwoHundred,
         Achievement::EventCrescendo,
+        Achievement::VoidTwoThousandThreeHundred,
+        Achievement::EventCadence,
     ];
 
     /// 档案里的稳定 id。
@@ -1200,6 +1206,8 @@ impl Achievement {
             Achievement::EventApexFinal => "event_apex_final",
             Achievement::VoidTwoThousandTwoHundred => "void_two_thousand_two_hundred",
             Achievement::EventCrescendo => "event_crescendo",
+            Achievement::VoidTwoThousandThreeHundred => "void_two_thousand_three_hundred",
+            Achievement::EventCadence => "event_cadence",
         }
     }
 
@@ -1344,6 +1352,8 @@ impl Achievement {
             Achievement::EventApexFinal => "EVENT APEX FINAL",
             Achievement::VoidTwoThousandTwoHundred => "VOID 2200",
             Achievement::EventCrescendo => "EVENT CRESCENDO",
+            Achievement::VoidTwoThousandThreeHundred => "VOID 2300",
+            Achievement::EventCadence => "EVENT CADENCE",
         }
     }
 
@@ -1825,6 +1835,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.events_resolved >= 215 {
         unlocked.push(Achievement::EventCrescendo);
+    }
+    if input.endless && input.best_act >= 2300 {
+        unlocked.push(Achievement::VoidTwoThousandThreeHundred);
+    }
+    if input.events_resolved >= 220 {
+        unlocked.push(Achievement::EventCadence);
     }
     if input.endless && input.best_act >= 1300 {
         unlocked.push(Achievement::VoidThousandThreeHundred);
@@ -3505,7 +3521,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 2200,
+            best_act: 2300,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -3522,7 +3538,7 @@ mod tests {
             challenges: 2,
             boss_kills: 20,
             shields_broken: 6,
-            events_resolved: 215,
+            events_resolved: 220,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -3578,7 +3594,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/138");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/140");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -3786,7 +3802,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/138"));
+        assert!(text.contains("ACHIEVEMENTS 1/140"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -3976,7 +3992,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/138"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/140"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");
