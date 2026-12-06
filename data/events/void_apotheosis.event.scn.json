@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "void_apotheosis", "name": "虚空登神", "title": "VOID APOTHEOSIS", "body": "At act one hundred ninety the void offers to stop being your enemy." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "APOTHEOSIS", "detail": "equip blood_gauntlet, +10 ALL STATS, lose 60 HP", "grant": "blood_gauntlet", "hp_cost": 60, "modifiers": [ { "stat": "strength", "op": "add", "value": 10 }, { "stat": "dexterity", "op": "add", "value": 10 }, { "stat": "constitution", "op": "add", "value": 10 }, { "stat": "willpower", "op": "add", "value": 10 } ] },
+        { "label": "APOTHEOSIS ECHO", "detail": "+400 GOLD, +2 POTIONS", "gold": 400, "potions": 2 },
+        { "label": "APOTHEOSIS REST", "detail": "heal 150 HP", "heal": 150 }
+      ]
+    }
+  ]
+}
