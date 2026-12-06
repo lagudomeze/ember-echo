@@ -43,8 +43,10 @@
 │   ├── app/             # 表现层组合根：插件装配 + main + headless
 │   └── test_config/     # 配置化 BSN 示例（配置 → 私有 enum → ScenePatch）
 ├── data/                # 游戏内容：248 个 .scn.json + visuals/ 像素素材 + characters/ HD 角色图集
+│                        #          + critters/ spell_of_mastery/ low_poly_blocks/ 外部素材
 │                        #          + tiled/ 地图源文件（Tiled 管线，见 crates/test_tiled）
 │                        #          + scenes/ 场景配置（地图 + 出生点 + 波次）
+│                        #          来源与许可：data/ASSETS.md
 ├── docs/                # 设计文档（入口：docs/README.md）
 │   ├── 00-goal.md       #   目标与边界（唯一权威）
 │   ├── ROADMAP.md       #   路线图与验收

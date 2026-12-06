@@ -79,9 +79,50 @@ impl AnimKind {
     }
 }
 
+/// 可切换的玩家外观（都是 15×8 / 128px 图集，共用同一套布局）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum CharacterSkin {
+    #[default]
+    Wizard,
+    Knight,
+}
+
+impl CharacterSkin {
+    pub const ALL: [CharacterSkin; 2] = [CharacterSkin::Wizard, CharacterSkin::Knight];
+
+    pub const fn index(self) -> usize {
+        match self {
+            CharacterSkin::Wizard => 0,
+            CharacterSkin::Knight => 1,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            CharacterSkin::Wizard => "WIZARD",
+            CharacterSkin::Knight => "KNIGHT",
+        }
+    }
+
+    /// (Idle, Walk, CastSpell) 三张 sheet 的资产路径。
+    const fn paths(self) -> [&'static str; 3] {
+        match self {
+            CharacterSkin::Wizard => [
+                "characters/3wizard/Idle.png",
+                "characters/3wizard/Walk.png",
+                "characters/3wizard/CastSpell.png",
+            ],
+            CharacterSkin::Knight => [
+                "characters/knight/Idle.png",
+                "characters/knight/Walk.png",
+                "characters/knight/CastSpell.png",
+            ],
+        }
+    }
+}
+
 /// 角色三张图集（同一套 `TextureAtlasLayout`）。
-#[derive(Resource)]
-pub struct CharacterAssets {
+struct CharacterAssets {
     idle: Handle<Image>,
     walk: Handle<Image>,
     cast: Handle<Image>,
@@ -95,6 +136,30 @@ impl CharacterAssets {
             AnimKind::Walk => self.walk.clone(),
             AnimKind::Cast => self.cast.clone(),
         }
+    }
+}
+
+/// 两套玩家外观 + 当前选择（`K` 切换）。
+#[derive(Resource)]
+pub struct CharacterSkins {
+    assets: [CharacterAssets; CharacterSkin::ALL.len()],
+    active: CharacterSkin,
+}
+
+impl CharacterSkins {
+    fn active(&self) -> &CharacterAssets {
+        &self.assets[self.active.index()]
+    }
+
+    pub fn active_label(&self) -> &'static str {
+        self.active.label()
+    }
+
+    fn toggle(&mut self) {
+        self.active = match self.active {
+            CharacterSkin::Wizard => CharacterSkin::Knight,
+            CharacterSkin::Knight => CharacterSkin::Wizard,
+        };
     }
 }
 
@@ -139,6 +204,7 @@ impl Plugin for CharacterPlugin {
             .add_systems(
                 Update,
                 (
+                    switch_skin.in_set(DemoSet::Input),
                     begin_cast.in_set(DemoSet::CastIntent),
                     finish_cast.in_set(DemoSet::Completion),
                     (sync_sprite_transform, sync_animation)
@@ -232,19 +298,27 @@ fn load_character_assets(
         None,
         None,
     ));
-    commands.insert_resource(CharacterAssets {
-        idle: asset_server.load("characters/3wizard/Idle.png"),
-        walk: asset_server.load("characters/3wizard/Walk.png"),
-        cast: asset_server.load("characters/3wizard/CastSpell.png"),
-        layout,
+    let assets = CharacterSkin::ALL.map(|skin| {
+        let [idle, walk, cast] = skin.paths();
+        CharacterAssets {
+            idle: asset_server.load(idle),
+            walk: asset_server.load(walk),
+            cast: asset_server.load(cast),
+            layout: layout.clone(),
+        }
+    });
+    commands.insert_resource(CharacterSkins {
+        assets,
+        active: CharacterSkin::default(),
     });
 }
 
 /// spawn 角色根节点 + 精灵子实体（初始朝南、播 Idle）。
-fn spawn_character(mut commands: Commands, assets: Res<CharacterAssets>) {
+fn spawn_character(mut commands: Commands, skins: Res<CharacterSkins>) {
     let row = 2; // 初始朝向：S（面向镜头）
     let scale = DEFAULT_SPRITE_SCALE;
     let tile = TilePos { x: 10, y: 10 };
+    let assets = skins.active();
 
     commands
         .spawn((
@@ -279,6 +353,27 @@ fn spawn_character(mut commands: Commands, assets: Res<CharacterAssets>) {
                 TweenAnim::new(frame_tween(AnimKind::Idle, row)),
             ));
         });
+}
+
+/// `K` 切换玩家外观：立即换当前帧的图片；`sync_animation` 之后会沿用新 skin。
+fn switch_skin(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut skins: ResMut<CharacterSkins>,
+    characters: Query<&Children, With<Character>>,
+    mut sprites: Query<(&mut Sprite, &AnimationState), With<CharacterSprite>>,
+) {
+    if !keys.just_pressed(KeyCode::KeyK) {
+        return;
+    }
+    skins.toggle();
+    for children in &characters {
+        for child in children.iter() {
+            if let Ok((mut sprite, state)) = sprites.get_mut(child) {
+                sprite.image = skins.active().image(state.kind);
+            }
+        }
+    }
+    info!("character skin = {}", skins.active_label());
 }
 
 /// 施法意图 → 挂上 `Casting`；动画同步系统会把它切到 Cast 动画。
@@ -351,7 +446,7 @@ type SpriteAnimationQuery<'w, 's> = Query<
 /// 查看器模式（精灵上有 `ViewerSprite`）时由 `viewer` 插件接管，这里不碰。
 fn sync_animation(
     mut commands: Commands,
-    assets: Res<CharacterAssets>,
+    skins: Res<CharacterSkins>,
     characters: Query<(&Character, &Children, Has<Casting>, Has<MoveState>)>,
     mut sprites: SpriteAnimationQuery,
 ) {
@@ -374,7 +469,7 @@ fn sync_animation(
             if state.kind == kind && state.row == row {
                 continue;
             }
-            sprite.image = assets.image(kind);
+            sprite.image = skins.active().image(kind);
             let tween = frame_tween(kind, row);
             match anim {
                 Some(mut anim) => {
