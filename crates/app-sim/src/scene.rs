@@ -979,6 +979,13 @@ fn install_generated_scene(
                         // 终局（第 30 幕起）：双 Boss（主 Boss 的轮换搭档）。
                         enemies.push(spawn(second_boss_for(boss_id), 0.97));
                     }
+                    if act_index >= 49 {
+                        // 核心形态（第 50 幕起）：三 Boss 同场，终局分水岭。
+                        enemies.push(spawn(
+                            third_boss_for(boss_id, second_boss_for(boss_id)),
+                            0.99,
+                        ));
+                    }
                     enemies
                 },
             },
@@ -1151,6 +1158,21 @@ fn second_boss_for(primary: &str) -> &'static str {
         "frost_matron" => "cinder_tyrant",
         _ => "rift_warlord",
     }
+}
+
+/// 第 50 幕起第三个 Boss：与主/副 Boss 都不重复的终局核心。
+fn third_boss_for(primary: &str, second: &str) -> &'static str {
+    for boss in [
+        "rift_warlord",
+        "ember_sovereign",
+        "venom_mother",
+        "frost_matron",
+    ] {
+        if boss != primary && boss != second {
+            return boss;
+        }
+    }
+    "ruin_colossus"
 }
 
 /// NPC 内容 id → 立绘（未知 id 用训练木桩兜底，不 panic）。
@@ -6933,6 +6955,36 @@ mod tests {
     }
 
     #[test]
+    fn act_fifty_spawns_triple_bosses() {
+        let mut app = test_app();
+        app.world_mut().resource_mut::<ArenaAssets>().act_index = 49; // 第 50 幕
+        app.insert_resource(RunPlan {
+            acts: vec!["gen:7".to_string(); 50],
+        });
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let scenario = app
+            .world()
+            .resource::<ArenaAssets>()
+            .scenario_data
+            .as_ref()
+            .expect("生成场景")
+            .clone();
+        let bosses: Vec<&str> = scenario
+            .wave(5)
+            .expect("第 6 波")
+            .enemies
+            .iter()
+            .filter(|spawn| spawn.boss)
+            .map(|spawn| spawn.npc.as_str())
+            .collect();
+        assert_eq!(bosses.len(), 3, "第 50 幕应有三 Boss：{bosses:?}");
+        let unique: HashSet<&str> = bosses.iter().copied().collect();
+        assert_eq!(unique.len(), 3, "三 Boss 应互不相同：{bosses:?}");
+    }
+
+    #[test]
     fn act_thirty_spawns_twin_bosses() {
         let mut app = test_app();
         app.world_mut().resource_mut::<ArenaAssets>().act_index = 29; // 第 30 幕
@@ -7193,6 +7245,7 @@ mod tests {
             (14, 8),
             (19, 10),
             (29, 11),
+            (49, 12),
         ] {
             let mut app = test_app();
             app.world_mut().resource_mut::<ArenaAssets>().act_index = act_index;
