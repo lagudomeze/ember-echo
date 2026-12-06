@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_silent_throne",
+    "name": "深渊静王座",
+    "title": "ABYSS SILENT THRONE",
+    "body": "At act one thousand fifty the rift sits on a silent throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "THRONE",
+          "detail": "+54 ALL STATS, lose 280 HP",
+          "hp_cost": 280,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 54
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 54
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 54
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 54
+            }
+          ]
+        },
+        {
+          "label": "THRONE VAULT",
+          "detail": "+2600 GOLD",
+          "gold": 2600
+        },
+        {
+          "label": "THRONE REST",
+          "detail": "heal 600 HP, +6 POTIONS",
+          "heal": 600,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
