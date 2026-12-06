@@ -351,6 +351,8 @@ impl Plugin for ArenaPlugin {
                         tick_blood_pact,
                         setup_sanctuary,
                         tick_sanctuary,
+                        setup_flurry,
+                        tick_flurry,
                         handle_export_result,
                         handle_plate_breaks,
                         flush_pending_despawns,
@@ -1562,6 +1564,7 @@ pub const BLOOD_PACT_COST: i32 = 6;
 pub const BLOOD_PACT_HP_FLOOR: f32 = 0.6;
 
 const _: () = assert!(SANCTUARY_HEAL_PERCENT == 12, "圣所治疗比例必须是 12%");
+const _: () = assert!(FLURRY_MAX_STACKS == 3, "连击最多 3 层");
 const _: () = assert!(SANCTUARY_COOLDOWN >= 5.0, "圣所冷却不能太短");
 
 const _: () = assert!(BLOOD_PACT_COST == 6, "血契代价必须是 6");
@@ -1723,6 +1726,82 @@ fn tick_sanctuary(
         app_core::LogKind::System,
         format!("SANCTUARY: +{amount} HP"),
     );
+}
+
+/// 武僧「连击（Flurry）」：连击数 ≥5 时叠加赋能层数（最多 3 层），断连清空。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Flurry {
+    /// 当前叠层（0..=3）。
+    pub stacks: u8,
+    /// 叠层冷却（秒）。
+    pub cooldown: f32,
+}
+
+/// 连击叠层阈值（连击数 ≥ 该值开始叠）。
+pub const FLURRY_CHAIN_THRESHOLD: u32 = 5;
+/// 连击最大叠层。
+pub const FLURRY_MAX_STACKS: u8 = 3;
+/// 叠层冷却（秒）。
+pub const FLURRY_COOLDOWN: f32 = 3.0;
+
+/// 是否应叠一层：连击达标、未满层且冷却结束。
+pub fn flurry_should_stack(chain: u32, stacks: u8, cooldown: f32) -> bool {
+    chain >= FLURRY_CHAIN_THRESHOLD && stacks < FLURRY_MAX_STACKS && cooldown <= 0.0
+}
+
+/// 给武僧玩家挂连击组件（其它职业不挂）。
+fn setup_flurry(
+    class: Option<Res<ClassChoice>>,
+    mut commands: Commands,
+    players: Query<Entity, (With<Player>, Without<Flurry>)>,
+) {
+    if !class.is_some_and(|choice| choice.0 == app_core::PlayerClass::Monk) {
+        return;
+    }
+    for entity in &players {
+        commands.entity(entity).insert(Flurry {
+            stacks: 0,
+            cooldown: 0.0,
+        });
+    }
+}
+
+/// 连击叠层结算：连击达标叠赋能，断连清空。
+fn tick_flurry(
+    time: Res<Time>,
+    combo: Res<app_core::ComboState>,
+    mut effects: MessageWriter<ApplyEffect>,
+    mut log: ResMut<CombatLog>,
+    assets: Res<ArenaAssets>,
+    mut players: Query<(Entity, &mut Flurry), With<Player>>,
+) {
+    let dt = time.delta_secs();
+    for (entity, mut flurry) in &mut players {
+        flurry.cooldown = (flurry.cooldown - dt).max(0.0);
+        if combo.count < FLURRY_CHAIN_THRESHOLD {
+            if flurry.stacks > 0 {
+                flurry.stacks = 0;
+                log.push(app_core::LogKind::Info, "FLURRY: reset".to_string());
+            }
+            continue;
+        }
+        if !flurry_should_stack(combo.count, flurry.stacks, flurry.cooldown) {
+            continue;
+        }
+        flurry.stacks = flurry.stacks.saturating_add(1);
+        flurry.cooldown = FLURRY_COOLDOWN;
+        effects.write(ApplyEffect {
+            target: entity,
+            effect: assets.reward_empower.clone(),
+            stacks: 1,
+            power: value::Milli::from_int(500),
+            kind: damage_loader::PowerKind::Spell,
+        });
+        log.push(
+            app_core::LogKind::Info,
+            format!("FLURRY: stack {}/{}", flurry.stacks, FLURRY_MAX_STACKS),
+        );
+    }
 }
 
 /// 生成单位实体：`ScenePatchInstance` 会在资产（含依赖）就绪后把 NPC 组件补到**根实体**上。
@@ -5363,6 +5442,15 @@ mod tests {
             (1..=2).contains(&distance),
             "熔岩步应前进 1~2 格（起点 {start:?} 实际 {moved:?}）"
         );
+    }
+
+    #[test]
+    fn flurry_stacks_only_with_chain_and_room() {
+        assert!(flurry_should_stack(5, 0, 0.0), "连击达标应叠层");
+        assert!(!flurry_should_stack(4, 0, 0.0), "连击不足不叠");
+        assert!(!flurry_should_stack(9, 3, 0.0), "满层不叠");
+        assert!(!flurry_should_stack(9, 1, 2.0), "冷却中不叠");
+        assert!(flurry_should_stack(9, 2, 0.0), "有空间且冷却好可以叠");
     }
 
     #[test]
