@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "id": "abyss_templar",
+    "name": "深渊圣堂武士（前排）"
+  },
+  "scenes": [
+    {
+      "behavior": {
+        "aggression": 0.8,
+        "preferred_range": 1,
+        "flee_hp_pct": 0.15,
+        "reaction_chance": 0.45,
+        "role": "front"
+      }
+    },
+    {
+      "skills": [
+        {
+          "talent": "shield_slam",
+          "priority": 14,
+          "range": 1
+        },
+        {
+          "talent": "retaliate",
+          "priority": 10,
+          "range": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "meta": {
+    "id": "abyss_templar",
+    "name": "深渊圣堂武士"
+  },
+  "scenes": [
+    {
+      "include": {
+        "type": "npc",
+        "id": "fragments/hostile"
+      }
+    },
+    {
+      "name": "虚空怨灵"
+    },
+    {
+      "attributes": {
+        "level": 10,
+        "strength": 18,
+        "dexterity": 8,
+        "constitution": 20,
+        "willpower": 12
+      }
+    },
+    {
+      "talent_book": {
+        "talents": [
+          "iron_guard",
+          "shield_slam",
+          "retaliate"
+        ]
+      }
+    },
+    {
+      "ai_brain": {
+        "profile": "abyss_templar"
+      }
+    },
+    {
+      "loadout": {
+        "weapon": null,
+        "armor": null,
+        "accessory": null
+      }
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.35,
+        "crit_chance": 0.05,
+        "crit_mult": 1.5,
+        "speed": 0.85,
+        "armor_pen": 4
+      }
+    },
+    {
+      "resistances": [
+        {
+          "key": "physical",
+          "percent": 0.25
+        },
+        {
+          "key": "mental",
+          "percent": 0.15
+        }
+      ]
+    }
+  ]
+}

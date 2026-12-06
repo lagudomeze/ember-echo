@@ -189,8 +189,8 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
     assert_eq!(
         ai_ids.len(),
-        22,
-        "ai 数量（基础 7 + 6 个 Boss 专属 + 5 个敌人变体 + 4 个深层变体）"
+        23,
+        "ai 数量（基础 7 + 6 个 Boss 专属 + 6 个敌人变体 + 4 个深层变体）"
     );
     assert!(object_ids.len() >= 18, "objects 数量");
 

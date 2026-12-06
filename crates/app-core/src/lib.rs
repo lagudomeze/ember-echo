@@ -393,7 +393,7 @@ fn default_sfx_volume() -> f32 {
 }
 
 /// 敌人 / Boss 图鉴的全量 id（不含玩家职业与训练木桩）。
-pub const BESTIARY_IDS: [&str; 27] = [
+pub const BESTIARY_IDS: [&str; 28] = [
     "wolf",
     "wolf_elite",
     "goblin_archer",
@@ -421,6 +421,7 @@ pub const BESTIARY_IDS: [&str; 27] = [
     "abyss_spawn",
     "abyss_stalker",
     "void_wraith",
+    "abyss_templar",
 ];
 
 /// 记录本局见过的敌人 id（附带首次出没幕次，1 起），返回本次新增数量（仅记图鉴内的 id）。
@@ -508,7 +509,7 @@ pub fn bestiary_tier(id: &str) -> BestiaryTier {
         "ember_sovereign",
         "abyss_herald",
     ];
-    const ELITES: [&str; 9] = [
+    const ELITES: [&str; 10] = [
         "wolf_elite",
         "goblin_archer_elite",
         "shield_guard_elite",
@@ -518,6 +519,7 @@ pub fn bestiary_tier(id: &str) -> BestiaryTier {
         "abyss_stalker",
         "void_wraith",
         "venom_mother",
+        "abyss_templar",
     ];
     if BOSSES.contains(&id) {
         BestiaryTier::Boss
@@ -590,7 +592,7 @@ pub fn class_mastery_short(class: PlayerClass) -> &'static str {
     }
 }
 
-/// 图鉴进度文案：`BESTIARY 3/26`。
+/// 图鉴进度文案：`BESTIARY 3/28`。
 pub fn bestiary_progress(profile: &MetaProfile) -> String {
     let unlocked = BESTIARY_IDS
         .iter()
@@ -1056,11 +1058,15 @@ pub enum Achievement {
     VoidFourThousandFourHundred,
     /// 单局结算 315 个幕间事件。
     EventJubilate,
+    /// 无尽模式到达第 4500 幕（虚空四千五）。
+    VoidFourThousandFiveHundred,
+    /// 单局结算 320 个幕间事件。
+    EventDoxology,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 182] = [
+    pub const ALL: [Achievement; 184] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1243,6 +1249,8 @@ impl Achievement {
         Achievement::EventGloria,
         Achievement::VoidFourThousandFourHundred,
         Achievement::EventJubilate,
+        Achievement::VoidFourThousandFiveHundred,
+        Achievement::EventDoxology,
     ];
 
     /// 档案里的稳定 id。
@@ -1430,6 +1438,8 @@ impl Achievement {
             Achievement::EventGloria => "event_gloria",
             Achievement::VoidFourThousandFourHundred => "void_four_thousand_four_hundred",
             Achievement::EventJubilate => "event_jubilate",
+            Achievement::VoidFourThousandFiveHundred => "void_four_thousand_five_hundred",
+            Achievement::EventDoxology => "event_doxology",
         }
     }
 
@@ -1618,6 +1628,8 @@ impl Achievement {
             Achievement::EventGloria => "EVENT GLORIA",
             Achievement::VoidFourThousandFourHundred => "VOID 4400",
             Achievement::EventJubilate => "EVENT JUBILATE",
+            Achievement::VoidFourThousandFiveHundred => "VOID 4500",
+            Achievement::EventDoxology => "EVENT DOXOLOGY",
         }
     }
 
@@ -2233,6 +2245,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.events_resolved >= 315 {
         unlocked.push(Achievement::EventJubilate);
+    }
+    if input.endless && input.best_act >= 4500 {
+        unlocked.push(Achievement::VoidFourThousandFiveHundred);
+    }
+    if input.events_resolved >= 320 {
+        unlocked.push(Achievement::EventDoxology);
     }
     if input.endless && input.best_act >= 1300 {
         unlocked.push(Achievement::VoidThousandThreeHundred);
@@ -3934,7 +3952,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 4400,
+            best_act: 4500,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -3952,7 +3970,7 @@ mod tests {
             challenges: 2,
             boss_kills: 20,
             shields_broken: 6,
-            events_resolved: 315,
+            events_resolved: 320,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -4008,7 +4026,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/182");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/184");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -4216,7 +4234,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/182"));
+        assert!(text.contains("ACHIEVEMENTS 1/184"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -4272,7 +4290,7 @@ mod tests {
             .filter(|id| bestiary_tier(id) == BestiaryTier::Elite)
             .count();
         assert_eq!(bosses, 9, "9 个 Boss");
-        assert_eq!(elites, 9, "9 个精英");
+        assert_eq!(elites, 10, "10 个精英");
         assert_eq!(BestiaryTier::Normal.tag(), "N");
         assert_eq!(BestiaryTier::Elite.tag(), "E");
         assert_eq!(BestiaryTier::Boss.tag(), "B");
@@ -4290,7 +4308,7 @@ mod tests {
             BESTIARY_IDS.len() + 2,
             "进度 + 条目 + 关闭提示"
         );
-        assert_eq!(locked[0], "BESTIARY 0/27");
+        assert_eq!(locked[0], "BESTIARY 0/28");
         assert!(
             locked[1..=BESTIARY_IDS.len()]
                 .iter()
@@ -4300,7 +4318,7 @@ mod tests {
         profile.bestiary.push("wolf".to_string());
         let partial = bestiary_panel_lines(&profile);
         assert_eq!(partial[1], "WOLF [N] -", "没有幕次记录时显示 -");
-        assert_eq!(partial[0], "BESTIARY 1/27");
+        assert_eq!(partial[0], "BESTIARY 1/28");
         assert_eq!(partial[2], "???");
     }
 
@@ -4386,7 +4404,7 @@ mod tests {
     fn bestiary_records_only_known_enemies_once() {
         use super::{BESTIARY_IDS, MetaProfile, bestiary_progress, record_bestiary};
         let mut profile = MetaProfile::default();
-        assert_eq!(bestiary_progress(&profile), "BESTIARY 0/27");
+        assert_eq!(bestiary_progress(&profile), "BESTIARY 0/28");
         let added = record_bestiary(
             &mut profile,
             &[
@@ -4403,7 +4421,7 @@ mod tests {
             Some(&3),
             "记录首次出没幕次"
         );
-        assert_eq!(bestiary_progress(&profile), "BESTIARY 1/27");
+        assert_eq!(bestiary_progress(&profile), "BESTIARY 1/28");
         let all: Vec<String> = BESTIARY_IDS.iter().map(ToString::to_string).collect();
         let added = record_bestiary(&mut profile, &all, 7);
         assert_eq!(added, BESTIARY_IDS.len() - 1);
@@ -4473,7 +4491,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/182"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/184"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");
