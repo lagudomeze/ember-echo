@@ -399,6 +399,10 @@ fn seed_demo_profile() -> Option<app_sim::scene::ProfilePath> {
     { "act": 5, "wave": 6, "kills": 61, "cleared": true, "score": 1161, "class": "monk", "theme": "RUIN", "trials": 0 },
     { "act": 4, "wave": 2, "kills": 38, "cleared": false, "score": 438, "class": "ranger", "theme": "FROST", "trials": 1 }
   ],
+  "daily_best": [
+    { "date": "2026-12-06", "score": 1204, "cleared": true }
+  ],
+  "daily_streak": 3,
   "sfx_muted": false
 }"#;
     let path = std::path::Path::new("target/shots/demo-profile.json");
