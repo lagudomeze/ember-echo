@@ -4309,11 +4309,11 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/64");
-        // 5 行头 + 空行 + 32 行（64 条成就双列）+ 空行 + HISTORY + NO RUNS YET���。
-        assert_eq!(lines.len(), 41);
-        assert_eq!(lines[39], "HISTORY");
-        assert_eq!(lines[40], "NO RUNS YET");
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/66");
+        // 5 行头 + 空行 + 33 行（66 条成就双列）+ 空行 + HISTORY + NO RUNS YET���。
+        assert_eq!(lines.len(), 42);
+        assert_eq!(lines[40], "HISTORY");
+        assert_eq!(lines[41], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
@@ -4921,7 +4921,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/64  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/66  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),

@@ -577,11 +577,15 @@ pub enum Achievement {
     VoidHundredTen,
     /// 单局结算 45 个幕间事件。
     EventMythic,
+    /// 无尽模式到达第 120 幕（虚空百二）。
+    VoidHundredTwenty,
+    /// 单局结算 50 个幕间事件。
+    EventLegendary,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 64] = [
+    pub const ALL: [Achievement; 66] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -646,6 +650,8 @@ impl Achievement {
         Achievement::EventEternal,
         Achievement::VoidHundredTen,
         Achievement::EventMythic,
+        Achievement::VoidHundredTwenty,
+        Achievement::EventLegendary,
     ];
 
     /// 档案里的稳定 id。
@@ -715,6 +721,8 @@ impl Achievement {
             Achievement::EventEternal => "event_eternal",
             Achievement::VoidHundredTen => "void_hundred_ten",
             Achievement::EventMythic => "event_mythic",
+            Achievement::VoidHundredTwenty => "void_hundred_twenty",
+            Achievement::EventLegendary => "event_legendary",
         }
     }
 
@@ -785,6 +793,8 @@ impl Achievement {
             Achievement::EventEternal => "EVENT ETERNAL",
             Achievement::VoidHundredTen => "VOID 110",
             Achievement::EventMythic => "EVENT MYTHIC",
+            Achievement::VoidHundredTwenty => "VOID 120",
+            Achievement::EventLegendary => "EVENT LEGENDARY",
         }
     }
 
@@ -1047,6 +1057,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.events_resolved >= 45 {
         unlocked.push(Achievement::EventMythic);
+    }
+    if input.endless && input.best_act >= 120 {
+        unlocked.push(Achievement::VoidHundredTwenty);
+    }
+    if input.events_resolved >= 50 {
+        unlocked.push(Achievement::EventLegendary);
     }
     unlocked
 }
@@ -2675,7 +2691,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 110,
+            best_act: 120,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -2688,7 +2704,7 @@ mod tests {
             challenges: 2,
             boss_kills: 20,
             shields_broken: 6,
-            events_resolved: 45,
+            events_resolved: 50,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -2744,7 +2760,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/64");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/66");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -2952,7 +2968,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/64"));
+        assert!(text.contains("ACHIEVEMENTS 1/66"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
