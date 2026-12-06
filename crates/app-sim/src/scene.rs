@@ -1122,7 +1122,7 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
             voxel::generator::ArenaTheme::Frost => "frost_rites",
             voxel::generator::ArenaTheme::Ruin => "ruin_rites",
             // 虚空深层沿用回声室（无专属仪式时用通用探索事件）。
-            voxel::generator::ArenaTheme::Void => "echo_chamber",
+            voxel::generator::ArenaTheme::Void => "void_rites",
             voxel::generator::ArenaTheme::Verdant => "echo_chamber",
         }),
         _ => app_core::event_id_for(next_act),
@@ -7096,6 +7096,7 @@ mod tests {
         assert_eq!(event_for_next_act(5), Some("ember_rites"));
         assert_eq!(event_for_next_act(6), Some("frost_rites"));
         assert_eq!(event_for_next_act(7), Some("ruin_rites"));
+        assert_eq!(event_for_next_act(8), Some("void_rites"));
         // 前两幕回落到轮转表；第 6 幕起已按主题覆盖。
         assert_eq!(event_for_next_act(1), app_core::event_id_for(1));
         assert_eq!(event_for_next_act(2), Some("magma_forge"));
