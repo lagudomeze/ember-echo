@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_zenith_crown",
+    "name": "深渊巅峰",
+    "title": "ABYSS ZENITH CROWN",
+    "body": "At act one thousand ten the rift reaches its zenith."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "ZENITH",
+          "detail": "+52 ALL STATS, lose 270 HP",
+          "hp_cost": 270,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 52
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 52
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 52
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 52
+            }
+          ]
+        },
+        {
+          "label": "ZENITH VAULT",
+          "detail": "+2500 GOLD",
+          "gold": 2500
+        },
+        {
+          "label": "ZENITH REST",
+          "detail": "heal 580 HP, +6 POTIONS",
+          "heal": 580,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

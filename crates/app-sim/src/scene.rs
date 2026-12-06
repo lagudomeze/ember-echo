@@ -1193,6 +1193,8 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         949 => Some("void_star"),
         969 => Some("abyss_throne_star"),
         989 => Some("void_throne_star"),
+        1009 => Some("abyss_zenith_crown"),
+        1029 => Some("void_zenith_crown"),
         499 => Some("abyss_choice"),
         599 => Some("void_verdict"),
         99 => Some("abyss_vow"),
@@ -1322,7 +1324,7 @@ pub const EMBER_WARD_HP_THRESHOLD: f32 = 0.6;
 const _: () = assert!(EMBER_WARD_HEAL == 16, "治疗量必须是 16");
 const _: () = assert!(EMBER_WARD_COOLDOWN >= 5.0, "冷却不能太短");
 const _: () = assert!(EMBER_WARD_HP_THRESHOLD > 0.5, "阈值必须高于半血");
-const _: () = assert!(EMBER_DEFLECT_PLATE_HP == 10, "偏转板耐久必须是 10");
+const _: () = assert!(EMBER_DEFLECT_PLATE_HP == 12, "偏转板耐久必须是 12");
 const _: () = assert!(EMBER_DEFLECT_COOLDOWN >= 5.0, "偏转冷却不能太短");
 
 /// 是否应触发护盾：冷却结束且血量低于 50%。
@@ -2002,9 +2004,9 @@ pub struct EmberDeflect {
 /// 余烬偏转冷却（秒）。
 pub const EMBER_DEFLECT_COOLDOWN: f32 = 12.0;
 /// 余烬偏转护甲板耐久。
-pub const EMBER_DEFLECT_PLATE_HP: i32 = 10;
+pub const EMBER_DEFLECT_PLATE_HP: i32 = 12;
 /// 余烬偏转触发血量上限比例。
-pub const EMBER_DEFLECT_HP_THRESHOLD: f32 = 0.55;
+pub const EMBER_DEFLECT_HP_THRESHOLD: f32 = 0.6;
 
 /// 是否应补板：没有可用护甲板、血量低于阈值且冷却结束。
 pub fn ember_deflect_ready(has_armor: bool, hp_ratio: f32, cooldown: f32) -> bool {
@@ -5853,7 +5855,8 @@ mod tests {
         assert!(!ember_deflect_ready(true, 0.3, 0.0), "已有护甲板不补");
         assert!(!ember_deflect_ready(false, 0.8, 0.0), "血多不补");
         assert!(!ember_deflect_ready(false, 0.3, 4.0), "冷却中不补");
-        assert!(!ember_deflect_ready(false, 0.55, 0.0), "等于阈值不补");
+        assert!(ember_deflect_ready(false, 0.59, 0.0), "低于 60% 可补");
+        assert!(!ember_deflect_ready(false, 0.6, 0.0), "等于阈值不补");
     }
 
     #[test]
@@ -8525,6 +8528,8 @@ mod tests {
         assert_eq!(event_for_next_act(949), Some("void_star"));
         assert_eq!(event_for_next_act(969), Some("abyss_throne_star"));
         assert_eq!(event_for_next_act(989), Some("void_throne_star"));
+        assert_eq!(event_for_next_act(1009), Some("abyss_zenith_crown"));
+        assert_eq!(event_for_next_act(1029), Some("void_zenith_crown"));
         assert_eq!(event_for_next_act(499), Some("abyss_choice"));
         assert_eq!(event_for_next_act(599), Some("void_verdict"));
         assert_eq!(event_for_next_act(99), Some("abyss_vow"));

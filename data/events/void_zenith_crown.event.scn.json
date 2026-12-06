@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_zenith_crown",
+    "name": "虚空巅峰",
+    "title": "VOID ZENITH CROWN",
+    "body": "At act one thousand thirty the void reaches its zenith."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "ZENITH PACT",
+          "detail": "equip ashen_crown, +52 ALL STATS, lose 275 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 275,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 52
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 52
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 52
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 52
+            }
+          ]
+        },
+        {
+          "label": "ZENITH ECHO",
+          "detail": "+2500 GOLD, +9 POTIONS",
+          "gold": 2500,
+          "potions": 9
+        },
+        {
+          "label": "ZENITH PEACE",
+          "detail": "heal 1200 HP",
+          "heal": 1200
+        }
+      ]
+    }
+  ]
+}
