@@ -436,6 +436,28 @@ pub fn record_bestiary(profile: &mut MetaProfile, seen: &[String], act: u32) -> 
     added
 }
 
+/// 职业精通等级上限（该职业通关次数封顶）。
+pub const CLASS_MASTERY_MAX: u8 = 3;
+
+/// 职业精通等级（0..=3）：该职业的闯关记录里通关次数，封顶 [`CLASS_MASTERY_MAX`]。
+///
+/// 纯函数：只读档案历史，用于让职业专属被动随"用这个职业通关的次数"变强。
+pub fn class_mastery(profile: &MetaProfile, class: PlayerClass) -> u8 {
+    let cleared = profile
+        .history
+        .iter()
+        .filter(|record| record.cleared && record.class == class.id())
+        .count();
+    u8::try_from(cleared)
+        .unwrap_or(CLASS_MASTERY_MAX)
+        .min(CLASS_MASTERY_MAX)
+}
+
+/// 精通加成：`base + per_rank * mastery`。
+pub fn mastery_scaled(base: i32, per_rank: i32, mastery: u8) -> i32 {
+    base + per_rank * i32::from(mastery.min(CLASS_MASTERY_MAX))
+}
+
 /// 是否持有某个剧情旗标。
 pub fn has_event_flag(profile: &MetaProfile, flag: &str) -> bool {
     profile.event_flags.iter().any(|existing| existing == flag)
@@ -930,11 +952,15 @@ pub enum Achievement {
     VoidTwoThousandSixHundred,
     /// 单局结算 235 个幕间事件。
     EventEpilogue,
+    /// 无尽模式到达第 2700 幕（虚空两千七）。
+    VoidTwoThousandSevenHundred,
+    /// 任一职业精通等级达到 3。
+    ClassMastery,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 146] = [
+    pub const ALL: [Achievement; 148] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1081,6 +1107,8 @@ impl Achievement {
         Achievement::EventPostlude,
         Achievement::VoidTwoThousandSixHundred,
         Achievement::EventEpilogue,
+        Achievement::VoidTwoThousandSevenHundred,
+        Achievement::ClassMastery,
     ];
 
     /// 档案里的稳定 id。
@@ -1232,6 +1260,8 @@ impl Achievement {
             Achievement::EventPostlude => "event_postlude",
             Achievement::VoidTwoThousandSixHundred => "void_two_thousand_six_hundred",
             Achievement::EventEpilogue => "event_epilogue",
+            Achievement::VoidTwoThousandSevenHundred => "void_two_thousand_seven_hundred",
+            Achievement::ClassMastery => "class_mastery",
         }
     }
 
@@ -1384,6 +1414,8 @@ impl Achievement {
             Achievement::EventPostlude => "EVENT POSTLUDE",
             Achievement::VoidTwoThousandSixHundred => "VOID 2600",
             Achievement::EventEpilogue => "EVENT EPILOGUE",
+            Achievement::VoidTwoThousandSevenHundred => "VOID 2700",
+            Achievement::ClassMastery => "CLASS MASTERY",
         }
     }
 
@@ -1457,6 +1489,8 @@ pub struct AchievementInput {
     pub chain_verdict: bool,
     /// 是否三条链全部完成（covenant + reward + verdict）。
     pub chain_trinity: bool,
+    /// 任一职业精通等级（用于 `class_mastery` 成就）。
+    pub mastery_max: u8,
 }
 
 /// 评估当前应解锁的成就（纯函数，幂等：已解锁的由调用方过滤）。
@@ -1889,6 +1923,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.events_resolved >= 235 {
         unlocked.push(Achievement::EventEpilogue);
+    }
+    if input.endless && input.best_act >= 2700 {
+        unlocked.push(Achievement::VoidTwoThousandSevenHundred);
+    }
+    if input.mastery_max >= 3 {
+        unlocked.push(Achievement::ClassMastery);
     }
     if input.endless && input.best_act >= 1300 {
         unlocked.push(Achievement::VoidThousandThreeHundred);
@@ -3547,6 +3587,7 @@ mod tests {
             chain_reward: false,
             chain_verdict: false,
             chain_trinity: false,
+            mastery_max: 0,
             hard: false,
             endless: false,
             challenges: 0,
@@ -3575,7 +3616,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 2600,
+            best_act: 2700,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -3587,6 +3628,7 @@ mod tests {
             chain_reward: true,
             chain_verdict: true,
             chain_trinity: true,
+            mastery_max: 3,
             hard: true,
             endless: true,
             challenges: 2,
@@ -3648,7 +3690,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/146");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/148");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -3856,7 +3898,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/146"));
+        assert!(text.contains("ACHIEVEMENTS 1/148"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -3942,6 +3984,43 @@ mod tests {
         assert_eq!(partial[1], "WOLF [N] -", "没有幕次记录时显示 -");
         assert_eq!(partial[0], "BESTIARY 1/27");
         assert_eq!(partial[2], "???");
+    }
+
+    #[test]
+    fn class_mastery_counts_cleared_runs_per_class() {
+        use super::{
+            CLASS_MASTERY_MAX, MetaProfile, PlayerClass, RunRecord, class_mastery, mastery_scaled,
+        };
+        let record = |class: &str, cleared: bool| RunRecord {
+            act: 3,
+            wave: 6,
+            kills: 10,
+            cleared,
+            score: 100,
+            class: class.to_string(),
+            theme: String::new(),
+            trials: 0,
+        };
+        let profile = MetaProfile {
+            history: vec![
+                record("pyromancer", true),
+                record("pyromancer", false),
+                record("pyromancer", true),
+                record("warden", true),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(class_mastery(&profile, PlayerClass::Pyromancer), 2);
+        assert_eq!(class_mastery(&profile, PlayerClass::Warden), 1);
+        assert_eq!(class_mastery(&profile, PlayerClass::Monk), 0);
+        assert_eq!(mastery_scaled(16, 4, 0), 16);
+        assert_eq!(mastery_scaled(16, 4, 2), 24);
+        // 精通等级封顶。
+        let many = MetaProfile {
+            history: (0..9).map(|_| record("shade", true)).collect(),
+            ..Default::default()
+        };
+        assert_eq!(class_mastery(&many, PlayerClass::Shade), CLASS_MASTERY_MAX);
     }
 
     #[test]
@@ -4046,7 +4125,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/146"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/148"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");
