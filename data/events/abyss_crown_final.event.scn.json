@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_crown_final", "name": "深渊王冠·终", "title": "CROWN FINAL", "body": "At act two hundred ninety the rift sets its last crown." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "CROWN FINAL", "detail": "+16 ALL STATS, lose 90 HP", "hp_cost": 90, "modifiers": [ { "stat": "strength", "op": "add", "value": 16 }, { "stat": "dexterity", "op": "add", "value": 16 }, { "stat": "constitution", "op": "add", "value": 16 }, { "stat": "willpower", "op": "add", "value": 16 } ] },
+        { "label": "CROWN VAULT", "detail": "+700 GOLD", "gold": 700 },
+        { "label": "CROWN REST", "detail": "heal 200 HP, +4 POTIONS", "heal": 200, "potions": 4 }
+      ]
+    }
+  ]
+}
