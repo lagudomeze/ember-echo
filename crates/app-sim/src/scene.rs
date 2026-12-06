@@ -4925,6 +4925,9 @@ fn grant_boss_loot(
     mut stats: ResMut<BattleStats>,
     mut log: ResMut<CombatLog>,
 ) {
+    // 诅咒等级：每级 +2 掉落稀有度掷点（与深度加成相加）。
+    // 注意：本系统后面会因装备诅咒装 +1，所以先按"击杀时已装备"的数量取加成。
+    let curse_bonus = app_core::curse_tier_loot_bonus(app_core::curse_tier(stats.curses_equipped));
     for event in defeated.read() {
         if !event.boss {
             continue;
@@ -4941,7 +4944,10 @@ fn grant_boss_loot(
             );
             continue;
         };
-        let roll = roll_loot_with_bonus(&mut random, app_core::depth_loot_bonus(arena.act));
+        let roll = roll_loot_with_bonus(
+            &mut random,
+            app_core::depth_loot_bonus(arena.act) + curse_bonus,
+        );
         let Ok((player, mut loadout)) = players.single_mut() else {
             continue;
         };
