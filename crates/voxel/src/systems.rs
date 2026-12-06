@@ -97,6 +97,7 @@ pub fn install_loaded_voxels(
     }
 
     let handles = std::mem::take(&mut source.handles);
+    source.installed = handles.clone();
     for handle in handles {
         if let Some(asset) = assets.get(&handle) {
             world.install(asset);

@@ -366,16 +366,16 @@ fn feed_screen_shake(mut shake: ResMut<ScreenShake>, mut applied: MessageReader<
 fn update_camera_shake(
     real: Res<Time<Real>>,
     mut shake: ResMut<ScreenShake>,
+    base: Res<crate::CameraBase>,
     mut cameras: Query<&mut Transform, With<Camera2d>>,
 ) {
     let dt = real.delta_secs();
     shake.clock += dt;
     shake.strength = decay_strength(shake.strength, dt);
     let offset = shake_offset(shake.clock, shake.strength);
-    let base = crate::camera_center();
     for mut transform in &mut cameras {
-        transform.translation.x = base.x + offset.x;
-        transform.translation.y = base.y + offset.y;
+        transform.translation.x = base.0.x + offset.x;
+        transform.translation.y = base.0.y + offset.y;
     }
 }
 

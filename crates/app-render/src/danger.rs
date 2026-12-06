@@ -14,6 +14,7 @@
 
 use bevy::prelude::*;
 
+use app_visuals::VisualAssets;
 use combat_rules::action::ActionOf;
 use combat_rules::combat::cast::{CastPhase, CastState};
 use combat_rules::combat::projectile::{shape_tiles, targeting_with_radius_bonus};
@@ -74,6 +75,7 @@ pub fn sync_danger_tiles(
     talents: Query<TalentParts>,
     variants: Res<Assets<VariantAsset>>,
     players: Query<&Footprint, With<app_core::Player>>,
+    visuals: Res<VisualAssets>,
     mut existing: Query<(Entity, &DangerTile, &mut Sprite, &mut Transform)>,
 ) {
     let now = time.elapsed();
@@ -138,7 +140,8 @@ pub fn sync_danger_tiles(
             continue;
         };
         seen.insert(key);
-        sprite.custom_size = Some(Vec2::splat(danger_tile_side(progress)));
+        let side = danger_tile_side(progress);
+        sprite.custom_size = Some(Vec2::new(side * 2.0, side));
         sprite.color = danger_color(progress, hits_player);
         let world = tile_to_world(tile.pos);
         transform.translation = Vec3::new(world.x, world.y, DANGER_Z);
@@ -150,12 +153,15 @@ pub fn sync_danger_tiles(
             continue;
         }
         let world = tile_to_world(pos);
+        let side = danger_tile_side(progress);
         commands.spawn((
             DangerTile { action, pos },
-            Sprite::from_color(
-                danger_color(progress, hits_player),
-                Vec2::splat(danger_tile_side(progress)),
-            ),
+            Sprite {
+                image: visuals.diamond.clone(),
+                color: danger_color(progress, hits_player),
+                custom_size: Some(Vec2::new(side * 2.0, side)),
+                ..default()
+            },
             Transform::from_xyz(world.x, world.y, DANGER_Z),
             Name::new("danger_tile"),
         ));
