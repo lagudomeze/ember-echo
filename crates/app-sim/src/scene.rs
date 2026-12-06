@@ -6125,6 +6125,7 @@ mod tests {
             upgrades: Vec::new(),
             achievements: Vec::new(),
             history: Vec::new(),
+            daily_best: Vec::new(),
             cleared_themes: Vec::new(),
             sfx_muted: false,
             sfx_volume: 1.0,

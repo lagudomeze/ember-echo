@@ -202,6 +202,44 @@ pub struct GearQuality {
     pub armor: Option<LootRarity>,
     pub accessory: Option<LootRarity>,
 }
+/// 每日挑战最佳成绩（按日期保留最近 7 天）。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct DailyBest {
+    /// UTC 日期 `YYYY-MM-DD`。
+    pub date: String,
+    /// 当日最佳分数。
+    pub score: u32,
+    /// 当日是否通关。
+    pub cleared: bool,
+}
+
+impl DailyBest {
+    /// 记录一次每日成绩：同日期取更高分，保留最近 7 天，返回是否有更新。
+    pub fn upsert(entries: &mut Vec<Self>, entry: Self) -> bool {
+        if let Some(existing) = entries.iter_mut().find(|slot| slot.date == entry.date) {
+            if entry.score <= existing.score {
+                return false;
+            }
+            *existing = entry;
+            return true;
+        }
+        entries.push(entry);
+        entries.sort_by(|left, right| right.date.cmp(&left.date));
+        entries.truncate(7);
+        true
+    }
+}
+
+/// 档案里的每日最佳文案行（无记录返回 `None`）。
+pub fn daily_best_line(profile: &MetaProfile) -> Option<String> {
+    let best = profile.daily_best.first()?;
+    let mark = if best.cleared { "CLEAR" } else { "ENDED" };
+    Some(format!(
+        "DAILY BEST {}  {}  ({mark})",
+        best.date, best.score
+    ))
+}
+
 /// 单局历史记录（本地前 5 局，档案面板展示）。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct RunRecord {
@@ -717,6 +755,9 @@ pub fn bestiary_progress(profile: &MetaProfile) -> String {
 /// 跨局 meta 档案（持久化到 `target/save/profile.json`）。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MetaProfile {
+    /// 每日挑战最佳成绩（最近 7 天；旧档案为空）。
+    #[serde(default)]
+    pub daily_best: Vec<DailyBest>,
     /// 开始过多少局。
     pub runs_started: u32,
     /// 通关（整局 CLEAR）次数。
@@ -1240,11 +1281,15 @@ pub enum Achievement {
     DailyClear,
     /// 无尽模式到达第 6100 幕（虚空六千一）。
     VoidSixThousandOneHundred,
+    /// 无尽模式到达第 6200 幕（虚空六千二）。
+    VoidSixThousandTwoHundred,
+    /// 单局结算 395 个幕间事件。
+    EventInvocationes,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 216] = [
+    pub const ALL: [Achievement; 218] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1461,6 +1506,8 @@ impl Achievement {
         Achievement::EventLaudatio,
         Achievement::DailyClear,
         Achievement::VoidSixThousandOneHundred,
+        Achievement::VoidSixThousandTwoHundred,
+        Achievement::EventInvocationes,
     ];
 
     /// 档案里的稳定 id。
@@ -1682,6 +1729,8 @@ impl Achievement {
             Achievement::EventLaudatio => "event_laudatio",
             Achievement::DailyClear => "daily_clear",
             Achievement::VoidSixThousandOneHundred => "void_six_thousand_one_hundred",
+            Achievement::VoidSixThousandTwoHundred => "void_six_thousand_two_hundred",
+            Achievement::EventInvocationes => "event_invocationes",
         }
     }
 
@@ -1904,6 +1953,8 @@ impl Achievement {
             Achievement::EventLaudatio => "EVENT LAUDATIO",
             Achievement::DailyClear => "DAILY CLEAR",
             Achievement::VoidSixThousandOneHundred => "VOID 6100",
+            Achievement::VoidSixThousandTwoHundred => "VOID 6200",
+            Achievement::EventInvocationes => "EVENT INVOCATIONES",
         }
     }
 
@@ -2622,6 +2673,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.endless && input.best_act >= 6100 {
         unlocked.push(Achievement::VoidSixThousandOneHundred);
+    }
+    if input.endless && input.best_act >= 6200 {
+        unlocked.push(Achievement::VoidSixThousandTwoHundred);
+    }
+    if input.events_resolved >= 395 {
+        unlocked.push(Achievement::EventInvocationes);
     }
     if input.events_resolved >= 390 {
         unlocked.push(Achievement::EventLaudatio);
@@ -4389,7 +4446,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 6100,
+            best_act: 6200,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -4409,7 +4466,7 @@ mod tests {
             challenges: 2,
             boss_kills: 20,
             shields_broken: 6,
-            events_resolved: 390,
+            events_resolved: 395,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -4465,7 +4522,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/216");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/218");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -4673,7 +4730,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/216"));
+        assert!(text.contains("ACHIEVEMENTS 1/218"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -4711,6 +4768,59 @@ mod tests {
         assert_eq!(event_option_icon(0, 0, 10, 0, false, false), "[HP+]");
         assert_eq!(event_option_icon(0, 0, 0, 0, false, true), "[!]");
         assert_eq!(event_option_icon(0, 0, 0, 0, false, false), "[?]");
+    }
+
+    #[test]
+    fn daily_best_upsert_keeps_top_score_per_day() {
+        use super::{DailyBest, daily_best_line};
+        let mut entries: Vec<DailyBest> = Vec::new();
+        assert!(DailyBest::upsert(
+            &mut entries,
+            DailyBest {
+                date: "2026-12-06".to_string(),
+                score: 900,
+                cleared: true,
+            }
+        ));
+        // 同日更低分不覆盖。
+        assert!(!DailyBest::upsert(
+            &mut entries,
+            DailyBest {
+                date: "2026-12-06".to_string(),
+                score: 500,
+                cleared: false,
+            }
+        ));
+        // 同日更高分覆盖。
+        assert!(DailyBest::upsert(
+            &mut entries,
+            DailyBest {
+                date: "2026-12-06".to_string(),
+                score: 1200,
+                cleared: true,
+            }
+        ));
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].score, 1200);
+        // 最多保留 7 天。
+        for day in 1..=9 {
+            DailyBest::upsert(
+                &mut entries,
+                DailyBest {
+                    date: format!("2026-11-{day:02}"),
+                    score: day as u32 * 100,
+                    cleared: false,
+                },
+            );
+        }
+        assert_eq!(entries.len(), 7, "只保留最近 7 天");
+        let profile = super::MetaProfile {
+            daily_best: entries,
+            ..Default::default()
+        };
+        let line = daily_best_line(&profile).expect("有记录");
+        assert!(line.starts_with("DAILY BEST 2026-12-06  1200"), "{line}");
+        assert!(!daily_best_line(&super::MetaProfile::default()).is_some());
     }
 
     #[test]
@@ -4998,7 +5108,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/216"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/218"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");

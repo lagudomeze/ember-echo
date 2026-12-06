@@ -1277,14 +1277,26 @@ fn spawn_daily_hint(root: &mut ChildSpawnerCommands<'_>) {
 /// 每日挑战刷新：`DAILY 2026-12-07  GLASS CANNON`。
 fn update_daily_hint(
     daily: Option<Res<app_core::DailyRun>>,
+    meta: Option<Res<MetaState>>,
     mut texts: Query<&mut Text, With<HudDailyText>>,
 ) {
     let value = daily.map_or_else(String::new, |daily| {
-        format!(
+        let mut text = format!(
             "{}  {}",
             daily.label,
             daily.challenge.replace('_', " ").to_ascii_uppercase()
-        )
+        );
+        if let Some(best) = meta
+            .as_deref()
+            .and_then(|meta| app_core::daily_best_line(&meta.profile))
+        {
+            let score = best.rsplit(' ').next().unwrap_or_default();
+            let _ = score;
+            if let Some(score) = best.split_whitespace().rev().nth(1) {
+                text.push_str(&format!("  BEST {score}"));
+            }
+        }
+        text
     });
     for mut text in &mut texts {
         set_text(&mut text, &value);
@@ -4507,22 +4519,23 @@ mod tests {
             boss_kills: 2,
             achievements: vec!["boss_slayer".to_string(), "chain_ten".to_string()],
             history: Vec::new(),
+            daily_best: Vec::new(),
             ..Default::default()
         };
         let lines = profile_panel_lines(&profile);
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/216");
-        assert_eq!(lines.len(), 81);
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/218");
+        assert_eq!(lines.len(), 82);
         assert!(
-            lines[78].starts_with("BESTIARY 0/28"),
+            lines[79].starts_with("BESTIARY 0/28"),
             "图鉴行：{}",
-            lines[78]
+            lines[79]
         );
-        assert!(lines[78].contains("MASTERY P 0"), "精通行：{}", lines[92]);
-        assert_eq!(lines[79], "HISTORY");
-        assert_eq!(lines[80], "NO RUNS YET");
+        assert!(lines[79].contains("MASTERY P 0"), "精通行：{}", lines[92]);
+        assert_eq!(lines[80], "HISTORY");
+        assert_eq!(lines[81], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
@@ -5122,6 +5135,7 @@ mod tests {
             upgrades: Vec::new(),
             achievements: Vec::new(),
             history: Vec::new(),
+            daily_best: Vec::new(),
             cleared_themes: Vec::new(),
             sfx_muted: false,
             sfx_volume: 1.0,
@@ -5133,7 +5147,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/216  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/218  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),
