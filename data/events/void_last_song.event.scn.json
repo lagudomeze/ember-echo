@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_last_song",
+    "name": "虚空终歌",
+    "title": "VOID LAST SONG",
+    "body": "At act five hundred fifty the void has one song left."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "LAST SONG PACT",
+          "detail": "equip ashen_crown, +28 ALL STATS, lose 155 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 155,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 28
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 28
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 28
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 28
+            }
+          ]
+        },
+        {
+          "label": "LAST SONG ECHO",
+          "detail": "+1300 GOLD, +6 POTIONS",
+          "gold": 1300,
+          "potions": 6
+        },
+        {
+          "label": "LAST SONG SILENCE",
+          "detail": "heal 600 HP",
+          "heal": 600
+        }
+      ]
+    }
+  ]
+}
