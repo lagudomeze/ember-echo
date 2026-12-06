@@ -44,13 +44,21 @@ impl Plugin for GaugePlugin {
 /// 给所有行动单位补一个 `ActionGauge`（玩家/敌人/召唤物都有 `Footprint`）。
 fn ensure_action_gauges(
     mut commands: Commands,
-    units: Query<(Entity, Option<&CombatStats>), (With<Footprint>, Without<ActionGauge>)>,
+    units: Query<
+        (Entity, Option<&CombatStats>),
+        (
+            With<Footprint>,
+            Without<ActionGauge>,
+            Without<app_core::SnareTrap>,
+        ),
+    >,
 ) {
     for (entity, stats) in &units {
         let speed = stats.map_or(1.0, |stats| stats.speed);
+        // 陷阱是"地面物件"不是行动单位；`try_insert` 兜底实体同帧被清理的情况。
         commands
             .entity(entity)
-            .insert(ActionGauge::for_speed(speed));
+            .try_insert(ActionGauge::for_speed(speed));
     }
 }
 

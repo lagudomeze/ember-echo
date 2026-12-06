@@ -1174,6 +1174,8 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         629 => Some("void_silence_final"),
         649 => Some("abyss_crown_silence"),
         669 => Some("void_crown_silence"),
+        689 => Some("abyss_final_whisper"),
+        709 => Some("void_last_echo"),
         499 => Some("abyss_choice"),
         599 => Some("void_verdict"),
         99 => Some("abyss_vow"),
@@ -1491,7 +1493,7 @@ fn tick_snare_traps(
     time: Res<Time>,
     mut commands: Commands,
     mut players: Query<(&mut SnareTrapCooldown, &Footprint), (With<Player>, Without<SnareTrap>)>,
-    traps: Query<(Entity, &SnareTrap, &Footprint)>,
+    mut traps: Query<(Entity, &mut SnareTrap, &Footprint)>,
     enemies: Query<(Entity, &Footprint, &Faction), Without<Player>>,
     mut damage: MessageWriter<DamageEvent>,
     mut log: ResMut<CombatLog>,
@@ -1511,10 +1513,11 @@ fn tick_snare_traps(
             log.push(app_core::LogKind::Info, "SNARE: trap placed".to_string());
         }
     }
-    // ② 倒计时 / 触发。
-    for (trap_entity, trap, trap_footprint) in &traps {
-        if trap.remaining <= dt {
-            commands.entity(trap_entity).despawn();
+    // ② 倒计时 / 触发（就地修改剩余时间，避免对可能已 despawn 的实体排命令）。
+    for (trap_entity, mut trap, trap_footprint) in &mut traps {
+        trap.remaining -= dt;
+        if trap.remaining <= 0.0 {
+            commands.entity(trap_entity).try_despawn();
             continue;
         }
         let mut caught = None;
@@ -1538,15 +1541,11 @@ fn tick_snare_traps(
                 is_attack: false,
                 ignores_cover: true,
             });
-            commands.entity(trap_entity).despawn();
+            commands.entity(trap_entity).try_despawn();
             log.push(
                 app_core::LogKind::Info,
                 format!("SNARE TRIGGERED: -{SNARE_TRAP_DAMAGE} HP"),
             );
-        } else {
-            commands.entity(trap_entity).insert(SnareTrap {
-                remaining: trap.remaining - dt,
-            });
         }
     }
 }
@@ -8250,6 +8249,8 @@ mod tests {
         assert_eq!(event_for_next_act(629), Some("void_silence_final"));
         assert_eq!(event_for_next_act(649), Some("abyss_crown_silence"));
         assert_eq!(event_for_next_act(669), Some("void_crown_silence"));
+        assert_eq!(event_for_next_act(689), Some("abyss_final_whisper"));
+        assert_eq!(event_for_next_act(709), Some("void_last_echo"));
         assert_eq!(event_for_next_act(499), Some("abyss_choice"));
         assert_eq!(event_for_next_act(599), Some("void_verdict"));
         assert_eq!(event_for_next_act(99), Some("abyss_vow"));

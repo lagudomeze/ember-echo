@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_final_whisper",
+    "name": "深渊终语",
+    "title": "ABYSS FINAL WHISPER",
+    "body": "At act six hundred ninety the rift whispers its last secret."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "WHISPER",
+          "detail": "+36 ALL STATS, lose 190 HP",
+          "hp_cost": 190,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 36
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 36
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 36
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 36
+            }
+          ]
+        },
+        {
+          "label": "WHISPER VAULT",
+          "detail": "+1700 GOLD",
+          "gold": 1700
+        },
+        {
+          "label": "WHISPER REST",
+          "detail": "heal 420 HP, +6 POTIONS",
+          "heal": 420,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

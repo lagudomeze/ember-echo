@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_last_echo",
+    "name": "虚空余响",
+    "title": "VOID LAST ECHO",
+    "body": "At act seven hundred ten the void echoes once more."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "ECHO PACT",
+          "detail": "equip ashen_crown, +36 ALL STATS, lose 195 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 195,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 36
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 36
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 36
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 36
+            }
+          ]
+        },
+        {
+          "label": "ECHO ECHO",
+          "detail": "+1700 GOLD, +7 POTIONS",
+          "gold": 1700,
+          "potions": 7
+        },
+        {
+          "label": "ECHO PEACE",
+          "detail": "heal 800 HP",
+          "heal": 800
+        }
+      ]
+    }
+  ]
+}
