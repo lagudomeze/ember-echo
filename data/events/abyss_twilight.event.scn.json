@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_twilight",
+    "name": "深渊暮色",
+    "title": "ABYSS TWILIGHT",
+    "body": "At act seven hundred seventy the rift dims to twilight."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "TWILIGHT",
+          "detail": "+40 ALL STATS, lose 210 HP",
+          "hp_cost": 210,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 40
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 40
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 40
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 40
+            }
+          ]
+        },
+        {
+          "label": "TWILIGHT VAULT",
+          "detail": "+1900 GOLD",
+          "gold": 1900
+        },
+        {
+          "label": "TWILIGHT REST",
+          "detail": "heal 460 HP, +6 POTIONS",
+          "heal": 460,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

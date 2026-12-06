@@ -1178,6 +1178,8 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         709 => Some("void_last_echo"),
         729 => Some("abyss_quiet"),
         749 => Some("void_quiet_final"),
+        769 => Some("abyss_twilight"),
+        789 => Some("void_twilight"),
         499 => Some("abyss_choice"),
         599 => Some("void_verdict"),
         99 => Some("abyss_vow"),
@@ -1300,14 +1302,17 @@ pub struct EmberWard {
 /// 余烬护盾冷却（秒）。
 pub const EMBER_WARD_COOLDOWN: f32 = 12.0;
 /// 余烬护盾单次治疗量。
-pub const EMBER_WARD_HEAL: i32 = 12;
+pub const EMBER_WARD_HEAL: i32 = 16;
+/// 余烬护盾触发血量上限比例（166 轮从 50% 上调到 60%）。
+pub const EMBER_WARD_HP_THRESHOLD: f32 = 0.6;
 
-const _: () = assert!(EMBER_WARD_HEAL == 12, "治疗量必须是 12");
+const _: () = assert!(EMBER_WARD_HEAL == 16, "治疗量必须是 16");
 const _: () = assert!(EMBER_WARD_COOLDOWN >= 5.0, "冷却不能太短");
+const _: () = assert!(EMBER_WARD_HP_THRESHOLD > 0.5, "阈值必须高于半血");
 
 /// 是否应触发护盾：冷却结束且血量低于 50%。
 pub fn ember_ward_should_trigger(hp_ratio: f32, cooldown: f32) -> bool {
-    cooldown <= 0.0 && hp_ratio < 0.5
+    cooldown <= 0.0 && hp_ratio < EMBER_WARD_HP_THRESHOLD
 }
 
 /// 给法师玩家挂护盾组件（其它职业不挂）。
@@ -5614,11 +5619,15 @@ mod tests {
     }
 
     #[test]
-    fn ember_ward_triggers_only_below_half_hp_off_cooldown() {
+    fn ember_ward_triggers_below_threshold_off_cooldown() {
         assert!(!ember_ward_should_trigger(1.0, 0.0), "满血不触发");
-        assert!(!ember_ward_should_trigger(0.49, 5.0), "冷却中不触发");
-        assert!(ember_ward_should_trigger(0.49, 0.0), "低血且冷却好时触发");
+        assert!(!ember_ward_should_trigger(0.59, 5.0), "冷却中不触发");
+        assert!(
+            ember_ward_should_trigger(0.59, 0.0),
+            "低于 60% 且冷却好时触发"
+        );
         assert!(ember_ward_should_trigger(0.1, 0.0), "更低血也触发");
+        assert!(!ember_ward_should_trigger(0.6, 0.0), "等于阈值不触发");
     }
 
     #[test]
@@ -8255,6 +8264,8 @@ mod tests {
         assert_eq!(event_for_next_act(709), Some("void_last_echo"));
         assert_eq!(event_for_next_act(729), Some("abyss_quiet"));
         assert_eq!(event_for_next_act(749), Some("void_quiet_final"));
+        assert_eq!(event_for_next_act(769), Some("abyss_twilight"));
+        assert_eq!(event_for_next_act(789), Some("void_twilight"));
         assert_eq!(event_for_next_act(499), Some("abyss_choice"));
         assert_eq!(event_for_next_act(599), Some("void_verdict"));
         assert_eq!(event_for_next_act(99), Some("abyss_vow"));
