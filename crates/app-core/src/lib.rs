@@ -230,6 +230,22 @@ impl DailyBest {
     }
 }
 
+/// 每日挑战连续天数：今天已算过则不变，昨天打过则 +1，断档重置为 1。
+///
+/// 返回 `(新连续天数, 新的最后游玩日)`；`last_days = None` 视为首次。
+pub fn update_daily_streak(streak: u32, last_days: Option<i64>, today: i64) -> (u32, i64) {
+    match last_days {
+        Some(last) if last == today => (streak.max(1), today),
+        Some(last) if last == today - 1 => (streak.saturating_add(1), today),
+        _ => (1, today),
+    }
+}
+
+/// 连续天数 HUD 文案：`DAILY ... STREAK 3`。
+pub fn daily_streak_label(streak: u32) -> String {
+    format!("STREAK {streak}")
+}
+
 /// 档案里的每日最佳文案行（无记录返回 `None`）。
 pub fn daily_best_line(profile: &MetaProfile) -> Option<String> {
     let best = profile.daily_best.first()?;
@@ -682,6 +698,8 @@ pub fn curse_tier_label(tier: u8) -> String {
 pub struct DailyRun {
     /// 面板文案：`DAILY 2026-12-07`。
     pub label: String,
+    /// 距 1970-01-01 的 UTC 天数（连续天数用）。
+    pub days: i64,
     /// 地图/词条种子。
     pub seed: u32,
     /// 当日强制词条 id。
@@ -739,6 +757,7 @@ pub fn daily_run(unix_days: i64) -> DailyRun {
     let seed = daily_seed(unix_days);
     DailyRun {
         label: format!("DAILY {}", daily_date_label(unix_days)),
+        days: unix_days,
         seed,
         challenge: daily_challenge(seed).to_string(),
     }
@@ -758,6 +777,12 @@ pub struct MetaProfile {
     /// 每日挑战最佳成绩（最近 7 天；旧档案为空）。
     #[serde(default)]
     pub daily_best: Vec<DailyBest>,
+    /// 每日挑战连续天数（旧档案为空）。
+    #[serde(default)]
+    pub daily_streak: u32,
+    /// 上次完成每日挑战的 UTC 天数（`None` 表示从未）。
+    #[serde(default)]
+    pub daily_last_days: Option<i64>,
     /// 开始过多少局。
     pub runs_started: u32,
     /// 通关（整局 CLEAR）次数。
@@ -1289,11 +1314,15 @@ pub enum Achievement {
     VoidSixThousandThreeHundred,
     /// 单局结算 400 个幕间事件。
     EventPraecatio,
+    /// 每日挑战连续 7 天。
+    DailyStreakSeven,
+    /// 无尽模式到达第 6400 幕（虚空六千四）。
+    VoidSixThousandFourHundred,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 220] = [
+    pub const ALL: [Achievement; 222] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1514,6 +1543,8 @@ impl Achievement {
         Achievement::EventInvocationes,
         Achievement::VoidSixThousandThreeHundred,
         Achievement::EventPraecatio,
+        Achievement::DailyStreakSeven,
+        Achievement::VoidSixThousandFourHundred,
     ];
 
     /// 档案里的稳定 id。
@@ -1739,6 +1770,8 @@ impl Achievement {
             Achievement::EventInvocationes => "event_invocationes",
             Achievement::VoidSixThousandThreeHundred => "void_six_thousand_three_hundred",
             Achievement::EventPraecatio => "event_praecatio",
+            Achievement::DailyStreakSeven => "daily_streak_seven",
+            Achievement::VoidSixThousandFourHundred => "void_six_thousand_four_hundred",
         }
     }
 
@@ -1965,6 +1998,8 @@ impl Achievement {
             Achievement::EventInvocationes => "EVENT INVOCATIONES",
             Achievement::VoidSixThousandThreeHundred => "VOID 6300",
             Achievement::EventPraecatio => "EVENT PRAECATIO",
+            Achievement::DailyStreakSeven => "DAILY STREAK 7",
+            Achievement::VoidSixThousandFourHundred => "VOID 6400",
         }
     }
 
@@ -2008,6 +2043,8 @@ pub struct AchievementInput {
     pub curse_tier: u8,
     /// 是否每日挑战局（用于 `daily_clear`）。
     pub daily: bool,
+    /// 每日挑战连续天数（用于 `daily_streak_seven`）。
+    pub daily_streak: u32,
     /// 通关时的生命百分比 0-100（未通关为 0；用于 `untouched`）。
     pub clear_hp_percent: u32,
     /// 是否在火山主题地图通关。
@@ -2680,6 +2717,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.cleared && input.daily {
         unlocked.push(Achievement::DailyClear);
+    }
+    if input.daily_streak >= 7 {
+        unlocked.push(Achievement::DailyStreakSeven);
+    }
+    if input.endless && input.best_act >= 6400 {
+        unlocked.push(Achievement::VoidSixThousandFourHundred);
     }
     if input.endless && input.best_act >= 6100 {
         unlocked.push(Achievement::VoidSixThousandOneHundred);
@@ -4436,6 +4479,7 @@ mod tests {
             mastery_max: 0,
             curse_tier: 0,
             daily: false,
+            daily_streak: 0,
             hard: false,
             endless: false,
             challenges: 0,
@@ -4464,7 +4508,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 6300,
+            best_act: 6400,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -4479,6 +4523,7 @@ mod tests {
             mastery_max: 5,
             curse_tier: 4,
             daily: true,
+            daily_streak: 7,
             hard: true,
             endless: true,
             challenges: 2,
@@ -4540,7 +4585,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/220");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/222");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -4748,7 +4793,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/220"));
+        assert!(text.contains("ACHIEVEMENTS 1/222"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -4786,6 +4831,25 @@ mod tests {
         assert_eq!(event_option_icon(0, 0, 10, 0, false, false), "[HP+]");
         assert_eq!(event_option_icon(0, 0, 0, 0, false, true), "[!]");
         assert_eq!(event_option_icon(0, 0, 0, 0, false, false), "[?]");
+    }
+
+    #[test]
+    fn daily_streak_counts_consecutive_days() {
+        use super::{daily_streak_label, update_daily_streak};
+        assert_eq!(update_daily_streak(0, None, 100), (1, 100), "首次");
+        assert_eq!(
+            update_daily_streak(1, Some(100), 100),
+            (1, 100),
+            "同日不重复"
+        );
+        assert_eq!(
+            update_daily_streak(1, Some(100), 101),
+            (2, 101),
+            "连续第二天"
+        );
+        assert_eq!(update_daily_streak(5, Some(100), 102), (1, 102), "断档重置");
+        assert_eq!(update_daily_streak(9, Some(1), 900), (1, 900), "断很久重置");
+        assert_eq!(daily_streak_label(7), "STREAK 7");
     }
 
     #[test]
@@ -5126,7 +5190,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/220"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/222"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");

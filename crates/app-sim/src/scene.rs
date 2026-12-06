@@ -3562,6 +3562,7 @@ fn track_meta_progress(
         curses_equipped: stats.curses_equipped,
         curse_tier: app_core::curse_tier(stats.curses_equipped),
         daily: daily.is_some(),
+        daily_streak: meta.profile.daily_streak,
         clear_hp_percent: stats.clear_hp_percent,
         ember_cleared: meta
             .profile
@@ -6128,6 +6129,8 @@ mod tests {
             achievements: Vec::new(),
             history: Vec::new(),
             daily_best: Vec::new(),
+            daily_streak: 0,
+            daily_last_days: None,
             cleared_themes: Vec::new(),
             sfx_muted: false,
             sfx_volume: 1.0,

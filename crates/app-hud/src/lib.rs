@@ -1296,6 +1296,10 @@ fn update_daily_hint(
                 text.push_str(&format!("  BEST {score}"));
             }
         }
+        let streak = meta.as_deref().map_or(0, |meta| meta.profile.daily_streak);
+        if streak > 0 {
+            text.push_str(&format!("  {}", app_core::daily_streak_label(streak)));
+        }
         text
     });
     for mut text in &mut texts {
@@ -4520,13 +4524,15 @@ mod tests {
             achievements: vec!["boss_slayer".to_string(), "chain_ten".to_string()],
             history: Vec::new(),
             daily_best: Vec::new(),
+            daily_streak: 0,
+            daily_last_days: None,
             ..Default::default()
         };
         let lines = profile_panel_lines(&profile);
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/220");
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/222");
         assert_eq!(lines.len(), 83);
         assert!(
             lines[80].starts_with("BESTIARY 0/28"),
@@ -5136,6 +5142,8 @@ mod tests {
             achievements: Vec::new(),
             history: Vec::new(),
             daily_best: Vec::new(),
+            daily_streak: 0,
+            daily_last_days: None,
             cleared_themes: Vec::new(),
             sfx_muted: false,
             sfx_volume: 1.0,
@@ -5147,7 +5155,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/220  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/222  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),
