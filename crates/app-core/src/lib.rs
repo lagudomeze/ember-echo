@@ -1028,11 +1028,15 @@ pub enum Achievement {
     VoidThreeThousandSevenHundred,
     /// 单局结算 280 个幕间事件。
     EventPsalm,
+    /// 无尽模式到达第 3800 幕（虚空三千八）。
+    VoidThreeThousandEightHundred,
+    /// 单局结算 285 个幕间事件。
+    EventHymn,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 168] = [
+    pub const ALL: [Achievement; 170] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1201,6 +1205,8 @@ impl Achievement {
         Achievement::EventAriaFinal,
         Achievement::VoidThreeThousandSevenHundred,
         Achievement::EventPsalm,
+        Achievement::VoidThreeThousandEightHundred,
+        Achievement::EventHymn,
     ];
 
     /// 档案里的稳定 id。
@@ -1374,6 +1380,8 @@ impl Achievement {
             Achievement::EventAriaFinal => "event_aria_final",
             Achievement::VoidThreeThousandSevenHundred => "void_three_thousand_seven_hundred",
             Achievement::EventPsalm => "event_psalm",
+            Achievement::VoidThreeThousandEightHundred => "void_three_thousand_eight_hundred",
+            Achievement::EventHymn => "event_hymn",
         }
     }
 
@@ -1548,6 +1556,8 @@ impl Achievement {
             Achievement::EventAriaFinal => "EVENT ARIA FINAL",
             Achievement::VoidThreeThousandSevenHundred => "VOID 3700",
             Achievement::EventPsalm => "EVENT PSALM",
+            Achievement::VoidThreeThousandEightHundred => "VOID 3800",
+            Achievement::EventHymn => "EVENT HYMN",
         }
     }
 
@@ -2122,6 +2132,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     if input.events_resolved >= 280 {
         unlocked.push(Achievement::EventPsalm);
     }
+    if input.endless && input.best_act >= 3800 {
+        unlocked.push(Achievement::VoidThreeThousandEightHundred);
+    }
+    if input.events_resolved >= 285 {
+        unlocked.push(Achievement::EventHymn);
+    }
     if input.endless && input.best_act >= 1300 {
         unlocked.push(Achievement::VoidThousandThreeHundred);
     }
@@ -2401,7 +2417,7 @@ pub fn elite_affix_for(seed: u32) -> EliteAffix {
         _ => EliteAffix::Hardened,
     }
 }
-pub const EVENT_IDS: [&str; 71] = [
+pub const EVENT_IDS: [&str; 73] = [
     "shrine",
     "treasure",
     "gambler",
@@ -2473,6 +2489,8 @@ pub const EVENT_IDS: [&str; 71] = [
     "void_night_final",
     "abyss_void_dawn",
     "void_dawn_final",
+    "abyss_last_light_final",
+    "void_last_light_final",
 ];
 
 /// 下一幕索引（0 起）→ 幕间事件 id（确定性轮转；第 1 幕前没有事件，无尽里持续轮转）。
@@ -3736,7 +3754,7 @@ mod tests {
         assert_eq!(super::event_id_for(1), Some("shrine"));
         assert_eq!(super::event_id_for(2), Some("treasure"));
         assert_eq!(
-            super::event_id_for(72),
+            super::event_id_for(74),
             Some(super::EVENT_IDS[0]),
             "无尽模式越过原始幕数后继续轮转"
         );
@@ -3812,7 +3830,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 3700,
+            best_act: 3800,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -3830,7 +3848,7 @@ mod tests {
             challenges: 2,
             boss_kills: 20,
             shields_broken: 6,
-            events_resolved: 280,
+            events_resolved: 285,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -3886,7 +3904,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/168");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/170");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -4094,7 +4112,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/168"));
+        assert!(text.contains("ACHIEVEMENTS 1/170"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -4351,7 +4369,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/168"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/170"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");

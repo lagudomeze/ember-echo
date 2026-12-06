@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_last_light_final",
+    "name": "虚空残光",
+    "title": "VOID LAST LIGHT",
+    "body": "At act nine hundred ten the void shows its last light."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "LIGHT PACT",
+          "detail": "equip ashen_crown, +46 ALL STATS, lose 245 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 245,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 46
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 46
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 46
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 46
+            }
+          ]
+        },
+        {
+          "label": "LIGHT ECHO",
+          "detail": "+2200 GOLD, +9 POTIONS",
+          "gold": 2200,
+          "potions": 9
+        },
+        {
+          "label": "LIGHT PEACE",
+          "detail": "heal 1050 HP",
+          "heal": 1050
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_last_light_final",
+    "name": "深渊残光",
+    "title": "ABYSS LAST LIGHT",
+    "body": "At act eight hundred ninety the rift shows its last light."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "LIGHT",
+          "detail": "+46 ALL STATS, lose 240 HP",
+          "hp_cost": 240,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 46
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 46
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 46
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 46
+            }
+          ]
+        },
+        {
+          "label": "LIGHT VAULT",
+          "detail": "+2200 GOLD",
+          "gold": 2200
+        },
+        {
+          "label": "LIGHT REST",
+          "detail": "heal 520 HP, +6 POTIONS",
+          "heal": 520,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
