@@ -980,7 +980,9 @@ fn update_unit_visuals(
         let z = layer_z(smooth.current.y);
         match visual.kind {
             UnitVisualKind::Body => {
-                transform.translation = Vec3::new(smooth.current.x, smooth.current.y, z);
+                // 待机微浮动：给等距单位一点呼吸感（幅度 ~1.2px，不影响碰撞/层排序）。
+                let bob = (time.elapsed_secs() * 2.4 + smooth.current.x * 0.05).sin() * 1.2;
+                transform.translation = Vec3::new(smooth.current.x, smooth.current.y + bob, z);
                 // HD 角色按 8 方向行切换，不再做左右翻转（否则西向会被翻成东向）。
                 if hd.is_none()
                     && let Some(facing) = facing

@@ -1121,6 +1121,8 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         59 => Some("abyss_zenith"),
         74 => Some("abyss_eternity"),
         89 => Some("abyss_tempest"),
+        119 => Some("abyss_apex"),
+        149 => Some("abyss_origin"),
         // 第 6 幕起：深层事件跟随即将进入的地图主题（火山/冰窟/废墟仪式）。
         deep if deep >= 5 => Some(match theme_for_act(deep) {
             voxel::generator::ArenaTheme::Ember => "ember_rites",
@@ -3047,7 +3049,7 @@ fn wave_progress(
         );
         if matches!(
             next + 1,
-            10 | 15 | 20 | 25 | 30 | 35 | 40 | 45 | 50 | 60 | 70 | 75 | 90 | 100 | 200
+            10 | 15 | 20 | 25 | 30 | 35 | 40 | 45 | 50 | 60 | 70 | 75 | 90 | 100 | 120 | 150 | 200
         ) {
             abyss.write(crate::gameplay::AbyssMilestone {
                 act: (next + 1) as u32,
@@ -7107,6 +7109,8 @@ mod tests {
         assert_eq!(event_for_next_act(74), Some("abyss_eternity"));
         assert_eq!(event_for_next_act(44), Some("void_communion"));
         assert_eq!(event_for_next_act(89), Some("abyss_tempest"));
+        assert_eq!(event_for_next_act(119), Some("abyss_apex"));
+        assert_eq!(event_for_next_act(149), Some("abyss_origin"));
         // 第 6 幕起深层事件跟随主题（act6 index5=Ember、7=Frost、8=Ruin）。
         assert_eq!(event_for_next_act(5), Some("ember_rites"));
         assert_eq!(event_for_next_act(6), Some("frost_rites"));
