@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "void_last_word", "name": "虚空遗言", "title": "VOID LAST WORD", "body": "At act three hundred ten the void has one sentence left." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "LAST WORD PACT", "detail": "equip ashen_crown, +16 ALL STATS, lose 95 HP", "grant": "ashen_crown", "hp_cost": 95, "modifiers": [ { "stat": "strength", "op": "add", "value": 16 }, { "stat": "dexterity", "op": "add", "value": 16 }, { "stat": "constitution", "op": "add", "value": 16 }, { "stat": "willpower", "op": "add", "value": 16 } ] },
+        { "label": "LAST WORD ECHO", "detail": "+700 GOLD, +3 POTIONS", "gold": 700, "potions": 3 },
+        { "label": "LAST WORD SILENCE", "detail": "heal 300 HP", "heal": 300 }
+      ]
+    }
+  ]
+}
