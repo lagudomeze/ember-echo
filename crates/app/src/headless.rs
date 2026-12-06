@@ -578,6 +578,13 @@ struct ScriptIntents<'w> {
     choices: MessageWriter<'w, ReactChoice>,
 }
 
+/// 运行上下文资源（打包：降低驱动系统参数数量到 16 以内）。
+#[derive(bevy::ecs::system::SystemParam)]
+struct RunCtx<'w> {
+    combo: Option<Res<'w, app_core::ComboState>>,
+    branch: Option<Res<'w, app_core::BranchChoice>>,
+    class: Option<Res<'w, app_core::ClassChoice>>,
+}
 /// 药水控制（打包成 `SystemParam`：驱动系统已接近 16 参数上限）。
 #[derive(bevy::ecs::system::SystemParam)]
 struct PotionCtl<'w> {
@@ -603,7 +610,7 @@ fn headless_driver_system(
     enemies: Query<(Entity, &Footprint), With<Enemy>>,
     world: Res<VoxelWorld>,
     bounds: Option<Res<ArenaBounds>>,
-    combo: Option<Res<app_core::ComboState>>,
+    ctx: RunCtx,
     mut potions: PotionCtl,
     mut intents: ScriptIntents,
 ) {
@@ -931,7 +938,7 @@ fn headless_driver_system(
         });
     }
     // 陨石：需要 CHAIN x3 才能放，脚本在连击够了才尝试。
-    let chain = combo.as_deref().map_or(0, |combo| combo.count);
+    let chain = ctx.combo.as_deref().map_or(0, |combo| combo.count);
     if chain >= 3
         && distance <= 10
         && script.frame % 450 == 60
@@ -944,16 +951,23 @@ fn headless_driver_system(
     }
     // 分支签名天赋（loadout 末尾追加）：通用每 4s 施放一次，保证 `--balance --branches`
     // 的 21 条分支都能覆盖到各自的签名技能（旧脚本只放 spark/fireball，分支天赋从未生效）。
-    if slots_entities.len() > 1
-        && distance <= 8
+    // 分支签名天赋：按 `BRANCHES` 的 talent id 精确施放（不再猜 loadout 末尾），
+    // 保证 `--balance --branches` 的 21 条分支都真的覆盖到各自签名技能。
+    if let (Some(class), Some(branch)) = (ctx.class.as_deref(), ctx.branch.as_deref())
+        && let Some(info) = class.0.branches().get(branch.0)
         && script.frame % 180 == 40
-        && let Some(slot) = slots_entities.len().checked_sub(1)
-        && ready(slot)
     {
-        intents.casts.write(PlayerCastIntent {
-            slot,
-            at: Some(target_pos),
-        });
+        for talent_id in info.talents {
+            if let Some(slot) = slot(talent_id)
+                && ready(slot)
+            {
+                intents.casts.write(PlayerCastIntent {
+                    slot,
+                    at: Some(target_pos),
+                });
+                break;
+            }
+        }
     }
     if distance <= 6
         && script.frame % 30 == 15
