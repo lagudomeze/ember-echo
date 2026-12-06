@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_twilight",
+    "name": "虚空暮色",
+    "title": "VOID TWILIGHT",
+    "body": "At act seven hundred ninety the void dims to twilight."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "TWILIGHT PACT",
+          "detail": "equip ashen_crown, +40 ALL STATS, lose 215 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 215,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 40
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 40
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 40
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 40
+            }
+          ]
+        },
+        {
+          "label": "TWILIGHT ECHO",
+          "detail": "+1900 GOLD, +8 POTIONS",
+          "gold": 1900,
+          "potions": 8
+        },
+        {
+          "label": "TWILIGHT PEACE",
+          "detail": "heal 900 HP",
+          "heal": 900
+        }
+      ]
+    }
+  ]
+}
