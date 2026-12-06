@@ -2487,7 +2487,7 @@ fn spawn_profile_panel(root: &mut ChildSpawnerCommands<'_>) {
     ))
     .with_children(|panel| {
         panel.spawn((
-            label(9.0, Color::srgba(0.92, 0.96, 0.88, 0.98), ""),
+            label(8.5, Color::srgba(0.92, 0.96, 0.88, 0.98), ""),
             HudProfileText,
         ));
     });
@@ -4410,12 +4410,12 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/106");
-        // 5 行头 + 空行 + 53 行（106 条成就双列）+ 图鉴行+ 空行 + HISTORY + NO RUNS YET���。
-        assert_eq!(lines.len(), 63);
-        assert_eq!(lines[60], "BESTIARY 0/27");
-        assert_eq!(lines[61], "HISTORY");
-        assert_eq!(lines[62], "NO RUNS YET");
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/108");
+        // 5 行头 + 空行 + 54 行（108 条成就双列）+ 图鉴行+ 空行 + HISTORY + NO RUNS YET���。
+        assert_eq!(lines.len(), 64);
+        assert_eq!(lines[61], "BESTIARY 0/27");
+        assert_eq!(lines[62], "HISTORY");
+        assert_eq!(lines[63], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
@@ -5025,7 +5025,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/106  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/108  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),
