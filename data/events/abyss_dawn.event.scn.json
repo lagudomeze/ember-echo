@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_dawn",
+    "name": "深渊黎明",
+    "title": "ABYSS DAWN",
+    "body": "At act three hundred seventy the rift invents a sunrise."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "DAWN",
+          "detail": "+20 ALL STATS, lose 110 HP",
+          "hp_cost": 110,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 20
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 20
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 20
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 20
+            }
+          ]
+        },
+        {
+          "label": "DAWN VAULT",
+          "detail": "+900 GOLD",
+          "gold": 900
+        },
+        {
+          "label": "DAWN REST",
+          "detail": "heal 260 HP, +5 POTIONS",
+          "heal": 260,
+          "potions": 5
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_epilogue",
+    "name": "虚空后记",
+    "title": "VOID EPILOGUE",
+    "body": "At act three hundred ninety the void writes its own afterword."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "EPILOGUE PACT",
+          "detail": "equip ashen_crown, +20 ALL STATS, lose 115 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 115,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 20
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 20
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 20
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 20
+            }
+          ]
+        },
+        {
+          "label": "EPILOGUE ECHO",
+          "detail": "+900 GOLD, +4 POTIONS",
+          "gold": 900,
+          "potions": 4
+        },
+        {
+          "label": "EPILOGUE SILENCE",
+          "detail": "heal 400 HP",
+          "heal": 400
+        }
+      ]
+    }
+  ]
+}
