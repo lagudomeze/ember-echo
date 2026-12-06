@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_eclipse",
+    "name": "深渊蚀日",
+    "title": "ABYSS ECLIPSE",
+    "body": "At act four hundred ten the rift blots out its own light."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "ECLIPSE",
+          "detail": "+22 ALL STATS, lose 120 HP",
+          "hp_cost": 120,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 22
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 22
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 22
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 22
+            }
+          ]
+        },
+        {
+          "label": "ECLIPSE VAULT",
+          "detail": "+1000 GOLD",
+          "gold": 1000
+        },
+        {
+          "label": "ECLIPSE REST",
+          "detail": "heal 280 HP, +5 POTIONS",
+          "heal": 280,
+          "potions": 5
+        }
+      ]
+    }
+  ]
+}
