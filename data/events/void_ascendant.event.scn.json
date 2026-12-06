@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_ascendant",
+    "name": "虚空登极",
+    "title": "VOID ASCENDANT",
+    "body": "At act one thousand two hundred seventy the void ascends."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "ASCEND PACT",
+          "detail": "equip ashen_crown, +64 ALL STATS, lose 335 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 335,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 64
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 64
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 64
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 64
+            }
+          ]
+        },
+        {
+          "label": "ASCEND ECHO",
+          "detail": "+3100 GOLD, +9 POTIONS",
+          "gold": 3100,
+          "potions": 9
+        },
+        {
+          "label": "ASCEND PEACE",
+          "detail": "heal 1500 HP",
+          "heal": 1500
+        }
+      ]
+    }
+  ]
+}

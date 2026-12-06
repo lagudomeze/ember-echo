@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_ascendant",
+    "name": "深渊登极",
+    "title": "ABYSS ASCENDANT",
+    "body": "At act one thousand two hundred fifty the rift ascends."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "ASCEND",
+          "detail": "+64 ALL STATS, lose 330 HP",
+          "hp_cost": 330,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 64
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 64
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 64
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 64
+            }
+          ]
+        },
+        {
+          "label": "ASCEND VAULT",
+          "detail": "+3100 GOLD",
+          "gold": 3100
+        },
+        {
+          "label": "ASCEND REST",
+          "detail": "heal 700 HP, +6 POTIONS",
+          "heal": 700,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
