@@ -12,7 +12,7 @@ Cargo.lock.bak
 # CodeGraph 本地索引（按机器重建，不入库）
 /.codegraph/
 
-# test_tiled 的角色素材包（约 189MB，由 tools/import_character_pack.py 从 tield/ 导入，不入库）
+# 本地完整角色包（约 189MB，可选，不入库）
 /data/characters/pack/
 
 # tield/ 下是本地下载的外部素材（约 1.3GB，9 个角色包 + 压缩包），不入库；

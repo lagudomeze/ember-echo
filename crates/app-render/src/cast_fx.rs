@@ -84,16 +84,13 @@ pub fn draw_player_cast_charge(
         let progress = windup_progress(now, cast.started_at, cast.windup);
         let color = charge_color(progress, real.elapsed_secs());
         let radius = charge_radius(progress);
-        gizmos
-            .circle_2d(Isometry2d::from_translation(center), radius, color)
-            .resolution(40);
-        gizmos
-            .circle_2d(
-                Isometry2d::from_translation(center),
-                charge_inner_radius(progress),
-                Color::srgba(1.0, 0.95, 0.72, 0.30 + 0.35 * progress),
-            )
-            .resolution(28);
+        crate::ellipse_2d(&mut gizmos, center, radius, color);
+        crate::ellipse_2d(
+            &mut gizmos,
+            center,
+            charge_inner_radius(progress),
+            Color::srgba(1.0, 0.95, 0.72, 0.30 + 0.35 * progress),
+        );
         // 临界阶段：四个方向向外"迸"一下的短刻线。
         if progress >= CRITICAL_PROGRESS {
             let tick = radius + TILE * 0.10;

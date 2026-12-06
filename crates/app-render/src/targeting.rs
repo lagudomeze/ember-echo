@@ -107,21 +107,18 @@ pub fn draw_target_ring(
 
     let color = target_ring_color(phase, in_range, true);
     let radius = target_ring_radius(phase);
-    gizmos
-        .circle_2d(Isometry2d::from_translation(center), radius, color)
-        .resolution(36);
-    gizmos
-        .circle_2d(
-            Isometry2d::from_translation(center),
-            TILE * 0.26,
-            Color::srgba(
-                color.to_srgba().red,
-                color.to_srgba().green,
-                color.to_srgba().blue,
-                0.35,
-            ),
-        )
-        .resolution(24);
+    crate::ellipse_2d(&mut gizmos, center, radius, color);
+    crate::ellipse_2d(
+        &mut gizmos,
+        center,
+        TILE * 0.26,
+        Color::srgba(
+            color.to_srgba().red,
+            color.to_srgba().green,
+            color.to_srgba().blue,
+            0.35,
+        ),
+    );
 
     // 四角刻度（"锁定框"感）。
     let tick = TILE * 0.12;
@@ -147,10 +144,10 @@ fn draw_range_ring(gizmos: &mut Gizmos, center: Vec2, range_tiles: u32, in_range
         let start = index as f32 * step;
         let end = start + step * 0.55;
         let segments = 3;
-        let mut previous = center + Vec2::new(start.cos(), start.sin()) * radius;
+        let mut previous = center + Vec2::new(start.cos() * radius, start.sin() * radius * 0.5);
         for step_index in 1..=segments {
             let t = start + (end - start) * (step_index as f32 / segments as f32);
-            let point = center + Vec2::new(t.cos(), t.sin()) * radius;
+            let point = center + Vec2::new(t.cos() * radius, t.sin() * radius * 0.5);
             gizmos.line_2d(previous, point, color);
             previous = point;
         }
