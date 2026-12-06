@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_cherubic",
+    "name": "深渊智天",
+    "title": "ABYSS CHERUBIC",
+    "body": "At act one thousand four hundred ten the rift sings cherubic."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CHERUBIC",
+          "detail": "+72 ALL STATS, lose 370 HP",
+          "hp_cost": 370,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 72
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 72
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 72
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 72
+            }
+          ]
+        },
+        {
+          "label": "CHERUBIC VAULT",
+          "detail": "+3500 GOLD",
+          "gold": 3500
+        },
+        {
+          "label": "CHERUBIC REST",
+          "detail": "heal 780 HP, +6 POTIONS",
+          "heal": 780,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
