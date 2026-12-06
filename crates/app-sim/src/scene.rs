@@ -29,7 +29,7 @@ use combat_rules::combat::talent_instance::{
     TalentLevel, TalentLevelUp, TalentList, TalentLoadout,
 };
 use combat_rules::components::Loadout;
-use combat_rules::effects::Effects;
+use combat_rules::effects::{EffectInstance, EffectOf, Effects};
 use combat_rules::stat_modifiers::{StatOp, insert_stat_modifier};
 use content_asset::{npc_path, voxel_path};
 use content_data::loaders::damage_loader;
@@ -334,6 +334,7 @@ impl Plugin for ArenaPlugin {
                     handle_cycle_color_vision,
                     handle_volume,
                     track_bestiary,
+                    scale_familiar_bond_with_talent_level,
                     handle_export_result,
                     handle_plate_breaks,
                     flush_pending_despawns,
@@ -3230,7 +3231,42 @@ fn check_scene_ready(
     }
 }
 
-/// 图鉴：场景就绪后把本幕波次里的敌人 id 记进 meta 档案（每个 id 只记一次）。
+/// 余烬契约随「召唤余烬精灵」天赋等级加层：等级 → 契约层数（1..=5）。
+///
+/// 效果数据每层 +1 力量/+1 护甲，所以契约强度 = 天赋等级，升级天赋会即时反映到属性上。
+/// 只在层数变化时写 `EffectInstance`（改变会触发属性重算）。
+fn scale_familiar_bond_with_talent_level(
+    players: Query<(Entity, &TalentList), With<Player>>,
+    talents: Query<(&talent::TalentId, &TalentLevel)>,
+    mut bonds: Query<(&mut EffectInstance, &EffectOf)>,
+    assets: Res<Assets<EffectAsset>>,
+) {
+    let Ok((player, list)) = players.single() else {
+        return;
+    };
+    let level = list
+        .collection()
+        .iter()
+        .filter_map(|instance| talents.get(*instance).ok())
+        .find(|(id, _)| id.0 == "summon_familiar")
+        .map_or(0, |(_, level)| level.0.clamp(1, 5));
+    if level == 0 {
+        return;
+    }
+    for (mut instance, host) in &mut bonds {
+        if host.0 != player {
+            continue;
+        }
+        let is_familiar_bond = assets
+            .get(&instance.effect)
+            .is_some_and(|asset| asset.id == "familiar_bond");
+        if is_familiar_bond && instance.stacks != level {
+            instance.stacks = level;
+        }
+    }
+}
+
+/// 图鉴：场景就绪后把本波次里的敌人 id 记进 meta 档案（每个 id 只记一次）。
 ///
 /// 用场景数据的 npc 列表而不是击杀事件：见过/交过手就解锁，Boss 也覆盖。
 fn track_bestiary(
@@ -4337,10 +4373,7 @@ mod tests {
                 return false;
             };
             effects.collection().iter().any(|instance| {
-                let Some(instance) = app
-                    .world()
-                    .get::<combat_rules::effects::EffectInstance>(*instance)
-                else {
+                let Some(instance) = app.world().get::<EffectInstance>(*instance) else {
                     return false;
                 };
                 app.world()
@@ -4406,10 +4439,7 @@ mod tests {
                 return false;
             };
             effects.collection().iter().any(|instance| {
-                let Some(instance) = app
-                    .world()
-                    .get::<combat_rules::effects::EffectInstance>(*instance)
-                else {
+                let Some(instance) = app.world().get::<EffectInstance>(*instance) else {
                     return false;
                 };
                 app.world()
@@ -4736,6 +4766,80 @@ mod tests {
     }
 
     #[test]
+    fn familiar_bond_stacks_follow_talent_level() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        // 给玩家挂「余烬契约」效果（等价于施放召唤余烬精灵）。
+        let effect = app
+            .world()
+            .resource::<AssetServer>()
+            .load(content_asset::effect_path("familiar_bond"));
+        app.world_mut().write_message(ApplyEffect {
+            target: player,
+            effect,
+            stacks: 1,
+            power: Milli::from_int(0),
+            kind: damage_loader::PowerKind::Spell,
+        });
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().get::<Effects>(player).is_some()
+        });
+        // 把召唤余烬精灵升到 3 级：契约层数应跟随。
+        let instance = app
+            .world()
+            .get::<TalentList>(player)
+            .expect("TalentList")
+            .collection()
+            .iter()
+            .copied()
+            .find(|entity| {
+                app.world()
+                    .get::<talent::TalentId>(*entity)
+                    .is_some_and(|id| id.0 == "summon_familiar")
+            })
+            .expect("技能书应含 summon_familiar");
+        *app.world_mut()
+            .get_mut::<TalentLevel>(instance)
+            .expect("天赋等级") = TalentLevel(3);
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            stacks_of_familiar_bond(app, player) == Some(3)
+        });
+        *app.world_mut()
+            .get_mut::<TalentLevel>(instance)
+            .expect("天赋等级") = TalentLevel(5);
+        drive_until(&mut app, Duration::from_secs(5), |app| {
+            stacks_of_familiar_bond(app, player) == Some(5)
+        });
+        assert_eq!(stacks_of_familiar_bond(&mut app, player), Some(5));
+    }
+
+    /// 读玩家身上「余烬契约」效果的当前层数。
+    fn stacks_of_familiar_bond(app: &mut App, player: Entity) -> Option<u8> {
+        let effects = app.world().get::<Effects>(player)?.collection().to_vec();
+        for entity in effects {
+            let id = {
+                let Some(instance) = app.world().get::<EffectInstance>(entity) else {
+                    continue;
+                };
+                let assets = app.world().resource::<Assets<EffectAsset>>();
+                assets.get(&instance.effect).map(|asset| asset.id.clone())
+            };
+            if id.as_deref() == Some("familiar_bond") {
+                return app
+                    .world()
+                    .get::<EffectInstance>(entity)
+                    .map(|instance| instance.stacks);
+            }
+        }
+        None
+    }
+    #[test]
     fn bestiary_records_encountered_enemies_once() {
         let mut app = test_app();
         drive_until(&mut app, Duration::from_secs(10), |app| {
@@ -4817,10 +4921,7 @@ mod tests {
                 return false;
             };
             effects.collection().iter().any(|instance| {
-                let Some(instance) = app
-                    .world()
-                    .get::<combat_rules::effects::EffectInstance>(*instance)
-                else {
+                let Some(instance) = app.world().get::<EffectInstance>(*instance) else {
                     return false;
                 };
                 app.world()
