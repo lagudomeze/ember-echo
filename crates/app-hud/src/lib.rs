@@ -2726,6 +2726,8 @@ pub fn advance_ghost(current: f32, ghost: f32, dt: f32, hold: &mut f32) -> f32 {
 
 fn update_vitals(
     player: Query<(PoolView<Health>, PoolView<Mana>), With<Player>>,
+    choice: Option<Res<app_core::ClassChoice>>,
+    meta: Option<Res<MetaState>>,
     real: Res<Time<Real>>,
     mut anim: ResMut<HudAnim>,
     mut fills: VitalFills,
@@ -2755,12 +2757,16 @@ fn update_vitals(
             node.width = Val::Percent(mp_pct);
         }
     }
+    let class = choice.map_or(app_core::PlayerClass::Pyromancer, |choice| choice.0);
+    let mastery = meta.map_or(0, |meta| app_core::class_mastery(&meta.profile, class));
     let value = format!(
-        "HP {}/{}    MP {}/{}",
+        "HP {}/{}    MP {}/{}    M{}/{}",
         health.current().to_int().max(0),
         health.max().to_int().max(0),
         mana.current().to_int().max(0),
-        mana.max().to_int().max(0)
+        mana.max().to_int().max(0),
+        mastery,
+        app_core::CLASS_MASTERY_MAX
     );
     for mut text in &mut texts {
         set_text(&mut text, &value);
@@ -4410,12 +4416,12 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/160");
-        // 5 行头 + 空行 + 80 行（160 条成就双列）+ 图鉴行+ 空行 + HISTORY + NO RUNS YET���。
-        assert_eq!(lines.len(), 90);
-        assert_eq!(lines[87], "BESTIARY 0/27");
-        assert_eq!(lines[88], "HISTORY");
-        assert_eq!(lines[89], "NO RUNS YET");
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/162");
+        // 5 行头 + 空行 + 81 行（162 条成就双列）+ 图鉴行+ 空行 + HISTORY + NO RUNS YET���。
+        assert_eq!(lines.len(), 91);
+        assert_eq!(lines[88], "BESTIARY 0/27");
+        assert_eq!(lines[89], "HISTORY");
+        assert_eq!(lines[90], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
@@ -5026,7 +5032,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/160  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/162  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),
