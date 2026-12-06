@@ -1,7 +1,12 @@
 {
-  "meta": { "id": "player_shade", "name": "余烬影刃" },
+  "meta": {
+    "id": "player_shade",
+    "name": "余烬影刃"
+  },
   "scenes": [
-    { "name": "余烬影刃" },
+    {
+      "name": "余烬影刃"
+    },
     {
       "attributes": {
         "level": 1,
@@ -11,7 +16,11 @@
         "willpower": 8
       }
     },
-    { "faction": { "kind": "player" } },
+    {
+      "faction": {
+        "kind": "player"
+      }
+    },
     {
       "talent_book": {
         "talents": [
@@ -21,11 +30,17 @@
           "venom_strike",
           "assassinate",
           "intercept",
-          "magma_step"
+          "magma_step",
+          "summon_familiar"
         ]
       }
     },
-    { "lethal_save": { "min_hp": 1, "max_hp": 3 } },
+    {
+      "lethal_save": {
+        "min_hp": 1,
+        "max_hp": 3
+      }
+    },
     {
       "triggers": [
         {

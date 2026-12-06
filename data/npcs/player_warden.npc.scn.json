@@ -1,7 +1,12 @@
 {
-  "meta": { "id": "player_warden", "name": "余烬守卫" },
+  "meta": {
+    "id": "player_warden",
+    "name": "余烬守卫"
+  },
   "scenes": [
-    { "name": "余烬守卫" },
+    {
+      "name": "余烬守卫"
+    },
     {
       "attributes": {
         "level": 1,
@@ -11,7 +16,11 @@
         "willpower": 10
       }
     },
-    { "faction": { "kind": "player" } },
+    {
+      "faction": {
+        "kind": "player"
+      }
+    },
     {
       "talent_book": {
         "talents": [
@@ -21,11 +30,17 @@
           "trample",
           "warcry",
           "intercept",
-          "magma_step"
+          "magma_step",
+          "summon_familiar"
         ]
       }
     },
-    { "lethal_save": { "min_hp": 1, "max_hp": 4 } },
+    {
+      "lethal_save": {
+        "min_hp": 1,
+        "max_hp": 4
+      }
+    },
     {
       "triggers": [
         {
@@ -52,7 +67,14 @@
         "armor_pen": 0
       }
     },
-    { "damage_reduction": [{ "key": "physical", "value": 2 }] },
+    {
+      "damage_reduction": [
+        {
+          "key": "physical",
+          "value": 2
+        }
+      ]
+    },
     {
       "loadout": {
         "weapon": "iron_sword",

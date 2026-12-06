@@ -101,7 +101,7 @@
 `crates/content/tests/content_pipeline.rs` 里的 `balance_curve_is_locked` 一一对应：
 改数值必须同时更新两处。另有 `--headless --balance` 无头取样网格做横向复盘（见该文档第 0 节）。
 
-**数据规模（2026-12-06）**：`data/**/*.scn.json` 共 **265** 个：
+**数据规模（2026-12-06）**：`data/**/*.scn.json` 共 **267** 个：
 34 NPC / 79 天赋 / 21 AI 档位 / 26 物品 / 7 地表 / 15 状态效果 / 8 伤害类型 /
 7 挑战词条 / 41 幕间事件 / 5 变体 / 2 场景 / 4 体素 / 2 片段。
 
@@ -143,7 +143,7 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 - `clippy -D warnings` ✅ 0 warning
 - `test --workspace` ✅ **558 passed / 0 failed / 2 ignored**（含 MR 合入后的 8 个渲染/资产测试）
 - 窗口版冒烟：`cargo run -p app` 在 Vulkan/AMD 840M 上成功启动；截图自检可自动截屏
-- 视觉基线截图：`docs/screenshots/` 共 **25 张**（战斗/挑战词条/盾牌/事件/画面压力 40 敌/**火山/冰窟/废墟/虚空主题**/奖励/商店/meta 商店/通关/阵亡/暂停/职业/色盲/档案）
+- 视觉基线截图：`docs/screenshots/` 共 **26 张**（战斗/挑战词条/盾牌/事件/画面压力 40 敌/**火山/冰窟/废墟/虚空主题**/奖励/商店/meta 商店/通关/阵亡/暂停/职业/色盲/档案）
 - 性能基线：`--headless --stress 60/200` 逻辑帧 avg 0.45~0.50ms、p95 ≤0.80ms（详见 6.4）
 
 **验收矩阵（2026-12-05 逐条实跑）**

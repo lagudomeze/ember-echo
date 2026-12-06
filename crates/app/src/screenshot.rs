@@ -303,6 +303,21 @@ fn inject_demo(
             // 敌人/Boss 图鉴面板（`B` 键同款）：直接置为打开。
             commands.insert_resource(app_hud::BestiaryPanel { open: true });
         }
+        Some("familiar") => {
+            // 随从演示：直接给玩家挂「余烬契约」效果，渲染层会出现环绕光点。
+            if let (Some(player), Some(asset_server)) = (players.first().copied(), asset_server) {
+                let effect = asset_server.load(content_asset::effect_path("familiar_bond"));
+                commands.queue(move |world: &mut World| {
+                    world.write_message(combat_rules::combat::systems::ApplyEffect {
+                        target: player,
+                        effect,
+                        stacks: 1,
+                        power: value::Milli::from_int(0),
+                        kind: content_data::loaders::damage_loader::PowerKind::Spell,
+                    });
+                });
+            }
+        }
         Some("horde") => {
             // 画面压力：在玩家周围刷 40 只狼，用于渲染层截图核对（同 `--perf` 生成逻辑）。
             if let (Some(assets), Some(world)) = (assets, world) {

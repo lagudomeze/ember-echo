@@ -46,7 +46,9 @@ use combat_rules::action::ActionOf;
 use combat_rules::combat::cast::{CastPhase, CastState};
 use combat_rules::combat::projectile::{Projectile, ProjectileImpact};
 use combat_rules::components::{Facing, Faction};
+use combat_rules::effects::{EffectInstance, Effects};
 use content_asset::voxel_path;
+use content_data::loaders::effect_loader::EffectAsset;
 use content_data::loaders::scenario_loader::{ScenarioAsset, scenario_path};
 use spatial::{Footprint, TilePos};
 use voxel::loader::VoxelAsset;
@@ -123,6 +125,7 @@ impl Plugin for RenderPlugin {
                     spawn_impact_rings,
                     update_impact_rings,
                     update_death_ghosts,
+                    update_familiar_orbs,
                     draw_cast_telegraphs,
                     cast_fx::draw_player_cast_charge,
                     danger::sync_danger_tiles,
@@ -776,6 +779,74 @@ struct IdleAnimState {
     elapsed: f32,
 }
 
+/// 余烬精灵（随从）的环绕光点：玩家身上有 `familiar_bond` 效果时显示。
+#[derive(Component, Debug)]
+pub(crate) struct FamiliarOrb;
+
+/// 精灵环绕玩家脚底的偏移（等距压扁 + 轻微上下浮动）。
+fn familiar_offset(time: f32) -> Vec2 {
+    let angle = time * 2.1;
+    Vec2::new(angle.cos() * 15.0, angle.sin() * 7.5 - 20.0)
+}
+
+/// 是否拥有"余烬契约"效果（按 effect 资产 id 判定，不依赖资源路径）。
+fn has_familiar_bond(
+    effects: Option<&Effects>,
+    instances: &Query<&EffectInstance>,
+    assets: &Assets<EffectAsset>,
+) -> bool {
+    let Some(effects) = effects else {
+        return false;
+    };
+    effects.collection().iter().any(|entity| {
+        instances
+            .get(*entity)
+            .ok()
+            .and_then(|instance| assets.get(&instance.effect))
+            .is_some_and(|asset| asset.id == "familiar_bond")
+    })
+}
+
+/// 随从光点：契约到期/角色死亡时移除。
+fn update_familiar_orbs(
+    mut commands: Commands,
+    time: Res<Time>,
+    players: Query<(&Footprint, Option<&Effects>), With<app_core::Player>>,
+    instances: Query<&EffectInstance>,
+    assets: Res<Assets<EffectAsset>>,
+    mut orbs: Query<(Entity, &mut Transform, &mut Sprite), With<FamiliarOrb>>,
+) {
+    let Some((footprint, effects)) = players.iter().next() else {
+        return;
+    };
+    let active = has_familiar_bond(effects, &instances, assets.as_ref());
+    let base = tile_to_world(footprint.origin);
+    let elapsed = time.elapsed_secs();
+    let offset = familiar_offset(elapsed);
+    let alpha = 0.65 + (elapsed * 6.0).sin() * 0.2;
+    if !active {
+        for (entity, _, _) in &mut orbs {
+            commands.entity(entity).try_despawn();
+        }
+        return;
+    }
+    if let Some((_, mut transform, mut sprite)) = orbs.iter_mut().next() {
+        transform.translation = Vec3::new(base.x + offset.x, base.y + offset.y, 900.0);
+        sprite.color.set_alpha(alpha.clamp(0.2, 0.95));
+        return;
+    }
+    let mut sprite = Sprite::from_color(
+        Color::srgba(1.0, 0.92, 0.55, alpha.clamp(0.2, 0.95)),
+        Vec2::splat(10.0),
+    );
+    sprite.custom_size = Some(Vec2::splat(10.0));
+    commands.spawn((
+        FamiliarOrb,
+        sprite,
+        Transform::from_xyz(base.x + offset.x, base.y + offset.y, 900.0),
+        Name::new("familiar_orb"),
+    ));
+}
 /// 击杀残影：复制阵亡单位最后一帧立绘，向上飘并快速淡出（纯表现，不参与玩法）。
 #[derive(Component, Debug)]
 pub(crate) struct DeathGhost {
@@ -1312,6 +1383,22 @@ mod tests {
     };
 
     use super::*;
+
+    #[test]
+    fn familiar_orb_orbits_below_player() {
+        // 光点绕玩家脚底下方 20px 左右画扁椭圆，保证不遮挡角色本体。
+        for step in 0..12 {
+            let offset = familiar_offset(step as f32 * 0.37);
+            assert!(offset.x.abs() <= 16.0, "水平半径受限: {offset:?}");
+            assert!(
+                offset.y <= -12.0 && offset.y >= -28.0,
+                "始终在脚下方: {offset:?}"
+            );
+        }
+        let a = familiar_offset(0.0);
+        let b = familiar_offset(std::f32::consts::PI / 2.1);
+        assert!((a - b).length() > 4.0, "随时间移动，形成环绕感");
+    }
 
     #[test]
     fn death_ghost_fades_out_within_lifetime() {

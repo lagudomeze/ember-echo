@@ -1,7 +1,12 @@
 {
-  "meta": { "id": "player_monk", "name": "余烬武僧" },
+  "meta": {
+    "id": "player_monk",
+    "name": "余烬武僧"
+  },
   "scenes": [
-    { "name": "余烬武僧" },
+    {
+      "name": "余烬武僧"
+    },
     {
       "attributes": {
         "level": 1,
@@ -11,7 +16,11 @@
         "willpower": 10
       }
     },
-    { "faction": { "kind": "player" } },
+    {
+      "faction": {
+        "kind": "player"
+      }
+    },
     {
       "talent_book": {
         "talents": [
@@ -21,11 +30,17 @@
           "warcry",
           "intercept",
           "trample",
-          "magma_step"
+          "magma_step",
+          "summon_familiar"
         ]
       }
     },
-    { "lethal_save": { "min_hp": 1, "max_hp": 4 } },
+    {
+      "lethal_save": {
+        "min_hp": 1,
+        "max_hp": 4
+      }
+    },
     {
       "triggers": [
         {
