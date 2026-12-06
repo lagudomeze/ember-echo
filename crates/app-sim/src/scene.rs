@@ -1149,6 +1149,8 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         549 => Some("void_last_song"),
         569 => Some("abyss_soul"),
         589 => Some("void_lullaby"),
+        609 => Some("abyss_memory"),
+        629 => Some("void_silence_final"),
         99 => Some("abyss_vow"),
         199 => Some("void_covenant"),
         299 => Some("void_trial"),
@@ -7519,6 +7521,8 @@ mod tests {
         assert_eq!(event_for_next_act(549), Some("void_last_song"));
         assert_eq!(event_for_next_act(569), Some("abyss_soul"));
         assert_eq!(event_for_next_act(589), Some("void_lullaby"));
+        assert_eq!(event_for_next_act(609), Some("abyss_memory"));
+        assert_eq!(event_for_next_act(629), Some("void_silence_final"));
         assert_eq!(event_for_next_act(99), Some("abyss_vow"));
         assert_eq!(event_for_next_act(199), Some("void_covenant"));
         assert_eq!(event_for_next_act(299), Some("void_trial"));

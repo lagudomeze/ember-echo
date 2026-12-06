@@ -1736,6 +1736,8 @@ fn events_load_with_rich_options() {
         "void_covenant",
         "void_trial",
         "abyss_reward",
+        "abyss_memory",
+        "void_silence_final",
     ];
     let handles: Vec<Handle<EventAsset>> =
         ids.iter().map(|id| server.load(event_path(id))).collect();
