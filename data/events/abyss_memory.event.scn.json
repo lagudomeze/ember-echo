@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_memory",
+    "name": "深渊记忆",
+    "title": "ABYSS MEMORY",
+    "body": "At act six hundred ten the rift remembers everything you did."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "MEMORY",
+          "detail": "+32 ALL STATS, lose 170 HP",
+          "hp_cost": 170,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 32
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 32
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 32
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 32
+            }
+          ]
+        },
+        {
+          "label": "MEMORY VAULT",
+          "detail": "+1500 GOLD",
+          "gold": 1500
+        },
+        {
+          "label": "MEMORY REST",
+          "detail": "heal 380 HP, +6 POTIONS",
+          "heal": 380,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

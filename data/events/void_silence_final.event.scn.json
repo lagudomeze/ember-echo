@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_silence_final",
+    "name": "虚空寂灭",
+    "title": "VOID SILENCE",
+    "body": "At act six hundred thirty the void falls silent."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SILENCE PACT",
+          "detail": "equip ashen_crown, +32 ALL STATS, lose 175 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 175,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 32
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 32
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 32
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 32
+            }
+          ]
+        },
+        {
+          "label": "SILENCE ECHO",
+          "detail": "+1500 GOLD, +7 POTIONS",
+          "gold": 1500,
+          "potions": 7
+        },
+        {
+          "label": "SILENCE PEACE",
+          "detail": "heal 700 HP",
+          "heal": 700
+        }
+      ]
+    }
+  ]
+}
