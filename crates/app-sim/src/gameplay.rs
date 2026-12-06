@@ -261,6 +261,7 @@ impl Plugin for GameplayPlugin {
             .init_resource::<ShopOffer>()
             .init_resource::<UserPaused>()
             .add_message::<UnitDefeated>()
+            .add_message::<app_core::TriadApotheosis>()
             .add_message::<combat_rules::combat::lethal_save::LethalSaved>()
             .add_message::<combat_rules::combat::plates::PlateBroken>()
             .add_message::<MoveRequest>()
