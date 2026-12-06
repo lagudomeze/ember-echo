@@ -1176,6 +1176,8 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         669 => Some("void_crown_silence"),
         689 => Some("abyss_final_whisper"),
         709 => Some("void_last_echo"),
+        729 => Some("abyss_quiet"),
+        749 => Some("void_quiet_final"),
         499 => Some("abyss_choice"),
         599 => Some("void_verdict"),
         99 => Some("abyss_vow"),
@@ -8251,6 +8253,8 @@ mod tests {
         assert_eq!(event_for_next_act(669), Some("void_crown_silence"));
         assert_eq!(event_for_next_act(689), Some("abyss_final_whisper"));
         assert_eq!(event_for_next_act(709), Some("void_last_echo"));
+        assert_eq!(event_for_next_act(729), Some("abyss_quiet"));
+        assert_eq!(event_for_next_act(749), Some("void_quiet_final"));
         assert_eq!(event_for_next_act(499), Some("abyss_choice"));
         assert_eq!(event_for_next_act(599), Some("void_verdict"));
         assert_eq!(event_for_next_act(99), Some("abyss_vow"));

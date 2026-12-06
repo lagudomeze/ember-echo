@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_quiet",
+    "name": "深渊静默",
+    "title": "ABYSS QUIET",
+    "body": "At act seven hundred thirty the rift goes quiet."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "QUIET",
+          "detail": "+38 ALL STATS, lose 200 HP",
+          "hp_cost": 200,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 38
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 38
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 38
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 38
+            }
+          ]
+        },
+        {
+          "label": "QUIET VAULT",
+          "detail": "+1800 GOLD",
+          "gold": 1800
+        },
+        {
+          "label": "QUIET REST",
+          "detail": "heal 440 HP, +6 POTIONS",
+          "heal": 440,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
