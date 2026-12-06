@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_crown_silence",
+    "name": "深渊王冠·寂",
+    "title": "ABYSS CROWN SILENCE",
+    "body": "At act six hundred fifty the rift crowns you in silence."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CROWN",
+          "detail": "+34 ALL STATS, lose 180 HP",
+          "hp_cost": 180,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 34
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 34
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 34
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 34
+            }
+          ]
+        },
+        {
+          "label": "CROWN VAULT",
+          "detail": "+1600 GOLD",
+          "gold": 1600
+        },
+        {
+          "label": "CROWN REST",
+          "detail": "heal 400 HP, +6 POTIONS",
+          "heal": 400,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
