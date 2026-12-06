@@ -314,7 +314,7 @@ fn render_terrain(
                         &visuals,
                         piece.tile,
                         tile_id,
-                        Color::WHITE,
+                        theme_tint(asset, &piece.material),
                         UNDERLAY_Z,
                         "terrain_tree_ground",
                     );
@@ -329,7 +329,7 @@ fn render_terrain(
                         &visuals,
                         piece.tile,
                         tile_id,
-                        Color::WHITE,
+                        theme_tint(asset, &piece.material),
                         UNDERLAY_Z,
                         "terrain_underlay",
                     );
@@ -340,7 +340,7 @@ fn render_terrain(
                     &visuals,
                     piece.tile,
                     piece.tile_id,
-                    Color::WHITE,
+                    theme_tint(asset, &piece.material),
                     layer_z(world.y) + 0.004,
                     "terrain_rock",
                 );
@@ -377,7 +377,7 @@ fn render_terrain(
                     &visuals,
                     piece.tile,
                     piece.tile_id,
-                    Color::WHITE,
+                    theme_tint(asset, &piece.material),
                     GROUND_Z,
                     "terrain_ground",
                 );
@@ -488,6 +488,10 @@ fn spawn_iso_tile(
     ));
 }
 
+/// 主题 tint：材质色混白，既保留图块纹理又染上主题色相。
+fn theme_tint(asset: &VoxelAsset, name: &str) -> Color {
+    material_color(asset, name).mix(&Color::WHITE, 0.25)
+}
 /// 取材质的调色板颜色（未知材质给灰）。
 fn material_color(asset: &VoxelAsset, name: &str) -> Color {
     asset.materials.get(name).map_or(FALLBACK_GRAY, |material| {

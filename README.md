@@ -38,7 +38,7 @@
 │   ├── app-core/        # 共享状态、调度 Set、格→世界坐标、显示名
 │   ├── app-visuals/     # 程序化占位纹理、调色板、UnitLook 映射
 │   ├── app-sim/         # 场景/输入/AI/玩法编排（无渲染后端，headless 可用）
-│   ├── app-render/      # 相机、体素地面、单位 sprite、特效
+│   ├── app-render/      # 等距地形/相机、单位 sprite、特效
 │   ├── app-hud/         # 资源条、技能栏、战斗日志、波次/暂停
 │   ├── app/             # 表现层组合根：插件装配 + main + headless
 │   └── test_config/     # 配置化 BSN 示例（配置 → 私有 enum → ScenePatch）
