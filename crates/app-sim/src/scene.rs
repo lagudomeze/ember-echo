@@ -2128,6 +2128,7 @@ fn boss_phase_system(
     mut sfx: MessageWriter<crate::gameplay::BossPhaseChanged>,
     mut log: ResMut<CombatLog>,
     mut converged_act: Local<Option<usize>>,
+    mut apotheosis_act: Local<Option<usize>>,
 ) {
     // 三 Boss 联动需要在可变遍历中拿到全体 Boss：先收集实体（不可变借用到此结束）。
     let boss_entities: Vec<Entity> = bosses.iter().map(|(entity, _, _)| entity).collect();
@@ -2283,11 +2284,81 @@ fn boss_phase_system(
             );
         }
     }
+
+    // 三王共鸣后的终极技（第三段）：共鸣已发生且任一 Boss 血量 <20% 时，
+    // 全体 +5 层压迫并再召唤 2 只怨灵，每幕一次。
+    if assets.act_index >= 49
+        && *apotheosis_act != Some(assets.act_index)
+        && converged_act.is_some()
+    {
+        let min_hp_ratio = bosses
+            .iter()
+            .map(|(_, health, _)| {
+                let max = health.max().to_f32().max(1.0);
+                health.current().to_f32() / max
+            })
+            .fold(1.0_f32, f32::min);
+        if triad_apotheosis_ready(converged_act.is_some(), min_hp_ratio) {
+            *apotheosis_act = Some(assets.act_index);
+            for &ally in &boss_entities {
+                effects.write(ApplyEffect {
+                    target: ally,
+                    effect: assets.boss_buff.clone(),
+                    stacks: 5,
+                    power: value::Milli::from_int(500),
+                    kind: damage_loader::PowerKind::Spell,
+                });
+            }
+            let origin = boss_entities
+                .first()
+                .and_then(|entity| footprints.get(*entity).ok())
+                .map(|footprint| footprint.origin)
+                .unwrap_or(TilePos::new(0, 0));
+            let occupied: HashSet<TilePos> = footprints
+                .iter()
+                .map(|footprint| footprint.origin)
+                .collect();
+            let mut summoned = 0;
+            'apotheosis: for dy in -3i32..=3 {
+                for dx in -3i32..=3 {
+                    if dx.abs() + dy.abs() != 2 {
+                        continue;
+                    }
+                    let pos = TilePos::new(origin.x + dx, origin.y + dy);
+                    if occupied.contains(&pos) || !world.is_walkable(pos) {
+                        continue;
+                    }
+                    let Some(patch) = assets.npc("void_wraith") else {
+                        break 'apotheosis;
+                    };
+                    let spawn = SpawnSpec {
+                        npc: "void_wraith".to_string(),
+                        at: [pos.x, pos.y],
+                        boss: false,
+                    };
+                    spawn_unit(&mut commands, patch, &spawn, UnitLook::GoblinArcher, true);
+                    summoned += 1;
+                    if summoned >= 2 {
+                        break 'apotheosis;
+                    }
+                }
+            }
+            log.push(
+                app_core::LogKind::System,
+                format!("TRIAD APOTHEOSIS - THE END APPROACHES (+{summoned} wraiths)"),
+            );
+        }
+    }
 }
 
 /// 三王共鸣判定：至少 3 个 Boss 且全部进入阶段 3。
 fn triad_all_enraged(phases: &[u8]) -> bool {
     phases.len() >= 3 && phases.iter().all(|phase| *phase >= 3)
+}
+
+/// 终极技判定：共鸣已发生，且（任一）Boss 血量低于 20%。
+fn triad_apotheosis_ready(converged: bool, min_hp_ratio: f32) -> bool {
+    converged && min_hp_ratio < 0.2
 }
 /// 压力测试用：在玩家周围空地生成 `count` 个敌人（狼），返回实际生成数。
 ///
@@ -5665,6 +5736,17 @@ mod tests {
         );
         assert!(ember_ward_should_trigger(0.1, 0.0), "更低血也触发");
         assert!(!ember_ward_should_trigger(0.6, 0.0), "等于阈值不触发");
+    }
+
+    #[test]
+    fn triad_apotheosis_needs_convergence_and_low_boss_hp() {
+        assert!(!triad_apotheosis_ready(false, 0.1), "没共鸣不触发");
+        assert!(!triad_apotheosis_ready(true, 0.3), "Boss 血还多不触发");
+        assert!(
+            triad_apotheosis_ready(true, 0.1),
+            "共鸣 + Boss 血 <20% 触发"
+        );
+        assert!(!triad_apotheosis_ready(true, 0.2), "等于 20% 不触发");
     }
 
     #[test]
