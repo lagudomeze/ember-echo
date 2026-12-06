@@ -1714,6 +1714,8 @@ fn events_load_with_rich_options() {
         "void_apotheosis",
         "abyss_horizon",
         "void_requiem",
+        "abyss_zenith_gate",
+        "void_eternity_gate",
     ];
     let handles: Vec<Handle<EventAsset>> =
         ids.iter().map(|id| server.load(event_path(id))).collect();

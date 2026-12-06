@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_zenith_gate", "name": "深渊天顶之门", "title": "ZENITH GATE", "body": "At act two hundred fifty the rift's peak opens like a door." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "ZENITH GATE", "detail": "+14 ALL STATS, lose 80 HP", "hp_cost": 80, "modifiers": [ { "stat": "strength", "op": "add", "value": 14 }, { "stat": "dexterity", "op": "add", "value": 14 }, { "stat": "constitution", "op": "add", "value": 14 }, { "stat": "willpower", "op": "add", "value": 14 } ] },
+        { "label": "GATE VAULT", "detail": "+600 GOLD", "gold": 600 },
+        { "label": "GATE SANCTUM", "detail": "heal 180 HP, +4 POTIONS", "heal": 180, "potions": 4 }
+      ]
+    }
+  ]
+}
