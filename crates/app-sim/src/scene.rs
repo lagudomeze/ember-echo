@@ -1234,6 +1234,8 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         1389 => Some("void_seraphic"),
         1409 => Some("abyss_cherubic"),
         1429 => Some("void_cherubic"),
+        1449 => Some("abyss_archangelic"),
+        1469 => Some("void_archangelic"),
         499 => Some("abyss_choice"),
         599 => Some("void_verdict"),
         99 => Some("abyss_vow"),
@@ -8715,6 +8717,8 @@ mod tests {
         assert_eq!(event_for_next_act(1389), Some("void_seraphic"));
         assert_eq!(event_for_next_act(1409), Some("abyss_cherubic"));
         assert_eq!(event_for_next_act(1429), Some("void_cherubic"));
+        assert_eq!(event_for_next_act(1449), Some("abyss_archangelic"));
+        assert_eq!(event_for_next_act(1469), Some("void_archangelic"));
         assert_eq!(event_for_next_act(499), Some("abyss_choice"));
         assert_eq!(event_for_next_act(599), Some("void_verdict"));
         assert_eq!(event_for_next_act(99), Some("abyss_vow"));

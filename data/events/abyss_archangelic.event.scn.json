@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_archangelic",
+    "name": "深渊总领天使",
+    "title": "ABYSS ARCHANGELIC",
+    "body": "At act one thousand four hundred fifty the rift hosts an archangel."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "ARCHANGEL",
+          "detail": "+74 ALL STATS, lose 380 HP",
+          "hp_cost": 380,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 74
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 74
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 74
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 74
+            }
+          ]
+        },
+        {
+          "label": "ARCHANGEL VAULT",
+          "detail": "+3600 GOLD",
+          "gold": 3600
+        },
+        {
+          "label": "ARCHANGEL REST",
+          "detail": "heal 800 HP, +6 POTIONS",
+          "heal": 800,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

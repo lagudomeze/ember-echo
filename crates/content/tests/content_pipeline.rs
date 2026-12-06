@@ -1780,6 +1780,8 @@ fn events_load_with_rich_options() {
         "void_seraphic",
         "abyss_cherubic",
         "void_cherubic",
+        "abyss_archangelic",
+        "void_archangelic",
     ];
     let handles: Vec<Handle<EventAsset>> =
         ids.iter().map(|id| server.load(event_path(id))).collect();
