@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_serene_throne",
+    "name": "深渊静穆王座",
+    "title": "ABYSS SERENE THRONE",
+    "body": "At act one thousand five hundred thirty the rift sits on a serene throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SERENE",
+          "detail": "+78 ALL STATS, lose 400 HP",
+          "hp_cost": 400,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 78
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 78
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 78
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 78
+            }
+          ]
+        },
+        {
+          "label": "SERENE VAULT",
+          "detail": "+3800 GOLD",
+          "gold": 3800
+        },
+        {
+          "label": "SERENE REST",
+          "detail": "heal 840 HP, +6 POTIONS",
+          "heal": 840,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

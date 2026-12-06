@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_serene_throne",
+    "name": "虚空静穆王座",
+    "title": "VOID SERENE THRONE",
+    "body": "At act one thousand five hundred fifty the void sits on a serene throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SERENE PACT",
+          "detail": "equip ashen_crown, +78 ALL STATS, lose 405 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 405,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 78
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 78
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 78
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 78
+            }
+          ]
+        },
+        {
+          "label": "SERENE ECHO",
+          "detail": "+3800 GOLD, +9 POTIONS",
+          "gold": 3800,
+          "potions": 9
+        },
+        {
+          "label": "SERENE PEACE",
+          "detail": "heal 1850 HP",
+          "heal": 1850
+        }
+      ]
+    }
+  ]
+}
