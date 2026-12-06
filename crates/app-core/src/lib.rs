@@ -1754,7 +1754,7 @@ pub fn elite_affix_for(seed: u32) -> EliteAffix {
         _ => EliteAffix::Hardened,
     }
 }
-pub const EVENT_IDS: [&str; 39] = [
+pub const EVENT_IDS: [&str; 41] = [
     "shrine",
     "treasure",
     "gambler",
@@ -1794,6 +1794,8 @@ pub const EVENT_IDS: [&str; 39] = [
     "void_last_word",
     "abyss_last_light",
     "void_end",
+    "abyss_dawn",
+    "void_epilogue",
 ];
 
 /// 下一幕索引（0 起）→ 幕间事件 id（确定性轮转；第 1 幕前没有事件，无尽里持续轮转）。
@@ -3057,7 +3059,7 @@ mod tests {
         assert_eq!(super::event_id_for(1), Some("shrine"));
         assert_eq!(super::event_id_for(2), Some("treasure"));
         assert_eq!(
-            super::event_id_for(40),
+            super::event_id_for(42),
             Some(super::EVENT_IDS[0]),
             "无尽模式越过原始幕数后继续轮转"
         );
