@@ -342,6 +342,8 @@ impl Plugin for ArenaPlugin {
                         scale_familiar_bond_with_talent_level,
                         setup_ember_ward,
                         tick_ember_ward,
+                        setup_ember_deflect,
+                        tick_ember_deflect,
                         setup_bulwark,
                         tick_bulwark,
                     ),
@@ -1316,6 +1318,8 @@ pub const EMBER_WARD_HP_THRESHOLD: f32 = 0.6;
 const _: () = assert!(EMBER_WARD_HEAL == 16, "治疗量必须是 16");
 const _: () = assert!(EMBER_WARD_COOLDOWN >= 5.0, "冷却不能太短");
 const _: () = assert!(EMBER_WARD_HP_THRESHOLD > 0.5, "阈值必须高于半血");
+const _: () = assert!(EMBER_DEFLECT_PLATE_HP == 10, "偏转板耐久必须是 10");
+const _: () = assert!(EMBER_DEFLECT_COOLDOWN >= 5.0, "偏转冷却不能太短");
 
 /// 是否应触发护盾：冷却结束且血量低于 50%。
 pub fn ember_ward_should_trigger(hp_ratio: f32, cooldown: f32) -> bool {
@@ -1978,6 +1982,89 @@ fn apply_class_mastery_bonus(
         insert_stat_modifier(&mut source, "strength", StatOp::Add, bonus);
         insert_stat_modifier(&mut source, "constitution", StatOp::Add, bonus);
         source.insert(Name::new("class_mastery_bonus"));
+    }
+}
+
+/// 法师「余烬偏转」：低血时补一块一次性护甲板，专门吃第 2 波远程集火。
+///
+/// 与守卫「壁垒」的区别：只在血量 <55% 时补、耐久更小（10）、冷却一致但**不与壁垒叠加**
+/// （法师没有基础护甲板，所以等价于"低血才出现的一次性挡弹"）。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct EmberDeflect {
+    /// 剩余冷却（秒）。
+    pub cooldown: f32,
+}
+
+/// 余烬偏转冷却（秒）。
+pub const EMBER_DEFLECT_COOLDOWN: f32 = 12.0;
+/// 余烬偏转护甲板耐久。
+pub const EMBER_DEFLECT_PLATE_HP: i32 = 10;
+/// 余烬偏转触发血量上限比例。
+pub const EMBER_DEFLECT_HP_THRESHOLD: f32 = 0.55;
+
+/// 是否应补板：没有可用护甲板、血量低于阈值且冷却结束。
+pub fn ember_deflect_ready(has_armor: bool, hp_ratio: f32, cooldown: f32) -> bool {
+    !has_armor && hp_ratio < EMBER_DEFLECT_HP_THRESHOLD && cooldown <= 0.0
+}
+
+/// 给法师玩家挂余烬偏转组件（其它职业不挂）。
+fn setup_ember_deflect(
+    class: Option<Res<ClassChoice>>,
+    mut commands: Commands,
+    players: Query<Entity, (With<Player>, Without<EmberDeflect>)>,
+) {
+    if !class.is_some_and(|choice| choice.0 == app_core::PlayerClass::Pyromancer) {
+        return;
+    }
+    for entity in &players {
+        commands
+            .entity(entity)
+            .insert(EmberDeflect { cooldown: 0.0 });
+    }
+}
+
+/// 余烬偏转结算：低血且无护甲板时补一块一次性护甲板。
+fn tick_ember_deflect(
+    mut commands: Commands,
+    time: Res<Time>,
+    meta: Res<MetaState>,
+    class: Option<Res<ClassChoice>>,
+    mut log: ResMut<CombatLog>,
+    mut players: Query<
+        (
+            Entity,
+            &mut EmberDeflect,
+            PoolView<Health>,
+            Option<&mut ArmorPlates>,
+        ),
+        With<Player>,
+    >,
+) {
+    let dt = time.delta_secs();
+    let mastery = class.map_or(0, |choice| app_core::class_mastery(&meta.profile, choice.0));
+    let plate_hp = app_core::mastery_scaled(EMBER_DEFLECT_PLATE_HP, 2, mastery);
+    for (entity, mut deflect, health, armor) in &mut players {
+        deflect.cooldown = (deflect.cooldown - dt).max(0.0);
+        let has_armor = armor.as_ref().is_some_and(|armor| armor.has_armor());
+        let max = health.max().to_f32().max(1.0);
+        let ratio = health.current().to_f32() / max;
+        if !ember_deflect_ready(has_armor, ratio, deflect.cooldown) {
+            continue;
+        }
+        deflect.cooldown = EMBER_DEFLECT_COOLDOWN;
+        let plate = Plate::new("余烬偏转", plate_hp, None, 1);
+        match armor {
+            Some(mut armor) => armor.plates.push(plate),
+            None => {
+                commands
+                    .entity(entity)
+                    .insert(ArmorPlates::new(vec![plate]));
+            }
+        }
+        log.push(
+            app_core::LogKind::System,
+            format!("EMBER DEFLECT: plate ready ({plate_hp} HP, M{mastery})"),
+        );
     }
 }
 
@@ -5754,6 +5841,15 @@ mod tests {
         assert!(!bulwark_should_restore(true, 0.0), "有板不补");
         assert!(!bulwark_should_restore(false, 3.0), "冷却中不补");
         assert!(bulwark_should_restore(false, 0.0), "无板且冷却好时补");
+    }
+
+    #[test]
+    fn ember_deflect_needs_low_hp_no_armor_and_ready() {
+        assert!(ember_deflect_ready(false, 0.3, 0.0), "低血无甲冷却好应补");
+        assert!(!ember_deflect_ready(true, 0.3, 0.0), "已有护甲板不补");
+        assert!(!ember_deflect_ready(false, 0.8, 0.0), "血多不补");
+        assert!(!ember_deflect_ready(false, 0.3, 4.0), "冷却中不补");
+        assert!(!ember_deflect_ready(false, 0.55, 0.0), "等于阈值不补");
     }
 
     #[test]
