@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_star",
+    "name": "虚空之星",
+    "title": "VOID STAR",
+    "body": "At act nine hundred fifty the void burns as a star."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "STAR PACT",
+          "detail": "equip ashen_crown, +48 ALL STATS, lose 255 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 255,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 48
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 48
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 48
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 48
+            }
+          ]
+        },
+        {
+          "label": "STAR ECHO",
+          "detail": "+2300 GOLD, +9 POTIONS",
+          "gold": 2300,
+          "potions": 9
+        },
+        {
+          "label": "STAR PEACE",
+          "detail": "heal 1100 HP",
+          "heal": 1100
+        }
+      ]
+    }
+  ]
+}

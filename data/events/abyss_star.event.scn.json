@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_star",
+    "name": "深渊之星",
+    "title": "ABYSS STAR",
+    "body": "At act nine hundred thirty the rift burns as a star."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "STAR",
+          "detail": "+48 ALL STATS, lose 250 HP",
+          "hp_cost": 250,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 48
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 48
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 48
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 48
+            }
+          ]
+        },
+        {
+          "label": "STAR VAULT",
+          "detail": "+2300 GOLD",
+          "gold": 2300
+        },
+        {
+          "label": "STAR REST",
+          "detail": "heal 540 HP, +6 POTIONS",
+          "heal": 540,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
