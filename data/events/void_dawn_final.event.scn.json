@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_dawn_final",
+    "name": "虚空拂晓",
+    "title": "VOID DAWN",
+    "body": "At act eight hundred seventy the void sees dawn."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "DAWN PACT",
+          "detail": "equip ashen_crown, +44 ALL STATS, lose 235 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 235,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 44
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 44
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 44
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 44
+            }
+          ]
+        },
+        {
+          "label": "DAWN ECHO",
+          "detail": "+2100 GOLD, +9 POTIONS",
+          "gold": 2100,
+          "potions": 9
+        },
+        {
+          "label": "DAWN PEACE",
+          "detail": "heal 1000 HP",
+          "heal": 1000
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_void_dawn",
+    "name": "深渊拂晓",
+    "title": "ABYSS DAWN",
+    "body": "At act eight hundred fifty the rift sees dawn."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "DAWN",
+          "detail": "+44 ALL STATS, lose 230 HP",
+          "hp_cost": 230,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 44
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 44
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 44
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 44
+            }
+          ]
+        },
+        {
+          "label": "DAWN VAULT",
+          "detail": "+2100 GOLD",
+          "gold": 2100
+        },
+        {
+          "label": "DAWN REST",
+          "detail": "heal 500 HP, +6 POTIONS",
+          "heal": 500,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
