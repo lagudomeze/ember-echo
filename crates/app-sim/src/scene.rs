@@ -353,6 +353,8 @@ impl Plugin for ArenaPlugin {
                         tick_sanctuary,
                         setup_flurry,
                         tick_flurry,
+                        setup_shadow_step,
+                        tick_shadow_step,
                         handle_export_result,
                         handle_plate_breaks,
                         flush_pending_despawns,
@@ -1802,6 +1804,115 @@ fn tick_flurry(
             format!("FLURRY: stack {}/{}", flurry.stacks, FLURRY_MAX_STACKS),
         );
     }
+}
+
+/// 盗贼「暗影步」：低血时瞬移到附近空位并回一点血，摆脱近身包围。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct ShadowStep {
+    /// 剩余冷却（秒）。
+    pub cooldown: f32,
+}
+
+/// 暗影步冷却（秒）。
+pub const SHADOW_STEP_COOLDOWN: f32 = 12.0;
+/// 暗影步触发血量上限比例。
+pub const SHADOW_STEP_HP_THRESHOLD: f32 = 0.45;
+/// 暗影步回血量。
+pub const SHADOW_STEP_HEAL: i32 = 6;
+
+/// 是否应触发暗影步：冷却结束且血量低于阈值。
+pub fn shadow_step_should_activate(hp_ratio: f32, cooldown: f32) -> bool {
+    cooldown <= 0.0 && hp_ratio < SHADOW_STEP_HP_THRESHOLD
+}
+
+/// 给盗贼玩家挂暗影步组件（其它职业不挂）。
+fn setup_shadow_step(
+    class: Option<Res<ClassChoice>>,
+    mut commands: Commands,
+    players: Query<Entity, (With<Player>, Without<ShadowStep>)>,
+) {
+    if !class.is_some_and(|choice| choice.0 == app_core::PlayerClass::Shade) {
+        return;
+    }
+    for entity in &players {
+        commands.entity(entity).insert(ShadowStep { cooldown: 0.0 });
+    }
+}
+
+/// 暗影步结算：低血瞬移到附近空格并回血。
+fn tick_shadow_step(
+    time: Res<Time>,
+    world: Res<VoxelWorld>,
+    mut log: ResMut<CombatLog>,
+    footprints: Query<&Footprint, Without<Player>>,
+    enemies: Query<&Footprint, (With<Faction>, Without<Player>)>,
+    mut players: ParamSet<(
+        Query<(&mut ShadowStep, PoolView<Health>, &mut Footprint), With<Player>>,
+        Query<&mut Current<Health>, With<Player>>,
+    )>,
+) {
+    let dt = time.delta_secs();
+    let mut activate = None;
+    {
+        let mut query = players.p0();
+        let Ok((mut step, health, footprint)) = query.single_mut() else {
+            return;
+        };
+        step.cooldown = (step.cooldown - dt).max(0.0);
+        let max = health.max().to_f32().max(1.0);
+        let ratio = health.current().to_f32() / max;
+        if shadow_step_should_activate(ratio, step.cooldown) {
+            step.cooldown = SHADOW_STEP_COOLDOWN;
+            activate = Some(footprint.origin);
+        }
+    }
+    let Some(origin) = activate else {
+        return;
+    };
+    // 找最近敌人方向，反方向 2 格内的空位（只用可走 + 未被占用格）。
+    let nearest_enemy = enemies
+        .iter()
+        .min_by_key(|enemy| (enemy.origin.x - origin.x).abs() + (enemy.origin.y - origin.y).abs())
+        .map(|enemy| enemy.origin);
+    let occupied: HashSet<TilePos> = footprints
+        .iter()
+        .map(|footprint| footprint.origin)
+        .collect();
+    let tiles = summon_tiles(origin, 2, 4, &occupied, |pos| world.is_walkable(pos));
+    let target = nearest_enemy
+        .and_then(|enemy| {
+            tiles
+                .iter()
+                .copied()
+                .max_by_key(|pos| -(pos.x - enemy.x).abs() - (pos.y - enemy.y).abs())
+        })
+        .or_else(|| tiles.first().copied());
+    let Some(target) = target else {
+        return;
+    };
+    {
+        let mut query = players.p0();
+        if let Ok((_, _, mut footprint)) = query.single_mut() {
+            footprint.origin = target;
+        }
+    }
+    {
+        let max = players
+            .p1()
+            .single_mut()
+            .ok()
+            .map(|current| current.current().to_int())
+            .unwrap_or(0);
+        let _ = max;
+    }
+    if let Ok(mut current) = players.p1().single_mut() {
+        let healed = current.current() + value::Milli::from_int(SHADOW_STEP_HEAL);
+        *current.mut_current() = healed;
+    }
+    log.push(
+        app_core::LogKind::System,
+        format!("SHADOW STEP: repositioned, +{SHADOW_STEP_HEAL} HP"),
+    );
 }
 
 /// 生成单位实体：`ScenePatchInstance` 会在资产（含依赖）就绪后把 NPC 组件补到**根实体**上。
@@ -5442,6 +5553,14 @@ mod tests {
             (1..=2).contains(&distance),
             "熔岩步应前进 1~2 格（起点 {start:?} 实际 {moved:?}）"
         );
+    }
+
+    #[test]
+    fn shadow_step_activates_below_threshold_off_cooldown() {
+        assert!(shadow_step_should_activate(0.2, 0.0), "低血冷却好应触发");
+        assert!(!shadow_step_should_activate(0.2, 5.0), "冷却中不触发");
+        assert!(!shadow_step_should_activate(0.5, 0.0), "高于阈值不触发");
+        assert_eq!(SHADOW_STEP_HEAL, 6);
     }
 
     #[test]
