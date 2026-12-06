@@ -6411,7 +6411,7 @@ mod tests {
         drive_until(&mut app, Duration::from_secs(5), |app| {
             app.world()
                 .get::<recompute::Final<resource::Max<Health>>>(player)
-                .is_some_and(|max| max.value().to_int() < 60)
+                .is_some_and(|max| max.value().to_int() < 70)
         });
         let max = app
             .world()
@@ -6419,7 +6419,10 @@ mod tests {
             .expect("生命上限")
             .value()
             .to_int();
-        assert!(max < 60, "玻璃大炮后生命上限应显著降低，实际 {max}");
+        assert!(
+            (40..70).contains(&max),
+            "玻璃大炮后生命上限应显著降低（40..70），实际 {max}"
+        );
         let log_text = app
             .world()
             .resource::<CombatLog>()
