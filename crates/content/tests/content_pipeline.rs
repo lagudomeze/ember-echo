@@ -1147,7 +1147,7 @@ fn balance_curve_is_locked() {
     // 数值含装备加成：iron_sword +2 力量、leather_armor +2 体质（+7 HP）、
     // hunter_bow +2 敏捷。想改曲线必须同时更新这里与 `docs/design/平衡曲线-v1.md`。
     let expected_hp = [
-        ("player_pyromancer", 78),   // con 15（115 轮硬档复核后上调）
+        ("player_pyromancer", 81),   // con 16（139 轮 Hard 生存补强）
         ("wolf", 46),                // con 6
         ("goblin_archer", 46),       // con 6（弓不加体质）
         ("shield_guard", 109),       // con 22 + 皮甲 2
