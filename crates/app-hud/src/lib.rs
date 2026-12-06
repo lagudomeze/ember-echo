@@ -5020,6 +5020,7 @@ mod tests {
             sfx_volume: 1.0,
             bestiary: Vec::new(),
             bestiary_acts: Default::default(),
+            event_flags: Vec::new(),
             color_vision: app_core::ColorVision::Default,
             boss_kills: 0,
         };

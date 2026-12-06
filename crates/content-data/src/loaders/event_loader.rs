@@ -43,6 +43,10 @@ pub struct EventOption {
     pub spawn: Option<String>,
     /// `spawn` 对应的 NPC 场景句柄。
     pub spawn_patch: Option<Handle<ScenePatch>>,
+    /// 需要已持有的剧情旗标（None = 无条件）。
+    pub requires: Option<String>,
+    /// 选择后写入的剧情旗标（None = 不写）。
+    pub sets: Option<String>,
 }
 
 /// 幕间事件资产。
@@ -93,6 +97,10 @@ struct RawOption {
     gamble: bool,
     /// 召唤伏击的 NPC id（可选）。
     spawn: Option<String>,
+    /// 需要已持有的剧情旗标（可选；缺失时该选项锁定）。
+    requires: Option<String>,
+    /// 选择后写入的剧情旗标（可选）。
+    sets: Option<String>,
 }
 
 impl EventFile {
@@ -132,6 +140,8 @@ impl EventFile {
                 gamble: raw.gamble,
                 spawn: raw.spawn,
                 spawn_patch,
+                requires: raw.requires,
+                sets: raw.sets,
             });
         }
         if options.len() < 2 {

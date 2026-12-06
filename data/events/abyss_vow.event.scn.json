@@ -1,0 +1,47 @@
+{
+  "meta": {
+    "id": "abyss_vow",
+    "name": "深渊誓约",
+    "title": "ABYSS VOW",
+    "body": "At act one hundred the rift asks for a promise."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "VOW",
+          "detail": "+12 ALL STATS, lose 40 HP, sets a story flag",
+          "hp_cost": 40,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 12
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 12
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 12
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 12
+            }
+          ],
+          "sets": "vow"
+        },
+        {
+          "label": "REFUSE",
+          "detail": "+300 GOLD",
+          "gold": 300
+        }
+      ]
+    }
+  ]
+}
