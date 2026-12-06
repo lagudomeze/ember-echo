@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "void_eternity_gate", "name": "虚空永恒之门", "title": "ETERNITY GATE", "body": "At act two hundred seventy the void offers a door that never closes." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "ETERNITY PACT", "detail": "equip ashen_crown, +14 ALL STATS, lose 85 HP", "grant": "ashen_crown", "hp_cost": 85, "modifiers": [ { "stat": "strength", "op": "add", "value": 14 }, { "stat": "dexterity", "op": "add", "value": 14 }, { "stat": "constitution", "op": "add", "value": 14 }, { "stat": "willpower", "op": "add", "value": 14 } ] },
+        { "label": "ETERNITY ECHO", "detail": "+600 GOLD, +2 POTIONS", "gold": 600, "potions": 2 },
+        { "label": "ETERNITY REST", "detail": "heal 250 HP", "heal": 250 }
+      ]
+    }
+  ]
+}
