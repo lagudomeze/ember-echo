@@ -67,6 +67,8 @@ pub enum ArenaTheme {
     Frost,
     /// 废墟：沙地/砂岩 + 酸液池，岸边铺酸液地表。
     Ruin,
+    /// 虚空：暗紫地脉 + 虚空池，岸边铺带电地表。
+    Void,
 }
 
 impl ArenaTheme {
@@ -77,6 +79,7 @@ impl ArenaTheme {
             ArenaTheme::Ember => "EMBER",
             ArenaTheme::Frost => "FROST",
             ArenaTheme::Ruin => "RUIN",
+            ArenaTheme::Void => "VOID",
         }
     }
 
@@ -114,6 +117,14 @@ impl ArenaTheme {
                 rock: "rubble",
                 decor: "broken_pillar",
                 liquid_surface: "acid",
+            },
+            ArenaTheme::Void => Palette {
+                ground_a: "void_dust",
+                ground_b: "void_stone",
+                liquid: "void_pool",
+                rock: "void_rock",
+                decor: "void_spire",
+                liquid_surface: "charged",
             },
         }
     }
@@ -572,6 +583,13 @@ fn theme_materials(theme: ArenaTheme) -> BTreeMap<String, VoxelMaterial> {
             materials.insert("acid_pool".to_string(), liquid("#7fae3f"));
             materials.insert("rubble".to_string(), solid("#7d7064", 0.6, 95));
             materials.insert("broken_pillar".to_string(), solid("#8a7452", 0.55, 135));
+        }
+        ArenaTheme::Void => {
+            materials.insert("void_dust".to_string(), passable("#3a2f4a", 12));
+            materials.insert("void_stone".to_string(), passable("#2c2440", 20));
+            materials.insert("void_pool".to_string(), liquid("#6a2fbf"));
+            materials.insert("void_rock".to_string(), solid("#241c33", 0.7, 110));
+            materials.insert("void_spire".to_string(), solid("#4a2f6a", 0.6, 140));
         }
     }
     materials

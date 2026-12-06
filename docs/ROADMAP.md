@@ -645,6 +645,9 @@
 - [x] **核心 Boss 阶段技 + 成就 54 条**：新天赋 `core_nova`（半径 3/心灵 20/虚弱 2/CD 11s），
       warlord/sovereign/venom_mother/frost_matron 四个核心候选在第 3 阶段追加该技；
       成就 `VOID 80`/`EVENT MYTH`（25 事件）；天赋 78→79、数据 247→248；550 全绿，profile 截图重拍
+- [x] **第 5 主题（虚空）+ 成就 56 条**：`ArenaTheme::Void` 暗紫地脉/虚空池/带电岸边/虚空尖塔，
+      第 9 幕起四档轮换（EMBER/FROST/RUIN/VOID）；主题波混入深渊爬行者/猎手；`--act` 截图支持深层计划；
+      新增 `theme-void` 截图；成就 `CRIT MACHINE`/`GOLD HOARD`；56 条成就双列；550 全绿
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），

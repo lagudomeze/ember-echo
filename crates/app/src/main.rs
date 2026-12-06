@@ -316,6 +316,12 @@ fn main() {
         app.insert_resource(endless);
         if let Some(act) = parse_arg(&args, "--act").and_then(|raw| raw.parse::<usize>().ok()) {
             app.insert_resource(app_sim::scene::ActStart(act));
+            // 深层截图（如虚空主题第 9 幕）需要更长的计划，否则场景加载失败。
+            if act >= app_core::RunPlan::default_acts().acts.len() {
+                app.insert_resource(app_core::RunPlan {
+                    acts: vec![map_id.id().to_string(); act + 1],
+                });
+            }
         }
         if parse_arg(&args, "--colorblind").is_some() {
             app.insert_resource(app_core::ColorModeOverride(color_vision));
