@@ -556,11 +556,15 @@ pub enum Achievement {
     VoidEighty,
     /// 单局结算 25 个幕间事件。
     EventMyth,
+    /// 单局暴击 25 次。
+    CritMachine,
+    /// 单局获得 400 金币。
+    GoldHoard,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 54] = [
+    pub const ALL: [Achievement; 56] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -615,6 +619,8 @@ impl Achievement {
         Achievement::EventTitan,
         Achievement::VoidEighty,
         Achievement::EventMyth,
+        Achievement::CritMachine,
+        Achievement::GoldHoard,
     ];
 
     /// 档案里的稳定 id。
@@ -674,6 +680,8 @@ impl Achievement {
             Achievement::EventTitan => "event_titan",
             Achievement::VoidEighty => "void_eighty",
             Achievement::EventMyth => "event_myth",
+            Achievement::CritMachine => "crit_machine",
+            Achievement::GoldHoard => "gold_hoard",
         }
     }
 
@@ -734,6 +742,8 @@ impl Achievement {
             Achievement::EventTitan => "EVENT TITAN",
             Achievement::VoidEighty => "VOID 80",
             Achievement::EventMyth => "EVENT MYTH",
+            Achievement::CritMachine => "CRIT MACHINE",
+            Achievement::GoldHoard => "GOLD HOARD",
         }
     }
 
@@ -797,6 +807,8 @@ pub struct AchievementInput {
     pub bosses_killed: u32,
     /// 本局是否 Abyss 难度。
     pub abyss_difficulty: bool,
+    /// 本局暴击次数（用于 `crit_machine`）。
+    pub crits: u32,
 }
 
 /// 评估当前应解锁的成就（纯函数，幂等：已解锁的由调用方过滤）。
@@ -963,6 +975,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.events_resolved >= 25 {
         unlocked.push(Achievement::EventMyth);
+    }
+    if input.crits >= 25 {
+        unlocked.push(Achievement::CritMachine);
+    }
+    if input.gold_earned >= 400 {
+        unlocked.push(Achievement::GoldHoard);
     }
     unlocked
 }
@@ -2552,6 +2570,7 @@ mod tests {
             abyss_spawns_killed: 0,
             bosses_killed: 0,
             abyss_difficulty: false,
+            crits: 0,
         };
         assert!(
             evaluate_achievements(fresh).is_empty(),
@@ -2563,7 +2582,7 @@ mod tests {
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
-            gold_earned: 120,
+            gold_earned: 400,
             boss_killed: true,
             gear_slots: 3,
             cleared: true,
@@ -2587,6 +2606,7 @@ mod tests {
             abyss_spawns_killed: 10,
             bosses_killed: 2,
             abyss_difficulty: true,
+            crits: 25,
         };
         let unlocked = evaluate_achievements(veteran);
         // 两条"零条件"成就在同一份输入里和 CURSE MASTER/SHIELD BREAKER 互斥，单独验证。
@@ -2627,7 +2647,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/54");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/56");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -2835,7 +2855,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/54"));
+        assert!(text.contains("ACHIEVEMENTS 1/56"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");

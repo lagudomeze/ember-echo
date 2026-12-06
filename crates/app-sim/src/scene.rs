@@ -890,6 +890,9 @@ fn install_generated_scene(
                         voxel::generator::ArenaTheme::Ruin => {
                             enemies.push(spawn("goblin_shaman", 0.68));
                         }
+                        voxel::generator::ArenaTheme::Void => {
+                            enemies.push(spawn("abyss_spawn", 0.60));
+                        }
                         voxel::generator::ArenaTheme::Verdant => {}
                     }
                     if act_index >= 14 {
@@ -924,6 +927,9 @@ fn install_generated_scene(
                         }
                         voxel::generator::ArenaTheme::Ruin => {
                             enemies.push(spawn("ruin_sentinel", 0.72));
+                        }
+                        voxel::generator::ArenaTheme::Void => {
+                            enemies.push(spawn("abyss_stalker", 0.75));
                         }
                         voxel::generator::ArenaTheme::Verdant => {}
                     }
@@ -1073,16 +1079,17 @@ fn is_boss_npc(npc_id: &str) -> bool {
 /// 按幕选程序化地图主题：第 3 幕火山、第 4 幕冰窟、之后交替；前两幕是手写图。
 fn theme_for_act(act_index: usize) -> voxel::generator::ArenaTheme {
     use voxel::generator::ArenaTheme;
-    // 第 1/2 幕手写图；第 3 幕火山、第 4 幕冰窟、第 5 幕废墟；无尽里三档轮换。
+    // 第 1/2 幕手写图；第 3 幕火山、第 4 幕冰窟、第 5 幕废墟；无尽里四档轮换（含虚空）。
     match act_index {
         0 | 1 => ArenaTheme::Verdant,
         2 => ArenaTheme::Ember,
         3 => ArenaTheme::Frost,
         4 => ArenaTheme::Ruin,
-        _ => match (act_index - 5) % 3 {
+        _ => match (act_index - 5) % 4 {
             0 => ArenaTheme::Ember,
             1 => ArenaTheme::Frost,
-            _ => ArenaTheme::Ruin,
+            2 => ArenaTheme::Ruin,
+            _ => ArenaTheme::Void,
         },
     }
 }
@@ -1114,6 +1121,8 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
             voxel::generator::ArenaTheme::Ember => "ember_rites",
             voxel::generator::ArenaTheme::Frost => "frost_rites",
             voxel::generator::ArenaTheme::Ruin => "ruin_rites",
+            // 虚空深层沿用回声室（无专属仪式时用通用探索事件）。
+            voxel::generator::ArenaTheme::Void => "echo_chamber",
             voxel::generator::ArenaTheme::Verdant => "echo_chamber",
         }),
         _ => app_core::event_id_for(next_act),
@@ -2475,6 +2484,7 @@ fn track_meta_progress(
         abyss_spawns_killed: stats.abyss_spawns_killed,
         bosses_killed: stats.boss_kills_run,
         abyss_difficulty: *difficulty == Difficulty::Abyss,
+        crits: stats.crits,
     });
     for achievement in unlocked {
         if meta
@@ -7087,6 +7097,8 @@ mod tests {
             (5, "EMBER", "fire"),
             (6, "FROST", "ice"),
             (7, "RUIN", "acid"),
+            (8, "VOID", "charged"),
+            (9, "EMBER", "fire"),
         ] {
             let mut app = test_app();
             app.world_mut().resource_mut::<ArenaAssets>().act_index = act_index;
