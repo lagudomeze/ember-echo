@@ -942,6 +942,19 @@ fn headless_driver_system(
             at: Some(target_pos),
         });
     }
+    // 分支签名天赋（loadout 末尾追加）：通用每 4s 施放一次，保证 `--balance --branches`
+    // 的 21 条分支都能覆盖到各自的签名技能（旧脚本只放 spark/fireball，分支天赋从未生效）。
+    if slots_entities.len() > 1
+        && distance <= 8
+        && script.frame % 180 == 40
+        && let Some(slot) = slots_entities.len().checked_sub(1)
+        && ready(slot)
+    {
+        intents.casts.write(PlayerCastIntent {
+            slot,
+            at: Some(target_pos),
+        });
+    }
     if distance <= 6
         && script.frame % 30 == 15
         && let Some(slot) = slot("spark")
