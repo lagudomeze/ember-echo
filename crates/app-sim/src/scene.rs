@@ -311,6 +311,7 @@ impl Plugin for ArenaPlugin {
                         apply_challenges_to_enemies,
                         apply_class_branch,
                         apply_meta_start,
+                        apply_class_mastery_bonus,
                     )
                         .chain()
                         .before(AppSet::Decide),
@@ -1953,6 +1954,29 @@ fn tick_shadow_step(
         app_core::LogKind::System,
         format!("SHADOW STEP: repositioned, +{heal} HP (M{mastery})"),
     );
+}
+
+/// 职业精通的常驻属性加成：新玩家实体出现时按精通等级挂 `strength/constitution +2/级`。
+///
+/// 挂在 `ModifierOf` 修正链上（与装备/事件同一条重算路径），每局重生只加一次。
+fn apply_class_mastery_bonus(
+    mut commands: Commands,
+    class: Option<Res<ClassChoice>>,
+    meta: Res<MetaState>,
+    players: Query<Entity, Added<Player>>,
+) {
+    let class = class.map_or(app_core::PlayerClass::Pyromancer, |choice| choice.0);
+    let mastery = app_core::class_mastery(&meta.profile, class);
+    if mastery == 0 {
+        return;
+    }
+    let bonus = f32::from(mastery) * 2.0;
+    for player in &players {
+        let mut source = commands.spawn(combat::ModifierOf(player));
+        insert_stat_modifier(&mut source, "strength", StatOp::Add, bonus);
+        insert_stat_modifier(&mut source, "constitution", StatOp::Add, bonus);
+        source.insert(Name::new("class_mastery_bonus"));
+    }
 }
 
 /// 生成单位实体：`ScenePatchInstance` 会在资产（含依赖）就绪后把 NPC 组件补到**根实体**上。

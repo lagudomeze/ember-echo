@@ -992,11 +992,15 @@ pub enum Achievement {
     VoidThreeThousandFiveHundred,
     /// 单局结算 270 个幕间事件。
     EventCanto,
+    /// 无尽模式到达第 3600 幕（虚空三千六）。
+    VoidThreeThousandSixHundred,
+    /// 单局结算 275 个幕间事件。
+    EventAriaFinal,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 164] = [
+    pub const ALL: [Achievement; 166] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1161,6 +1165,8 @@ impl Achievement {
         Achievement::EventOmegaFinal,
         Achievement::VoidThreeThousandFiveHundred,
         Achievement::EventCanto,
+        Achievement::VoidThreeThousandSixHundred,
+        Achievement::EventAriaFinal,
     ];
 
     /// 档案里的稳定 id。
@@ -1330,6 +1336,8 @@ impl Achievement {
             Achievement::EventOmegaFinal => "event_omega_final",
             Achievement::VoidThreeThousandFiveHundred => "void_three_thousand_five_hundred",
             Achievement::EventCanto => "event_canto",
+            Achievement::VoidThreeThousandSixHundred => "void_three_thousand_six_hundred",
+            Achievement::EventAriaFinal => "event_aria_final",
         }
     }
 
@@ -1500,6 +1508,8 @@ impl Achievement {
             Achievement::EventOmegaFinal => "EVENT OMEGA FINAL",
             Achievement::VoidThreeThousandFiveHundred => "VOID 3500",
             Achievement::EventCanto => "EVENT CANTO",
+            Achievement::VoidThreeThousandSixHundred => "VOID 3600",
+            Achievement::EventAriaFinal => "EVENT ARIA FINAL",
         }
     }
 
@@ -2061,6 +2071,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.events_resolved >= 270 {
         unlocked.push(Achievement::EventCanto);
+    }
+    if input.endless && input.best_act >= 3600 {
+        unlocked.push(Achievement::VoidThreeThousandSixHundred);
+    }
+    if input.events_resolved >= 275 {
+        unlocked.push(Achievement::EventAriaFinal);
     }
     if input.endless && input.best_act >= 1300 {
         unlocked.push(Achievement::VoidThousandThreeHundred);
@@ -3752,7 +3768,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 3500,
+            best_act: 3600,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -3770,7 +3786,7 @@ mod tests {
             challenges: 2,
             boss_kills: 20,
             shields_broken: 6,
-            events_resolved: 270,
+            events_resolved: 275,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -3826,7 +3842,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/164");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/166");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -4034,7 +4050,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/164"));
+        assert!(text.contains("ACHIEVEMENTS 1/166"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -4262,7 +4278,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/164"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/166"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");
