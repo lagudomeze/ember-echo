@@ -425,6 +425,20 @@ pub fn record_bestiary(profile: &mut MetaProfile, seen: &[String], act: u32) -> 
     added
 }
 
+/// 是否持有某个剧情旗标。
+pub fn has_event_flag(profile: &MetaProfile, flag: &str) -> bool {
+    profile.event_flags.iter().any(|existing| existing == flag)
+}
+
+/// 写入剧情旗标（幂等）；返回是否为新增。
+pub fn set_event_flag(profile: &mut MetaProfile, flag: &str) -> bool {
+    if has_event_flag(profile, flag) {
+        return false;
+    }
+    profile.event_flags.push(flag.to_string());
+    true
+}
+
 /// 图鉴条目的威胁等级（面板上标 `[N]/[E]/[B]`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BestiaryTier {
@@ -561,6 +575,9 @@ pub struct MetaProfile {
     /// 图鉴条目首次出没的幕次（1 起；旧档没有则为空）。
     #[serde(default)]
     pub bestiary_acts: std::collections::BTreeMap<String, u32>,
+    /// 剧情旗标（连锁事件用；跨局累计，旧档默认空）。
+    #[serde(default)]
+    pub event_flags: Vec<String>,
     /// 色觉模式（无障碍配色，跨局记住）。
     #[serde(default)]
     pub color_vision: ColorVision,
@@ -1876,7 +1893,7 @@ pub fn elite_affix_for(seed: u32) -> EliteAffix {
         _ => EliteAffix::Hardened,
     }
 }
-pub const EVENT_IDS: [&str; 51] = [
+pub const EVENT_IDS: [&str; 53] = [
     "shrine",
     "treasure",
     "gambler",
@@ -1928,6 +1945,8 @@ pub const EVENT_IDS: [&str; 51] = [
     "void_last_song",
     "abyss_soul",
     "void_lullaby",
+    "abyss_vow",
+    "void_covenant",
 ];
 
 /// 下一幕索引（0 起）→ 幕间事件 id（确定性轮转；第 1 幕前没有事件，无尽里持续轮转）。
@@ -3191,7 +3210,7 @@ mod tests {
         assert_eq!(super::event_id_for(1), Some("shrine"));
         assert_eq!(super::event_id_for(2), Some("treasure"));
         assert_eq!(
-            super::event_id_for(52),
+            super::event_id_for(54),
             Some(super::EVENT_IDS[0]),
             "无尽模式越过原始幕数后继续轮转"
         );
@@ -3625,6 +3644,17 @@ mod tests {
         assert_eq!(partial[1], "WOLF [N] -", "没有幕次记录时显示 -");
         assert_eq!(partial[0], "BESTIARY 1/27");
         assert_eq!(partial[2], "???");
+    }
+
+    #[test]
+    fn event_flags_are_idempotent() {
+        use super::{MetaProfile, has_event_flag, set_event_flag};
+        let mut profile = MetaProfile::default();
+        assert!(!has_event_flag(&profile, "vow"));
+        assert!(set_event_flag(&mut profile, "vow"), "首次写入返回 true");
+        assert!(!set_event_flag(&mut profile, "vow"), "重复写入返回 false");
+        assert!(has_event_flag(&profile, "vow"));
+        assert_eq!(profile.event_flags.len(), 1);
     }
 
     #[test]

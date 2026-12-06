@@ -1149,6 +1149,8 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         549 => Some("void_last_song"),
         569 => Some("abyss_soul"),
         589 => Some("void_lullaby"),
+        99 => Some("abyss_vow"),
+        199 => Some("void_covenant"),
         // 第 6 幕起：深层事件跟随即将进入的地图主题（火山/冰窟/废墟仪式）。
         deep if deep >= 5 => Some(match theme_for_act(deep) {
             voxel::generator::ArenaTheme::Ember => "ember_rites",
@@ -1895,6 +1897,7 @@ fn resolve_event(
     footprints: Query<&Footprint, With<Player>>,
     mut resources: EventResources,
     mut tone_sfx: MessageWriter<crate::gameplay::EventResolvedTone>,
+    mut meta: ResMut<MetaState>,
     mut log: ResMut<CombatLog>,
 ) {
     if !event.is_active() {
@@ -1920,6 +1923,19 @@ fn resolve_event(
         event.clear();
         return;
     };
+    // 剧情旗标条件（连锁事件）：缺失时锁定，保持面板打开。
+    let flag_locked = option
+        .requires
+        .as_deref()
+        .is_some_and(|flag| !app_core::has_event_flag(&meta.profile, flag));
+    if flag_locked {
+        log.push(
+            app_core::LogKind::Info,
+            "EVENT: choice locked (story flag missing)".to_string(),
+        );
+        return;
+    }
+
     // 资源条件不满足（金币/药水不足）：保持面板打开，只写提示。
     let gold_locked = option.gold < 0 && resources.gold.0 < option.gold.unsigned_abs();
     let potion_locked = option.potions < 0 && resources.potions.0 < option.potions.unsigned_abs();
@@ -2133,6 +2149,14 @@ fn resolve_event(
     tone_sfx.write(crate::gameplay::EventResolvedTone {
         tone: event_option_tone(&option),
     });
+    // 写入剧情旗标（连锁事件：后序事件选项据此解锁）。
+    if let Some(flag) = option.sets.as_deref()
+        && app_core::set_event_flag(&mut meta.profile, flag)
+    {
+        meta.dirty = true;
+        log.push(app_core::LogKind::System, format!("FLAG: {flag}"));
+    }
+
     event.clear();
 }
 /// 清波奖励池：从 5 个常规奖励 + 可选技能升级里随机抽 3 个（Fisher-Yates）。
@@ -3211,7 +3235,13 @@ fn wave_progress(
                     let gold_need = option.gold < 0 && act.gold.0 < option.gold.unsigned_abs();
                     let potion_need =
                         option.potions < 0 && act.potions.0 < option.potions.unsigned_abs();
-                    if gold_need {
+                    let missing_flag = option
+                        .requires
+                        .as_deref()
+                        .is_some_and(|flag| !app_core::has_event_flag(&act.meta.profile, flag));
+                    if missing_flag {
+                        "LOCKED".to_string()
+                    } else if gold_need {
                         format!("NEED {}G", option.gold.unsigned_abs())
                     } else if potion_need {
                         format!("NEED {} POT", option.potions.unsigned_abs())
@@ -4988,6 +5018,7 @@ mod tests {
             boss_kills: 0,
             bestiary: Vec::new(),
             bestiary_acts: Default::default(),
+            event_flags: Vec::new(),
         };
         std::fs::write(
             &profile_path,
@@ -7467,6 +7498,8 @@ mod tests {
         assert_eq!(event_for_next_act(549), Some("void_last_song"));
         assert_eq!(event_for_next_act(569), Some("abyss_soul"));
         assert_eq!(event_for_next_act(589), Some("void_lullaby"));
+        assert_eq!(event_for_next_act(99), Some("abyss_vow"));
+        assert_eq!(event_for_next_act(199), Some("void_covenant"));
         // 第 6 幕起深层事件跟随主题（act6 index5=Ember、7=Frost、8=Ruin）。
         assert_eq!(event_for_next_act(5), Some("ember_rites"));
         assert_eq!(event_for_next_act(6), Some("frost_rites"));

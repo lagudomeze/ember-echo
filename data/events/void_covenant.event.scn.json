@@ -1,0 +1,49 @@
+{
+  "meta": {
+    "id": "void_covenant",
+    "name": "虚空盟约",
+    "title": "VOID COVENANT",
+    "body": "At act two hundred the rift honors the earlier promise."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CLAIM",
+          "detail": "+30 ALL STATS, +2 POTIONS, lose 100 HP (requires VOW)",
+          "requires": "vow",
+          "hp_cost": 100,
+          "potions": 2,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 30
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 30
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 30
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 30
+            }
+          ],
+          "sets": "covenant"
+        },
+        {
+          "label": "FORSAKE",
+          "detail": "+500 GOLD",
+          "gold": 500
+        }
+      ]
+    }
+  ]
+}
