@@ -2567,21 +2567,9 @@ fn update_bestiary_panel(
     let Some(meta) = meta else {
         return;
     };
-    // 两列排版，27 行压到 14 行。
+    // 单列排版：图鉴条目 + 词缀速查每行一条，避免词缀块被两列切碎。
     let entries = app_core::bestiary_panel_lines(&meta.profile);
     let body = entries.join("\n");
-    let _ = body;
-    let mut lines: Vec<String> = Vec::new();
-    lines.push(entries.first().cloned().unwrap_or_default());
-    let rows = &entries[1..];
-    for pair in rows.chunks(2) {
-        match pair {
-            [left, right] => lines.push(format!("{left:<26}{right}")),
-            [left] => lines.push(left.clone()),
-            _ => {}
-        }
-    }
-    let body = lines.join("\n");
     for mut text in &mut texts {
         set_text(&mut text, &body);
     }
@@ -4452,7 +4440,7 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/202");
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/204");
         assert_eq!(lines.len(), 77);
         assert!(
             lines[74].starts_with("BESTIARY 0/28"),
@@ -5072,7 +5060,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/202  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/204  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),

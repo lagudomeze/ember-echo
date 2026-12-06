@@ -557,8 +557,27 @@ pub fn bestiary_panel_lines(profile: &MetaProfile) -> Vec<String> {
             lines.push("???".to_string());
         }
     }
+    // 深层精英词缀速查（8 档，后 3 个为第 6 幕起专属的第二词缀池）。
+    lines.push("AFFIXES  (DEEP ELITES ROLL 2 FROM ACT 6)".to_string());
+    for (label, detail) in affix_reference() {
+        lines.push(format!("{label:<14}{detail}"));
+    }
     lines.push("B CLOSE".to_string());
     lines
+}
+
+/// 词缀速查表：`(标签, 效果文案)`，顺序固定（基础 5 + 深层 3）。
+pub fn affix_reference() -> [(&'static str, &'static str); 8] {
+    [
+        ("EMPOWERED", "STR+2 ARM+2"),
+        ("RALLYING", "STR+3 ARM+1"),
+        ("VITAL", "CON+4 ARM+1"),
+        ("SWIFT", "DEX+4 STR+1"),
+        ("HARDENED", "ARM+3 WIL+2"),
+        ("BLOODTHIRSTY", "STR+2 CON+2 (DEEP)"),
+        ("VOLATILE", "STR+2 DEX+2 (DEEP)"),
+        ("WARDED", "WIL+4 ARM+2 (DEEP)"),
+    ]
 }
 
 /// `B`：图鉴面板开关（只读，不暂停）。
@@ -1098,11 +1117,15 @@ pub enum Achievement {
     VoidFiveThousandFourHundred,
     /// 单局结算 365 个幕间事件。
     EventExcelsis,
+    /// 无尽模式到达第 5500 幕（虚空五千五）。
+    VoidFiveThousandFiveHundred,
+    /// 单局结算 370 个幕间事件。
+    EventGlorificatio,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 202] = [
+    pub const ALL: [Achievement; 204] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1305,6 +1328,8 @@ impl Achievement {
         Achievement::EventAeternum,
         Achievement::VoidFiveThousandFourHundred,
         Achievement::EventExcelsis,
+        Achievement::VoidFiveThousandFiveHundred,
+        Achievement::EventGlorificatio,
     ];
 
     /// 档案里的稳定 id。
@@ -1512,6 +1537,8 @@ impl Achievement {
             Achievement::EventAeternum => "event_aeternum",
             Achievement::VoidFiveThousandFourHundred => "void_five_thousand_four_hundred",
             Achievement::EventExcelsis => "event_excelsis",
+            Achievement::VoidFiveThousandFiveHundred => "void_five_thousand_five_hundred",
+            Achievement::EventGlorificatio => "event_glorificatio",
         }
     }
 
@@ -1720,6 +1747,8 @@ impl Achievement {
             Achievement::EventAeternum => "EVENT AETERNUM",
             Achievement::VoidFiveThousandFourHundred => "VOID 5400",
             Achievement::EventExcelsis => "EVENT EXCELSIS",
+            Achievement::VoidFiveThousandFiveHundred => "VOID 5500",
+            Achievement::EventGlorificatio => "EVENT GLORIFICATIO",
         }
     }
 
@@ -2395,6 +2424,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.events_resolved >= 365 {
         unlocked.push(Achievement::EventExcelsis);
+    }
+    if input.endless && input.best_act >= 5500 {
+        unlocked.push(Achievement::VoidFiveThousandFiveHundred);
+    }
+    if input.events_resolved >= 370 {
+        unlocked.push(Achievement::EventGlorificatio);
     }
     if input.endless && input.best_act >= 1300 {
         unlocked.push(Achievement::VoidThousandThreeHundred);
@@ -4151,7 +4186,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 5400,
+            best_act: 5500,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -4169,7 +4204,7 @@ mod tests {
             challenges: 2,
             boss_kills: 20,
             shields_broken: 6,
-            events_resolved: 365,
+            events_resolved: 370,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -4225,7 +4260,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/202");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/204");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -4433,7 +4468,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/202"));
+        assert!(text.contains("ACHIEVEMENTS 1/204"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -4474,6 +4509,23 @@ mod tests {
     }
 
     #[test]
+    fn affix_reference_lists_eight_with_effects() {
+        use super::affix_reference;
+        let rows = affix_reference();
+        assert_eq!(rows.len(), 8, "基础 5 + 深层 3");
+        assert_eq!(rows[0].0, "EMPOWERED");
+        assert_eq!(rows[5].0, "BLOODTHIRSTY");
+        assert!(rows[5].1.contains("STR+2"), "嗜血效果：{}", rows[5].1);
+        // 深层 3 个都标注 (DEEP)，基础 5 个不标注。
+        for (label, detail) in rows.iter().take(5) {
+            assert!(!detail.contains("DEEP"), "{label} 不应标注 DEEP：{detail}");
+        }
+        for (label, detail) in rows.iter().skip(5) {
+            assert!(detail.contains("DEEP"), "{label} 应标注 DEEP：{detail}");
+        }
+    }
+
+    #[test]
     fn bestiary_tier_covers_bosses_elites_and_normals() {
         use super::{BESTIARY_IDS, BestiaryTier, bestiary_tier};
         assert_eq!(bestiary_tier("wolf"), BestiaryTier::Normal);
@@ -4502,10 +4554,11 @@ mod tests {
         assert_eq!(bestiary_label("wolf"), "WOLF");
         let mut profile = MetaProfile::default();
         let locked = bestiary_panel_lines(&profile);
+        // 进度 1 + 条目 28 + AFFIXES 表头 1 + 8 条词缀 + 关闭提示 1。
         assert_eq!(
             locked.len(),
-            BESTIARY_IDS.len() + 2,
-            "进度 + 条目 + 关闭提示"
+            BESTIARY_IDS.len() + 11,
+            "进度 + 条目 + 词缀速查 + 关闭提示"
         );
         assert_eq!(locked[0], "BESTIARY 0/28");
         assert!(
@@ -4690,7 +4743,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/202"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/204"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");
