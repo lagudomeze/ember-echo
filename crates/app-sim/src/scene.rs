@@ -333,6 +333,7 @@ impl Plugin for ArenaPlugin {
                     handle_toggle_mute,
                     handle_cycle_color_vision,
                     handle_volume,
+                    track_bestiary,
                     handle_export_result,
                     handle_plate_breaks,
                     flush_pending_despawns,
@@ -3219,6 +3220,38 @@ fn check_scene_ready(
     }
 }
 
+/// 图鉴：场景就绪后把本幕波次里的敌人 id 记进 meta 档案（每个 id 只记一次）。
+///
+/// 用场景数据的 npc 列表而不是击杀事件：见过/交过手就解锁，Boss 也覆盖。
+fn track_bestiary(
+    assets: Res<ArenaAssets>,
+    mut meta: ResMut<MetaState>,
+    mut log: ResMut<CombatLog>,
+) {
+    if !meta.loaded {
+        return;
+    }
+    let Some(scenario) = assets.scenario_data.as_ref() else {
+        return;
+    };
+    let mut seen: Vec<String> = Vec::new();
+    for wave in &scenario.waves {
+        for spawn in &wave.enemies {
+            seen.push(spawn.npc.clone());
+        }
+    }
+    let added = app_core::record_bestiary(&mut meta.profile, &seen);
+    if added > 0 {
+        meta.dirty = true;
+        log.push(
+            app_core::LogKind::Info,
+            format!(
+                "BESTIARY: +{added} ({})",
+                app_core::bestiary_progress(&meta.profile)
+            ),
+        );
+    }
+}
 // ---------------------------------------------------------------------------
 // 死亡清理
 // ---------------------------------------------------------------------------
@@ -4693,6 +4726,33 @@ mod tests {
     }
 
     #[test]
+    fn bestiary_records_encountered_enemies_once() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            !app.world()
+                .resource::<MetaState>()
+                .profile
+                .bestiary
+                .is_empty()
+        });
+        let bestiary = app.world().resource::<MetaState>().profile.bestiary.clone();
+        assert!(
+            bestiary.iter().any(|id| id == "wolf"),
+            "应记录森林首波敌人: {bestiary:?}"
+        );
+        // 重复推进不会重复记录。
+        let before = bestiary.len();
+        for _ in 0..30 {
+            app.update();
+        }
+        let after = app.world().resource::<MetaState>().profile.bestiary.len();
+        assert_eq!(after, before, "同一幕内不应重复记录");
+    }
+
+    #[test]
     fn meta_profile_unlocks_starting_bonuses() {
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -4716,6 +4776,7 @@ mod tests {
             sfx_volume: 1.0,
             color_vision: app_core::ColorVision::Default,
             boss_kills: 0,
+            bestiary: Vec::new(),
         };
         std::fs::write(
             &profile_path,
