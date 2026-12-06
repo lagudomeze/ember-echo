@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_lullaby",
+    "name": "虚空摇篮曲",
+    "title": "VOID LULLABY",
+    "body": "At act five hundred ninety the void sings you to sleep."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "LULLABY PACT",
+          "detail": "equip ashen_crown, +30 ALL STATS, lose 165 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 165,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 30
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 30
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 30
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 30
+            }
+          ]
+        },
+        {
+          "label": "LULLABY ECHO",
+          "detail": "+1400 GOLD, +6 POTIONS",
+          "gold": 1400,
+          "potions": 6
+        },
+        {
+          "label": "LULLABY SILENCE",
+          "detail": "heal 650 HP",
+          "heal": 650
+        }
+      ]
+    }
+  ]
+}
