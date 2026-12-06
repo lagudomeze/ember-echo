@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_star_throne",
+    "name": "深渊星王座",
+    "title": "ABYSS STAR THRONE",
+    "body": "At act one thousand five hundred seventy the rift sits on a star throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "STAR THRONE",
+          "detail": "+80 ALL STATS, lose 410 HP",
+          "hp_cost": 410,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 80
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 80
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 80
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 80
+            }
+          ]
+        },
+        {
+          "label": "STAR VAULT",
+          "detail": "+3900 GOLD",
+          "gold": 3900
+        },
+        {
+          "label": "STAR REST",
+          "detail": "heal 860 HP, +6 POTIONS",
+          "heal": 860,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

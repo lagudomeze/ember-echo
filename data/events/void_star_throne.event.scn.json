@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_star_throne",
+    "name": "虚空星王座",
+    "title": "VOID STAR THRONE",
+    "body": "At act one thousand five hundred ninety the void sits on a star throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "STAR PACT",
+          "detail": "equip ashen_crown, +80 ALL STATS, lose 415 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 415,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 80
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 80
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 80
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 80
+            }
+          ]
+        },
+        {
+          "label": "STAR ECHO",
+          "detail": "+3900 GOLD, +9 POTIONS",
+          "gold": 3900,
+          "potions": 9
+        },
+        {
+          "label": "STAR PEACE",
+          "detail": "heal 1900 HP",
+          "heal": 1900
+        }
+      ]
+    }
+  ]
+}
