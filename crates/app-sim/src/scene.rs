@@ -101,6 +101,8 @@ pub struct ArenaAssets {
     pub boon_effects: Vec<Handle<EffectAsset>>,
     /// Boss 掉落装备池（按幕序取用）。
     pub loot_pool: Vec<Handle<ObjectAsset>>,
+    /// 深渊圣堂武士专属掉落（`templar_plate`；首次装配时加载）。
+    pub elite_loot: Option<Handle<ObjectAsset>>,
     /// 当前幕要加载的地图 id（由 `RunPlan` 决定；切换幕时更新）。
     pub map_id: Option<String>,
     /// 当前幕下标（0 起）。
@@ -374,6 +376,7 @@ impl Plugin for ArenaPlugin {
                     act_enemy_scaling,
                     apply_elite_affixes,
                     grant_boss_loot,
+                    grant_elite_loot,
                     tick_run_timer,
                 )
                     .in_set(AppSet::Observe),
@@ -746,6 +749,10 @@ fn install_scenario(
             .iter()
             .map(|id| asset_server.load(content_asset::object_path(id)))
             .collect();
+    }
+    if assets.elite_loot.is_none() {
+        assets.elite_loot =
+            Some(asset_server.load(content_asset::object_path(TEMPLAR_LOOT_OBJECT)));
     }
     // 首次装配：从 RunPlan 取本幕地图 id；`--act N` 可直接跳到某幕（截图/调试）。
     if assets.map_id.is_none() {
@@ -4370,7 +4377,8 @@ fn despawn_defeated_enemies(
         if !health.is_empty() {
             continue;
         }
-        let name = name.map_or_else(|| "Enemy".to_string(), |name| display_name(name.as_str()));
+        let raw_name = name.map_or_else(|| "Enemy".to_string(), |name| name.as_str().to_string());
+        let name = display_name(&raw_name);
         log.push(app_core::LogKind::Kill, format!("{name} defeated"));
         // despawn 之前广播：渲染层要位置播死亡爆散，HUD 要播"击倒"提示。
         if let Ok(footprint) = footprints.get(entity) {
@@ -4380,7 +4388,8 @@ fn despawn_defeated_enemies(
                 hostile: true,
                 boss: is_boss,
                 elite: is_elite,
-                name: display_name(&name),
+                name,
+                npc: raw_name,
             });
         }
         commands.entity(entity).despawn();
@@ -4829,6 +4838,52 @@ fn tick_run_timer(time: Res<Time<Fixed>>, arena: Res<ArenaState>, mut timer: Res
         return;
     }
     timer.advance(time.delta_secs());
+}
+
+/// 圣堂武士专属掉落对象 id。
+pub const TEMPLAR_LOOT_OBJECT: &str = "templar_plate";
+/// 圣堂武士击败时的保底金币（副手已满时换算成金币）。
+pub const TEMPLAR_LOOT_GOLD: u32 = 30;
+
+/// 深渊圣堂武士击杀掉落：把 `templar_plate` 装进副手（已有副手则折算金币）。
+fn grant_elite_loot(
+    mut defeated: MessageReader<UnitDefeated>,
+    mut players: Query<&mut Loadout, With<Player>>,
+    assets: Res<ArenaAssets>,
+    objects: Res<Assets<ObjectAsset>>,
+    mut gold: ResMut<Gold>,
+    mut log: ResMut<CombatLog>,
+) {
+    let Some(handle) = assets.elite_loot.as_ref() else {
+        return;
+    };
+    let Some(object) = objects.get(handle) else {
+        return;
+    };
+    for event in defeated.read() {
+        if !event.elite || event.npc != "abyss_templar" {
+            continue;
+        }
+        let Ok(mut loadout) = players.single_mut() else {
+            continue;
+        };
+        if loadout.offhand.as_ref() == Some(handle) {
+            continue;
+        }
+        if loadout.offhand.is_some() {
+            gold.0 = gold.0.saturating_add(TEMPLAR_LOOT_GOLD);
+            log.push(
+                app_core::LogKind::Kill,
+                format!("TEMPLAR RELIC: +{TEMPLAR_LOOT_GOLD}G (offhand occupied)"),
+            );
+            continue;
+        }
+        loadout.offhand = Some(handle.clone());
+        log.push(
+            app_core::LogKind::Kill,
+            format!("TEMPLAR RELIC: equipped {} [EPIC]", object.id),
+        );
+    }
 }
 
 /// Boss 击杀掉落：按当前幕从装备池取一件，按大类装进玩家对应槽位。
@@ -6548,6 +6603,64 @@ mod tests {
     }
 
     #[test]
+    fn templar_defeat_grants_templar_plate() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        // 等专属掉落资产就绪。
+        drive_until(&mut app, Duration::from_secs(30), |app| {
+            let assets = app.world().resource::<ArenaAssets>();
+            let objects = app.world().resource::<Assets<ObjectAsset>>();
+            assets
+                .elite_loot
+                .as_ref()
+                .is_some_and(|handle| objects.get(handle).is_some())
+        });
+        app.world_mut().write_message(UnitDefeated {
+            unit: Entity::PLACEHOLDER,
+            pos: TilePos::new(10, 10),
+            hostile: true,
+            boss: false,
+            elite: true,
+            name: "ABYSS TEMPLAR".to_string(),
+            npc: "abyss_templar".to_string(),
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world()
+                .resource::<CombatLog>()
+                .lines
+                .iter()
+                .any(|line| line.text.contains("TEMPLAR RELIC"))
+        });
+        let loadout = app.world().get::<Loadout>(player).expect("Loadout");
+        assert!(
+            loadout.offhand.is_some(),
+            "副手应装上圣堂护甲板：{loadout:?}"
+        );
+        assert!(
+            loadout.offhand.is_some(),
+            "副手应装上圣堂护甲板：{loadout:?}"
+        );
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(
+            log_text.contains("TEMPLAR RELIC"),
+            "应有专属掉落日志：{log_text}"
+        );
+    }
+
+    #[test]
     fn boss_loot_applies_affix_and_quality() {
         let mut app = test_app();
         app.insert_resource(combat::Random::from_seed(9));
@@ -6571,6 +6684,7 @@ mod tests {
             boss: true,
             elite: false,
             name: "Ember Warlord".to_string(),
+            npc: "ember_warlord".to_string(),
         });
         drive_until(&mut app, Duration::from_secs(10), |app| {
             let quality = app.world().resource::<GearQuality>();
@@ -8320,6 +8434,7 @@ mod tests {
                 boss: false,
                 elite,
                 name: name.to_string(),
+                npc: name.to_lowercase().replace(' ', "_"),
             });
         }
         for _ in 0..5 {

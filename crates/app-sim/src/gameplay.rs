@@ -741,6 +741,7 @@ fn handle_player_death(
                 boss: false,
                 elite: false,
                 name: "PYROMANCER".to_string(),
+                npc: "player_pyromancer".to_string(),
             });
         }
     }

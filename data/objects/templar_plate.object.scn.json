@@ -1,0 +1,14 @@
+{
+  "meta": { "id": "templar_plate", "name": "圣堂护甲板", "description": "深渊圣堂武士的制式塔盾：比塔盾更轻、护甲更高，正面能挡下两次集火。" },
+  "scenes": [
+    { "item": { "kind": "shield", "slot": "off_hand", "tier": 4, "requires_level": 1 } },
+    { "combat": { "damage": 0, "armor": 5, "accuracy": 0, "evasion": 0 } },
+    {
+      "modifiers": [
+        { "stat": "constitution", "op": "add", "value": 3 }
+      ]
+    },
+    { "tags": { "material_tag": "ore", "quality": 3, "magic_tag": null } },
+    { "plate": { "name": "圣堂护甲板", "hp": 30, "break_gold": 18, "side": "front" } }
+  ]
+}
