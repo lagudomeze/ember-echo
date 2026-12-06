@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_transcendent",
+    "name": "虚空超然",
+    "title": "VOID TRANSCENDENT",
+    "body": "At act one thousand three hundred ten the void transcends."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "TRANSCEND PACT",
+          "detail": "equip ashen_crown, +66 ALL STATS, lose 345 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 345,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 66
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 66
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 66
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 66
+            }
+          ]
+        },
+        {
+          "label": "TRANSCEND ECHO",
+          "detail": "+3200 GOLD, +9 POTIONS",
+          "gold": 3200,
+          "potions": 9
+        },
+        {
+          "label": "TRANSCEND PEACE",
+          "detail": "heal 1550 HP",
+          "heal": 1550
+        }
+      ]
+    }
+  ]
+}

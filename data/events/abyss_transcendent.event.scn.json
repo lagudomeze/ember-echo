@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_transcendent",
+    "name": "深渊超然",
+    "title": "ABYSS TRANSCENDENT",
+    "body": "At act one thousand two hundred ninety the rift transcends."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "TRANSCEND",
+          "detail": "+66 ALL STATS, lose 340 HP",
+          "hp_cost": 340,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 66
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 66
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 66
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 66
+            }
+          ]
+        },
+        {
+          "label": "TRANSCEND VAULT",
+          "detail": "+3200 GOLD",
+          "gold": 3200
+        },
+        {
+          "label": "TRANSCEND REST",
+          "detail": "heal 720 HP, +6 POTIONS",
+          "heal": 720,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
