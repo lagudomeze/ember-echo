@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_silent_throne",
+    "name": "虚空静王座",
+    "title": "VOID SILENT THRONE",
+    "body": "At act one thousand seventy the void sits on a silent throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "THRONE PACT",
+          "detail": "equip ashen_crown, +54 ALL STATS, lose 285 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 285,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 54
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 54
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 54
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 54
+            }
+          ]
+        },
+        {
+          "label": "THRONE ECHO",
+          "detail": "+2600 GOLD, +9 POTIONS",
+          "gold": 2600,
+          "potions": 9
+        },
+        {
+          "label": "THRONE PEACE",
+          "detail": "heal 1250 HP",
+          "heal": 1250
+        }
+      ]
+    }
+  ]
+}
