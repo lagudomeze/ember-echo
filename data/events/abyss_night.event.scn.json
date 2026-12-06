@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_night",
+    "name": "深渊长夜",
+    "title": "ABYSS NIGHT",
+    "body": "At act eight hundred ten the rift becomes a long night."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "NIGHT",
+          "detail": "+42 ALL STATS, lose 220 HP",
+          "hp_cost": 220,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 42
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 42
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 42
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 42
+            }
+          ]
+        },
+        {
+          "label": "NIGHT VAULT",
+          "detail": "+2000 GOLD",
+          "gold": 2000
+        },
+        {
+          "label": "NIGHT REST",
+          "detail": "heal 480 HP, +6 POTIONS",
+          "heal": 480,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

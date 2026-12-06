@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_night_final",
+    "name": "虚空长夜",
+    "title": "VOID NIGHT",
+    "body": "At act eight hundred thirty the void is a long night."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "NIGHT PACT",
+          "detail": "equip ashen_crown, +42 ALL STATS, lose 225 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 225,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 42
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 42
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 42
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 42
+            }
+          ]
+        },
+        {
+          "label": "NIGHT ECHO",
+          "detail": "+2000 GOLD, +8 POTIONS",
+          "gold": 2000,
+          "potions": 8
+        },
+        {
+          "label": "NIGHT PEACE",
+          "detail": "heal 950 HP",
+          "heal": 950
+        }
+      ]
+    }
+  ]
+}
