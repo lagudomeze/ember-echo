@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_requiem",
+    "name": "深渊安魂",
+    "title": "ABYSS REQUIEM",
+    "body": "At act four hundred fifty the rift sings its own requiem."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "REQUIEM",
+          "detail": "+24 ALL STATS, lose 130 HP",
+          "hp_cost": 130,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 24
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 24
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 24
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 24
+            }
+          ]
+        },
+        {
+          "label": "REQUIEM VAULT",
+          "detail": "+1100 GOLD",
+          "gold": 1100
+        },
+        {
+          "label": "REQUIEM REST",
+          "detail": "heal 300 HP, +6 POTIONS",
+          "heal": 300,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
