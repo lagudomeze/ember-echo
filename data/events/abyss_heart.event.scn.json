@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_heart",
+    "name": "深渊之心",
+    "title": "ABYSS HEART",
+    "body": "At act four hundred ninety the rift shows you its heart."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "HEART",
+          "detail": "+26 ALL STATS, lose 140 HP",
+          "hp_cost": 140,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 26
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 26
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 26
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 26
+            }
+          ]
+        },
+        {
+          "label": "HEART VAULT",
+          "detail": "+1200 GOLD",
+          "gold": 1200
+        },
+        {
+          "label": "HEART REST",
+          "detail": "heal 320 HP, +6 POTIONS",
+          "heal": 320,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

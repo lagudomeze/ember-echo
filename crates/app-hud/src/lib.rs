@@ -2474,8 +2474,8 @@ fn spawn_profile_panel(root: &mut ChildSpawnerCommands<'_>) {
             top: Val::Px(18.0),
             width: Val::Px(620.0),
             flex_direction: FlexDirection::Column,
-            padding: UiRect::all(Val::Px(10.0)),
-            row_gap: Val::Px(1.0),
+            padding: UiRect::all(Val::Px(6.0)),
+            row_gap: Val::Px(0.0),
             border: UiRect::all(Val::Px(2.0)),
             ..default()
         },
@@ -2501,8 +2501,8 @@ fn spawn_bestiary_panel(root: &mut ChildSpawnerCommands<'_>) {
             top: Val::Px(40.0),
             width: Val::Px(620.0),
             flex_direction: FlexDirection::Column,
-            padding: UiRect::all(Val::Px(10.0)),
-            row_gap: Val::Px(1.0),
+            padding: UiRect::all(Val::Px(6.0)),
+            row_gap: Val::Px(0.0),
             border: UiRect::all(Val::Px(2.0)),
             ..default()
         },
@@ -4410,12 +4410,12 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/104");
-        // 5 行头 + 空行 + 52 行（104 条成就双列）+ 图鉴行+ 空行 + HISTORY + NO RUNS YET���。
-        assert_eq!(lines.len(), 62);
-        assert_eq!(lines[59], "BESTIARY 0/27");
-        assert_eq!(lines[60], "HISTORY");
-        assert_eq!(lines[61], "NO RUNS YET");
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/106");
+        // 5 行头 + 空行 + 53 行（106 条成就双列）+ 图鉴行+ 空行 + HISTORY + NO RUNS YET���。
+        assert_eq!(lines.len(), 63);
+        assert_eq!(lines[60], "BESTIARY 0/27");
+        assert_eq!(lines[61], "HISTORY");
+        assert_eq!(lines[62], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
@@ -5025,7 +5025,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/104  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/106  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),
