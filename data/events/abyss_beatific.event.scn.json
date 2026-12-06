@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_beatific",
+    "name": "深渊至福",
+    "title": "ABYSS BEATIFIC",
+    "body": "At act one thousand three hundred thirty the rift is beatific."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "BEATIFIC",
+          "detail": "+68 ALL STATS, lose 350 HP",
+          "hp_cost": 350,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 68
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 68
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 68
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 68
+            }
+          ]
+        },
+        {
+          "label": "BEATIFIC VAULT",
+          "detail": "+3300 GOLD",
+          "gold": 3300
+        },
+        {
+          "label": "BEATIFIC REST",
+          "detail": "heal 740 HP, +6 POTIONS",
+          "heal": 740,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

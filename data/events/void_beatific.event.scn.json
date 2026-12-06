@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_beatific",
+    "name": "虚空至福",
+    "title": "VOID BEATIFIC",
+    "body": "At act one thousand three hundred fifty the void is beatific."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "BEATIFIC PACT",
+          "detail": "equip ashen_crown, +68 ALL STATS, lose 355 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 355,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 68
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 68
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 68
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 68
+            }
+          ]
+        },
+        {
+          "label": "BEATIFIC ECHO",
+          "detail": "+3300 GOLD, +9 POTIONS",
+          "gold": 3300,
+          "potions": 9
+        },
+        {
+          "label": "BEATIFIC PEACE",
+          "detail": "heal 1600 HP",
+          "heal": 1600
+        }
+      ]
+    }
+  ]
+}
