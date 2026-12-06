@@ -650,6 +650,9 @@
       新增 `theme-void` 截图；成就 `CRIT MACHINE`/`GOLD HOARD`；56 条成就双列；550 全绿
 - [x] **等距主题精修 + 成就 60 条**：五主题材质显式映射 + tint 加深 + 18% alpha 主题色罩（VOID 紫/EMBER 橙/FROST 蓝），
       重拍五主题/战斗/档案/结算截图；成就 `VOID 90`/`EVENT ARCHON`（35 事件）；60 条成就双列；558 全绿
+- [x] **MR 同步检查 + 等距性能基线 + 成就 62 条**：`gh pr list` 无 open MR、远端分支已清；
+      `--release` 实测等距渲染 2 敌 4.30ms/232fps、152 敌 4.82ms/208fps，逻辑压测 0.33–0.34ms；
+      DELIVERY 6.4 更新为 release 口径并说明 dev 无优化差异；成就 `VOID 100`/`EVENT ETERNAL`；558 全绿
 - [ ] **本机无法完成的剩余项**：正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
 - [x] **M2：action 实体化**（已完成）：移动/施法都是 action 实体（`ActionOf`），
