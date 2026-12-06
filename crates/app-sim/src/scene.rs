@@ -3492,6 +3492,7 @@ fn track_meta_progress(
     class_choice: Option<Res<ClassChoice>>,
     challenge_choice: Option<Res<ChallengeChoice>>,
     challenges: Option<Res<ChallengeMods>>,
+    daily: Option<Res<app_core::DailyRun>>,
     arena: Res<ArenaState>,
     mut stats: ResMut<BattleStats>,
     quality: Res<GearQuality>,
@@ -3558,6 +3559,7 @@ fn track_meta_progress(
         consumables_used: stats.consumables_used,
         curses_equipped: stats.curses_equipped,
         curse_tier: app_core::curse_tier(stats.curses_equipped),
+        daily: daily.is_some(),
         clear_hp_percent: stats.clear_hp_percent,
         ember_cleared: meta
             .profile

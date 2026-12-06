@@ -186,6 +186,34 @@ fn main() {
         .map(|raw| app_core::ChallengeChoice::parse(&raw))
         .unwrap_or_default();
     let endless = app_core::EndlessMode(args.iter().any(|arg| arg == "--endless"));
+    // `--daily`：按 UTC 日期派生地图种子 + 当日挑战词条（跨机可复现的每日挑战）。
+    let daily = args.iter().any(|arg| arg == "--daily").then(|| {
+        let days = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs() / 86_400) as i64;
+        app_core::daily_run(days)
+    });
+    let (map_id, explicit_map, challenges) = if let Some(daily) = daily.as_ref() {
+        (
+            app_core::MapChoice(format!("gen:{}", daily.seed)),
+            true,
+            app_core::ChallengeChoice::parse(&daily.challenge),
+        )
+    } else {
+        (map_id, explicit_map, challenges)
+    };
+    if let Some(daily) = daily.as_ref() {
+        #[expect(
+            clippy::print_stdout,
+            reason = "`--daily` 需要在启动时打印当日种子与词条"
+        )]
+        {
+            println!(
+                "DAILY | {} | seed={} | challenge={}",
+                daily.label, daily.seed, daily.challenge
+            );
+        }
+    }
     if args.iter().any(|arg| arg == "--headless") {
         let frames = parse_frames(&args);
         let stg = args.iter().any(|arg| arg == "--stg");
@@ -314,6 +342,9 @@ fn main() {
         app.insert_resource(app_core::ColorMode(color_vision));
         app.insert_resource(challenges);
         app.insert_resource(endless);
+        if let Some(daily) = daily {
+            app.insert_resource(daily);
+        }
         if let Some(act) = parse_arg(&args, "--act").and_then(|raw| raw.parse::<usize>().ok()) {
             app.insert_resource(app_sim::scene::ActStart(act));
             // 深层截图（如虚空主题第 9 幕）需要更长的计划，否则场景加载失败。

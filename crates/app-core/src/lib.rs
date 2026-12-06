@@ -639,6 +639,73 @@ pub fn curse_tier_label(tier: u8) -> String {
     format!("CURSE TIER {}/{CURSE_TIER_MAX}", tier.min(CURSE_TIER_MAX))
 }
 
+/// 每日挑战：按 UTC 日期派生的地图种子（`--daily`）。
+#[derive(Resource, Debug, Clone)]
+pub struct DailyRun {
+    /// 面板文案：`DAILY 2026-12-07`。
+    pub label: String,
+    /// 地图/词条种子。
+    pub seed: u32,
+    /// 当日强制词条 id。
+    pub challenge: String,
+}
+
+/// 每日挑战可选词条池（与 `data/challenges/` 一一对应）。
+pub const DAILY_CHALLENGE_POOL: [&str; 7] = [
+    "blood_pact",
+    "elite_hunt",
+    "frenzy",
+    "glass_cannon",
+    "iron_hide",
+    "potion_ban",
+    "swarm",
+];
+
+/// 由"距 1970-01-01 的天数"生成每日种子（稳定、可跨机复现）。
+pub fn daily_seed(unix_days: i64) -> u32 {
+    // FNV-1a 风格混合，保证相邻日期种子差异大（地图布局不同）。
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut value = unix_days.unsigned_abs();
+    if unix_days < 0 {
+        value = value.wrapping_mul(31);
+    }
+    for byte in value.to_le_bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    (hash >> 32) as u32
+}
+
+/// 由天数生成 `YYYY-MM-DD`（Howard Hinnant 的 civil-from-days）。
+pub fn daily_date_label(unix_days: i64) -> String {
+    let z = unix_days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// 由种子挑当日挑战词条（7 选 1，稳定）。
+pub fn daily_challenge(seed: u32) -> &'static str {
+    DAILY_CHALLENGE_POOL[seed as usize % DAILY_CHALLENGE_POOL.len()]
+}
+
+/// 构造每日挑战资源；`unix_days` 为距 1970-01-01 的天数（UTC）。
+pub fn daily_run(unix_days: i64) -> DailyRun {
+    let seed = daily_seed(unix_days);
+    DailyRun {
+        label: format!("DAILY {}", daily_date_label(unix_days)),
+        seed,
+        challenge: daily_challenge(seed).to_string(),
+    }
+}
+
 /// 图鉴进度文案：`BESTIARY 3/28`。
 pub fn bestiary_progress(profile: &MetaProfile) -> String {
     let unlocked = BESTIARY_IDS
@@ -1169,11 +1236,15 @@ pub enum Achievement {
     VoidSixThousand,
     /// 单局结算 390 个幕间事件。
     EventLaudatio,
+    /// 完成一次每日挑战（`--daily` 并通关）。
+    DailyClear,
+    /// 无尽模式到达第 6100 幕（虚空六千一）。
+    VoidSixThousandOneHundred,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 214] = [
+    pub const ALL: [Achievement; 216] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1388,6 +1459,8 @@ impl Achievement {
         Achievement::EventContemplatio,
         Achievement::VoidSixThousand,
         Achievement::EventLaudatio,
+        Achievement::DailyClear,
+        Achievement::VoidSixThousandOneHundred,
     ];
 
     /// 档案里的稳定 id。
@@ -1607,6 +1680,8 @@ impl Achievement {
             Achievement::EventContemplatio => "event_contemplatio",
             Achievement::VoidSixThousand => "void_six_thousand",
             Achievement::EventLaudatio => "event_laudatio",
+            Achievement::DailyClear => "daily_clear",
+            Achievement::VoidSixThousandOneHundred => "void_six_thousand_one_hundred",
         }
     }
 
@@ -1827,6 +1902,8 @@ impl Achievement {
             Achievement::EventContemplatio => "EVENT CONTEMPLATIO",
             Achievement::VoidSixThousand => "VOID 6000",
             Achievement::EventLaudatio => "EVENT LAUDATIO",
+            Achievement::DailyClear => "DAILY CLEAR",
+            Achievement::VoidSixThousandOneHundred => "VOID 6100",
         }
     }
 
@@ -1868,6 +1945,8 @@ pub struct AchievementInput {
     pub curses_equipped: u32,
     /// 本局最高诅咒等级 0–3（用于 `curse_tier_three`）。
     pub curse_tier: u8,
+    /// 是否每日挑战局（用于 `daily_clear`）。
+    pub daily: bool,
     /// 通关时的生命百分比 0-100（未通关为 0；用于 `untouched`）。
     pub clear_hp_percent: u32,
     /// 是否在火山主题地图通关。
@@ -2537,6 +2616,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.endless && input.best_act >= 6000 {
         unlocked.push(Achievement::VoidSixThousand);
+    }
+    if input.cleared && input.daily {
+        unlocked.push(Achievement::DailyClear);
+    }
+    if input.endless && input.best_act >= 6100 {
+        unlocked.push(Achievement::VoidSixThousandOneHundred);
     }
     if input.events_resolved >= 390 {
         unlocked.push(Achievement::EventLaudatio);
@@ -4275,6 +4360,7 @@ mod tests {
             chain_trinity: false,
             mastery_max: 0,
             curse_tier: 0,
+            daily: false,
             hard: false,
             endless: false,
             challenges: 0,
@@ -4303,7 +4389,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 6000,
+            best_act: 6100,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -4317,6 +4403,7 @@ mod tests {
             chain_trinity: true,
             mastery_max: 5,
             curse_tier: 4,
+            daily: true,
             hard: true,
             endless: true,
             challenges: 2,
@@ -4378,7 +4465,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/214");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/216");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -4586,7 +4673,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/214"));
+        assert!(text.contains("ACHIEVEMENTS 1/216"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -4624,6 +4711,30 @@ mod tests {
         assert_eq!(event_option_icon(0, 0, 10, 0, false, false), "[HP+]");
         assert_eq!(event_option_icon(0, 0, 0, 0, false, true), "[!]");
         assert_eq!(event_option_icon(0, 0, 0, 0, false, false), "[?]");
+    }
+
+    #[test]
+    fn daily_run_is_stable_and_date_labelled() {
+        use super::{
+            DAILY_CHALLENGE_POOL, daily_challenge, daily_date_label, daily_run, daily_seed,
+        };
+        assert_eq!(daily_date_label(0), "1970-01-01");
+        assert_eq!(daily_date_label(20_454), "2026-01-01");
+        assert_eq!(daily_date_label(20_651), "2026-07-17");
+        // 同日同种子、相邻日不同种子。
+        assert_eq!(daily_seed(20_454), daily_seed(20_454));
+        assert_ne!(daily_seed(20_454), daily_seed(20_455));
+        let run = daily_run(20_454);
+        assert_eq!(run.label, "DAILY 2026-01-01");
+        assert!(DAILY_CHALLENGE_POOL.contains(&run.challenge.as_str()));
+        assert_eq!(daily_challenge(run.seed).len(), run.challenge.len());
+        // 7 个种子覆盖整个池（不重复抽样）。
+        let mut seen: Vec<&str> = (0..7)
+            .map(|offset| daily_challenge(run.seed.wrapping_add(offset)))
+            .collect();
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(seen.len(), 7, "池里 7 个词条都应可被选中");
     }
 
     #[test]
@@ -4887,7 +4998,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/214"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/216"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");

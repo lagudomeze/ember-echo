@@ -121,6 +121,7 @@ impl Plugin for HudPlugin {
                     update_color_hint,
                     update_trials_hint,
                     update_curse_hint,
+                    update_daily_hint,
                     update_class_title,
                     update_meta_shop_panel,
                     update_event_panel,
@@ -273,6 +274,10 @@ struct HudTrialsText;
 /// 诅咒等级状态（左侧，挑战词条下一行）。
 #[derive(Component)]
 struct HudCurseText;
+
+/// 每日挑战标签（诅咒等级下方；仅 `--daily` 时显示）。
+#[derive(Component)]
+struct HudDailyText;
 
 /// 幕间随机事件（默认隐藏）。
 #[derive(Component)]
@@ -507,6 +512,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_color_hint(root);
             spawn_trials_hint(root);
             spawn_curse_hint(root);
+            spawn_daily_hint(root);
             spawn_meta_shop_panel(root);
             spawn_event_panel(root);
             spawn_cast_bar(root);
@@ -1250,6 +1256,39 @@ fn spawn_curse_hint(root: &mut ChildSpawnerCommands<'_>) {
             HudCurseText,
         ));
     });
+}
+
+/// 左侧（诅咒等级下方）：每日挑战标签（无 `DailyRun` 资源时隐藏）。
+fn spawn_daily_hint(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(16.0),
+        top: Val::Px(290.0),
+        ..default()
+    })
+    .with_children(|wrap| {
+        wrap.spawn((
+            label(11.0, Color::srgba(0.62, 0.88, 1.0, 0.85), ""),
+            HudDailyText,
+        ));
+    });
+}
+
+/// 每日挑战刷新：`DAILY 2026-12-07  GLASS CANNON`。
+fn update_daily_hint(
+    daily: Option<Res<app_core::DailyRun>>,
+    mut texts: Query<&mut Text, With<HudDailyText>>,
+) {
+    let value = daily.map_or_else(String::new, |daily| {
+        format!(
+            "{}  {}",
+            daily.label,
+            daily.challenge.replace('_', " ").to_ascii_uppercase()
+        )
+    });
+    for mut text in &mut texts {
+        set_text(&mut text, &value);
+    }
 }
 
 /// 诅咒等级刷新：`CURSE TIER 2/3`（按本局已装备诅咒装数量换算）。
@@ -4474,7 +4513,7 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/214");
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/216");
         assert_eq!(lines.len(), 81);
         assert!(
             lines[78].starts_with("BESTIARY 0/28"),
@@ -5094,7 +5133,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/214  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/216  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),
