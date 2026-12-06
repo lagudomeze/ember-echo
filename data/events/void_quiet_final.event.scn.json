@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_quiet_final",
+    "name": "虚空静寂",
+    "title": "VOID QUIET",
+    "body": "At act seven hundred fifty the void is finally quiet."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "QUIET PACT",
+          "detail": "equip ashen_crown, +38 ALL STATS, lose 205 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 205,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 38
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 38
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 38
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 38
+            }
+          ]
+        },
+        {
+          "label": "QUIET ECHO",
+          "detail": "+1800 GOLD, +8 POTIONS",
+          "gold": 1800,
+          "potions": 8
+        },
+        {
+          "label": "QUIET PEACE",
+          "detail": "heal 850 HP",
+          "heal": 850
+        }
+      ]
+    }
+  ]
+}
