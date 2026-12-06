@@ -515,6 +515,16 @@ pub struct HeadlessReport {
     pub ready_frame: Option<u32>,
 }
 
+/// 是否该风筝走位。
+///
+/// - 低血（<40%）且贴近（<=3）；
+/// - 远程职业（射程 >1）掉血（<85%）后贴脸（<=1）就退。
+///
+/// 满血远程不退：否则"开局站桩施法/验收脚本"会被走位打断。
+fn should_kite(engage_range: u32, hp_ratio: f32, distance: u32) -> bool {
+    (hp_ratio < 0.4 && distance <= 3) || (engage_range > 1 && distance <= 1 && hp_ratio < 0.85)
+}
+
 /// 按技能 id 查槽位（技能书顺序无关，换职业不用改脚本）。
 fn slot_of(ids: &[Option<String>], wanted: &str) -> Option<usize> {
     ids.iter().position(|id| id.as_deref() == Some(wanted))
@@ -718,8 +728,8 @@ fn headless_driver_system(
         return;
     }
 
-    // 低血风筝：贴太近就往远离目标的方向退（找可走空格，没有就沿主轴退）。
-    let kiting = hp_ratio < 0.4 && distance <= 3;
+    // 远程职业掉血后贴脸就退：只在真的挨打（hp<85%）时风筝，开局站桩不打断施法。
+    let kiting = should_kite(engage_range, hp_ratio, distance);
     if kiting {
         let away = direction_toward(target_pos, pos);
         let step = if away == TilePos::new(0, 0) {
@@ -1246,4 +1256,36 @@ pub fn run_summary(out_path: Option<&str>) -> String {
         eprintln!("SUMMARY: write failed: {error}");
     }
     text
+}
+
+#[cfg(test)]
+mod kite_tests {
+    use super::should_kite;
+
+    #[test]
+    fn ranged_full_hp_does_not_kite() {
+        // 满血贴脸也不退：开局站桩施法/验收脚本依赖这个行为。
+        assert!(!should_kite(8, 1.0, 1));
+        assert!(!should_kite(8, 0.9, 1));
+    }
+
+    #[test]
+    fn ranged_damaged_adjacent_kites() {
+        assert!(should_kite(8, 0.8, 1));
+        assert!(should_kite(8, 0.2, 1));
+    }
+
+    #[test]
+    fn low_hp_kites_at_short_range_for_any_class() {
+        // 近战低血也退（<=3 格）。
+        assert!(should_kite(1, 0.3, 2));
+        assert!(should_kite(1, 0.3, 3));
+        assert!(!should_kite(1, 0.3, 4));
+    }
+
+    #[test]
+    fn healthy_melee_or_distant_ranged_does_not_kite() {
+        assert!(!should_kite(1, 0.5, 2), "近战半血不该退");
+        assert!(!should_kite(8, 0.8, 2), "远程掉血但还有距离时先打");
+    }
 }
