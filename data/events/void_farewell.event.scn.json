@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_farewell",
+    "name": "虚空告别",
+    "title": "VOID FAREWELL",
+    "body": "At act five hundred ten the void says goodbye, in its own way."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "FAREWELL PACT",
+          "detail": "equip ashen_crown, +26 ALL STATS, lose 145 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 145,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 26
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 26
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 26
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 26
+            }
+          ]
+        },
+        {
+          "label": "FAREWELL ECHO",
+          "detail": "+1200 GOLD, +5 POTIONS",
+          "gold": 1200,
+          "potions": 5
+        },
+        {
+          "label": "FAREWELL SILENCE",
+          "detail": "heal 550 HP",
+          "heal": 550
+        }
+      ]
+    }
+  ]
+}
