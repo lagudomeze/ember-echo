@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "void_requiem", "name": "虚空安魂", "title": "VOID REQUIEM", "body": "At act two hundred thirty the void sings for what it has eaten." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "REQUIEM PACT", "detail": "equip ashen_crown, +12 ALL STATS, lose 75 HP", "grant": "ashen_crown", "hp_cost": 75, "modifiers": [ { "stat": "strength", "op": "add", "value": 12 }, { "stat": "dexterity", "op": "add", "value": 12 }, { "stat": "constitution", "op": "add", "value": 12 }, { "stat": "willpower", "op": "add", "value": 12 } ] },
+        { "label": "REQUIEM ECHO", "detail": "+500 GOLD, +2 POTIONS", "gold": 500, "potions": 2 },
+        { "label": "REQUIEM SILENCE", "detail": "heal 200 HP", "heal": 200 }
+      ]
+    }
+  ]
+}
