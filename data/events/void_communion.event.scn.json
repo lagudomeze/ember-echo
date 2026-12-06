@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "void_communion", "name": "虚空共餐", "title": "VOID COMMUNION", "body": "At act forty-five the void sets a second chair." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "COMMUNE", "detail": "+3 ALL STATS, lose 18 HP", "hp_cost": 18, "modifiers": [ { "stat": "strength", "op": "add", "value": 3 }, { "stat": "dexterity", "op": "add", "value": 3 }, { "stat": "constitution", "op": "add", "value": 3 }, { "stat": "willpower", "op": "add", "value": 3 } ] },
+        { "label": "OFFERING", "detail": "+1 POTION, +30 GOLD", "potions": 1, "gold": 30 },
+        { "label": "REFUSE", "detail": "heal 20 HP", "heal": 20 }
+      ]
+    }
+  ]
+}
