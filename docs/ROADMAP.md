@@ -690,6 +690,9 @@
 - [x] **第 50 幕三 Boss 联动 + 成就 86 条**：`boss_phase_system` 在三 Boss 场（act_index≥49）任一 Boss 进阶段 3 时，
       给全体 Boss +2 层压迫并写 `TRIAD LINK` 日志；成就 `VOID 350`/`EVENT CENTURY`（100 事件）；
       86 条成就 52 行在 720p 完整显示；558 全绿
+- [x] **敌人/Boss 图鉴系统**：`BESTIARY_IDS` 26 个 id + `MetaProfile.bestiary`（跨局累计、serde 默认兼容旧档）；
+      `track_bestiary` 在场景就绪时按波次 npc 列表解锁并写 `BESTIARY: +n (BESTIARY n/26)` 日志；
+      档案面板新增图鉴进度行；core 单测 + scene 集成测试各 1 条，560 全绿
 - [ ] **本机无法完成的剩余项**：
       > 成就系统阶段目标（80 条）已完成；后续只做增量，不再以条数为主目标。正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）

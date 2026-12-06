@@ -2409,6 +2409,7 @@ pub fn profile_panel_lines(profile: &app_core::MetaProfile) -> Vec<String> {
         }
     }
     lines.push(String::new());
+    lines.push(app_core::bestiary_progress(profile));
     lines.push("HISTORY".to_string());
     if profile.history.is_empty() {
         lines.push("NO RUNS YET".to_string());
@@ -4310,10 +4311,11 @@ mod tests {
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
         assert_eq!(lines[3], "ACHIEVEMENTS 2/86");
-        // 5 行头 + 空行 + 43 行（86 条成就双列）+ 空行 + HISTORY + NO RUNS YET���。
-        assert_eq!(lines.len(), 52);
-        assert_eq!(lines[50], "HISTORY");
-        assert_eq!(lines[51], "NO RUNS YET");
+        // 5 行头 + 空行 + 43 行（86 条成就双列）+ 图鉴行+ 空行 + HISTORY + NO RUNS YET���。
+        assert_eq!(lines.len(), 53);
+        assert_eq!(lines[50], "BESTIARY 0/26");
+        assert_eq!(lines[51], "HISTORY");
+        assert_eq!(lines[52], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
@@ -4916,6 +4918,7 @@ mod tests {
             cleared_themes: Vec::new(),
             sfx_muted: false,
             sfx_volume: 1.0,
+            bestiary: Vec::new(),
             color_vision: app_core::ColorVision::Default,
             boss_kills: 0,
         };

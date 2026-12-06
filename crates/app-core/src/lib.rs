@@ -377,6 +377,60 @@ fn default_sfx_volume() -> f32 {
     1.0
 }
 
+/// 敌人 / Boss 图鉴的全量 id（不含玩家职业与训练木桩）。
+pub const BESTIARY_IDS: [&str; 26] = [
+    "wolf",
+    "wolf_elite",
+    "goblin_archer",
+    "goblin_archer_elite",
+    "shield_guard",
+    "shield_guard_elite",
+    "goblin_shaman",
+    "ember_acolyte",
+    "ember_hound",
+    "frost_wisp",
+    "ember_warlord",
+    "tide_warlord",
+    "rift_warlord",
+    "cinder_tyrant",
+    "glacier_matron",
+    "frost_matron",
+    "ruin_colossus",
+    "ruin_sentinel",
+    "ruin_guard",
+    "ash_priest",
+    "frost_stalker",
+    "venom_mother",
+    "ember_sovereign",
+    "abyss_herald",
+    "abyss_spawn",
+    "abyss_stalker",
+];
+
+/// 记录本局见过的敌人 id，返回本次新增数量（仅记图鉴内的 id）。
+pub fn record_bestiary(profile: &mut MetaProfile, seen: &[String]) -> usize {
+    let mut added = 0;
+    for id in seen {
+        if !BESTIARY_IDS.contains(&id.as_str()) {
+            continue;
+        }
+        if profile.bestiary.iter().any(|existing| existing == id) {
+            continue;
+        }
+        profile.bestiary.push(id.clone());
+        added += 1;
+    }
+    added
+}
+
+/// 图鉴进度文案：`BESTIARY 3/26`。
+pub fn bestiary_progress(profile: &MetaProfile) -> String {
+    let unlocked = BESTIARY_IDS
+        .iter()
+        .filter(|id| profile.bestiary.iter().any(|seen| seen == *id))
+        .count();
+    format!("BESTIARY {unlocked}/{}", BESTIARY_IDS.len())
+}
 /// 跨局 meta 档案（持久化到 `target/save/profile.json`）。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MetaProfile {
@@ -413,6 +467,9 @@ pub struct MetaProfile {
     /// 主音量 0..=1（旧档用默认 1.0）。
     #[serde(default = "default_sfx_volume")]
     pub sfx_volume: f32,
+    /// 已见过的敌人 / Boss 图鉴 id（跨局累计）。
+    #[serde(default)]
+    pub bestiary: Vec<String>,
     /// 色觉模式（无障碍配色，跨局记住）。
     #[serde(default)]
     pub color_vision: ColorVision,
@@ -3185,6 +3242,31 @@ mod tests {
         assert_eq!(event_option_icon(0, 0, 10, 0, false, false), "[HP+]");
         assert_eq!(event_option_icon(0, 0, 0, 0, false, true), "[!]");
         assert_eq!(event_option_icon(0, 0, 0, 0, false, false), "[?]");
+    }
+
+    #[test]
+    fn bestiary_records_only_known_enemies_once() {
+        use super::{BESTIARY_IDS, MetaProfile, bestiary_progress, record_bestiary};
+        let mut profile = MetaProfile::default();
+        assert_eq!(bestiary_progress(&profile), "BESTIARY 0/26");
+        let added = record_bestiary(
+            &mut profile,
+            &[
+                "wolf".to_string(),
+                "wolf".to_string(),
+                "training_dummy".to_string(),
+                "player_pyromancer".to_string(),
+            ],
+        );
+        assert_eq!(added, 1, "同一敌人只记一次，且忽略非图鉴 id");
+        assert_eq!(bestiary_progress(&profile), "BESTIARY 1/26");
+        let all: Vec<String> = BESTIARY_IDS.iter().map(ToString::to_string).collect();
+        let added = record_bestiary(&mut profile, &all);
+        assert_eq!(added, BESTIARY_IDS.len() - 1);
+        assert_eq!(
+            bestiary_progress(&profile),
+            format!("BESTIARY {}/{}", BESTIARY_IDS.len(), BESTIARY_IDS.len())
+        );
     }
 
     #[test]
