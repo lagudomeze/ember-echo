@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_last_crown",
+    "name": "深渊终冠",
+    "title": "ABYSS LAST CROWN",
+    "body": "At act one thousand ninety the rift wears its last crown."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CROWN",
+          "detail": "+56 ALL STATS, lose 290 HP",
+          "hp_cost": 290,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 56
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 56
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 56
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 56
+            }
+          ]
+        },
+        {
+          "label": "CROWN VAULT",
+          "detail": "+2700 GOLD",
+          "gold": 2700
+        },
+        {
+          "label": "CROWN REST",
+          "detail": "heal 620 HP, +6 POTIONS",
+          "heal": 620,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

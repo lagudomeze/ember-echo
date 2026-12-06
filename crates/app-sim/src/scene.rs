@@ -1209,6 +1209,8 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         1029 => Some("void_zenith_crown"),
         1049 => Some("abyss_silent_throne"),
         1069 => Some("void_silent_throne"),
+        1089 => Some("abyss_last_crown"),
+        1109 => Some("void_last_crown"),
         499 => Some("abyss_choice"),
         599 => Some("void_verdict"),
         99 => Some("abyss_vow"),
@@ -8545,6 +8547,8 @@ mod tests {
         assert_eq!(event_for_next_act(1029), Some("void_zenith_crown"));
         assert_eq!(event_for_next_act(1049), Some("abyss_silent_throne"));
         assert_eq!(event_for_next_act(1069), Some("void_silent_throne"));
+        assert_eq!(event_for_next_act(1089), Some("abyss_last_crown"));
+        assert_eq!(event_for_next_act(1109), Some("void_last_crown"));
         assert_eq!(event_for_next_act(499), Some("abyss_choice"));
         assert_eq!(event_for_next_act(599), Some("void_verdict"));
         assert_eq!(event_for_next_act(99), Some("abyss_vow"));
@@ -8730,7 +8734,9 @@ mod tests {
             (12, 7),
             (14, 8),
             (19, 11),
+            (23, 11),
             (29, 12),
+            (33, 13),
             (49, 14),
         ] {
             let mut app = test_app();

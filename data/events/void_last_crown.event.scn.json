@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_last_crown",
+    "name": "虚空终冠",
+    "title": "VOID LAST CROWN",
+    "body": "At act one thousand one hundred ten the void wears its last crown."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CROWN PACT",
+          "detail": "equip ashen_crown, +56 ALL STATS, lose 295 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 295,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 56
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 56
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 56
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 56
+            }
+          ]
+        },
+        {
+          "label": "CROWN ECHO",
+          "detail": "+2700 GOLD, +9 POTIONS",
+          "gold": 2700,
+          "potions": 9
+        },
+        {
+          "label": "CROWN PEACE",
+          "detail": "heal 1300 HP",
+          "heal": 1300
+        }
+      ]
+    }
+  ]
+}
