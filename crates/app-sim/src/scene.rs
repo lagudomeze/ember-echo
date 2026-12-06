@@ -23,6 +23,7 @@ use bevy::scene::{ScenePatch, ScenePatchInstance};
 use combat::Health;
 use combat_rules::action::ActionOf;
 use combat_rules::combat::cast::CastState;
+use combat_rules::combat::plates::{ArmorPlates, Plate};
 use combat_rules::combat::surface::Surface;
 use combat_rules::combat::systems::ApplyEffect;
 use combat_rules::combat::talent_instance::{
@@ -337,6 +338,8 @@ impl Plugin for ArenaPlugin {
                     scale_familiar_bond_with_talent_level,
                     setup_ember_ward,
                     tick_ember_ward,
+                    setup_bulwark,
+                    tick_bulwark,
                     handle_export_result,
                     handle_plate_breaks,
                     flush_pending_despawns,
@@ -1355,6 +1358,74 @@ fn tick_ember_ward(
         app_core::LogKind::System,
         format!("EMBER WARD: +{EMBER_WARD_HEAL} HP"),
     );
+}
+
+/// 守卫「壁垒」被动：护甲板全部破碎后，每 15 秒自动补一块全向护甲板。
+///
+/// 复用护甲板运行时（`combat_rules::combat::plates`），因此真的在扣血前吸收伤害，
+/// 而不是单纯回血。只挂 Warden 玩家。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Bulwark {
+    /// 剩余冷却（秒）。
+    pub cooldown: f32,
+}
+
+/// 壁垒冷却（秒）。
+pub const BULWARK_COOLDOWN: f32 = 15.0;
+/// 壁垒护甲板耐久。
+pub const BULWARK_PLATE_HP: i32 = 14;
+
+const _: () = assert!(BULWARK_PLATE_HP == 14, "壁垒耐久必须是 14");
+const _: () = assert!(BULWARK_COOLDOWN >= 5.0, "壁垒冷却不能太短");
+
+/// 是否应补板：当前没有可用护甲板且冷却结束。
+pub fn bulwark_should_restore(has_armor: bool, cooldown: f32) -> bool {
+    !has_armor && cooldown <= 0.0
+}
+
+/// 给 Warden 玩家挂壁垒组件（其它职业不挂）。
+fn setup_bulwark(
+    class: Option<Res<ClassChoice>>,
+    mut commands: Commands,
+    players: Query<Entity, (With<Player>, Without<Bulwark>)>,
+) {
+    if !class.is_some_and(|choice| choice.0 == app_core::PlayerClass::Warden) {
+        return;
+    }
+    for entity in &players {
+        commands.entity(entity).insert(Bulwark { cooldown: 0.0 });
+    }
+}
+
+/// 壁垒结算：无板且冷却好时补一块护甲板。
+fn tick_bulwark(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut log: ResMut<CombatLog>,
+    mut players: Query<(Entity, &mut Bulwark, Option<&mut ArmorPlates>), With<Player>>,
+) {
+    let dt = time.delta_secs();
+    for (entity, mut bulwark, armor) in &mut players {
+        bulwark.cooldown = (bulwark.cooldown - dt).max(0.0);
+        let has_armor = armor.as_ref().is_some_and(|armor| armor.has_armor());
+        if !bulwark_should_restore(has_armor, bulwark.cooldown) {
+            continue;
+        }
+        bulwark.cooldown = BULWARK_COOLDOWN;
+        let plate = Plate::new("壁垒", BULWARK_PLATE_HP, None, 1);
+        match armor {
+            Some(mut armor) => armor.plates.push(plate),
+            None => {
+                commands
+                    .entity(entity)
+                    .insert(ArmorPlates::new(vec![plate]));
+            }
+        }
+        log.push(
+            app_core::LogKind::System,
+            format!("BULWARK: plate restored ({BULWARK_PLATE_HP} HP)"),
+        );
+    }
 }
 
 /// 生成单位实体：`ScenePatchInstance` 会在资产（含依赖）就绪后把 NPC 组件补到**根实体**上。
@@ -3960,7 +4031,7 @@ fn handle_cycle_color_vision(
 ///    形成"剥甲 = 加速进入狂暴"的取舍：不打甲可以慢磨血，打甲更快但更危险。
 fn handle_plate_breaks(
     mut broken: MessageReader<combat_rules::combat::plates::PlateBroken>,
-    plates: Query<&combat_rules::combat::plates::ArmorPlates>,
+    plates: Query<&ArmorPlates>,
     mut bosses: Query<&mut BossPhase, With<Boss>>,
     names: Query<&Name>,
     mut gold: ResMut<Gold>,
@@ -4995,6 +5066,13 @@ mod tests {
             (1..=2).contains(&distance),
             "熔岩步应前进 1~2 格（起点 {start:?} 实际 {moved:?}）"
         );
+    }
+
+    #[test]
+    fn bulwark_restores_only_without_armor_off_cooldown() {
+        assert!(!bulwark_should_restore(true, 0.0), "有板不补");
+        assert!(!bulwark_should_restore(false, 3.0), "冷却中不补");
+        assert!(bulwark_should_restore(false, 0.0), "无板且冷却好时补");
     }
 
     #[test]
