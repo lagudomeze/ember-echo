@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_empyrean",
+    "name": "虚空至高天",
+    "title": "VOID EMPYREAN",
+    "body": "At act one thousand one hundred fifty the void touches the empyrean."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "EMPYREAN PACT",
+          "detail": "equip ashen_crown, +58 ALL STATS, lose 305 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 305,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 58
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 58
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 58
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 58
+            }
+          ]
+        },
+        {
+          "label": "EMPYREAN ECHO",
+          "detail": "+2800 GOLD, +9 POTIONS",
+          "gold": 2800,
+          "potions": 9
+        },
+        {
+          "label": "EMPYREAN PEACE",
+          "detail": "heal 1350 HP",
+          "heal": 1350
+        }
+      ]
+    }
+  ]
+}

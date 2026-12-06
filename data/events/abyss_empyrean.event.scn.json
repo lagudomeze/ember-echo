@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_empyrean",
+    "name": "深渊至高天",
+    "title": "ABYSS EMPYREAN",
+    "body": "At act one thousand one hundred thirty the rift touches the empyrean."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "EMPYREAN",
+          "detail": "+58 ALL STATS, lose 300 HP",
+          "hp_cost": 300,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 58
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 58
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 58
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 58
+            }
+          ]
+        },
+        {
+          "label": "EMPYREAN VAULT",
+          "detail": "+2800 GOLD",
+          "gold": 2800
+        },
+        {
+          "label": "EMPYREAN REST",
+          "detail": "heal 640 HP, +6 POTIONS",
+          "heal": 640,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
