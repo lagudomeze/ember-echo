@@ -331,25 +331,31 @@ impl Plugin for ArenaPlugin {
             .add_systems(
                 Update,
                 (
-                    handle_save_request,
-                    handle_load_request,
-                    handle_toggle_mute,
-                    handle_cycle_color_vision,
-                    handle_volume,
-                    track_bestiary,
-                    scale_familiar_bond_with_talent_level,
-                    setup_ember_ward,
-                    tick_ember_ward,
-                    setup_bulwark,
-                    tick_bulwark,
-                    setup_snare_traps,
-                    tick_snare_traps,
-                    setup_blood_pact,
-                    tick_blood_pact,
-                    handle_export_result,
-                    handle_plate_breaks,
-                    flush_pending_despawns,
-                    track_meta_progress,
+                    (
+                        handle_save_request,
+                        handle_load_request,
+                        handle_toggle_mute,
+                        handle_cycle_color_vision,
+                        handle_volume,
+                        track_bestiary,
+                        scale_familiar_bond_with_talent_level,
+                        setup_ember_ward,
+                        tick_ember_ward,
+                        setup_bulwark,
+                        tick_bulwark,
+                    ),
+                    (
+                        setup_snare_traps,
+                        tick_snare_traps,
+                        setup_blood_pact,
+                        tick_blood_pact,
+                        setup_sanctuary,
+                        tick_sanctuary,
+                        handle_export_result,
+                        handle_plate_breaks,
+                        flush_pending_despawns,
+                        track_meta_progress,
+                    ),
                 ),
             )
             .add_systems(
@@ -1555,6 +1561,9 @@ pub const BLOOD_PACT_COST: i32 = 6;
 /// 血契要求的血量比例下限（太低不献祭，避免自杀）。
 pub const BLOOD_PACT_HP_FLOOR: f32 = 0.6;
 
+const _: () = assert!(SANCTUARY_HEAL_PERCENT == 12, "圣所治疗比例必须是 12%");
+const _: () = assert!(SANCTUARY_COOLDOWN >= 5.0, "圣所冷却不能太短");
+
 const _: () = assert!(BLOOD_PACT_COST == 6, "血契代价必须是 6");
 const _: () = assert!(BLOOD_PACT_COOLDOWN >= 5.0, "血契冷却不能太短");
 
@@ -1636,6 +1645,83 @@ fn tick_blood_pact(
     log.push(
         app_core::LogKind::System,
         format!("BLOOD PACT: -{BLOOD_PACT_COST} HP, +EMPOWER"),
+    );
+}
+
+/// 牧师「圣所」：低血时按最大生命百分比抬血（比例为基准，越肉回得越多）。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Sanctuary {
+    /// 剩余冷却（秒）。
+    pub remaining: f32,
+}
+
+/// 圣所冷却（秒）。
+pub const SANCTUARY_COOLDOWN: f32 = 10.0;
+/// 圣所触发血量上限比例。
+pub const SANCTUARY_HP_THRESHOLD: f32 = 0.35;
+/// 圣所治疗比例（最大生命百分比）。
+pub const SANCTUARY_HEAL_PERCENT: u32 = 12;
+
+/// 是否应触发圣所：冷却结束且血量低于阈值。
+pub fn sanctuary_should_trigger(hp_ratio: f32, cooldown: f32) -> bool {
+    cooldown <= 0.0 && hp_ratio < SANCTUARY_HP_THRESHOLD
+}
+
+/// 圣所治疗量（按最大生命取百分比，至少 1）。
+pub fn sanctuary_heal_amount(max_hp: i32) -> i32 {
+    ((max_hp.max(0) * SANCTUARY_HEAL_PERCENT as i32) / 100).max(1)
+}
+
+/// 给牧师玩家挂圣所组件（其它职业不挂）。
+fn setup_sanctuary(
+    class: Option<Res<ClassChoice>>,
+    mut commands: Commands,
+    players: Query<Entity, (With<Player>, Without<Sanctuary>)>,
+) {
+    if !class.is_some_and(|choice| choice.0 == app_core::PlayerClass::Priest) {
+        return;
+    }
+    for entity in &players {
+        commands.entity(entity).insert(Sanctuary { remaining: 0.0 });
+    }
+}
+
+/// 圣所结算：低血按比例回血。
+fn tick_sanctuary(
+    time: Res<Time>,
+    mut log: ResMut<CombatLog>,
+    mut players: ParamSet<(
+        Query<(&mut Sanctuary, PoolView<Health>), With<Player>>,
+        Query<&mut Current<Health>, With<Player>>,
+    )>,
+) {
+    let dt = time.delta_secs();
+    let mut heal = None;
+    {
+        let mut query = players.p0();
+        let Ok((mut sanctuary, health)) = query.single_mut() else {
+            return;
+        };
+        sanctuary.remaining = (sanctuary.remaining - dt).max(0.0);
+        let max = health.max().to_f32().max(1.0);
+        let ratio = health.current().to_f32() / max;
+        if sanctuary_should_trigger(ratio, sanctuary.remaining) {
+            sanctuary.remaining = SANCTUARY_COOLDOWN;
+            heal = Some(health.max());
+        }
+    }
+    let Some(max) = heal else {
+        return;
+    };
+    let amount = sanctuary_heal_amount(max.to_int());
+    let mut query = players.p1();
+    if let Ok(mut current) = query.single_mut() {
+        let healed = (current.current() + value::Milli::from_int(amount)).min(max);
+        *current.mut_current() = healed;
+    }
+    log.push(
+        app_core::LogKind::System,
+        format!("SANCTUARY: +{amount} HP"),
     );
 }
 
@@ -5277,6 +5363,17 @@ mod tests {
             (1..=2).contains(&distance),
             "熔岩步应前进 1~2 格（起点 {start:?} 实际 {moved:?}）"
         );
+    }
+
+    #[test]
+    fn sanctuary_heals_by_max_hp_percent_below_threshold() {
+        assert!(sanctuary_should_trigger(0.2, 0.0), "低血冷却好应触发");
+        assert!(!sanctuary_should_trigger(0.2, 4.0), "冷却中不触发");
+        assert!(!sanctuary_should_trigger(0.4, 0.0), "高于阈值不触发");
+        assert_eq!(sanctuary_heal_amount(100), 12, "100 上限回 12");
+        assert_eq!(sanctuary_heal_amount(88), 10, "88 上限回 10（向下取整）");
+        assert_eq!(sanctuary_heal_amount(1), 1, "极低上限至少回 1");
+        assert_eq!(sanctuary_heal_amount(0), 1, "0 上限也至少回 1");
     }
 
     #[test]
