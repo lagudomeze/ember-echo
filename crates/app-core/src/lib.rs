@@ -859,11 +859,15 @@ pub enum Achievement {
     VoidThousandTwoHundred,
     /// 单局结算 175 个幕间事件。
     EventAnthem,
+    /// 完成誓约连锁（持有 `covenant` 旗标）。
+    ChainKeeper,
+    /// 完成试炼连锁（持有 `reward` 旗标）。
+    ChainWarden,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 116] = [
+    pub const ALL: [Achievement; 118] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -980,6 +984,8 @@ impl Achievement {
         Achievement::EventLegendFinal,
         Achievement::VoidThousandTwoHundred,
         Achievement::EventAnthem,
+        Achievement::ChainKeeper,
+        Achievement::ChainWarden,
     ];
 
     /// 档案里的稳定 id。
@@ -1101,6 +1107,8 @@ impl Achievement {
             Achievement::EventLegendFinal => "event_legend_final",
             Achievement::VoidThousandTwoHundred => "void_thousand_two_hundred",
             Achievement::EventAnthem => "event_anthem",
+            Achievement::ChainKeeper => "chain_keeper",
+            Achievement::ChainWarden => "chain_warden",
         }
     }
 
@@ -1223,6 +1231,8 @@ impl Achievement {
             Achievement::EventLegendFinal => "EVENT LEGENDARY FINAL",
             Achievement::VoidThousandTwoHundred => "VOID 1200",
             Achievement::EventAnthem => "EVENT ANTHEM",
+            Achievement::ChainKeeper => "CHAIN KEEPER",
+            Achievement::ChainWarden => "CHAIN WARDEN",
         }
     }
 
@@ -1288,6 +1298,10 @@ pub struct AchievementInput {
     pub abyss_difficulty: bool,
     /// 本局暴击次数（用于 `crit_machine`）。
     pub crits: u32,
+    /// 是否已完成誓约连锁（`covenant` 旗标）。
+    pub chain_covenant: bool,
+    /// 是否已完成试炼连锁（`reward` 旗标）。
+    pub chain_reward: bool,
 }
 
 /// 评估当前应解锁的成就（纯函数，幂等：已解锁的由调用方过滤）。
@@ -1641,6 +1655,13 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.events_resolved >= 175 {
         unlocked.push(Achievement::EventAnthem);
+    }
+    // 连锁成就：完成对应事件链（旗标由事件选项写入，跨局持久）。
+    if input.chain_covenant {
+        unlocked.push(Achievement::ChainKeeper);
+    }
+    if input.chain_reward {
+        unlocked.push(Achievement::ChainWarden);
     }
     unlocked
 }
@@ -3271,6 +3292,8 @@ mod tests {
             boss_killed: false,
             gear_slots: 0,
             cleared: false,
+            chain_covenant: false,
+            chain_reward: false,
             hard: false,
             endless: false,
             challenges: 0,
@@ -3307,6 +3330,8 @@ mod tests {
             boss_killed: true,
             gear_slots: 3,
             cleared: true,
+            chain_covenant: true,
+            chain_reward: true,
             hard: true,
             endless: true,
             challenges: 2,
@@ -3368,7 +3393,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/116");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/118");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -3576,7 +3601,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/116"));
+        assert!(text.contains("ACHIEVEMENTS 1/118"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -3766,7 +3791,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/116"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/118"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");
