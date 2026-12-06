@@ -2159,6 +2159,9 @@ fn affix_stats(affix: EliteAffix) -> [(&'static str, f32); 2] {
         EliteAffix::Vital => [("constitution", 4.0), ("armor", 1.0)],
         EliteAffix::Swift => [("dexterity", 4.0), ("strength", 1.0)],
         EliteAffix::Hardened => [("armor", 3.0), ("willpower", 2.0)],
+        EliteAffix::Bloodthirsty => [("strength", 2.0), ("constitution", 2.0)],
+        EliteAffix::Volatile => [("strength", 2.0), ("dexterity", 2.0)],
+        EliteAffix::Warded => [("willpower", 4.0), ("armor", 2.0)],
     }
 }
 
@@ -2182,8 +2185,11 @@ fn apply_elite_affixes(
         entity_commands.try_insert(Affixed);
         let mut label = affix.label().to_string();
         if deep {
-            // 第二词缀用相邻种子，保证与第一档不同（五档循环里必有一个不同）。
-            let second = elite_affix_for(seed.wrapping_add(1));
+            // 第二词缀：深层专属 8 档池，相邻种子起扫到与第一档不同的那个。
+            let second = (1..=8)
+                .map(|offset| app_core::elite_affix_for_deep(seed.wrapping_add(offset)))
+                .find(|candidate| *candidate != affix)
+                .unwrap_or(app_core::elite_affix_for_deep(seed.wrapping_add(1)));
             if second != affix {
                 for (stat, value) in affix_stats(second) {
                     insert_stat_modifier(&mut entity_commands, stat, StatOp::Add, value);

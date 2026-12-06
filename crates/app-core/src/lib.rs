@@ -1082,11 +1082,15 @@ pub enum Achievement {
     VoidFiveThousand,
     /// 单局结算 345 个幕间事件。
     EventBenedictus,
+    /// 无尽模式到达第 5100 幕（虚空五千一）。
+    VoidFiveThousandOneHundred,
+    /// 单局结算 350 个幕间事件。
+    EventLaudate,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 194] = [
+    pub const ALL: [Achievement; 196] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1281,6 +1285,8 @@ impl Achievement {
         Achievement::EventSanctus,
         Achievement::VoidFiveThousand,
         Achievement::EventBenedictus,
+        Achievement::VoidFiveThousandOneHundred,
+        Achievement::EventLaudate,
     ];
 
     /// 档案里的稳定 id。
@@ -1480,6 +1486,8 @@ impl Achievement {
             Achievement::EventSanctus => "event_sanctus",
             Achievement::VoidFiveThousand => "void_five_thousand",
             Achievement::EventBenedictus => "event_benedictus",
+            Achievement::VoidFiveThousandOneHundred => "void_five_thousand_one_hundred",
+            Achievement::EventLaudate => "event_laudate",
         }
     }
 
@@ -1680,6 +1688,8 @@ impl Achievement {
             Achievement::EventSanctus => "EVENT SANCTUS",
             Achievement::VoidFiveThousand => "VOID 5000",
             Achievement::EventBenedictus => "EVENT BENEDICTUS",
+            Achievement::VoidFiveThousandOneHundred => "VOID 5100",
+            Achievement::EventLaudate => "EVENT LAUDATE",
         }
     }
 
@@ -2332,6 +2342,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     if input.events_resolved >= 345 {
         unlocked.push(Achievement::EventBenedictus);
     }
+    if input.endless && input.best_act >= 5100 {
+        unlocked.push(Achievement::VoidFiveThousandOneHundred);
+    }
+    if input.events_resolved >= 350 {
+        unlocked.push(Achievement::EventLaudate);
+    }
     if input.endless && input.best_act >= 1300 {
         unlocked.push(Achievement::VoidThousandThreeHundred);
     }
@@ -2586,6 +2602,12 @@ pub enum EliteAffix {
     Swift,
     /// 硬化：护甲 +，正面更硬。
     Hardened,
+    /// 嗜血：力量/体质 +，越打越猛（仅深层第二词缀）。
+    Bloodthirsty,
+    /// 爆裂：力量/敏捷 +，行动更快（仅深层第二词缀）。
+    Volatile,
+    /// 守护：意志/护甲 +，控场更硬（仅深层第二词缀）。
+    Warded,
 }
 
 impl EliteAffix {
@@ -2597,6 +2619,9 @@ impl EliteAffix {
             EliteAffix::Vital => "VITAL",
             EliteAffix::Swift => "SWIFT",
             EliteAffix::Hardened => "HARDENED",
+            EliteAffix::Bloodthirsty => "BLOODTHIRSTY",
+            EliteAffix::Volatile => "VOLATILE",
+            EliteAffix::Warded => "WARDED",
         }
     }
 }
@@ -2609,6 +2634,22 @@ pub fn elite_affix_for(seed: u32) -> EliteAffix {
         2 => EliteAffix::Vital,
         3 => EliteAffix::Swift,
         _ => EliteAffix::Hardened,
+    }
+}
+
+/// 深层精英的**第二词缀**：在 5 个基础词缀之外再开 3 个深层专属（8 档循环）。
+///
+/// 只用于第 6 幕起的第二词缀，基础词缀池保持 5 档（回放/日志口径不变）。
+pub fn elite_affix_for_deep(seed: u32) -> EliteAffix {
+    match seed % 8 {
+        0 => EliteAffix::Empowered,
+        1 => EliteAffix::Rallying,
+        2 => EliteAffix::Vital,
+        3 => EliteAffix::Swift,
+        4 => EliteAffix::Hardened,
+        5 => EliteAffix::Bloodthirsty,
+        6 => EliteAffix::Volatile,
+        _ => EliteAffix::Warded,
     }
 }
 pub const EVENT_IDS: [&str; 87] = [
@@ -3953,6 +3994,22 @@ mod tests {
         assert_eq!(super::elite_affix_for(2), super::EliteAffix::Vital);
         assert_eq!(super::elite_affix_for(3), super::EliteAffix::Swift);
         assert_eq!(super::elite_affix_for(4), super::EliteAffix::Hardened);
+        // 深层第二词缀 8 档循环：5 基础 + 3 深层专属。
+        assert_eq!(super::elite_affix_for_deep(4), super::EliteAffix::Hardened);
+        assert_eq!(
+            super::elite_affix_for_deep(5),
+            super::EliteAffix::Bloodthirsty
+        );
+        assert_eq!(super::elite_affix_for_deep(6), super::EliteAffix::Volatile);
+        assert_eq!(super::elite_affix_for_deep(7), super::EliteAffix::Warded);
+        assert_eq!(super::elite_affix_for_deep(8), super::EliteAffix::Empowered);
+        for affix in [
+            super::EliteAffix::Bloodthirsty,
+            super::EliteAffix::Volatile,
+            super::EliteAffix::Warded,
+        ] {
+            assert!(!affix.label().is_empty());
+        }
         assert_eq!(
             super::elite_affix_for(5),
             super::EliteAffix::Empowered,
@@ -4040,7 +4097,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 5000,
+            best_act: 5100,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -4058,7 +4115,7 @@ mod tests {
             challenges: 2,
             boss_kills: 20,
             shields_broken: 6,
-            events_resolved: 345,
+            events_resolved: 350,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -4114,7 +4171,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/194");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/196");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -4322,7 +4379,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/194"));
+        assert!(text.contains("ACHIEVEMENTS 1/196"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -4579,7 +4636,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/194"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/196"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");
