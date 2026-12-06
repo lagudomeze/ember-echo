@@ -830,11 +830,15 @@ pub enum Achievement {
     VoidNineHundredFifty,
     /// 单局结算 160 个幕间事件。
     EventEncore,
+    /// 无尽模式到达第 1000 幕（虚空千幕）。
+    VoidThousand,
+    /// 单局结算 165 个幕间事件。
+    EventSaga,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 110] = [
+    pub const ALL: [Achievement; 112] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -945,6 +949,8 @@ impl Achievement {
         Achievement::EventRhapsody,
         Achievement::VoidNineHundredFifty,
         Achievement::EventEncore,
+        Achievement::VoidThousand,
+        Achievement::EventSaga,
     ];
 
     /// 档案里的稳定 id。
@@ -1060,6 +1066,8 @@ impl Achievement {
             Achievement::EventRhapsody => "event_rhapsody",
             Achievement::VoidNineHundredFifty => "void_nine_hundred_fifty",
             Achievement::EventEncore => "event_encore",
+            Achievement::VoidThousand => "void_thousand",
+            Achievement::EventSaga => "event_saga",
         }
     }
 
@@ -1176,6 +1184,8 @@ impl Achievement {
             Achievement::EventRhapsody => "EVENT RHAPSODY",
             Achievement::VoidNineHundredFifty => "VOID 950",
             Achievement::EventEncore => "EVENT ENCORE",
+            Achievement::VoidThousand => "VOID 1000",
+            Achievement::EventSaga => "EVENT SAGA",
         }
     }
 
@@ -1576,6 +1586,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.events_resolved >= 160 {
         unlocked.push(Achievement::EventEncore);
+    }
+    if input.endless && input.best_act >= 1000 {
+        unlocked.push(Achievement::VoidThousand);
+    }
+    if input.events_resolved >= 165 {
+        unlocked.push(Achievement::EventSaga);
     }
     unlocked
 }
@@ -3228,7 +3244,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 950,
+            best_act: 1000,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -3241,7 +3257,7 @@ mod tests {
             challenges: 2,
             boss_kills: 20,
             shields_broken: 6,
-            events_resolved: 160,
+            events_resolved: 165,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -3297,7 +3313,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/110");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/112");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -3505,7 +3521,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/110"));
+        assert!(text.contains("ACHIEVEMENTS 1/112"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -3684,7 +3700,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/110"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/112"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");

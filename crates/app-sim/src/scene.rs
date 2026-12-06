@@ -1425,6 +1425,7 @@ fn boss_phase_system(
     mut effects: MessageWriter<ApplyEffect>,
     mut sfx: MessageWriter<crate::gameplay::BossPhaseChanged>,
     mut log: ResMut<CombatLog>,
+    mut converged_act: Local<Option<usize>>,
 ) {
     // 三 Boss 联动需要在可变遍历中拿到全体 Boss：先收集实体（不可变借用到此结束）。
     let boss_entities: Vec<Entity> = bosses.iter().map(|(entity, _, _)| entity).collect();
@@ -1524,6 +1525,67 @@ fn boss_phase_system(
             _ => {}
         }
     }
+
+    // 三王共鸣（第 50 幕起·第二段）：三个 Boss 全部进入阶段 3 时，全队 +3 层压迫并召唤怨灵。
+    // 每幕只触发一次（`converged_act` 记住幕次）。
+    if assets.act_index >= 49 && *converged_act != Some(assets.act_index) {
+        let phases: Vec<u8> = bosses.iter().map(|(_, _, phase)| phase.0).collect();
+        if triad_all_enraged(&phases) {
+            *converged_act = Some(assets.act_index);
+            for &ally in &boss_entities {
+                effects.write(ApplyEffect {
+                    target: ally,
+                    effect: assets.boss_buff.clone(),
+                    stacks: 3,
+                    power: value::Milli::from_int(500),
+                    kind: damage_loader::PowerKind::Spell,
+                });
+            }
+            let origin = boss_entities
+                .first()
+                .and_then(|entity| footprints.get(*entity).ok())
+                .map(|footprint| footprint.origin)
+                .unwrap_or(TilePos::new(0, 0));
+            let occupied: HashSet<TilePos> = footprints
+                .iter()
+                .map(|footprint| footprint.origin)
+                .collect();
+            let mut summoned = 0;
+            'converge: for dy in -3i32..=3 {
+                for dx in -3i32..=3 {
+                    if dx.abs() + dy.abs() != 3 {
+                        continue;
+                    }
+                    let pos = TilePos::new(origin.x + dx, origin.y + dy);
+                    if occupied.contains(&pos) || !world.is_walkable(pos) {
+                        continue;
+                    }
+                    let Some(patch) = assets.npc("void_wraith") else {
+                        break 'converge;
+                    };
+                    let spawn = SpawnSpec {
+                        npc: "void_wraith".to_string(),
+                        at: [pos.x, pos.y],
+                        boss: false,
+                    };
+                    spawn_unit(&mut commands, patch, &spawn, UnitLook::GoblinArcher, true);
+                    summoned += 1;
+                    if summoned >= 3 {
+                        break 'converge;
+                    }
+                }
+            }
+            log.push(
+                app_core::LogKind::System,
+                format!("TRIAD CONVERGENCE - FINAL FORM (+{summoned} wraiths)"),
+            );
+        }
+    }
+}
+
+/// 三王共鸣判定：至少 3 个 Boss 且全部进入阶段 3。
+fn triad_all_enraged(phases: &[u8]) -> bool {
+    phases.len() >= 3 && phases.iter().all(|phase| *phase >= 3)
 }
 /// 压力测试用：在玩家周围空地生成 `count` 个敌人（狼），返回实际生成数。
 ///
@@ -4776,6 +4838,14 @@ mod tests {
             (1..=2).contains(&distance),
             "熔岩步应前进 1~2 格（起点 {start:?} 实际 {moved:?}）"
         );
+    }
+
+    #[test]
+    fn triad_convergence_requires_three_enraged_bosses() {
+        assert!(!triad_all_enraged(&[3, 3]), "两个 Boss 不算三王共鸣");
+        assert!(!triad_all_enraged(&[3, 3, 2]), "有一个没到阶段 3 就不触发");
+        assert!(triad_all_enraged(&[3, 3, 3]));
+        assert!(triad_all_enraged(&[3, 3, 3, 3]), "多于三个 Boss 也算");
     }
 
     #[test]
