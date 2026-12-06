@@ -2157,6 +2157,23 @@ fn resolve_event(
     {
         meta.dirty = true;
         log.push(app_core::LogKind::System, format!("FLAG: {flag}"));
+        // 完成连锁时给一份即时战利品（+1 药水 + 赋能），让链的回报可感知。
+        if flag == "covenant" || flag == "reward" {
+            resources.potions.0 = resources.potions.0.saturating_add(1).min(POTION_CAP);
+            if let Ok(player) = players.p2().single() {
+                effects.write(ApplyEffect {
+                    target: player,
+                    effect: resources.arena_assets.reward_empower.clone(),
+                    stacks: 1,
+                    power: value::Milli::from_int(500),
+                    kind: damage_loader::PowerKind::Spell,
+                });
+            }
+            log.push(
+                app_core::LogKind::System,
+                format!("CHAIN COMPLETE: {flag} (+1 potion, EMPOWER)"),
+            );
+        }
     }
 
     event.clear();
@@ -2640,6 +2657,8 @@ fn track_meta_progress(
         bosses_killed: stats.boss_kills_run,
         abyss_difficulty: *difficulty == Difficulty::Abyss,
         crits: stats.crits,
+        chain_covenant: app_core::has_event_flag(&meta.profile, "covenant"),
+        chain_reward: app_core::has_event_flag(&meta.profile, "reward"),
     });
     for achievement in unlocked {
         if meta
