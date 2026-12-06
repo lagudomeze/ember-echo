@@ -407,6 +407,24 @@ fn render_terrain(
         }
     }
     camera_base.0 = center;
+    // 主题色罩：统一图块集下用一层半透明色罩强化主题辨识（Void 紫 / Frost 蓝 / Ember 橙）。
+    // 放在地面之上、岩石/单位之下，不遮挡玩法信息。
+    let accent = dominant_material_color(asset);
+    let overlay = Sprite::from_color(
+        Color::srgba(
+            accent.to_srgba().red,
+            accent.to_srgba().green,
+            accent.to_srgba().blue,
+            0.18,
+        ),
+        size,
+    );
+    commands.spawn((
+        overlay,
+        Transform::from_xyz(center.x, center.y, UNDERLAY_Z + 0.4),
+        TerrainEntity,
+        Name::new("terrain_theme_overlay"),
+    ));
     // 背景色取主材质：等距图块的透明角会露出背景，颜色接近主材质时接缝不明显。
     clear.0 = lighten(dominant_material_color(asset), 0.45);
 
@@ -490,7 +508,7 @@ fn spawn_iso_tile(
 
 /// 主题 tint：材质色混白，既保留图块纹理又染上主题色相。
 fn theme_tint(asset: &VoxelAsset, name: &str) -> Color {
-    material_color(asset, name).mix(&Color::WHITE, 0.25)
+    material_color(asset, name).mix(&Color::WHITE, 0.10)
 }
 /// 取材质的调色板颜色（未知材质给灰）。
 fn material_color(asset: &VoxelAsset, name: &str) -> Color {
