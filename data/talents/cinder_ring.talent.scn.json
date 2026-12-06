@@ -2,10 +2,10 @@
   "meta": { "id": "cinder_ring", "name": "余烬环", "class_id": "pyromancer", "branch": "ash" },
   "scenes": [
     { "kind": "instant" },
-    { "damage": { "type": "fire", "base": 9, "scaling": "player_dpr" } },
+    { "damage": { "type": "fire", "base": 13, "scaling": "player_dpr" } },
     { "timing": { "windup": 0.7, "active": 0.1, "recovery": 0.3 } },
-    { "cooldown": { "seconds": 4.5, "from": "windup_start", "interrupt": 2.25, "interrupt_class": "magical" } },
-    { "cost": { "kind": "mana", "base": 12, "per_level": 2.0 } },
+    { "cooldown": { "seconds": 4.0, "from": "windup_start", "interrupt": 2.0, "interrupt_class": "magical" } },
+    { "cost": { "kind": "mana", "base": 10, "per_level": 2.0 } },
     { "targeting": { "mode": "ground", "shape": { "kind": "circle", "radius": 2 }, "range": 6, "metric": "chebyshev" } },
     { "applies": [ { "effect": "burning", "stacks": 2 } ] },
     { "levels": { "max_level": 5, "damage_curve": [1.0, 1.2, 1.4, 1.6, 1.8], "cooldown_curve": [1.0, 0.9, 0.9, 0.9, 0.9] } }
