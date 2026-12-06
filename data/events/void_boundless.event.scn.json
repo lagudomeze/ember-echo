@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_boundless",
+    "name": "虚空无界",
+    "title": "VOID BOUNDLESS",
+    "body": "At act one thousand one hundred ninety the void has no bounds."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "BOUNDLESS PACT",
+          "detail": "equip ashen_crown, +60 ALL STATS, lose 315 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 315,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 60
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 60
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 60
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 60
+            }
+          ]
+        },
+        {
+          "label": "BOUNDLESS ECHO",
+          "detail": "+2900 GOLD, +9 POTIONS",
+          "gold": 2900,
+          "potions": 9
+        },
+        {
+          "label": "BOUNDLESS PEACE",
+          "detail": "heal 1400 HP",
+          "heal": 1400
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_boundless",
+    "name": "深渊无界",
+    "title": "ABYSS BOUNDLESS",
+    "body": "At act one thousand one hundred seventy the rift has no bounds."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "BOUNDLESS",
+          "detail": "+60 ALL STATS, lose 310 HP",
+          "hp_cost": 310,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 60
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 60
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 60
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 60
+            }
+          ]
+        },
+        {
+          "label": "BOUNDLESS VAULT",
+          "detail": "+2900 GOLD",
+          "gold": 2900
+        },
+        {
+          "label": "BOUNDLESS REST",
+          "detail": "heal 660 HP, +6 POTIONS",
+          "heal": 660,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
