@@ -182,10 +182,10 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
 
     assert_eq!(
         talent_ids.len(),
-        79,
+        80,
         "talents 数量（玩家技能 + 7 职业 × 3 分支 + 油瓶 + 萨满 2 个 + 4 个 Boss 阶段技 + 5 个敌人变体）"
     );
-    assert_eq!(effect_ids.len(), 15, "effects 数量");
+    assert_eq!(effect_ids.len(), 16, "effects 数量");
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
     assert_eq!(
         ai_ids.len(),
@@ -253,7 +253,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         let mut query = world.query::<&TalentId>();
         query.iter(world).count()
     };
-    assert_eq!(talent_id_count, 79, "79 条天赋应各生成一个实例");
+    assert_eq!(talent_id_count, 80, "80 条天赋应各生成一个实例");
 
     let execution = talent_entity(&mut app, "execution_ember");
     let fireball = talent_entity(&mut app, "fireball");
@@ -609,8 +609,8 @@ fn spawns_npcs_from_real_scene_configs() {
             .get::<TalentList>(player)
             .expect("player TalentList")
             .len(),
-        17,
-        "玩家技能书：…/fire_wall/meteor/execution_ember/magma_step"
+        18,
+        "玩家技能书：…/fire_wall/meteor/execution_ember/magma_step/summon_familiar"
     );
     assert_eq!(
         final_int::<Accuracy>(app.world(), player),
@@ -1219,7 +1219,7 @@ fn balance_curve_is_locked() {
     expect("meteor", 22, 24);
     expect("execution_ember", 33, 20);
     expect("magma_step", 6, 8);
-    assert_eq!(table.len(), 17, "玩家技能书 17 个");
+    assert_eq!(table.len(), 18, "玩家技能书 18 个（含召唤余烬精灵）");
 }
 
 #[test]
@@ -1944,4 +1944,40 @@ fn deep_variant_npcs_load_with_ai_profiles() {
         }
     }
     // NPC 资产加载已把 ai_brain 引用的 AI 档案作为依赖，无需重复加载。
+}
+
+#[test]
+fn familiar_talent_effect_and_class_books_are_wired() {
+    let data_dir = repo_data_dir();
+    let root = Path::new(&data_dir);
+    let effect_path = root.join("effects/familiar_bond.effect.scn.json");
+    let talent_path = root.join("talents/summon_familiar.talent.scn.json");
+    assert!(effect_path.exists(), "familiar_bond 效果文件应存在");
+    assert!(talent_path.exists(), "summon_familiar 天赋文件应存在");
+    let talent_text = std::fs::read_to_string(&talent_path).expect("读天赋");
+    assert!(
+        talent_text.contains("\"familiar_bond\""),
+        "召唤余烬精灵应施加 familiar_bond"
+    );
+    let effect_text = std::fs::read_to_string(&effect_path).expect("读效果");
+    assert!(
+        effect_text.contains("\"duration\": 99999.0"),
+        "契约持续整局"
+    );
+    for class in [
+        "pyromancer",
+        "warden",
+        "ranger",
+        "monk",
+        "priest",
+        "warlock",
+        "shade",
+    ] {
+        let book = root.join(format!("npcs/player_{class}.npc.scn.json"));
+        let text = std::fs::read_to_string(&book).expect("读职业技能书");
+        assert!(
+            text.contains("\"summon_familiar\""),
+            "{class} 技能书应包含召唤余烬精灵"
+        );
+    }
 }

@@ -1,0 +1,41 @@
+{
+  "meta": {
+    "id": "familiar_bond",
+    "name": "余烬契约"
+  },
+  "scenes": [
+    {
+      "timing": {
+        "duration": 99999.0
+      }
+    },
+    {
+      "stacking": {
+        "rule": "refresh",
+        "max": 1
+      }
+    },
+    {
+      "tick": {
+        "kind": "none"
+      }
+    },
+    {
+      "resistible": false
+    },
+    {
+      "modifiers": [
+        {
+          "stat": "strength",
+          "op": "add",
+          "value": 3
+        },
+        {
+          "stat": "armor",
+          "op": "add",
+          "value": 3
+        }
+      ]
+    }
+  ]
+}

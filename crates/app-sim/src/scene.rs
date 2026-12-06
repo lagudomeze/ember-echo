@@ -5810,7 +5810,11 @@ mod tests {
             .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
             .map(|id| id.0.clone())
             .collect();
-        assert_eq!(ids.len(), 8, "守卫技能书 8 个（7 + 分支）：{ids:?}");
+        assert_eq!(
+            ids.len(),
+            9,
+            "守卫技能书 9 个（7 + 分支 + 召唤余烬精灵）：{ids:?}"
+        );
         for expected in ["cleave", "shield_slam", "charge", "trample"] {
             assert!(
                 ids.iter().any(|id| id == expected),
@@ -5854,8 +5858,8 @@ mod tests {
         let list = app.world().get::<TalentList>(player).expect("TalentList");
         assert_eq!(
             list.collection().len(),
-            19,
-            "默认法师 17 技能 + EMBER 分支 2 条天赋"
+            20,
+            "默认法师 18 技能（含召唤余烬精灵）+ EMBER 分支 2 条天赋"
         );
         let name = app
             .world()
@@ -5896,7 +5900,11 @@ mod tests {
             .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
             .map(|id| id.0.clone())
             .collect();
-        assert_eq!(ids.len(), 8, "游侠技能书 8 个（7 + 分支）：{ids:?}");
+        assert_eq!(
+            ids.len(),
+            9,
+            "游侠技能书 9 个（7 + 分支 + 召唤余烬精灵）：{ids:?}"
+        );
         for expected in ["quick_shot", "aimed_shot", "hunter_mark"] {
             assert!(
                 ids.iter().any(|id| id == expected),
@@ -5992,7 +6000,11 @@ mod tests {
             .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
             .map(|id| id.0.clone())
             .collect();
-        assert_eq!(ids.len(), 8, "武僧技能书 8 个（7 + 分支）：{ids:?}");
+        assert_eq!(
+            ids.len(),
+            9,
+            "武僧技能书 9 个（7 + 分支 + 召唤余烬精灵）：{ids:?}"
+        );
         // 徒手：没有武器，只有轻甲。
         let loadout = app.world().get::<Loadout>(player);
         assert!(
@@ -6072,7 +6084,11 @@ mod tests {
             .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
             .map(|id| id.0.clone())
             .collect();
-        assert_eq!(ids.len(), 8, "祭司技能书 8 个（7 + 分支）：{ids:?}");
+        assert_eq!(
+            ids.len(),
+            9,
+            "祭司技能书 9 个（7 + 分支 + 召唤余烬精灵）：{ids:?}"
+        );
         for expected in ["smite", "mend", "judgement", "curse"] {
             assert!(
                 ids.iter().any(|id| id == expected),
@@ -6169,7 +6185,11 @@ mod tests {
             .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
             .map(|id| id.0.clone())
             .collect();
-        assert_eq!(ids.len(), 8, "咒术师技能书 8 个（7 + 分支）：{ids:?}");
+        assert_eq!(
+            ids.len(),
+            9,
+            "咒术师技能书 9 个（7 + 分支 + 召唤余烬精灵）：{ids:?}"
+        );
         for expected in ["hex_bolt", "drain_life", "plague", "curse"] {
             assert!(
                 ids.iter().any(|id| id == expected),
@@ -6227,7 +6247,7 @@ mod tests {
     fn class_branch_appends_signature_talent() {
         use app_core::{BranchChoice, ClassChoice, PlayerClass};
 
-        // 法师 + 第二分支（inferno）→ 17 + 1 = 18 技能，且含 inferno_wave。
+        // 法师 + 第二分支（inferno）→ 18 + 1 = 19 技能，且含 inferno_wave。
         let mut app = test_app();
         app.insert_resource(ClassChoice(PlayerClass::Pyromancer));
         app.insert_resource(BranchChoice(1));
@@ -6254,7 +6274,7 @@ mod tests {
             .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
             .map(|id| id.0.clone())
             .collect();
-        assert_eq!(ids.len(), 18, "法师带第二分支应有 18 技能：{ids:?}");
+        assert_eq!(ids.len(), 19, "法师带第二分支应有 19 技能：{ids:?}");
         assert!(
             ids.iter().any(|id| id == "inferno_wave"),
             "缺分支天赋：{ids:?}"
@@ -6300,7 +6320,7 @@ mod tests {
             .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
             .map(|id| id.0.clone())
             .collect();
-        assert_eq!(ids.len(), 19, "默认 EMBER 分支送 2 条技能：{ids:?}");
+        assert_eq!(ids.len(), 20, "默认 EMBER 分支送 2 条技能：{ids:?}");
         assert!(
             ids.iter().any(|id| id == "ember_burst"),
             "默认第一分支：{ids:?}"

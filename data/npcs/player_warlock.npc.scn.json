@@ -1,7 +1,12 @@
 {
-  "meta": { "id": "player_warlock", "name": "余烬咒术师" },
+  "meta": {
+    "id": "player_warlock",
+    "name": "余烬咒术师"
+  },
   "scenes": [
-    { "name": "余烬咒术师" },
+    {
+      "name": "余烬咒术师"
+    },
     {
       "attributes": {
         "level": 1,
@@ -11,7 +16,11 @@
         "willpower": 12
       }
     },
-    { "faction": { "kind": "player" } },
+    {
+      "faction": {
+        "kind": "player"
+      }
+    },
     {
       "talent_book": {
         "talents": [
@@ -21,11 +30,17 @@
           "curse",
           "intercept",
           "magma_step",
-          "smite"
+          "smite",
+          "summon_familiar"
         ]
       }
     },
-    { "lethal_save": { "min_hp": 1, "max_hp": 4 } },
+    {
+      "lethal_save": {
+        "min_hp": 1,
+        "max_hp": 4
+      }
+    },
     {
       "triggers": [
         {
@@ -45,7 +60,7 @@
     },
     {
       "combat_stats": {
-        "hardiness": 0.30,
+        "hardiness": 0.3,
         "crit_chance": 0.08,
         "crit_mult": 1.6,
         "speed": 1.0,

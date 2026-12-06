@@ -1,7 +1,12 @@
 {
-  "meta": { "id": "player_priest", "name": "余烬祭司" },
+  "meta": {
+    "id": "player_priest",
+    "name": "余烬祭司"
+  },
   "scenes": [
-    { "name": "余烬祭司" },
+    {
+      "name": "余烬祭司"
+    },
     {
       "attributes": {
         "level": 1,
@@ -11,7 +16,11 @@
         "willpower": 14
       }
     },
-    { "faction": { "kind": "player" } },
+    {
+      "faction": {
+        "kind": "player"
+      }
+    },
     {
       "talent_book": {
         "talents": [
@@ -21,11 +30,17 @@
           "curse",
           "warcry",
           "intercept",
-          "magma_step"
+          "magma_step",
+          "summon_familiar"
         ]
       }
     },
-    { "lethal_save": { "min_hp": 1, "max_hp": 4 } },
+    {
+      "lethal_save": {
+        "min_hp": 1,
+        "max_hp": 4
+      }
+    },
     {
       "triggers": [
         {
