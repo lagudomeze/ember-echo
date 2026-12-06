@@ -967,7 +967,7 @@ fn spawn_elite_affix_auras(
             Color::srgba(r, g, b, AFFIX_AURA_ALPHA),
             Vec2::splat(AFFIX_AURA_SIZE),
         );
-        let mut aura = transform.clone();
+        let mut aura = *transform;
         aura.translation.x += 0.0;
         aura.translation.y -= 6.0;
         aura.translation.z += 0.5;
