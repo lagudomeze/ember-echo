@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_zenith", "name": "深渊天顶", "title": "ABYSS ZENITH", "body": "At act sixty the rift opens upward for the first time." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "ZENITH RISE", "detail": "+5 ALL STATS, lose 25 HP", "hp_cost": 25, "modifiers": [ { "stat": "strength", "op": "add", "value": 5 }, { "stat": "dexterity", "op": "add", "value": 5 }, { "stat": "constitution", "op": "add", "value": 5 }, { "stat": "willpower", "op": "add", "value": 5 } ] },
+        { "label": "ZENITH TITHE", "detail": "+180 GOLD", "gold": 180 },
+        { "label": "ZENITH REST", "detail": "heal 40 HP", "heal": 40 }
+      ]
+    }
+  ]
+}

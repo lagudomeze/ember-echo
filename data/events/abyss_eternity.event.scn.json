@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_eternity", "name": "深渊永恒", "title": "ABYSS ETERNITY", "body": "At act seventy-five the rift stops keeping time." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "ETERNAL PACT", "detail": "equip blood_gauntlet, +4 ALL STATS, lose 40 HP", "grant": "blood_gauntlet", "hp_cost": 40, "modifiers": [ { "stat": "strength", "op": "add", "value": 4 }, { "stat": "dexterity", "op": "add", "value": 4 }, { "stat": "constitution", "op": "add", "value": 4 }, { "stat": "willpower", "op": "add", "value": 4 } ] },
+        { "label": "ETERNAL SHARD", "detail": "+150 GOLD, +1 POTION", "gold": 150, "potions": 1 },
+        { "label": "ETERNAL CALM", "detail": "heal 50 HP, +1 POTION", "heal": 50, "potions": 1 }
+      ]
+    }
+  ]
+}
