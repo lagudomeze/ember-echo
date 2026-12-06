@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_throne_star",
+    "name": "深渊星座",
+    "title": "ABYSS THRONE STAR",
+    "body": "At act nine hundred seventy the rift sits on a star throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "THRONE",
+          "detail": "+50 ALL STATS, lose 260 HP",
+          "hp_cost": 260,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 50
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 50
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 50
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 50
+            }
+          ]
+        },
+        {
+          "label": "THRONE VAULT",
+          "detail": "+2400 GOLD",
+          "gold": 2400
+        },
+        {
+          "label": "THRONE REST",
+          "detail": "heal 560 HP, +6 POTIONS",
+          "heal": 560,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
