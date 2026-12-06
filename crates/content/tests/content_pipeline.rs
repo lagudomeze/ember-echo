@@ -1768,6 +1768,8 @@ fn events_load_with_rich_options() {
         "void_empyrean",
         "abyss_boundless",
         "void_boundless",
+        "abyss_sublime",
+        "void_sublime",
     ];
     let handles: Vec<Handle<EventAsset>> =
         ids.iter().map(|id| server.load(event_path(id))).collect();

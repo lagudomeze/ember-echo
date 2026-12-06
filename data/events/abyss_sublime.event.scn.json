@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_sublime",
+    "name": "深渊至臻",
+    "title": "ABYSS SUBLIME",
+    "body": "At act one thousand two hundred ten the rift becomes sublime."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SUBLIME",
+          "detail": "+62 ALL STATS, lose 320 HP",
+          "hp_cost": 320,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 62
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 62
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 62
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 62
+            }
+          ]
+        },
+        {
+          "label": "SUBLIME VAULT",
+          "detail": "+3000 GOLD",
+          "gold": 3000
+        },
+        {
+          "label": "SUBLIME REST",
+          "detail": "heal 680 HP, +6 POTIONS",
+          "heal": 680,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

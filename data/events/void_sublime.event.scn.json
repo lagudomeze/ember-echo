@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_sublime",
+    "name": "虚空至臻",
+    "title": "VOID SUBLIME",
+    "body": "At act one thousand two hundred thirty the void becomes sublime."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SUBLIME PACT",
+          "detail": "equip ashen_crown, +62 ALL STATS, lose 325 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 325,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 62
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 62
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 62
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 62
+            }
+          ]
+        },
+        {
+          "label": "SUBLIME ECHO",
+          "detail": "+3000 GOLD, +9 POTIONS",
+          "gold": 3000,
+          "potions": 9
+        },
+        {
+          "label": "SUBLIME PEACE",
+          "detail": "heal 1450 HP",
+          "heal": 1450
+        }
+      ]
+    }
+  ]
+}
