@@ -875,11 +875,15 @@ pub enum Achievement {
     ChainJudge,
     /// 无尽模式到达第 1500 幕（虚空千五）。
     VoidThousandFiveHundred,
+    /// 完成全部三条事件链（covenant/reward/verdict）。
+    ChainTrinity,
+    /// 无尽模式到达第 1600 幕（虚空千六）。
+    VoidThousandSixHundred,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 124] = [
+    pub const ALL: [Achievement; 126] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1004,6 +1008,8 @@ impl Achievement {
         Achievement::EventSwansong,
         Achievement::ChainJudge,
         Achievement::VoidThousandFiveHundred,
+        Achievement::ChainTrinity,
+        Achievement::VoidThousandSixHundred,
     ];
 
     /// 档案里的稳定 id。
@@ -1133,6 +1139,8 @@ impl Achievement {
             Achievement::EventSwansong => "event_swansong",
             Achievement::ChainJudge => "chain_judge",
             Achievement::VoidThousandFiveHundred => "void_thousand_five_hundred",
+            Achievement::ChainTrinity => "chain_trinity",
+            Achievement::VoidThousandSixHundred => "void_thousand_six_hundred",
         }
     }
 
@@ -1263,6 +1271,8 @@ impl Achievement {
             Achievement::EventSwansong => "EVENT SWANSONG",
             Achievement::ChainJudge => "CHAIN JUDGE",
             Achievement::VoidThousandFiveHundred => "VOID 1500",
+            Achievement::ChainTrinity => "CHAIN TRINITY",
+            Achievement::VoidThousandSixHundred => "VOID 1600",
         }
     }
 
@@ -1334,6 +1344,8 @@ pub struct AchievementInput {
     pub chain_reward: bool,
     /// 是否已完成裁决连锁（`verdict` 旗标）。
     pub chain_verdict: bool,
+    /// 是否三条链全部完成（covenant + reward + verdict）。
+    pub chain_trinity: bool,
 }
 
 /// 评估当前应解锁的成就（纯函数，幂等：已解锁的由调用方过滤）。
@@ -1698,8 +1710,14 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     if input.chain_verdict {
         unlocked.push(Achievement::ChainJudge);
     }
+    if input.chain_trinity {
+        unlocked.push(Achievement::ChainTrinity);
+    }
     if input.endless && input.best_act >= 1500 {
         unlocked.push(Achievement::VoidThousandFiveHundred);
+    }
+    if input.endless && input.best_act >= 1600 {
+        unlocked.push(Achievement::VoidThousandSixHundred);
     }
     if input.endless && input.best_act >= 1300 {
         unlocked.push(Achievement::VoidThousandThreeHundred);
@@ -3349,6 +3367,7 @@ mod tests {
             chain_covenant: false,
             chain_reward: false,
             chain_verdict: false,
+            chain_trinity: false,
             hard: false,
             endless: false,
             challenges: 0,
@@ -3377,7 +3396,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 1500,
+            best_act: 1600,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -3388,6 +3407,7 @@ mod tests {
             chain_covenant: true,
             chain_reward: true,
             chain_verdict: true,
+            chain_trinity: true,
             hard: true,
             endless: true,
             challenges: 2,
@@ -3449,7 +3469,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/124");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/126");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -3657,7 +3677,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/124"));
+        assert!(text.contains("ACHIEVEMENTS 1/126"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -3847,7 +3867,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/124"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/126"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");

@@ -335,6 +335,8 @@ impl Plugin for ArenaPlugin {
                     handle_volume,
                     track_bestiary,
                     scale_familiar_bond_with_talent_level,
+                    setup_ember_ward,
+                    tick_ember_ward,
                     handle_export_result,
                     handle_plate_breaks,
                     flush_pending_despawns,
@@ -1259,6 +1261,98 @@ fn look_for_npc(npc_id: &str) -> UnitLook {
         }
         _ => UnitLook::TrainingDummy,
     }
+}
+
+/// 法师「余烬护盾」（玩法层生存机制）：低血时周期性自愈 + 短暂赋能。
+///
+/// 只挂在 Pyromancer 玩家身上；其它职业没有这个组件，系统自然跳过。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct EmberWard {
+    /// 剩余冷却（秒）。
+    pub cooldown: f32,
+}
+
+/// 余烬护盾冷却（秒）。
+pub const EMBER_WARD_COOLDOWN: f32 = 12.0;
+/// 余烬护盾单次治疗量。
+pub const EMBER_WARD_HEAL: i32 = 12;
+
+const _: () = assert!(EMBER_WARD_HEAL == 12, "治疗量必须是 12");
+const _: () = assert!(EMBER_WARD_COOLDOWN >= 5.0, "冷却不能太短");
+
+/// 是否应触发护盾：冷却结束且血量低于 50%。
+pub fn ember_ward_should_trigger(hp_ratio: f32, cooldown: f32) -> bool {
+    cooldown <= 0.0 && hp_ratio < 0.5
+}
+
+/// 给法师玩家挂护盾组件（其它职业不挂）。
+fn setup_ember_ward(
+    class: Option<Res<ClassChoice>>,
+    mut commands: Commands,
+    players: Query<Entity, (With<Player>, Without<EmberWard>)>,
+) {
+    if !class.is_some_and(|choice| choice.0 == app_core::PlayerClass::Pyromancer) {
+        return;
+    }
+    for entity in &players {
+        commands.entity(entity).insert(EmberWard { cooldown: 0.0 });
+    }
+}
+
+/// 护盾结算：低血自愈 + 赋能，冷却内不重复触发。
+fn tick_ember_ward(
+    time: Res<Time>,
+    assets: Res<ArenaAssets>,
+    mut effects: MessageWriter<ApplyEffect>,
+    mut log: ResMut<CombatLog>,
+    mut players: ParamSet<(
+        Query<(&mut EmberWard, PoolView<Health>), With<Player>>,
+        Query<&mut Current<Health>, With<Player>>,
+        Query<Entity, With<Player>>,
+    )>,
+) {
+    let dt = time.delta_secs();
+    let mut triggered = false;
+    let max_health;
+    {
+        let mut ward_query = players.p0();
+        let Ok((mut ward, health)) = ward_query.single_mut() else {
+            return;
+        };
+        ward.cooldown = (ward.cooldown - dt).max(0.0);
+        let max = health.max().to_f32().max(1.0);
+        let ratio = health.current().to_f32() / max;
+        max_health = health.max();
+        if ember_ward_should_trigger(ratio, ward.cooldown) {
+            ward.cooldown = EMBER_WARD_COOLDOWN;
+            triggered = true;
+        }
+    }
+    if !triggered {
+        return;
+    }
+    let mut health_query = players.p1();
+    if let Ok(mut current) = health_query.single_mut() {
+        let healed = (current.current() + value::Milli::from_int(EMBER_WARD_HEAL)).min(max_health);
+        *current.mut_current() = healed;
+        *current.mut_current() = healed;
+    }
+    let player = players.p2().single().ok();
+    if let Some(player) = player
+        && let Some(boon) = assets.boon_effects.first()
+    {
+        effects.write(ApplyEffect {
+            target: player,
+            effect: boon.clone(),
+            stacks: 1,
+            power: value::Milli::from_int(500),
+            kind: damage_loader::PowerKind::Spell,
+        });
+    }
+    log.push(
+        app_core::LogKind::System,
+        format!("EMBER WARD: +{EMBER_WARD_HEAL} HP"),
+    );
 }
 
 /// 生成单位实体：`ScenePatchInstance` 会在资产（含依赖）就绪后把 NPC 组件补到**根实体**上。
@@ -2664,6 +2758,9 @@ fn track_meta_progress(
         chain_covenant: app_core::has_event_flag(&meta.profile, "covenant"),
         chain_reward: app_core::has_event_flag(&meta.profile, "reward"),
         chain_verdict: app_core::has_event_flag(&meta.profile, "verdict"),
+        chain_trinity: app_core::has_event_flag(&meta.profile, "covenant")
+            && app_core::has_event_flag(&meta.profile, "reward")
+            && app_core::has_event_flag(&meta.profile, "verdict"),
     });
     for achievement in unlocked {
         if meta
@@ -4896,6 +4993,14 @@ mod tests {
             (1..=2).contains(&distance),
             "熔岩步应前进 1~2 格（起点 {start:?} 实际 {moved:?}）"
         );
+    }
+
+    #[test]
+    fn ember_ward_triggers_only_below_half_hp_off_cooldown() {
+        assert!(!ember_ward_should_trigger(1.0, 0.0), "满血不触发");
+        assert!(!ember_ward_should_trigger(0.49, 5.0), "冷却中不触发");
+        assert!(ember_ward_should_trigger(0.49, 0.0), "低血且冷却好时触发");
+        assert!(ember_ward_should_trigger(0.1, 0.0), "更低血也触发");
     }
 
     #[test]
