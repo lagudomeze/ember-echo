@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_finale",
+    "name": "虚空终曲",
+    "title": "VOID FINALE",
+    "body": "At act four hundred seventy the void plays its last chord."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "FINALE PACT",
+          "detail": "equip ashen_crown, +24 ALL STATS, lose 135 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 135,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 24
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 24
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 24
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 24
+            }
+          ]
+        },
+        {
+          "label": "FINALE ECHO",
+          "detail": "+1100 GOLD, +5 POTIONS",
+          "gold": 1100,
+          "potions": 5
+        },
+        {
+          "label": "FINALE SILENCE",
+          "detail": "heal 500 HP",
+          "heal": 500
+        }
+      ]
+    }
+  ]
+}
