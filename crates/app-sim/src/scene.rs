@@ -26,9 +26,11 @@ use combat_rules::combat::cast::CastState;
 use combat_rules::combat::plates::{ArmorPlates, Plate};
 use combat_rules::combat::surface::Surface;
 use combat_rules::combat::systems::ApplyEffect;
+use combat_rules::combat::systems::DamageEvent;
 use combat_rules::combat::talent_instance::{
     TalentLevel, TalentLevelUp, TalentList, TalentLoadout,
 };
+use combat_rules::components::Faction;
 use combat_rules::components::Loadout;
 use combat_rules::effects::{EffectInstance, EffectOf, Effects};
 use combat_rules::stat_modifiers::{StatOp, insert_stat_modifier};
@@ -55,8 +57,8 @@ use app_core::{
     ClassChoice, ColorMode, ColorModeOverride, CombatLog, Difficulty, Elite, EliteAffix,
     EventOffer, GearQuality, Gold, LootAffix, LootRarity, LootRoll, MapChoice, MetaProfile,
     MetaShopItem, MetaShopOffer, MetaState, POTION_CAP, Player, Potions, RewardOffer, RewardOption,
-    RunPlan, RunSave, RunTimer, ShopItem, ShopOffer, UnitDefeated, act_enemy_power_stacks,
-    elite_affix_for, meta_bonuses,
+    RunPlan, RunSave, RunTimer, ShopItem, ShopOffer, SnareTrap, UnitDefeated,
+    act_enemy_power_stacks, elite_affix_for, meta_bonuses,
 };
 use app_visuals::{RenderUnit, UnitLook};
 
@@ -340,6 +342,8 @@ impl Plugin for ArenaPlugin {
                     tick_ember_ward,
                     setup_bulwark,
                     tick_bulwark,
+                    setup_snare_traps,
+                    tick_snare_traps,
                     handle_export_result,
                     handle_plate_breaks,
                     flush_pending_despawns,
@@ -1425,6 +1429,113 @@ fn tick_bulwark(
             app_core::LogKind::System,
             format!("BULWARK: plate restored ({BULWARK_PLATE_HP} HP)"),
         );
+    }
+}
+
+/// 游侠「捕网陷阱」节奏：每 8 秒放一个、最多 3 个；敌人踩到（切比雪夫距离 ≤1）时结算一次伤害。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct SnareTrapCooldown {
+    /// 剩余冷却（秒）。
+    pub remaining: f32,
+}
+
+/// 陷阱放置冷却（秒）。
+pub const SNARE_TRAP_COOLDOWN: f32 = 8.0;
+/// 陷阱存活时间（秒）。
+pub const SNARE_TRAP_LIFETIME: f32 = 12.0;
+/// 陷阱触发伤害。
+pub const SNARE_TRAP_DAMAGE: i32 = 18;
+/// 同时存在的陷阱上限。
+pub const SNARE_TRAP_MAX: usize = 3;
+
+/// 是否应放陷阱：未达上限且冷却结束。
+pub fn snare_trap_should_drop(placed: usize, cooldown: f32) -> bool {
+    placed < SNARE_TRAP_MAX && cooldown <= 0.0
+}
+
+/// 敌人是否踩到陷阱（切比雪夫距离 ≤ 1）。
+pub fn snare_trap_catches(dx: i32, dy: i32) -> bool {
+    dx.abs() <= 1 && dy.abs() <= 1
+}
+
+/// 给游侠玩家挂陷阱冷却组件（其它职业不挂）。
+fn setup_snare_traps(
+    class: Option<Res<ClassChoice>>,
+    mut commands: Commands,
+    players: Query<Entity, (With<Player>, Without<SnareTrapCooldown>)>,
+) {
+    if !class.is_some_and(|choice| choice.0 == app_core::PlayerClass::Ranger) {
+        return;
+    }
+    for entity in &players {
+        commands.entity(entity).insert(SnareTrapCooldown {
+            remaining: SNARE_TRAP_COOLDOWN,
+        });
+    }
+}
+
+/// 陷阱结算：放置 / 倒计时销毁 / 敌人踩中触发伤害。
+fn tick_snare_traps(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut players: Query<(&mut SnareTrapCooldown, &Footprint), (With<Player>, Without<SnareTrap>)>,
+    traps: Query<(Entity, &SnareTrap, &Footprint)>,
+    enemies: Query<(Entity, &Footprint, &Faction), Without<Player>>,
+    mut damage: MessageWriter<DamageEvent>,
+    mut log: ResMut<CombatLog>,
+) {
+    let dt = time.delta_secs();
+    // ① 冷却与放置。
+    if let Ok((mut cooldown, player_footprint)) = players.single_mut() {
+        cooldown.remaining = (cooldown.remaining - dt).max(0.0);
+        if snare_trap_should_drop(traps.iter().count(), cooldown.remaining) {
+            cooldown.remaining = SNARE_TRAP_COOLDOWN;
+            commands.spawn((
+                SnareTrap {
+                    remaining: SNARE_TRAP_LIFETIME,
+                },
+                Footprint::single(player_footprint.origin),
+            ));
+            log.push(app_core::LogKind::Info, "SNARE: trap placed".to_string());
+        }
+    }
+    // ② 倒计时 / 触发。
+    for (trap_entity, trap, trap_footprint) in &traps {
+        if trap.remaining <= dt {
+            commands.entity(trap_entity).despawn();
+            continue;
+        }
+        let mut caught = None;
+        for (enemy, enemy_footprint, faction) in &enemies {
+            if *faction == Faction::Hostile
+                && snare_trap_catches(
+                    enemy_footprint.origin.x - trap_footprint.origin.x,
+                    enemy_footprint.origin.y - trap_footprint.origin.y,
+                )
+            {
+                caught = Some(enemy);
+                break;
+            }
+        }
+        if let Some(enemy) = caught {
+            damage.write(DamageEvent {
+                source: None,
+                target: enemy,
+                amount: value::Milli::from_int(SNARE_TRAP_DAMAGE),
+                damage_type: None,
+                is_attack: false,
+                ignores_cover: true,
+            });
+            commands.entity(trap_entity).despawn();
+            log.push(
+                app_core::LogKind::Info,
+                format!("SNARE TRIGGERED: -{SNARE_TRAP_DAMAGE} HP"),
+            );
+        } else {
+            commands.entity(trap_entity).insert(SnareTrap {
+                remaining: trap.remaining - dt,
+            });
+        }
     }
 }
 
@@ -5066,6 +5177,19 @@ mod tests {
             (1..=2).contains(&distance),
             "熔岩步应前进 1~2 格（起点 {start:?} 实际 {moved:?}）"
         );
+    }
+
+    #[test]
+    fn snare_trap_drops_respect_cap_and_catch_radius() {
+        assert!(snare_trap_should_drop(0, 0.0), "空场且冷却好应放");
+        assert!(!snare_trap_should_drop(SNARE_TRAP_MAX, 0.0), "达到上限不放");
+        assert!(!snare_trap_should_drop(0, 2.0), "冷却中不放");
+        assert!(snare_trap_catches(0, 0), "同格算踩中");
+        assert!(snare_trap_catches(1, -1), "斜向相邻算踩中");
+        assert!(!snare_trap_catches(2, 0), "距离 2 不算");
+        assert!(!snare_trap_catches(0, -3), "距离 3 不算");
+        const _: () = assert!(SNARE_TRAP_DAMAGE == 18, "陷阱伤害必须是 18");
+        const _: () = assert!(SNARE_TRAP_LIFETIME > SNARE_TRAP_COOLDOWN, "整场最多 2~3 个");
     }
 
     #[test]
