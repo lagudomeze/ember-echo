@@ -1710,6 +1710,8 @@ fn events_load_with_rich_options() {
         "abyss_tempest",
         "abyss_apex",
         "abyss_origin",
+        "abyss_singularity",
+        "void_apotheosis",
     ];
     let handles: Vec<Handle<EventAsset>> =
         ids.iter().map(|id| server.load(event_path(id))).collect();

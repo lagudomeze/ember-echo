@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_singularity", "name": "深渊奇点", "title": "ABYSS SINGULARITY", "body": "At act one hundred seventy the rift folds into a single point." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "SINGULARITY FALL", "detail": "+10 ALL STATS, lose 55 HP", "hp_cost": 55, "modifiers": [ { "stat": "strength", "op": "add", "value": 10 }, { "stat": "dexterity", "op": "add", "value": 10 }, { "stat": "constitution", "op": "add", "value": 10 }, { "stat": "willpower", "op": "add", "value": 10 } ] },
+        { "label": "SINGULARITY VAULT", "detail": "+350 GOLD", "gold": 350 },
+        { "label": "SINGULARITY CALM", "detail": "heal 120 HP, +3 POTIONS", "heal": 120, "potions": 3 }
+      ]
+    }
+  ]
+}
