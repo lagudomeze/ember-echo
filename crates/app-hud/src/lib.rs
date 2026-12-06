@@ -2561,7 +2561,7 @@ fn update_bestiary_panel(
     let rows = &entries[1..];
     for pair in rows.chunks(2) {
         match pair {
-            [left, right] => lines.push(format!("{left:<20}{right}")),
+            [left, right] => lines.push(format!("{left:<26}{right}")),
             [left] => lines.push(left.clone()),
             _ => {}
         }
@@ -5019,6 +5019,7 @@ mod tests {
             sfx_muted: false,
             sfx_volume: 1.0,
             bestiary: Vec::new(),
+            bestiary_acts: Default::default(),
             color_vision: app_core::ColorVision::Default,
             boss_kills: 0,
         };

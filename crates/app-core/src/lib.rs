@@ -407,8 +407,8 @@ pub const BESTIARY_IDS: [&str; 26] = [
     "abyss_stalker",
 ];
 
-/// 记录本局见过的敌人 id，返回本次新增数量（仅记图鉴内的 id）。
-pub fn record_bestiary(profile: &mut MetaProfile, seen: &[String]) -> usize {
+/// 记录本局见过的敌人 id（附带首次出没幕次，1 起），返回本次新增数量（仅记图鉴内的 id）。
+pub fn record_bestiary(profile: &mut MetaProfile, seen: &[String], act: u32) -> usize {
     let mut added = 0;
     for id in seen {
         if !BESTIARY_IDS.contains(&id.as_str()) {
@@ -418,6 +418,7 @@ pub fn record_bestiary(profile: &mut MetaProfile, seen: &[String]) -> usize {
             continue;
         }
         profile.bestiary.push(id.clone());
+        profile.bestiary_acts.insert(id.clone(), act.max(1));
         added += 1;
     }
     added
@@ -488,8 +489,12 @@ pub fn bestiary_panel_lines(profile: &MetaProfile) -> Vec<String> {
     lines.push(bestiary_progress(profile));
     for id in BESTIARY_IDS {
         if profile.bestiary.iter().any(|seen| seen == id) {
+            let act = profile
+                .bestiary_acts
+                .get(id)
+                .map_or_else(|| "-".to_string(), |act| format!("A{act}"));
             lines.push(format!(
-                "{} [{}]",
+                "{} [{}] {act}",
                 bestiary_label(id),
                 bestiary_tier(id).tag()
             ));
@@ -551,6 +556,9 @@ pub struct MetaProfile {
     /// 已见过的敌人 / Boss 图鉴 id（跨局累计）。
     #[serde(default)]
     pub bestiary: Vec<String>,
+    /// 图鉴条目首次出没的幕次（1 起；旧档没有则为空）。
+    #[serde(default)]
+    pub bestiary_acts: std::collections::BTreeMap<String, u32>,
     /// 色觉模式（无障碍配色，跨局记住）。
     #[serde(default)]
     pub color_vision: ColorVision,
@@ -3508,7 +3516,7 @@ mod tests {
         assert_eq!(locked.last().map(String::as_str), Some("B CLOSE"));
         profile.bestiary.push("wolf".to_string());
         let partial = bestiary_panel_lines(&profile);
-        assert_eq!(partial[1], "WOLF [N]", "第一个条目是 wolf（普通）");
+        assert_eq!(partial[1], "WOLF [N] -", "没有幕次记录时显示 -");
         assert_eq!(partial[0], "BESTIARY 1/26");
         assert_eq!(partial[2], "???");
     }
@@ -3526,11 +3534,17 @@ mod tests {
                 "training_dummy".to_string(),
                 "player_pyromancer".to_string(),
             ],
+            3,
         );
         assert_eq!(added, 1, "同一敌人只记一次，且忽略非图鉴 id");
+        assert_eq!(
+            profile.bestiary_acts.get("wolf"),
+            Some(&3),
+            "记录首次出没幕次"
+        );
         assert_eq!(bestiary_progress(&profile), "BESTIARY 1/26");
         let all: Vec<String> = BESTIARY_IDS.iter().map(ToString::to_string).collect();
-        let added = record_bestiary(&mut profile, &all);
+        let added = record_bestiary(&mut profile, &all, 7);
         assert_eq!(added, BESTIARY_IDS.len() - 1);
         assert_eq!(
             bestiary_progress(&profile),
