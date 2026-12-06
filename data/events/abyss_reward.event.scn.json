@@ -1,0 +1,49 @@
+{
+  "meta": {
+    "id": "abyss_reward",
+    "name": "深渊回响",
+    "title": "ABYSS REWARD",
+    "body": "At act four hundred the rift pays back the trial."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CLAIM",
+          "detail": "+40 ALL STATS, +3 POTIONS, lose 120 HP (requires TRIAL)",
+          "requires": "trial",
+          "hp_cost": 120,
+          "potions": 3,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 40
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 40
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 40
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 40
+            }
+          ],
+          "sets": "reward"
+        },
+        {
+          "label": "FORSAKE",
+          "detail": "+800 GOLD",
+          "gold": 800
+        }
+      ]
+    }
+  ]
+}

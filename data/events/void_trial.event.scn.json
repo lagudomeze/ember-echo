@@ -1,0 +1,47 @@
+{
+  "meta": {
+    "id": "void_trial",
+    "name": "虚空试炼",
+    "title": "VOID TRIAL",
+    "body": "At act three hundred the rift tests your resolve."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "PROVE",
+          "detail": "+20 ALL STATS, lose 60 HP, sets a story flag",
+          "hp_cost": 60,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 20
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 20
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 20
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 20
+            }
+          ],
+          "sets": "trial"
+        },
+        {
+          "label": "DECLINE",
+          "detail": "+600 GOLD",
+          "gold": 600
+        }
+      ]
+    }
+  ]
+}
