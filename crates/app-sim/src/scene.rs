@@ -1151,6 +1151,8 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         589 => Some("void_lullaby"),
         609 => Some("abyss_memory"),
         629 => Some("void_silence_final"),
+        499 => Some("abyss_choice"),
+        599 => Some("void_verdict"),
         99 => Some("abyss_vow"),
         199 => Some("void_covenant"),
         299 => Some("void_trial"),
@@ -2160,7 +2162,7 @@ fn resolve_event(
         meta.dirty = true;
         log.push(app_core::LogKind::System, format!("FLAG: {flag}"));
         // 完成连锁时给一份即时战利品（+1 药水 + 赋能），让链的回报可感知。
-        if flag == "covenant" || flag == "reward" {
+        if flag == "covenant" || flag == "reward" || flag == "verdict" {
             resources.potions.0 = resources.potions.0.saturating_add(1).min(POTION_CAP);
             if let Ok(player) = players.p2().single() {
                 effects.write(ApplyEffect {
@@ -2661,6 +2663,7 @@ fn track_meta_progress(
         crits: stats.crits,
         chain_covenant: app_core::has_event_flag(&meta.profile, "covenant"),
         chain_reward: app_core::has_event_flag(&meta.profile, "reward"),
+        chain_verdict: app_core::has_event_flag(&meta.profile, "verdict"),
     });
     for achievement in unlocked {
         if meta
@@ -7523,6 +7526,8 @@ mod tests {
         assert_eq!(event_for_next_act(589), Some("void_lullaby"));
         assert_eq!(event_for_next_act(609), Some("abyss_memory"));
         assert_eq!(event_for_next_act(629), Some("void_silence_final"));
+        assert_eq!(event_for_next_act(499), Some("abyss_choice"));
+        assert_eq!(event_for_next_act(599), Some("void_verdict"));
         assert_eq!(event_for_next_act(99), Some("abyss_vow"));
         assert_eq!(event_for_next_act(199), Some("void_covenant"));
         assert_eq!(event_for_next_act(299), Some("void_trial"));

@@ -1,0 +1,47 @@
+{
+  "meta": {
+    "id": "abyss_choice",
+    "name": "深渊抉择",
+    "title": "ABYSS CHOICE",
+    "body": "At act five hundred the rift forces a choice."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CHOOSE",
+          "detail": "+24 ALL STATS, lose 80 HP, sets a story flag",
+          "hp_cost": 80,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 24
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 24
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 24
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 24
+            }
+          ],
+          "sets": "choice"
+        },
+        {
+          "label": "ABSTAIN",
+          "detail": "+700 GOLD",
+          "gold": 700
+        }
+      ]
+    }
+  ]
+}
