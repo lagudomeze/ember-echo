@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_last_light", "name": "深渊余光", "title": "ABYSS LAST LIGHT", "body": "At act three hundred thirty even the rift has only a little light left." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "LAST LIGHT", "detail": "+18 ALL STATS, lose 100 HP", "hp_cost": 100, "modifiers": [ { "stat": "strength", "op": "add", "value": 18 }, { "stat": "dexterity", "op": "add", "value": 18 }, { "stat": "constitution", "op": "add", "value": 18 }, { "stat": "willpower", "op": "add", "value": 18 } ] },
+        { "label": "LIGHT VAULT", "detail": "+800 GOLD", "gold": 800 },
+        { "label": "LIGHT REST", "detail": "heal 240 HP, +5 POTIONS", "heal": 240, "potions": 5 }
+      ]
+    }
+  ]
+}
