@@ -269,6 +269,7 @@ impl Plugin for GameplayPlugin {
             .add_message::<SelectNearest>()
             .add_message::<TogglePause>()
             .add_message::<ToggleProfile>()
+            .add_message::<app_core::ToggleBestiary>()
             .add_message::<RewardChoiceRequest>()
             .add_message::<ShopChoice>()
             .add_message::<EventChoice>()
