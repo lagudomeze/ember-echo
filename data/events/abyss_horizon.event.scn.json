@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_horizon", "name": "深渊地平", "title": "ABYSS HORIZON", "body": "At act two hundred ten the rift opens onto its own horizon." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "HORIZON STEP", "detail": "+12 ALL STATS, lose 70 HP", "hp_cost": 70, "modifiers": [ { "stat": "strength", "op": "add", "value": 12 }, { "stat": "dexterity", "op": "add", "value": 12 }, { "stat": "constitution", "op": "add", "value": 12 }, { "stat": "willpower", "op": "add", "value": 12 } ] },
+        { "label": "HORIZON VAULT", "detail": "+500 GOLD", "gold": 500 },
+        { "label": "HORIZON HAVEN", "detail": "heal 150 HP, +3 POTIONS", "heal": 150, "potions": 3 }
+      ]
+    }
+  ]
+}
