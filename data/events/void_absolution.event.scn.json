@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_absolution",
+    "name": "虚空赦免",
+    "title": "VOID ABSOLUTION",
+    "body": "At act four hundred thirty the void forgives no one, but offers a deal."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "ABSOLUTION PACT",
+          "detail": "equip ashen_crown, +22 ALL STATS, lose 125 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 125,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 22
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 22
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 22
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 22
+            }
+          ]
+        },
+        {
+          "label": "ABSOLUTION ECHO",
+          "detail": "+1000 GOLD, +4 POTIONS",
+          "gold": 1000,
+          "potions": 4
+        },
+        {
+          "label": "ABSOLUTION SILENCE",
+          "detail": "heal 450 HP",
+          "heal": 450
+        }
+      ]
+    }
+  ]
+}
