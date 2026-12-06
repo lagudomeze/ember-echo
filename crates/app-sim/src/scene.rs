@@ -1815,7 +1815,7 @@ fn tick_flurry(
     let dt = time.delta_secs();
     let mastery = class.map_or(0, |choice| app_core::class_mastery(&meta.profile, choice.0));
     let max_stacks =
-        app_core::mastery_scaled(i32::from(FLURRY_MAX_STACKS), 1, mastery).clamp(1, 6) as u8;
+        app_core::mastery_scaled(i32::from(FLURRY_MAX_STACKS), 1, mastery).clamp(1, 8) as u8;
     for (entity, mut flurry) in &mut players {
         flurry.cooldown = (flurry.cooldown - dt).max(0.0);
         if combo.count < FLURRY_CHAIN_THRESHOLD {
