@@ -3327,6 +3327,9 @@ fn handle_export_result(
     stats: Res<BattleStats>,
     difficulty: Res<Difficulty>,
     challenges: Option<Res<ChallengeChoice>>,
+    class: Option<Res<ClassChoice>>,
+    branch: Option<Res<BranchChoice>>,
+    timer: Res<RunTimer>,
     meta: Res<MetaState>,
     mut log: ResMut<CombatLog>,
 ) {
@@ -3336,12 +3339,17 @@ fn handle_export_result(
     let trials = challenges
         .as_deref()
         .map_or(0, |choice| choice.0.len() as u32);
+    let class = class.map_or(app_core::PlayerClass::Pyromancer, |choice| choice.0);
+    let branch = branch.map_or(BranchChoice(0), |choice| *choice);
+    let class_label = app_core::class_branch_label(class, branch).to_lowercase();
     let text = app_core::result_export_text(
         &arena,
         &stats,
         difficulty.id(),
         &arena.theme,
         trials,
+        &class_label,
+        timer.0.max(0.0).round() as u32,
         &meta.profile,
     );
     match std::fs::write("target/last_result.txt", &text) {
