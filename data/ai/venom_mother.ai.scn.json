@@ -11,6 +11,7 @@
     },
     {
       "phase_skills": [
+        { "phase": 3, "talent": "core_nova", "priority": 16, "range": 3 },
         { "phase": 2, "talent": "plague_bloom", "priority": 12, "range": 7 },
         { "phase": 3, "talent": "drain_life", "priority": 14, "range": 6 }
       ]

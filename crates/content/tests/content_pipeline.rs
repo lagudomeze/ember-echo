@@ -182,7 +182,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
 
     assert_eq!(
         talent_ids.len(),
-        78,
+        79,
         "talents 数量（玩家技能 + 7 职业 × 3 分支 + 油瓶 + 萨满 2 个 + 4 个 Boss 阶段技 + 5 个敌人变体）"
     );
     assert_eq!(effect_ids.len(), 15, "effects 数量");
@@ -253,7 +253,7 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
         let mut query = world.query::<&TalentId>();
         query.iter(world).count()
     };
-    assert_eq!(talent_id_count, 78, "78 条天赋应各生成一个实例");
+    assert_eq!(talent_id_count, 79, "79 条天赋应各生成一个实例");
 
     let execution = talent_entity(&mut app, "execution_ember");
     let fireball = talent_entity(&mut app, "fireball");
@@ -1858,7 +1858,10 @@ fn boss_profiles_unlock_phase_skills() {
         let profile = assets
             .get(&handle)
             .unwrap_or_else(|| panic!("{id} 档案应加载"));
-        assert_eq!(profile.phase_skills.len(), 2, "{id} 应有两个阶段技能");
+        assert!(
+            profile.phase_skills.len() >= 2,
+            "{id} 应至少有两个阶段技能（第 50 幕核心形态额外加 core_nova）"
+        );
         let skills_of = |phase: u8| -> Vec<String> {
             profile
                 .skills_for_phase(phase)

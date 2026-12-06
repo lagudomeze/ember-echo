@@ -11,6 +11,7 @@
     },
     {
       "phase_skills": [
+        { "phase": 3, "talent": "core_nova", "priority": 16, "range": 3 },
         { "phase": 2, "talent": "sovereign_wrath", "priority": 12, "range": 8 },
         { "phase": 3, "talent": "meteor", "priority": 14, "range": 7 }
       ]
