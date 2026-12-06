@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_soul",
+    "name": "深渊之魂",
+    "title": "ABYSS SOUL",
+    "body": "At act five hundred seventy the rift offers its soul."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SOUL",
+          "detail": "+30 ALL STATS, lose 160 HP",
+          "hp_cost": 160,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 30
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 30
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 30
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 30
+            }
+          ]
+        },
+        {
+          "label": "SOUL VAULT",
+          "detail": "+1400 GOLD",
+          "gold": 1400
+        },
+        {
+          "label": "SOUL REST",
+          "detail": "heal 360 HP, +6 POTIONS",
+          "heal": 360,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
