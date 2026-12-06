@@ -115,12 +115,14 @@ impl Plugin for RenderPlugin {
                         update_unit_visuals,
                         animate_idle_units,
                         animate_hd_units,
+                        spawn_death_ghosts,
                         cleanup_orphan_unit_visuals,
                     )
                         .chain(),
                     (attach_projectile_visuals, update_projectiles).chain(),
                     spawn_impact_rings,
                     update_impact_rings,
+                    update_death_ghosts,
                     draw_cast_telegraphs,
                     cast_fx::draw_player_cast_charge,
                     danger::sync_danger_tiles,
@@ -774,6 +776,73 @@ struct IdleAnimState {
     elapsed: f32,
 }
 
+/// 击杀残影：复制阵亡单位最后一帧立绘，向上飘并快速淡出（纯表现，不参与玩法）。
+#[derive(Component, Debug)]
+pub(crate) struct DeathGhost {
+    age: f32,
+}
+
+/// 残影寿命（秒）与上飘速度（px/s）。
+const GHOST_LIFETIME: f32 = 0.45;
+const GHOST_RISE_SPEED: f32 = 26.0;
+const GHOST_START_ALPHA: f32 = 0.55;
+
+/// 残影当前透明度（寿命末尾线性淡出到 0）。
+fn ghost_alpha(age: f32) -> f32 {
+    let remaining = (1.0 - age / GHOST_LIFETIME).clamp(0.0, 1.0);
+    GHOST_START_ALPHA * remaining
+}
+
+/// 敌人阵亡时在阵亡位置生成残影（复制身体 Sprite；阴影不复制）。
+fn spawn_death_ghosts(
+    mut commands: Commands,
+    mut defeated: MessageReader<app_core::UnitDefeated>,
+    visuals: Query<(&UnitVisual, &Sprite, &Transform, Option<&Anchor>)>,
+) {
+    for event in defeated.read() {
+        if !event.hostile {
+            continue;
+        }
+        let Some((_, sprite, transform, anchor)) = visuals.iter().find(|(visual, _, _, _)| {
+            visual.unit == event.unit && visual.kind == UnitVisualKind::Body
+        }) else {
+            continue;
+        };
+        let mut ghost = sprite.clone();
+        ghost.color = Color::srgba(0.82, 0.94, 1.0, GHOST_START_ALPHA);
+        let mut entity = commands.spawn((
+            ghost,
+            DeathGhost { age: 0.0 },
+            Transform::from_xyz(
+                transform.translation.x,
+                transform.translation.y + 2.0,
+                transform.translation.z + 0.05,
+            ),
+            Name::new("death_ghost"),
+        ));
+        if let Some(anchor) = anchor {
+            entity.insert(*anchor);
+        }
+    }
+}
+
+/// 残影动画：上飘 + 淡出，寿命结束销毁。
+fn update_death_ghosts(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut ghosts: Query<(Entity, &mut DeathGhost, &mut Sprite, &mut Transform)>,
+) {
+    let dt = time.delta_secs().max(0.0);
+    for (entity, mut ghost, mut sprite, mut transform) in &mut ghosts {
+        ghost.age += dt;
+        if ghost.age >= GHOST_LIFETIME {
+            commands.entity(entity).try_despawn();
+            continue;
+        }
+        transform.translation.y += GHOST_RISE_SPEED * dt;
+        sprite.color.set_alpha(ghost_alpha(ghost.age));
+    }
+}
 /// 外部单位立绘的阴影尺寸（按立绘宽度缩放；真素材没有地台阴影，需要补一个）。
 fn unit_shadow_size(art_size: Vec2) -> Vec2 {
     Vec2::new(
@@ -1244,6 +1313,13 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn death_ghost_fades_out_within_lifetime() {
+        assert!((ghost_alpha(0.0) - GHOST_START_ALPHA).abs() < 1e-6);
+        assert!(ghost_alpha(0.2) < ghost_alpha(0.0));
+        assert_eq!(ghost_alpha(GHOST_LIFETIME), 0.0, "寿命末尾完全透明");
+        assert_eq!(ghost_alpha(GHOST_LIFETIME + 1.0), 0.0, "超时后保持 0");
+    }
     fn material(class: VoxelMaterialClass, color: &str) -> VoxelMaterial {
         VoxelMaterial {
             class,
