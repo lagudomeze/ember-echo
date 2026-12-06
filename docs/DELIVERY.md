@@ -101,7 +101,7 @@
 `crates/content/tests/content_pipeline.rs` 里的 `balance_curve_is_locked` 一一对应：
 改数值必须同时更新两处。另有 `--headless --balance` 无头取样网格做横向复盘（见该文档第 0 节）。
 
-**数据规模（2026-12-06）**：`data/**/*.scn.json` 共 **271** 个：
+**数据规模（2026-12-06）**：`data/**/*.scn.json` 共 **273** 个：
 34 NPC / 79 天赋 / 21 AI 档位 / 26 物品 / 7 地表 / 15 状态效果 / 8 伤害类型 /
 7 挑战词条 / 45 幕间事件 / 5 变体 / 2 场景 / 4 体素 / 2 片段。
 
@@ -227,7 +227,7 @@ cargo run -p app -- --screenshot target/shots/profile.png --demo profile
 > 等距渲染后窗口版 152 敌仍 ~208 FPS（帧预算 4.82ms/16.6ms）；dev 无优化构建的 PERF 约 27ms，仅用于调试不代表运行时。
 > 结论：窗口版在 152 个敌人同屏时仍 ~222 FPS（帧预算 4.5ms/16.6ms），
 > 渲染层不是瓶颈；逻辑帧在 200 敌人时 <1ms。`--perf` 需要图形环境，不进 CI；
-> CI 用 `--stress` 的逻辑帧阈值（24 敌人 avg<8ms / max<80ms）做回归。
+> CI 用 `--stress` 的逻辑帧阈值（27 敌人 avg<8ms / max<80ms）做回归。
 
 ## 6.5 交付状态（M1–M5）
 
@@ -249,7 +249,7 @@ cargo run -p app -- --screenshot target/shots/profile.png --demo profile
 | ④ 5 幕各有独特 Boss 与阶段技 | ✅ 6 个 Boss、按幕选择、阶段 2/3 解锁专属技能（数据 + 内容测试） |
 | ⑤ 无尽深度有递增奖励 | ✅ 金币/余烬 ×(1+0.12×深度)、掉落掷点 +3/幕（有纯函数与分布测试） |
 | ⑥ 挑战词条可叠加且影响对局 | ✅ 5 条词条、`--challenge` 启动、HUD `TRIALS`、集成测试 |
-| ⑦ 无头性能可回归 | ✅ `--stress` + CI 阈值测试（24 敌人 avg<8ms / max<80ms） |
+| ⑦ 无头性能可回归 | ✅ `--stress` + CI 阈值测试（27 敌人 avg<8ms / max<80ms） |
 
 **本机无法完成的剩余项**（需要外部条件，不属于本会话范围）：
 正式美术/音频素材包、真人试玩调平衡（工作量按"月"计）。
