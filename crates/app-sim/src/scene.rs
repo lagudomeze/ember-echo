@@ -1402,6 +1402,8 @@ fn boss_phase_system(
     mut sfx: MessageWriter<crate::gameplay::BossPhaseChanged>,
     mut log: ResMut<CombatLog>,
 ) {
+    // 三 Boss 联动需要在可变遍历中拿到全体 Boss：先收集实体（不可变借用到此结束）。
+    let boss_entities: Vec<Entity> = bosses.iter().map(|(entity, _, _)| entity).collect();
     for (entity, health, mut phase) in &mut bosses {
         let max = health.max().to_f32().max(1.0);
         let percent = health.current().to_f32() / max;
@@ -1478,6 +1480,22 @@ fn boss_phase_system(
                     app_core::LogKind::System,
                     "BOSS PHASE 3 - ENRAGED!".to_string(),
                 );
+                // 三 Boss 联动（第 50 幕起）：任一 Boss 进入阶段 3 → 全队压迫 +2 层。
+                if assets.act_index >= 49 {
+                    for &ally in &boss_entities {
+                        effects.write(ApplyEffect {
+                            target: ally,
+                            effect: assets.boss_buff.clone(),
+                            stacks: 2,
+                            power: value::Milli::from_int(500),
+                            kind: damage_loader::PowerKind::Spell,
+                        });
+                    }
+                    log.push(
+                        app_core::LogKind::System,
+                        "TRIAD LINK - ALL BOSSES SURGE".to_string(),
+                    );
+                }
             }
             _ => {}
         }
