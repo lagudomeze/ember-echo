@@ -66,6 +66,7 @@ struct SfxMessages<'w, 's> {
     locked_choices: MessageReader<'w, 's, EventChoiceLocked>,
     purchases: MessageReader<'w, 's, PurchaseSfx>,
     defeats: MessageReader<'w, 's, app_core::UnitDefeated>,
+    apotheosis: MessageReader<'w, 's, app_core::TriadApotheosis>,
 }
 /// 音效输出设备（`None` = 无设备/打开失败，静默降级）。
 #[derive(Resource, Default)]
@@ -247,6 +248,7 @@ fn feed_sfx(
         mut locked_choices,
         mut purchases,
         mut defeats,
+        mut apotheosis,
     } = messages;
     // 静音：吞消息（不播、不积压）。
     let device = sfx.as_deref().and_then(|sfx| sfx.0.as_ref());
@@ -272,6 +274,7 @@ fn feed_sfx(
         locked_choices.clear();
         purchases.clear();
         defeats.clear();
+        apotheosis.clear();
         return;
     };
     let mut budget = SFX_BUDGET_PER_FRAME;
@@ -366,6 +369,18 @@ fn feed_sfx(
         }
         let (frequency, millis, volume) = consumable_tone(*event);
         play_tone(device, frequency, millis, volume);
+    }
+    for _ in apotheosis.read() {
+        if !take(&mut budget) {
+            break;
+        }
+        // 三王终焉：55Hz 基础 + 165/330Hz 泛音的"终末低频轰鸣"，时长 1.2s。
+        let chord = SineWave::new(55.0)
+            .mix(SineWave::new(165.0))
+            .mix(SineWave::new(330.0))
+            .take_duration(Duration::from_millis(1200))
+            .amplify(0.34);
+        device.player.append(chord);
     }
     for _ in boss_entries.read() {
         if !take(&mut budget) {
@@ -530,7 +545,8 @@ mod tests {
             .add_message::<app_core::AchievementUnlocked>()
             .add_message::<EventChoiceLocked>()
             .add_message::<PurchaseSfx>()
-            .add_message::<app_core::UnitDefeated>();
+            .add_message::<app_core::UnitDefeated>()
+            .add_message::<app_core::TriadApotheosis>();
         app.add_systems(Update, feed_sfx);
 
         let unit = app.world_mut().spawn(Faction::Player).id();
