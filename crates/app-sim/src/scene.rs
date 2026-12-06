@@ -3047,7 +3047,7 @@ fn wave_progress(
         );
         if matches!(
             next + 1,
-            10 | 15 | 20 | 25 | 30 | 35 | 40 | 45 | 50 | 60 | 70 | 75 | 90 | 100
+            10 | 15 | 20 | 25 | 30 | 35 | 40 | 45 | 50 | 60 | 70 | 75 | 90 | 100 | 200
         ) {
             abyss.write(crate::gameplay::AbyssMilestone {
                 act: (next + 1) as u32,
