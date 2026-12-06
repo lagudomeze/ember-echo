@@ -345,6 +345,7 @@ impl Plugin for ArenaPlugin {
                         setup_ember_ward,
                         tick_ember_ward,
                         setup_ember_deflect,
+                        setup_ember_plate,
                         tick_ember_deflect,
                         setup_bulwark,
                         tick_bulwark,
@@ -2055,6 +2056,46 @@ pub const EMBER_DEFLECT_COOLDOWN: f32 = 12.0;
 pub const EMBER_DEFLECT_PLATE_HP: i32 = 12;
 /// 余烬偏转触发血量上限比例。
 pub const EMBER_DEFLECT_HP_THRESHOLD: f32 = 0.6;
+/// 法师开局护甲板耐久（第 1 波远程集火的缓冲；只加一次）。
+pub const EMBER_START_PLATE_HP: i32 = 8;
+
+/// 法师开局护壳：进场时给一块 8 耐久护甲板（精通 +1/级）。
+fn setup_ember_plate(
+    mut commands: Commands,
+    class: Option<Res<ClassChoice>>,
+    meta: Res<MetaState>,
+    mut log: ResMut<CombatLog>,
+    players: Query<(Entity, Option<&ArmorPlates>), (With<Player>, Added<Player>)>,
+) {
+    let Some(class) = class.as_deref() else {
+        return;
+    };
+    if class.0 != app_core::PlayerClass::Pyromancer {
+        return;
+    }
+    let mastery = app_core::class_mastery(&meta.profile, class.0);
+    let plate_hp = app_core::mastery_scaled(EMBER_START_PLATE_HP, 1, mastery);
+    for (entity, armor) in &players {
+        let plate = Plate::new("余烬护壳", plate_hp, None, 1);
+        match armor {
+            Some(armor) if armor.has_armor() => {}
+            Some(_) => {
+                commands
+                    .entity(entity)
+                    .insert(ArmorPlates::new(vec![plate]));
+            }
+            None => {
+                commands
+                    .entity(entity)
+                    .insert(ArmorPlates::new(vec![plate]));
+            }
+        }
+        log.push(
+            app_core::LogKind::System,
+            format!("EMBER SHELL: {plate_hp} plate"),
+        );
+    }
+}
 
 /// 是否应补板：没有可用护甲板、血量低于阈值且冷却结束。
 pub fn ember_deflect_ready(has_armor: bool, hp_ratio: f32, cooldown: f32) -> bool {
@@ -6650,6 +6691,31 @@ mod tests {
         for affix in LootAffix::ALL {
             assert!(!affix.stat().is_empty());
         }
+    }
+
+    #[test]
+    fn pyromancer_spawns_with_ember_shell_plate() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        let plates = {
+            let mut query = app
+                .world_mut()
+                .query_filtered::<&ArmorPlates, With<Player>>();
+            query.iter(app.world()).next().map(|armor| {
+                armor
+                    .plates
+                    .iter()
+                    .map(|plate| (plate.name.clone(), plate.hp.to_int()))
+                    .collect::<Vec<_>>()
+            })
+        };
+        let plates = plates.expect("玩家护甲板");
+        assert!(
+            plates.iter().any(|(name, _)| name == "余烬护壳"),
+            "法师开局应带余烬护壳：{plates:?}"
+        );
     }
 
     #[test]
