@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_crown_star",
+    "name": "虚空冠星",
+    "title": "VOID CROWN STAR",
+    "body": "At act one thousand six hundred thirty the void wears a crown star."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CROWN PACT",
+          "detail": "equip ashen_crown, +82 ALL STATS, lose 425 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 425,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 82
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 82
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 82
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 82
+            }
+          ]
+        },
+        {
+          "label": "CROWN ECHO",
+          "detail": "+4000 GOLD, +9 POTIONS",
+          "gold": 4000,
+          "potions": 9
+        },
+        {
+          "label": "CROWN PEACE",
+          "detail": "heal 1950 HP",
+          "heal": 1950
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_crown_star",
+    "name": "深渊冠星",
+    "title": "ABYSS CROWN STAR",
+    "body": "At act one thousand six hundred ten the rift wears a crown star."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CROWN STAR",
+          "detail": "+82 ALL STATS, lose 420 HP",
+          "hp_cost": 420,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 82
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 82
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 82
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 82
+            }
+          ]
+        },
+        {
+          "label": "CROWN VAULT",
+          "detail": "+4000 GOLD",
+          "gold": 4000
+        },
+        {
+          "label": "CROWN REST",
+          "detail": "heal 880 HP, +6 POTIONS",
+          "heal": 880,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
