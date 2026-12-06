@@ -611,6 +611,29 @@ pub fn class_mastery_short(class: PlayerClass) -> &'static str {
     }
 }
 
+/// 诅咒等级上限（同时穿 3 件以上诅咒装不再加层）。
+pub const CURSE_TIER_MAX: u8 = 3;
+
+/// 由已装备诅咒装备数量换算诅咒等级（0–3）。
+pub fn curse_tier(equipped_curses: u32) -> u8 {
+    equipped_curses.min(u32::from(CURSE_TIER_MAX)) as u8
+}
+
+/// 诅咒等级 → 击杀金币倍率（每级 +25%）。
+pub fn curse_tier_gold_multiplier(tier: u8) -> f32 {
+    1.0 + f32::from(tier.min(CURSE_TIER_MAX)) * 0.25
+}
+
+/// 诅咒等级 → 结算余烬倍率（每级 +10%）。
+pub fn curse_tier_ember_multiplier(tier: u8) -> f32 {
+    1.0 + f32::from(tier.min(CURSE_TIER_MAX)) * 0.10
+}
+
+/// 诅咒等级 HUD 文案：`CURSE TIER 2/3`。
+pub fn curse_tier_label(tier: u8) -> String {
+    format!("CURSE TIER {}/{CURSE_TIER_MAX}", tier.min(CURSE_TIER_MAX))
+}
+
 /// 图鉴进度文案：`BESTIARY 3/28`。
 pub fn bestiary_progress(profile: &MetaProfile) -> String {
     let unlocked = BESTIARY_IDS
@@ -1125,11 +1148,15 @@ pub enum Achievement {
     VoidFiveThousandSixHundred,
     /// 单局结算 375 个幕间事件。
     EventAdoration,
+    /// 单局诅咒等级达到 3（三件诅咒装同穿）。
+    CurseTierThree,
+    /// 无尽模式到达第 5700 幕（虚空五千七）。
+    VoidFiveThousandSevenHundred,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 206] = [
+    pub const ALL: [Achievement; 208] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1336,6 +1363,8 @@ impl Achievement {
         Achievement::EventGlorificatio,
         Achievement::VoidFiveThousandSixHundred,
         Achievement::EventAdoration,
+        Achievement::CurseTierThree,
+        Achievement::VoidFiveThousandSevenHundred,
     ];
 
     /// 档案里的稳定 id。
@@ -1547,6 +1576,8 @@ impl Achievement {
             Achievement::EventGlorificatio => "event_glorificatio",
             Achievement::VoidFiveThousandSixHundred => "void_five_thousand_six_hundred",
             Achievement::EventAdoration => "event_adoration",
+            Achievement::CurseTierThree => "curse_tier_three",
+            Achievement::VoidFiveThousandSevenHundred => "void_five_thousand_seven_hundred",
         }
     }
 
@@ -1759,6 +1790,8 @@ impl Achievement {
             Achievement::EventGlorificatio => "EVENT GLORIFICATIO",
             Achievement::VoidFiveThousandSixHundred => "VOID 5600",
             Achievement::EventAdoration => "EVENT ADORATION",
+            Achievement::CurseTierThree => "CURSE TIER III",
+            Achievement::VoidFiveThousandSevenHundred => "VOID 5700",
         }
     }
 
@@ -1798,6 +1831,8 @@ pub struct AchievementInput {
     pub consumables_used: u32,
     /// 本局装备过的诅咒装备件数（用于 `cursed_collector`）。
     pub curses_equipped: u32,
+    /// 本局最高诅咒等级 0–3（用于 `curse_tier_three`）。
+    pub curse_tier: u8,
     /// 通关时的生命百分比 0-100（未通关为 0；用于 `untouched`）。
     pub clear_hp_percent: u32,
     /// 是否在火山主题地图通关。
@@ -2446,6 +2481,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.events_resolved >= 375 {
         unlocked.push(Achievement::EventAdoration);
+    }
+    if input.curse_tier >= CURSE_TIER_MAX {
+        unlocked.push(Achievement::CurseTierThree);
+    }
+    if input.endless && input.best_act >= 5700 {
+        unlocked.push(Achievement::VoidFiveThousandSevenHundred);
     }
     if input.endless && input.best_act >= 1300 {
         unlocked.push(Achievement::VoidThousandThreeHundred);
@@ -4176,6 +4217,7 @@ mod tests {
             chain_verdict: false,
             chain_trinity: false,
             mastery_max: 0,
+            curse_tier: 0,
             hard: false,
             endless: false,
             challenges: 0,
@@ -4204,7 +4246,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 5600,
+            best_act: 5700,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -4217,6 +4259,7 @@ mod tests {
             chain_verdict: true,
             chain_trinity: true,
             mastery_max: 5,
+            curse_tier: 4,
             hard: true,
             endless: true,
             challenges: 2,
@@ -4278,7 +4321,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/206");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/208");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -4486,7 +4529,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/206"));
+        assert!(text.contains("ACHIEVEMENTS 1/208"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -4524,6 +4567,29 @@ mod tests {
         assert_eq!(event_option_icon(0, 0, 10, 0, false, false), "[HP+]");
         assert_eq!(event_option_icon(0, 0, 0, 0, false, true), "[!]");
         assert_eq!(event_option_icon(0, 0, 0, 0, false, false), "[?]");
+    }
+
+    #[test]
+    fn curse_tier_clamps_and_scales_rewards() {
+        use super::{
+            CURSE_TIER_MAX, curse_tier, curse_tier_ember_multiplier, curse_tier_gold_multiplier,
+            curse_tier_label,
+        };
+        assert_eq!(curse_tier(0), 0);
+        assert_eq!(curse_tier(2), 2);
+        assert_eq!(curse_tier(9), CURSE_TIER_MAX, "超过上限封顶");
+        assert!((curse_tier_gold_multiplier(0) - 1.0).abs() < 1e-6);
+        assert!(
+            (curse_tier_gold_multiplier(3) - 1.75).abs() < 1e-6,
+            "三级 +75%"
+        );
+        assert!(
+            (curse_tier_ember_multiplier(3) - 1.30).abs() < 1e-6,
+            "三级 +30%"
+        );
+        assert_eq!(curse_tier_label(0), "CURSE TIER 0/3");
+        assert_eq!(curse_tier_label(2), "CURSE TIER 2/3");
+        assert_eq!(curse_tier_label(9), "CURSE TIER 3/3");
     }
 
     #[test]
@@ -4761,7 +4827,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/206"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/208"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");

@@ -837,7 +837,10 @@ fn grant_kill_gold(
         let depth_mult = arena
             .as_deref()
             .map_or(1.0, |state| app_core::depth_reward_multiplier(state.act));
-        let reward = (base as f32 * challenge_mult * depth_mult).round() as u32;
+        // 诅咒等级：每级 +25% 击杀金币（与挑战/深度倍率相乘）。
+        let curse_mult =
+            app_core::curse_tier_gold_multiplier(app_core::curse_tier(stats.curses_equipped));
+        let reward = (base as f32 * challenge_mult * depth_mult * curse_mult).round() as u32;
         gold.0 = gold.0.saturating_add(reward);
         meta.profile.kills = meta.profile.kills.saturating_add(1);
         meta.profile.gold_earned = meta.profile.gold_earned.saturating_add(reward);

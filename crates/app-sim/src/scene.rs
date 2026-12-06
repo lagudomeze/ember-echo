@@ -3553,6 +3553,7 @@ fn track_meta_progress(
         events_resolved: stats.events_resolved,
         consumables_used: stats.consumables_used,
         curses_equipped: stats.curses_equipped,
+        curse_tier: app_core::curse_tier(stats.curses_equipped),
         clear_hp_percent: stats.clear_hp_percent,
         ember_cleared: meta
             .profile
@@ -3673,7 +3674,10 @@ fn track_meta_progress(
         let base = app_core::embers_earned(meta.profile.gold_earned);
         // 挑战词条：结算余烬加成（多条相加）。
         let bonus = challenges.as_deref().map_or(0.0, |mods| mods.ember_bonus);
-        let earned = ((base as f32) * (1.0 + bonus)).round() as u32;
+        // 诅咒等级：每级 +10% 结算余烬。
+        let curse_mult =
+            app_core::curse_tier_ember_multiplier(app_core::curse_tier(stats.curses_equipped));
+        let earned = ((base as f32) * (1.0 + bonus) * curse_mult).round() as u32;
         meta.profile.embers = meta.profile.embers.saturating_add(earned);
         meta.run_finished = true;
         meta.dirty = true;

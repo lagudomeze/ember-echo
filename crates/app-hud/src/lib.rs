@@ -120,6 +120,7 @@ impl Plugin for HudPlugin {
                     update_audio_hint,
                     update_color_hint,
                     update_trials_hint,
+                    update_curse_hint,
                     update_class_title,
                     update_meta_shop_panel,
                     update_event_panel,
@@ -268,6 +269,10 @@ struct HudColorText;
 /// 挑战词条状态（左侧，色觉下一行）。
 #[derive(Component)]
 struct HudTrialsText;
+
+/// 诅咒等级状态（左侧，挑战词条下一行）。
+#[derive(Component)]
+struct HudCurseText;
 
 /// 幕间随机事件（默认隐藏）。
 #[derive(Component)]
@@ -501,6 +506,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_audio_hint(root);
             spawn_color_hint(root);
             spawn_trials_hint(root);
+            spawn_curse_hint(root);
             spawn_meta_shop_panel(root);
             spawn_event_panel(root);
             spawn_cast_bar(root);
@@ -1228,6 +1234,34 @@ fn spawn_trials_hint(root: &mut ChildSpawnerCommands<'_>) {
             HudTrialsText,
         ));
     });
+}
+
+/// 左侧（挑战词条下方）：诅咒等级。
+fn spawn_curse_hint(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(16.0),
+        top: Val::Px(278.0),
+        ..default()
+    })
+    .with_children(|wrap| {
+        wrap.spawn((
+            label(11.0, Color::srgba(0.86, 0.56, 0.98, 0.85), ""),
+            HudCurseText,
+        ));
+    });
+}
+
+/// 诅咒等级刷新：`CURSE TIER 2/3`（按本局已装备诅咒装数量换算）。
+fn update_curse_hint(
+    stats: Option<Res<app_core::BattleStats>>,
+    mut texts: Query<&mut Text, With<HudCurseText>>,
+) {
+    let equipped = stats.map_or(0, |stats| stats.curses_equipped);
+    let value = app_core::curse_tier_label(app_core::curse_tier(equipped));
+    for mut text in &mut texts {
+        set_text(&mut text, &value);
+    }
 }
 
 /// 挑战词条刷新：`TRIALS 2: 玻璃大炮, 虫群`。
@@ -2502,7 +2536,7 @@ fn spawn_profile_panel(root: &mut ChildSpawnerCommands<'_>) {
     ))
     .with_children(|panel| {
         panel.spawn((
-            label(6.0, Color::srgba(0.92, 0.96, 0.88, 0.98), ""),
+            label(5.9, Color::srgba(0.92, 0.96, 0.88, 0.98), ""),
             HudProfileText,
         ));
     });
@@ -4440,16 +4474,16 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/206");
-        assert_eq!(lines.len(), 78);
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/208");
+        assert_eq!(lines.len(), 79);
         assert!(
-            lines[75].starts_with("BESTIARY 0/28"),
+            lines[76].starts_with("BESTIARY 0/28"),
             "图鉴行：{}",
-            lines[75]
+            lines[76]
         );
-        assert!(lines[75].contains("MASTERY P 0"), "精通行：{}", lines[92]);
-        assert_eq!(lines[76], "HISTORY");
-        assert_eq!(lines[77], "NO RUNS YET");
+        assert!(lines[76].contains("MASTERY P 0"), "精通行：{}", lines[92]);
+        assert_eq!(lines[77], "HISTORY");
+        assert_eq!(lines[78], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
@@ -5060,7 +5094,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/206  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/208  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),
