@@ -2431,7 +2431,6 @@ pub fn profile_panel_lines(profile: &app_core::MetaProfile) -> Vec<String> {
             _ => {}
         }
     }
-    lines.push(String::new());
     lines.push(format!(
         "{}  {}",
         app_core::bestiary_progress(profile),
@@ -4422,7 +4421,7 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/176");
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/178");
         assert_eq!(lines.len(), 69);
         assert!(
             lines[66].starts_with("BESTIARY 0/27"),
@@ -5042,7 +5041,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/176  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/178  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),
