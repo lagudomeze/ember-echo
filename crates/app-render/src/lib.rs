@@ -951,6 +951,21 @@ const AFFIX_AURA_ALPHA: f32 = 0.5;
 #[derive(Component, Debug, Clone, Copy)]
 struct AffixAura {
     owner: Entity,
+    /// 第二词缀光环（更深层精英；画得略小一圈）。
+    inner: bool,
+}
+
+/// 光环半径与偏移（第二环略小、更靠脚下）。
+fn aura_size(inner: bool) -> f32 {
+    if inner {
+        AFFIX_AURA_SIZE * 0.62
+    } else {
+        AFFIX_AURA_SIZE
+    }
+}
+
+fn aura_offset_y(inner: bool) -> f32 {
+    if inner { -4.0 } else { -6.0 }
 }
 
 /// 精英词缀光环：给带 `EliteAffixVisual` 的敌人挂一圈词缀色小方块（独立实体，跟随宿主）。
@@ -959,19 +974,39 @@ struct AffixAura {
 /// 子实体会继承错误的世界坐标；跟随式改由 `update_elite_affix_auras` 每帧同步。
 fn spawn_elite_affix_auras(
     mut commands: Commands,
-    fresh: Query<(Entity, &app_core::EliteAffixVisual, &Transform), Without<AffixAuraHost>>,
+    fresh: Query<
+        (
+            Entity,
+            &app_core::EliteAffixVisual,
+            &Transform,
+            Option<&app_core::EliteAffixVisualSecond>,
+        ),
+        Without<AffixAuraHost>,
+    >,
 ) {
-    for (entity, visual, transform) in &fresh {
-        let (r, g, b) = visual.0.aura_rgb();
-        let sprite = Sprite::from_color(
-            Color::srgba(r, g, b, AFFIX_AURA_ALPHA),
-            Vec2::splat(AFFIX_AURA_SIZE),
-        );
-        let mut aura = *transform;
-        aura.translation.x += 0.0;
-        aura.translation.y -= 6.0;
-        aura.translation.z += 0.5;
-        commands.spawn((sprite, aura, AffixAura { owner: entity }));
+    for (entity, visual, transform, second) in &fresh {
+        let spawn_ring = |affix: app_core::EliteAffix, inner: bool| {
+            let (r, g, b) = affix.aura_rgb();
+            let sprite = Sprite::from_color(
+                Color::srgba(r, g, b, AFFIX_AURA_ALPHA),
+                Vec2::splat(aura_size(inner)),
+            );
+            let mut aura = *transform;
+            aura.translation.y -= aura_offset_y(inner);
+            aura.translation.z += if inner { 0.45 } else { 0.5 };
+            (
+                sprite,
+                aura,
+                AffixAura {
+                    owner: entity,
+                    inner,
+                },
+            )
+        };
+        commands.spawn(spawn_ring(visual.0, false));
+        if let Some(second) = second {
+            commands.spawn(spawn_ring(second.0, true));
+        }
         commands.entity(entity).try_insert(AffixAuraHost);
     }
 }
@@ -992,8 +1027,8 @@ fn update_elite_affix_auras(
             continue;
         };
         transform.translation.x = host.translation.x;
-        transform.translation.y = host.translation.y - 6.0;
-        transform.translation.z = host.translation.z + 0.5;
+        transform.translation.y = host.translation.y - aura_offset_y(aura.inner);
+        transform.translation.z = host.translation.z + if aura.inner { 0.45 } else { 0.5 };
     }
 }
 

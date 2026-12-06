@@ -2213,6 +2213,7 @@ fn apply_elite_affixes(
                 for (stat, value) in affix_stats(second) {
                     insert_stat_modifier(&mut entity_commands, stat, StatOp::Add, value);
                 }
+                entity_commands.try_insert(app_core::EliteAffixVisualSecond(second));
                 label = format!("{label}+{}", second.label());
             }
         }
