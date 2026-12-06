@@ -3288,7 +3288,8 @@ fn track_bestiary(
             seen.push(spawn.npc.clone());
         }
     }
-    let added = app_core::record_bestiary(&mut meta.profile, &seen);
+    let act = assets.act_index as u32 + 1;
+    let added = app_core::record_bestiary(&mut meta.profile, &seen, act);
     if added > 0 {
         meta.dirty = true;
         log.push(
@@ -4859,6 +4860,17 @@ mod tests {
             bestiary.iter().any(|id| id == "wolf"),
             "应记录森林首波敌人: {bestiary:?}"
         );
+        let acts = app
+            .world()
+            .resource::<MetaState>()
+            .profile
+            .bestiary_acts
+            .clone();
+        assert_eq!(
+            acts.get("wolf"),
+            Some(&1),
+            "首幕应记录首次出没幕次 1: {acts:?}"
+        );
         // 重复推进不会重复记录。
         let before = bestiary.len();
         for _ in 0..30 {
@@ -4893,6 +4905,7 @@ mod tests {
             color_vision: app_core::ColorVision::Default,
             boss_kills: 0,
             bestiary: Vec::new(),
+            bestiary_acts: Default::default(),
         };
         std::fs::write(
             &profile_path,
