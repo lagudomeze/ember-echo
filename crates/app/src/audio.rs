@@ -74,8 +74,24 @@ struct Sfx(Option<SfxDevice>);
 struct SfxDevice {
     /// 必须保活：drop 会停止输出。
     _sink: MixerDeviceSink,
+    /// 短音效（受每帧预算限制）。
     player: Player,
+    /// 背景乐（循环和弦，独立音量/通道，切轨只清自己）。
+    bgm: Player,
 }
+
+/// 当前背景乐轨道（主题 id；`None` = 没有播放）。
+#[derive(Resource, Default)]
+struct BgmTrack(Option<String>);
+
+/// 背景乐音量系数：最终音量 = 主音量 × 该系数（BGM 明显低于 SFX）。
+const BGM_GAIN: f32 = 0.06;
+/// 一个 BGM 循环的时长（秒）。
+const BGM_LOOP_SECONDS: u64 = 4;
+
+// 编译期约束：BGM 必须明显低于 SFX，循环也不能短到能听出接缝。
+const _: () = assert!(BGM_GAIN > 0.0 && BGM_GAIN < 0.2, "BGM 增益应在 (0, 0.2)");
+const _: () = assert!(BGM_LOOP_SECONDS >= 2, "BGM 循环至少 2 秒");
 
 /// 窗口版音频插件（只挂在窗口 App；headless 不安装）。
 pub struct AudioPlugin;
@@ -83,8 +99,9 @@ pub struct AudioPlugin;
 impl Plugin for AudioPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Sfx>()
+            .init_resource::<BgmTrack>()
             .add_systems(Startup, init_sfx)
-            .add_systems(Update, feed_sfx);
+            .add_systems(Update, (feed_sfx, update_bgm));
     }
 }
 
@@ -96,9 +113,11 @@ fn init_sfx(mut sfx: ResMut<Sfx>) {
     match DeviceSinkBuilder::open_default_sink() {
         Ok(sink) => {
             let player = Player::connect_new(sink.mixer());
+            let bgm = Player::connect_new(sink.mixer());
             sfx.0 = Some(SfxDevice {
                 _sink: sink,
                 player,
+                bgm,
             });
         }
         Err(error) => {
@@ -142,6 +161,56 @@ fn consumable_tone(event: ConsumableSfx) -> (f32, u64, f32) {
         ConsumableSfx::TrapPlaced => (260.0, 50, 0.14),
         ConsumableSfx::TrapTriggered => (820.0, 90, 0.22),
     }
+}
+
+/// 主题 → BGM 和弦根音与音程：五个主题各一个"调性"，用纯正弦叠加成环境底噪。
+///
+/// 根音取低音区（55–98Hz），只要是独立调性就能听出"换主题了"，不追求旋律。
+fn bgm_chord(theme: &str) -> [f32; 3] {
+    match theme {
+        "VERDANT" => [110.0, 165.0, 220.0],
+        "EMBER" => [98.0, 147.0, 196.0],
+        "FROST" => [123.5, 185.0, 247.0],
+        "RUIN" => [82.5, 123.5, 165.0],
+        _ => [55.0, 82.5, 110.0],
+    }
+}
+
+/// 背景乐系统：主题变化时切轨；静音/无设备时清空 BGM。
+///
+/// BGM 走独立 `Player`：切轨不会清掉正在播放的短音效。
+fn update_bgm(
+    sfx: Option<Res<Sfx>>,
+    audio: Res<app_core::AudioSettings>,
+    arena: Option<Res<app_core::ArenaState>>,
+    mut track: ResMut<BgmTrack>,
+) {
+    let device = sfx.as_deref().and_then(|sfx| sfx.0.as_ref());
+    let Some(device) = device else {
+        return;
+    };
+    let theme = arena
+        .as_deref()
+        .map(|arena| arena.theme.clone())
+        .filter(|theme| !theme.is_empty());
+    let want = theme.filter(|_| !audio.muted);
+    if track.0 == want {
+        return;
+    }
+    device.bgm.clear();
+    track.0 = None;
+    let Some(theme) = want else {
+        return;
+    };
+    let chord = bgm_chord(&theme);
+    let source = SineWave::new(chord[0])
+        .mix(SineWave::new(chord[1]))
+        .mix(SineWave::new(chord[2]))
+        .take_duration(Duration::from_secs(BGM_LOOP_SECONDS))
+        .amplify((audio.volume.clamp(0.0, 1.0) * BGM_GAIN).max(0.0))
+        .repeat_infinite();
+    device.bgm.append(source);
+    track.0 = Some(theme);
 }
 
 /// 一个短正弦音。
@@ -405,6 +474,36 @@ mod tests {
         assert_ne!(fire.0, placed.0);
         assert_ne!(placed.0, triggered.0);
         assert!(triggered.0 > fire.0, "触发音应比投掷音更亮");
+    }
+
+    #[test]
+    fn bgm_tracks_have_distinct_roots_and_sane_gain() {
+        let themes = ["VERDANT", "EMBER", "FROST", "RUIN", "VOID"];
+        let roots: Vec<f32> = themes.iter().map(|theme| bgm_chord(theme)[0]).collect();
+        for (index, root) in roots.iter().enumerate() {
+            assert!(
+                !roots[..index].contains(root),
+                "主题根音应互不相同: {themes:?} {roots:?}"
+            );
+        }
+        // 未知主题回退到 VOID 调性（最深的一档），不会 panic 也不静音。
+        assert_eq!(bgm_chord("UNKNOWN"), bgm_chord("VOID"));
+        // BGM 增益与循环长度的下限用编译期断言（clippy 不接受测试里的常量断言）。
+    }
+
+    #[test]
+    fn update_bgm_without_device_is_silent_noop() {
+        use app_core::AudioSettings;
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.insert_resource(Sfx(None));
+        app.init_resource::<AudioSettings>();
+        app.init_resource::<BgmTrack>();
+        app.add_systems(Update, update_bgm);
+        app.update();
+        // 没有设备时不应记住任何轨道（避免设备热插拔后误判"已在播"）。
+        assert!(app.world().resource::<BgmTrack>().0.is_none());
     }
 
     #[test]
