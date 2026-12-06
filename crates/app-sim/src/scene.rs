@@ -1132,6 +1132,8 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         269 => Some("void_eternity_gate"),
         289 => Some("abyss_crown_final"),
         309 => Some("void_last_word"),
+        329 => Some("abyss_last_light"),
+        349 => Some("void_end"),
         // 第 6 幕起：深层事件跟随即将进入的地图主题（火山/冰窟/废墟仪式）。
         deep if deep >= 5 => Some(match theme_for_act(deep) {
             voxel::generator::ArenaTheme::Ember => "ember_rites",
@@ -7231,6 +7233,8 @@ mod tests {
         assert_eq!(event_for_next_act(269), Some("void_eternity_gate"));
         assert_eq!(event_for_next_act(289), Some("abyss_crown_final"));
         assert_eq!(event_for_next_act(309), Some("void_last_word"));
+        assert_eq!(event_for_next_act(329), Some("abyss_last_light"));
+        assert_eq!(event_for_next_act(349), Some("void_end"));
         // 第 6 幕起深层事件跟随主题（act6 index5=Ember、7=Frost、8=Ruin）。
         assert_eq!(event_for_next_act(5), Some("ember_rites"));
         assert_eq!(event_for_next_act(6), Some("frost_rites"));
