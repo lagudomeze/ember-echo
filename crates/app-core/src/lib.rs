@@ -378,7 +378,7 @@ fn default_sfx_volume() -> f32 {
 }
 
 /// 敌人 / Boss 图鉴的全量 id（不含玩家职业与训练木桩）。
-pub const BESTIARY_IDS: [&str; 26] = [
+pub const BESTIARY_IDS: [&str; 27] = [
     "wolf",
     "wolf_elite",
     "goblin_archer",
@@ -405,6 +405,7 @@ pub const BESTIARY_IDS: [&str; 26] = [
     "abyss_herald",
     "abyss_spawn",
     "abyss_stalker",
+    "void_wraith",
 ];
 
 /// 记录本局见过的敌人 id（附带首次出没幕次，1 起），返回本次新增数量（仅记图鉴内的 id）。
@@ -456,7 +457,7 @@ pub fn bestiary_tier(id: &str) -> BestiaryTier {
         "ember_sovereign",
         "abyss_herald",
     ];
-    const ELITES: [&str; 8] = [
+    const ELITES: [&str; 9] = [
         "wolf_elite",
         "goblin_archer_elite",
         "shield_guard_elite",
@@ -464,6 +465,7 @@ pub fn bestiary_tier(id: &str) -> BestiaryTier {
         "ash_priest",
         "frost_stalker",
         "abyss_stalker",
+        "void_wraith",
         "venom_mother",
     ];
     if BOSSES.contains(&id) {
@@ -3489,7 +3491,7 @@ mod tests {
             .filter(|id| bestiary_tier(id) == BestiaryTier::Elite)
             .count();
         assert_eq!(bosses, 9, "9 个 Boss");
-        assert_eq!(elites, 8, "8 个精英");
+        assert_eq!(elites, 9, "9 个精英");
         assert_eq!(BestiaryTier::Normal.tag(), "N");
         assert_eq!(BestiaryTier::Elite.tag(), "E");
         assert_eq!(BestiaryTier::Boss.tag(), "B");
@@ -3507,7 +3509,7 @@ mod tests {
             BESTIARY_IDS.len() + 2,
             "进度 + 条目 + 关闭提示"
         );
-        assert_eq!(locked[0], "BESTIARY 0/26");
+        assert_eq!(locked[0], "BESTIARY 0/27");
         assert!(
             locked[1..=BESTIARY_IDS.len()]
                 .iter()
@@ -3517,7 +3519,7 @@ mod tests {
         profile.bestiary.push("wolf".to_string());
         let partial = bestiary_panel_lines(&profile);
         assert_eq!(partial[1], "WOLF [N] -", "没有幕次记录时显示 -");
-        assert_eq!(partial[0], "BESTIARY 1/26");
+        assert_eq!(partial[0], "BESTIARY 1/27");
         assert_eq!(partial[2], "???");
     }
 
@@ -3525,7 +3527,7 @@ mod tests {
     fn bestiary_records_only_known_enemies_once() {
         use super::{BESTIARY_IDS, MetaProfile, bestiary_progress, record_bestiary};
         let mut profile = MetaProfile::default();
-        assert_eq!(bestiary_progress(&profile), "BESTIARY 0/26");
+        assert_eq!(bestiary_progress(&profile), "BESTIARY 0/27");
         let added = record_bestiary(
             &mut profile,
             &[
@@ -3542,7 +3544,7 @@ mod tests {
             Some(&3),
             "记录首次出没幕次"
         );
-        assert_eq!(bestiary_progress(&profile), "BESTIARY 1/26");
+        assert_eq!(bestiary_progress(&profile), "BESTIARY 1/27");
         let all: Vec<String> = BESTIARY_IDS.iter().map(ToString::to_string).collect();
         let added = record_bestiary(&mut profile, &all, 7);
         assert_eq!(added, BESTIARY_IDS.len() - 1);

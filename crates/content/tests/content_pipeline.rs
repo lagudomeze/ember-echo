@@ -189,8 +189,8 @@ fn loads_all_real_data_assets_and_resolves_cross_references() {
     assert_eq!(damage_ids.len(), 8, "damage_types 数量");
     assert_eq!(
         ai_ids.len(),
-        21,
-        "ai 数量（基础 7 + 6 个 Boss 专属 + 5 个敌人变体 + 3 个深层变体）"
+        22,
+        "ai 数量（基础 7 + 6 个 Boss 专属 + 5 个敌人变体 + 4 个深层变体）"
     );
     assert!(object_ids.len() >= 18, "objects 数量");
 
@@ -1984,4 +1984,17 @@ fn familiar_talent_effect_and_class_books_are_wired() {
             "{class} 技能书应包含召唤余烬精灵"
         );
     }
+}
+
+#[test]
+fn void_wraith_npc_and_ai_assets_load() {
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let patch = server.load(content_asset::npc_path("void_wraith"));
+    let ai = server.load(ai_path("void_wraith"));
+    drive(&mut app, "void_wraith 资产", |app| {
+        let patches = app.world().resource::<Assets<ScenePatch>>();
+        let ais = app.world().resource::<Assets<AiProfileAsset>>();
+        patches.get(&patch).is_some() && ais.get(&ai).is_some()
+    });
 }

@@ -932,6 +932,7 @@ fn install_generated_scene(
                         }
                         voxel::generator::ArenaTheme::Void => {
                             enemies.push(spawn("abyss_stalker", 0.75));
+                            enemies.push(spawn("void_wraith", 0.68));
                         }
                         voxel::generator::ArenaTheme::Verdant => {}
                     }
@@ -979,8 +980,9 @@ fn install_generated_scene(
                         enemies.push(spawn("abyss_stalker", 0.60));
                     }
                     if act_index >= 19 {
-                        // 双护卫（第 20 幕起）：再补一组猎犬 + 爬行者。
+                        // 双护卫（第 20 幕起）：再补一组猎犬 + 爬行者 + 怨灵。
                         enemies.push(spawn("ember_hound", 0.88));
+                        enemies.push(spawn("void_wraith", 0.90));
                         enemies.push(spawn("abyss_spawn", 0.92));
                     }
                     if act_index >= 29 {
@@ -1226,7 +1228,9 @@ fn look_for_npc(npc_id: &str) -> UnitLook {
         | "goblin_archer_elite"
         | "ember_acolyte"
         | "goblin_shaman"
-        | "frost_wisp" => UnitLook::GoblinArcher,
+        | "frost_wisp"
+        | "void_wraith"
+        | "ash_priest" => UnitLook::GoblinArcher,
         // 主题 Boss 用 Spell of Mastery 的 128px 怪物立绘（含主分支新增的 3 个 Boss）。
         "glacier_matron" => UnitLook::SpellWraith,
         "rift_warlord" => UnitLook::SpellGolem,
@@ -7555,9 +7559,9 @@ mod tests {
             (9, 6),
             (12, 7),
             (14, 8),
-            (19, 10),
-            (29, 11),
-            (49, 12),
+            (19, 11),
+            (29, 12),
+            (49, 13),
         ] {
             let mut app = test_app();
             app.world_mut().resource_mut::<ArenaAssets>().act_index = act_index;
@@ -7594,6 +7598,7 @@ mod tests {
             "其他职业仍用法师"
         );
         assert_eq!(look_for_npc("rift_warlord"), UnitLook::SpellGolem);
+        assert_eq!(look_for_npc("void_wraith"), UnitLook::GoblinArcher);
         assert_eq!(look_for_npc("ember_sovereign"), UnitLook::SpellIfrit);
         assert_eq!(look_for_npc("frost_matron"), UnitLook::SpellWraith);
         assert_eq!(look_for_npc("glacier_matron"), UnitLook::SpellWraith);

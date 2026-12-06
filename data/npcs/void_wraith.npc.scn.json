@@ -1,0 +1,67 @@
+{
+  "meta": {
+    "id": "void_wraith",
+    "name": "虚空怨灵"
+  },
+  "scenes": [
+    {
+      "include": {
+        "type": "npc",
+        "id": "fragments/hostile"
+      }
+    },
+    {
+      "name": "虚空怨灵"
+    },
+    {
+      "attributes": {
+        "level": 8,
+        "strength": 6,
+        "dexterity": 14,
+        "constitution": 12,
+        "willpower": 18
+      }
+    },
+    {
+      "talent_book": {
+        "talents": [
+          "shadow_bolt",
+          "plague"
+        ]
+      }
+    },
+    {
+      "ai_brain": {
+        "profile": "void_wraith"
+      }
+    },
+    {
+      "loadout": {
+        "weapon": null,
+        "armor": null,
+        "accessory": null
+      }
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.2,
+        "crit_chance": 0.1,
+        "crit_mult": 1.6,
+        "speed": 1.05,
+        "armor_pen": 3
+      }
+    },
+    {
+      "resistances": [
+        {
+          "key": "mental",
+          "percent": 0.4
+        },
+        {
+          "key": "frost",
+          "percent": 0.2
+        }
+      ]
+    }
+  ]
+}

@@ -4413,7 +4413,7 @@ mod tests {
         assert_eq!(lines[3], "ACHIEVEMENTS 2/102");
         // 5 行头 + 空行 + 51 行（102 条成就双列）+ 图鉴行+ 空行 + HISTORY + NO RUNS YET���。
         assert_eq!(lines.len(), 61);
-        assert_eq!(lines[58], "BESTIARY 0/26");
+        assert_eq!(lines[58], "BESTIARY 0/27");
         assert_eq!(lines[59], "HISTORY");
         assert_eq!(lines[60], "NO RUNS YET");
         let body = lines[5..].join("\n");
