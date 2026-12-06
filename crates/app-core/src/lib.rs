@@ -437,7 +437,7 @@ pub fn record_bestiary(profile: &mut MetaProfile, seen: &[String], act: u32) -> 
 }
 
 /// 职业精通等级上限（该职业通关次数封顶）。
-pub const CLASS_MASTERY_MAX: u8 = 3;
+pub const CLASS_MASTERY_MAX: u8 = 5;
 
 /// 职业精通等级（0..=3）：该职业的闯关记录里通关次数，封顶 [`CLASS_MASTERY_MAX`]。
 ///
@@ -964,11 +964,15 @@ pub enum Achievement {
     VoidTwoThousandNineHundred,
     /// 单局结算 245 个幕间事件。
     EventNocturne,
+    /// 无尽模式到达第 3000 幕（虚空三千）。
+    VoidThreeThousand,
+    /// 任一职业精通等级达到 5。
+    ClassMasteryFive,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 152] = [
+    pub const ALL: [Achievement; 154] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1121,6 +1125,8 @@ impl Achievement {
         Achievement::EventAria,
         Achievement::VoidTwoThousandNineHundred,
         Achievement::EventNocturne,
+        Achievement::VoidThreeThousand,
+        Achievement::ClassMasteryFive,
     ];
 
     /// 档案里的稳定 id。
@@ -1278,6 +1284,8 @@ impl Achievement {
             Achievement::EventAria => "event_aria",
             Achievement::VoidTwoThousandNineHundred => "void_two_thousand_nine_hundred",
             Achievement::EventNocturne => "event_nocturne",
+            Achievement::VoidThreeThousand => "void_three_thousand",
+            Achievement::ClassMasteryFive => "class_mastery_five",
         }
     }
 
@@ -1436,6 +1444,8 @@ impl Achievement {
             Achievement::EventAria => "EVENT ARIA",
             Achievement::VoidTwoThousandNineHundred => "VOID 2900",
             Achievement::EventNocturne => "EVENT NOCTURNE",
+            Achievement::VoidThreeThousand => "VOID 3000",
+            Achievement::ClassMasteryFive => "CLASS MASTERY V",
         }
     }
 
@@ -1961,6 +1971,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.events_resolved >= 245 {
         unlocked.push(Achievement::EventNocturne);
+    }
+    if input.endless && input.best_act >= 3000 {
+        unlocked.push(Achievement::VoidThreeThousand);
+    }
+    if input.mastery_max >= 5 {
+        unlocked.push(Achievement::ClassMasteryFive);
     }
     if input.endless && input.best_act >= 1300 {
         unlocked.push(Achievement::VoidThousandThreeHundred);
@@ -3650,7 +3666,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 2900,
+            best_act: 3000,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -3662,7 +3678,7 @@ mod tests {
             chain_reward: true,
             chain_verdict: true,
             chain_trinity: true,
-            mastery_max: 3,
+            mastery_max: 5,
             hard: true,
             endless: true,
             challenges: 2,
@@ -3724,7 +3740,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/152");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/154");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -3932,7 +3948,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/152"));
+        assert!(text.contains("ACHIEVEMENTS 1/154"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -4055,6 +4071,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(class_mastery(&many, PlayerClass::Shade), CLASS_MASTERY_MAX);
+        assert_eq!(CLASS_MASTERY_MAX, 5, "精通上限为 5 级");
     }
 
     #[test]
@@ -4159,7 +4176,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/152"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/154"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");
