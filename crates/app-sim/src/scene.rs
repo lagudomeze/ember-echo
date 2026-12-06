@@ -1613,6 +1613,8 @@ fn setup_blood_pact(
 fn tick_blood_pact(
     time: Res<Time>,
     assets: Res<ArenaAssets>,
+    meta: Res<MetaState>,
+    class: Option<Res<ClassChoice>>,
     mut effects: MessageWriter<ApplyEffect>,
     mut damage: MessageWriter<DamageEvent>,
     mut log: ResMut<CombatLog>,
@@ -1622,6 +1624,8 @@ fn tick_blood_pact(
     )>,
 ) {
     let dt = time.delta_secs();
+    let mastery = class.map_or(0, |choice| app_core::class_mastery(&meta.profile, choice.0));
+    let empower_stacks = u8::try_from(1 + i32::from(mastery)).unwrap_or(4).min(4);
     let should_offer = {
         let mut query = players.p0();
         let Ok((mut pact, health)) = query.single_mut() else {
@@ -1654,20 +1658,20 @@ fn tick_blood_pact(
     effects.write(ApplyEffect {
         target: player,
         effect: assets.reward_empower.clone(),
-        stacks: 1,
+        stacks: empower_stacks,
         power: value::Milli::from_int(500),
         kind: damage_loader::PowerKind::Spell,
     });
     effects.write(ApplyEffect {
         target: player,
         effect: assets.boss_buff.clone(),
-        stacks: 1,
+        stacks: empower_stacks,
         power: value::Milli::from_int(500),
         kind: damage_loader::PowerKind::Spell,
     });
     log.push(
         app_core::LogKind::System,
-        format!("BLOOD PACT: -{BLOOD_PACT_COST} HP, +EMPOWER"),
+        format!("BLOOD PACT: -{BLOOD_PACT_COST} HP, +{empower_stacks} EMPOWER (M{mastery})"),
     );
 }
 
@@ -1770,7 +1774,12 @@ pub const FLURRY_COOLDOWN: f32 = 3.0;
 
 /// 是否应叠一层：连击达标、未满层且冷却结束。
 pub fn flurry_should_stack(chain: u32, stacks: u8, cooldown: f32) -> bool {
-    chain >= FLURRY_CHAIN_THRESHOLD && stacks < FLURRY_MAX_STACKS && cooldown <= 0.0
+    flurry_should_stack_with_max(chain, stacks, cooldown, FLURRY_MAX_STACKS)
+}
+
+/// 带自定义层数上限的连击判定（职业精通会抬高上限）。
+pub fn flurry_should_stack_with_max(chain: u32, stacks: u8, cooldown: f32, max_stacks: u8) -> bool {
+    chain >= FLURRY_CHAIN_THRESHOLD && stacks < max_stacks.max(1) && cooldown <= 0.0
 }
 
 /// 给武僧玩家挂连击组件（其它职业不挂）。
@@ -1793,6 +1802,8 @@ fn setup_flurry(
 /// 连击叠层结算：连击达标叠赋能，断连清空。
 fn tick_flurry(
     time: Res<Time>,
+    meta: Res<MetaState>,
+    class: Option<Res<ClassChoice>>,
     combo: Res<app_core::ComboState>,
     mut effects: MessageWriter<ApplyEffect>,
     mut log: ResMut<CombatLog>,
@@ -1800,6 +1811,9 @@ fn tick_flurry(
     mut players: Query<(Entity, &mut Flurry), With<Player>>,
 ) {
     let dt = time.delta_secs();
+    let mastery = class.map_or(0, |choice| app_core::class_mastery(&meta.profile, choice.0));
+    let max_stacks =
+        app_core::mastery_scaled(i32::from(FLURRY_MAX_STACKS), 1, mastery).clamp(1, 6) as u8;
     for (entity, mut flurry) in &mut players {
         flurry.cooldown = (flurry.cooldown - dt).max(0.0);
         if combo.count < FLURRY_CHAIN_THRESHOLD {
@@ -1809,7 +1823,7 @@ fn tick_flurry(
             }
             continue;
         }
-        if !flurry_should_stack(combo.count, flurry.stacks, flurry.cooldown) {
+        if !flurry_should_stack_with_max(combo.count, flurry.stacks, flurry.cooldown, max_stacks) {
             continue;
         }
         flurry.stacks = flurry.stacks.saturating_add(1);
@@ -1823,7 +1837,10 @@ fn tick_flurry(
         });
         log.push(
             app_core::LogKind::Info,
-            format!("FLURRY: stack {}/{}", flurry.stacks, FLURRY_MAX_STACKS),
+            format!(
+                "FLURRY: stack {}/{} (M{mastery})",
+                flurry.stacks, max_stacks
+            ),
         );
     }
 }
@@ -1865,6 +1882,8 @@ fn setup_shadow_step(
 fn tick_shadow_step(
     time: Res<Time>,
     world: Res<VoxelWorld>,
+    meta: Res<MetaState>,
+    class: Option<Res<ClassChoice>>,
     mut log: ResMut<CombatLog>,
     footprints: Query<&Footprint, Without<Player>>,
     enemies: Query<&Footprint, (With<Faction>, Without<Player>)>,
@@ -1874,7 +1893,10 @@ fn tick_shadow_step(
     )>,
 ) {
     let dt = time.delta_secs();
+    let mastery = class.map_or(0, |choice| app_core::class_mastery(&meta.profile, choice.0));
+    let heal = app_core::mastery_scaled(SHADOW_STEP_HEAL, 3, mastery);
     let mut activate = None;
+    let max_health;
     {
         let mut query = players.p0();
         let Ok((mut step, health, footprint)) = query.single_mut() else {
@@ -1882,6 +1904,7 @@ fn tick_shadow_step(
         };
         step.cooldown = (step.cooldown - dt).max(0.0);
         let max = health.max().to_f32().max(1.0);
+        max_health = health.max();
         let ratio = health.current().to_f32() / max;
         if shadow_step_should_activate(ratio, step.cooldown) {
             step.cooldown = SHADOW_STEP_COOLDOWN;
@@ -1918,22 +1941,13 @@ fn tick_shadow_step(
             footprint.origin = target;
         }
     }
-    {
-        let max = players
-            .p1()
-            .single_mut()
-            .ok()
-            .map(|current| current.current().to_int())
-            .unwrap_or(0);
-        let _ = max;
-    }
     if let Ok(mut current) = players.p1().single_mut() {
-        let healed = current.current() + value::Milli::from_int(SHADOW_STEP_HEAL);
+        let healed = (current.current() + value::Milli::from_int(heal)).min(max_health);
         *current.mut_current() = healed;
     }
     log.push(
         app_core::LogKind::System,
-        format!("SHADOW STEP: repositioned, +{SHADOW_STEP_HEAL} HP"),
+        format!("SHADOW STEP: repositioned, +{heal} HP (M{mastery})"),
     );
 }
 
