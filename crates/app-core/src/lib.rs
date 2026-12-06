@@ -423,6 +423,56 @@ pub fn record_bestiary(profile: &mut MetaProfile, seen: &[String]) -> usize {
     added
 }
 
+/// 图鉴条目的威胁等级（面板上标 `[N]/[E]/[B]`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BestiaryTier {
+    Normal,
+    Elite,
+    Boss,
+}
+
+impl BestiaryTier {
+    /// 面板用短标签：`N` / `E` / `B`。
+    pub const fn tag(self) -> &'static str {
+        match self {
+            BestiaryTier::Normal => "N",
+            BestiaryTier::Elite => "E",
+            BestiaryTier::Boss => "B",
+        }
+    }
+}
+
+/// 敌人 id → 图鉴威胁等级；`BESTIARY_IDS` 之外的 id 视为普通。
+pub fn bestiary_tier(id: &str) -> BestiaryTier {
+    const BOSSES: [&str; 9] = [
+        "ember_warlord",
+        "tide_warlord",
+        "rift_warlord",
+        "cinder_tyrant",
+        "glacier_matron",
+        "frost_matron",
+        "ruin_colossus",
+        "ember_sovereign",
+        "abyss_herald",
+    ];
+    const ELITES: [&str; 8] = [
+        "wolf_elite",
+        "goblin_archer_elite",
+        "shield_guard_elite",
+        "ruin_sentinel",
+        "ash_priest",
+        "frost_stalker",
+        "abyss_stalker",
+        "venom_mother",
+    ];
+    if BOSSES.contains(&id) {
+        BestiaryTier::Boss
+    } else if ELITES.contains(&id) {
+        BestiaryTier::Elite
+    } else {
+        BestiaryTier::Normal
+    }
+}
 /// 图鉴条目显示名：ASCII 大写（HUD 默认字体只有 ASCII），`goblin_archer` → `GOBLIN ARCHER`。
 pub fn bestiary_label(id: &str) -> String {
     id.split('_')
@@ -438,7 +488,11 @@ pub fn bestiary_panel_lines(profile: &MetaProfile) -> Vec<String> {
     lines.push(bestiary_progress(profile));
     for id in BESTIARY_IDS {
         if profile.bestiary.iter().any(|seen| seen == id) {
-            lines.push(bestiary_label(id));
+            lines.push(format!(
+                "{} [{}]",
+                bestiary_label(id),
+                bestiary_tier(id).tag()
+            ));
         } else {
             lines.push("???".to_string());
         }
@@ -726,11 +780,15 @@ pub enum Achievement {
     VoidFourHundredFifty,
     /// 单局结算 110 个幕间事件。
     EventTranscendence,
+    /// 无尽模式到达第 500 幕（虚空五〇〇）。
+    VoidFiveHundred,
+    /// 单局结算 115 个幕间事件。
+    EventEternity,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 90] = [
+    pub const ALL: [Achievement; 92] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -821,6 +879,8 @@ impl Achievement {
         Achievement::EventMyriad,
         Achievement::VoidFourHundredFifty,
         Achievement::EventTranscendence,
+        Achievement::VoidFiveHundred,
+        Achievement::EventEternity,
     ];
 
     /// 档案里的稳定 id。
@@ -916,6 +976,8 @@ impl Achievement {
             Achievement::EventMyriad => "event_myriad",
             Achievement::VoidFourHundredFifty => "void_four_hundred_fifty",
             Achievement::EventTranscendence => "event_transcendence",
+            Achievement::VoidFiveHundred => "void_five_hundred",
+            Achievement::EventEternity => "event_eternity",
         }
     }
 
@@ -1012,6 +1074,8 @@ impl Achievement {
             Achievement::EventMyriad => "EVENT MYRIAD",
             Achievement::VoidFourHundredFifty => "VOID 450",
             Achievement::EventTranscendence => "EVENT TRANSCENDENCE",
+            Achievement::VoidFiveHundred => "VOID 500",
+            Achievement::EventEternity => "EVENT ETERNITY",
         }
     }
 
@@ -1352,6 +1416,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.events_resolved >= 110 {
         unlocked.push(Achievement::EventTranscendence);
+    }
+    if input.endless && input.best_act >= 500 {
+        unlocked.push(Achievement::VoidFiveHundred);
+    }
+    if input.events_resolved >= 115 {
+        unlocked.push(Achievement::EventEternity);
     }
     unlocked
 }
@@ -2988,7 +3058,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 450,
+            best_act: 500,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -3001,7 +3071,7 @@ mod tests {
             challenges: 2,
             boss_kills: 20,
             shields_broken: 6,
-            events_resolved: 110,
+            events_resolved: 115,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -3057,7 +3127,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/90");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/92");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -3265,7 +3335,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/90"));
+        assert!(text.contains("ACHIEVEMENTS 1/92"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -3306,6 +3376,28 @@ mod tests {
     }
 
     #[test]
+    fn bestiary_tier_covers_bosses_elites_and_normals() {
+        use super::{BESTIARY_IDS, BestiaryTier, bestiary_tier};
+        assert_eq!(bestiary_tier("wolf"), BestiaryTier::Normal);
+        assert_eq!(bestiary_tier("wolf_elite"), BestiaryTier::Elite);
+        assert_eq!(bestiary_tier("ember_warlord"), BestiaryTier::Boss);
+        assert_eq!(bestiary_tier("ember_sovereign"), BestiaryTier::Boss);
+        let bosses = BESTIARY_IDS
+            .iter()
+            .filter(|id| bestiary_tier(id) == BestiaryTier::Boss)
+            .count();
+        let elites = BESTIARY_IDS
+            .iter()
+            .filter(|id| bestiary_tier(id) == BestiaryTier::Elite)
+            .count();
+        assert_eq!(bosses, 9, "9 个 Boss");
+        assert_eq!(elites, 8, "8 个精英");
+        assert_eq!(BestiaryTier::Normal.tag(), "N");
+        assert_eq!(BestiaryTier::Elite.tag(), "E");
+        assert_eq!(BestiaryTier::Boss.tag(), "B");
+    }
+
+    #[test]
     fn bestiary_panel_lists_locked_and_unlocked_entries() {
         use super::{BESTIARY_IDS, MetaProfile, bestiary_label, bestiary_panel_lines};
         assert_eq!(bestiary_label("goblin_archer"), "GOBLIN ARCHER");
@@ -3326,7 +3418,7 @@ mod tests {
         assert_eq!(locked.last().map(String::as_str), Some("B CLOSE"));
         profile.bestiary.push("wolf".to_string());
         let partial = bestiary_panel_lines(&profile);
-        assert_eq!(partial[1], "WOLF", "第一个条目是 wolf");
+        assert_eq!(partial[1], "WOLF [N]", "第一个条目是 wolf（普通）");
         assert_eq!(partial[0], "BESTIARY 1/26");
         assert_eq!(partial[2], "???");
     }
@@ -3416,7 +3508,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/90"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/92"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");
