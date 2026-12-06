@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_core_final",
+    "name": "深渊核心·终",
+    "title": "CORE FINAL",
+    "body": "At act five hundred thirty the rift exposes its final core."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CORE FINAL",
+          "detail": "+28 ALL STATS, lose 150 HP",
+          "hp_cost": 150,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 28
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 28
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 28
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 28
+            }
+          ]
+        },
+        {
+          "label": "CORE VAULT",
+          "detail": "+1300 GOLD",
+          "gold": 1300
+        },
+        {
+          "label": "CORE REST",
+          "detail": "heal 340 HP, +6 POTIONS",
+          "heal": 340,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
