@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_seraphic",
+    "name": "虚空炽天",
+    "title": "VOID SERAPHIC",
+    "body": "At act one thousand three hundred ninety the void burns seraphic."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SERAPHIC PACT",
+          "detail": "equip ashen_crown, +70 ALL STATS, lose 365 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 365,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 70
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 70
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 70
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 70
+            }
+          ]
+        },
+        {
+          "label": "SERAPHIC ECHO",
+          "detail": "+3400 GOLD, +9 POTIONS",
+          "gold": 3400,
+          "potions": 9
+        },
+        {
+          "label": "SERAPHIC PEACE",
+          "detail": "heal 1650 HP",
+          "heal": 1650
+        }
+      ]
+    }
+  ]
+}

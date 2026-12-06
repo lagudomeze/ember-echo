@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_seraphic",
+    "name": "深渊炽天",
+    "title": "ABYSS SERAPHIC",
+    "body": "At act one thousand three hundred seventy the rift burns seraphic."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SERAPHIC",
+          "detail": "+70 ALL STATS, lose 360 HP",
+          "hp_cost": 360,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 70
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 70
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 70
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 70
+            }
+          ]
+        },
+        {
+          "label": "SERAPHIC VAULT",
+          "detail": "+3400 GOLD",
+          "gold": 3400
+        },
+        {
+          "label": "SERAPHIC REST",
+          "detail": "heal 760 HP, +6 POTIONS",
+          "heal": 760,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
