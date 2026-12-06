@@ -15,7 +15,7 @@
 ## 转成游戏地图（.voxel.scn.json）
 
 ```powershell
-python crates/test_tiled/tools/tiled_to_voxel.py
+python tools/tiled_to_voxel.py
 ```
 
 把 `maps/example_02_island_shallow.tmx` 的 Concept（地面）+ Props（树/石）层转成
@@ -24,8 +24,8 @@ python crates/test_tiled/tools/tiled_to_voxel.py
 ## 重新生成
 
 ```powershell
-python crates/test_tiled/tools/tiled_pipeline.py
+python tools/tiled_pipeline.py
 ```
 
-规则定义在脚本里（不要手改生成物）。`crates/test_tiled` 是这套管线的可运行查看器
-（等距渲染 + 8 方向角色 + 按格移动），资产根与本目录共用（`AssetPlugin.file_path = 仓库 data/`）。
+规则定义在脚本里（不要手改生成物）。渲染/查看由主游戏的等距渲染器承担
+（`cargo run -p app -- --map island_shallow`），资产根仍是仓库 `data/`。

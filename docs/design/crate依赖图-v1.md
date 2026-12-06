@@ -149,7 +149,7 @@ flowchart LR
 | **P2** | `combat` 的零消费 re-export | 删 `Deadline/ReadyAt/Chance/Random/TilePos/Action/Targeting/Dead/HealthMut/ActionTriggered/MIN_WINDUP` 等（crate 外 0 引用） |
 | **P3** | `content-data` 用整包 bevy | 换 `bevy_asset` + `bevy_reflect` + `bevy_scene` |
 | **P3** | `app-sim → app-visuals` | `RenderUnit`/`UnitLook` 由表现层推导或上移 `app-core` |
-| **P3** | `test_config` / `test_tiled` 占编 | 移出 workspace（`tools/` 或 `exclude`） |
+| **P3** | `test_config` 占编 | 移出 workspace（`tools/` 或 `exclude`） |
 
 ## 7. 完整边表（核对用，替代大图）
 

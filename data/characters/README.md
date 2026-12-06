@@ -4,7 +4,9 @@
 |---|---|---|
 | `3wizard/` | 8 方向法师图集：`Idle.png` / `Walk.png` / `CastSpell.png`，每张 1920×1024 = 15 列 × 8 行、帧 128×128 | [smallscaleint · HD 8 Directional Top Down Character Pack 1](https://smallscaleint.itch.io/hd-8-directional-top-down-character-pack-1)（已购买） |
 | `knight/` | 8 方向骑士图集：`Idle.png` / `Walk.png` / `CastSpell.png`，同规格 15×8 / 128px | 同上（Knight 子集，已购买） |
-| `pack/` | 完整角色包（本地导入，约 189MB，**不入库**；`crates/test_tiled` 查看器用） | 同上，`crates/test_tiled/tools/import_character_pack.py` 导入 |
+
+> 完整角色包（9 角色 × 29~30 动作，约 189MB）不再由仓库脚本导入；`data/characters/pack/`
+> 只是本地可选素材，已从 `.gitignore` 的 viewer 用途中退役。
 
 ## 图集约定（15×8）
 

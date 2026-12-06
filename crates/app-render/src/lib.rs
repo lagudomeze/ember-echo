@@ -140,6 +140,16 @@ pub fn layer_z(world_y: f32) -> f32 {
     -world_y * 0.001
 }
 
+/// 等距地面上的圆：压扁成 2:1 椭圆（`Gizmos::circle_2d` 是世界圆，不适合等距地面）。
+pub(crate) fn ellipse_2d(gizmos: &mut Gizmos, center: Vec2, radius: f32, color: Color) {
+    const SEGMENTS: usize = 48;
+    let points = (0..=SEGMENTS).map(|index| {
+        let angle = std::f32::consts::TAU * index as f32 / SEGMENTS as f32;
+        center + Vec2::new(angle.cos() * radius, angle.sin() * radius * 0.5)
+    });
+    gizmos.linestrip_2d(points, color);
+}
+
 /// 初始相机中心（场景加载前；之后由 [`render_terrain`] 按体素尺寸重新取景）。
 pub(crate) fn camera_center() -> Vec2 {
     // 24×16 地图的等距包围盒中心：x 取 (max_x - max_y)/2，y 取 -(max_x + max_y)/2。
@@ -1163,37 +1173,32 @@ fn draw_cast_telegraphs(
             // 外层圆环：黄 → 红
             let color = Color::srgba(1.0, 1.0 - progress, 0.08, 0.9);
             let radius = TILE * (0.30 + 0.20 * progress);
-            gizmos
-                .circle_2d(Isometry2d::from_translation(feet), radius, color)
-                .resolution(28);
+            ellipse_2d(&mut gizmos, feet, radius, color);
             // 内层收缩圈：提示"还有多久出招"
             let inner = TILE * (0.28 * (1.0 - progress)).max(0.06);
-            gizmos
-                .circle_2d(
-                    Isometry2d::from_translation(feet),
-                    inner,
-                    Color::srgba(1.0, 0.55, 0.15, 0.55),
-                )
-                .resolution(20);
+            ellipse_2d(
+                &mut gizmos,
+                feet,
+                inner,
+                Color::srgba(1.0, 0.55, 0.15, 0.55),
+            );
         } else if matches!(*faction, Faction::Player)
             && let Some(target_pos) = cast.target_pos
         {
             // 玩家地面技能的目标格准星（前摇期间显示）。
             let target = tile_to_world(target_pos);
-            gizmos
-                .circle_2d(
-                    Isometry2d::from_translation(target),
-                    TILE * 0.42,
-                    Color::srgba(1.0, 0.62, 0.20, 0.85),
-                )
-                .resolution(24);
-            gizmos
-                .circle_2d(
-                    Isometry2d::from_translation(target),
-                    TILE * (0.20 + 0.22 * progress),
-                    Color::srgba(1.0, 0.85, 0.35, 0.5),
-                )
-                .resolution(20);
+            ellipse_2d(
+                &mut gizmos,
+                target,
+                TILE * 0.42,
+                Color::srgba(1.0, 0.62, 0.20, 0.85),
+            );
+            ellipse_2d(
+                &mut gizmos,
+                target,
+                TILE * (0.20 + 0.22 * progress),
+                Color::srgba(1.0, 0.85, 0.35, 0.5),
+            );
         }
     }
 }

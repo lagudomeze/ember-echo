@@ -30,9 +30,9 @@
 也能看到效果。参考实现只覆盖本文件用到的规则语义（单格/多格 input、随机 output
 索引、rule Probability、DeleteTiles），完整语义以 Tiled 为准。
 
-不负责：运行时地图生成、Bevy 加载（Bevy 侧见 crates/test_tiled/src/main.rs）。
+不负责：运行时地图生成、Bevy 加载（Bevy 侧见 `crates/app-render/src/iso_terrain.rs`）。
 
-用法：python crates/test_tiled/tools/tiled_pipeline.py
+用法：python tools/tiled_pipeline.py
 """
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ TILE = 32
 COLS = 11
 ROWS = 11
 
-ASSETS = Path(__file__).resolve().parents[3] / "data"
+ASSETS = Path(__file__).resolve().parents[1] / "data"
 TILED = ASSETS / "tiled"
 RULES_DIR = TILED / "rules"
 MAPS_DIR = TILED / "maps"
@@ -212,7 +212,7 @@ def layer_xml(
 def write_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8", newline="\n")
-    print(f"  write {path.relative_to(ASSETS.parent.parent.parent)}")
+    print(f"  write {path.relative_to(ASSETS.parent)}")
 
 
 # ---------------------------------------------------------------------------
@@ -237,7 +237,7 @@ def build_concept_tiles_png(path: Path) -> None:
         )
     path.parent.mkdir(parents=True, exist_ok=True)
     img.save(path)
-    print(f"  write {path.relative_to(ASSETS.parent.parent.parent)}")
+    print(f"  write {path.relative_to(ASSETS.parent)}")
 
 
 def build_terrain_tsx() -> None:
@@ -245,7 +245,7 @@ def build_terrain_tsx() -> None:
 
     图块集声明为 isometric 网格只是给 Tiled 编辑器看的（码放预览更直观）；
     Bevy 侧真正决定等距几何的是 **地图**（orientation=isometric + tilewidth/tileheight），
-    所以 tileset 的 grid 不影响 bevy_ecs_tiled 渲染。
+    所以 tileset 的 grid 不影响 Bevy 等距图块渲染。
     """
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -302,7 +302,7 @@ def build_special_tiles_png(path: Path) -> None:
     draw.text((TILE / 2 - 3, TILE / 2 - 6), "E", font=font, fill=(255, 0, 255, 220))
     path.parent.mkdir(parents=True, exist_ok=True)
     img.save(path)
-    print(f"  write {path.relative_to(ASSETS.parent.parent.parent)}")
+    print(f"  write {path.relative_to(ASSETS.parent)}")
 
 
 def build_special_tsx() -> None:
@@ -633,7 +633,7 @@ def build_rule_maps() -> None:
     rules_txt = [
         "# Tiled Automapping 规则清单（路径相对本文件，Tiled 按顺序应用）",
         "# 顺序：地面 -> 灌木 -> 岸线泡沫 -> 清空旧装饰 -> 重放装饰。",
-        "# 由 crates/test_tiled/tools/tiled_pipeline.py 生成；日常只需改概念层。",
+        "# 由 tools/tiled_pipeline.py 生成；日常只需改概念层。",
         "",
         "./01_ground_variants.tmx",
         "./02_grass_bushes.tmx",
