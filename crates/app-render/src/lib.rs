@@ -5,13 +5,11 @@
 //! - **本文件只做表现**：不写 `Health`/`Footprint`/`CastState` 等玩法状态，
 //!   只读取它们并把结果画成 sprite/gizmo；本地组件（`UnitVisual`/`SmoothPos`/
 //!   `ImpactRing`）**只影响显示**。
-//! - 层排序（2.5D）：
-//!   `z = -world_y * 0.001`（world_y 向上为正），即"越靠下（y 越大）越靠前"；
-//!   地面固定 `GROUND_Z`；树冠在树干基础上 +0.02（仍低于下一排单位，避免整片树冠盖住
-//!   前排单位）；投射物/命中环/飘字用高 z。
-//! - 坐标：`world = (tile.x * TILE, -tile.y * TILE)`，`TILE = 32`（像素完美 1:1）。
-//! - 相机：`Camera2d` + `OrthographicProjection::FixedVertical { 720 }` + `Msaa::Off`，
-//!   静态俯视整块 24×16 空地（不跟随玩家）。
+//! - 层排序（等距）：`z = -world_y * 0.001`，`world_y = -(x+y)*16`，即 `x+y` 越大越靠前；
+//!   地面固定 `GROUND_Z`；树冠/道具/单位用 `layer_z`；投射物/命中环/飘字用高 z。
+//! - 坐标：等距投影 `world = ((x-y)*32, -(x+y)*16)`（`app_core::tile_to_world`）。
+//! - 相机：`Camera2d` + `OrthographicProjection`，按地图等距包围盒取景；
+//!   `CameraBase` 保存基准中心，screen shake 在它上面加偏移。
 //!
 //! ## 体素 → 精灵（外部素材优先，程序化兜底）
 //!
@@ -38,7 +36,8 @@
 //! 火球（`data/visuals/fx/fireball.png`，等比缩到约 30×21、随飞行方向镜像）与命中环
 //! （`fx/impact_ring.png`，约 72×60、0.25s 淡出）在真素材未就绪时回退程序化纹理。
 
-use bevy::camera::ScalingMode;
+use std::collections::HashMap;
+
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use bevy::time::Fixed;
@@ -54,13 +53,15 @@ use voxel::loader::VoxelAsset;
 use voxel::systems::VoxelSource;
 
 use app_visuals::{
-    self, FALLBACK_GRAY, HD_FRAME, HD_SCALE, HdAnimKind, IdleAnim, MaterialLook, RenderUnit,
-    UnitLook, VisualAssets, direction_row, hash2, hd_frame_index, hd_loop_column, hd_once_column,
+    self, FALLBACK_GRAY, HD_FRAME, HD_SCALE, HdAnimKind, IdleAnim, RenderUnit, UnitLook,
+    VisualAssets, direction_row, hd_frame_index, hd_loop_column, hd_once_column,
 };
+use iso_terrain::IsoKind;
 
 pub use app_core::{TILE, tile_to_world};
 
-/// 相机固定垂直世界高度：窗口 720 逻辑像素 → 1 world unit = 1 px。
+/// 窗口逻辑尺寸：iso 取景用 `viewport * scale` 覆盖地图包围盒。
+const VIEWPORT_WIDTH: f32 = 1280.0;
 const VIEWPORT_HEIGHT: f32 = 720.0;
 
 /// 地面地面层的固定 z（地面格之间互不重叠，不需要 y-sort）。
@@ -72,9 +73,6 @@ const IMPACT_Z: f32 = 4.0;
 /// 火球 z（最高的一层）。
 const PROJECTILE_Z: f32 = 5.0;
 
-/// 等外部树/岩素材的最长秒数；超时回退程序化装饰（素材缺失也能跑）。
-const PROP_ART_WAIT_SECS: f32 = 2.0;
-
 /// 首帧相机取景用的占位场景尺寸（真实尺寸在体素资产加载后由 `render_terrain` 重算）。
 const DEFAULT_ARENA_TILES: (u32, u32) = (24, 16);
 
@@ -82,6 +80,7 @@ pub mod ambient_fx;
 pub mod cast_fx;
 pub mod danger;
 pub mod feedback;
+mod iso_terrain;
 pub mod skill_fx;
 pub mod status_glyphs;
 pub mod surface_fx;
@@ -109,7 +108,7 @@ impl Plugin for RenderPlugin {
             .add_systems(
                 Update,
                 (
-                    render_terrain,
+                    (capture_terrain_handle, render_terrain).chain(),
                     (
                         spawn_unit_visuals,
                         upgrade_unit_art,
@@ -143,10 +142,14 @@ pub fn layer_z(world_y: f32) -> f32 {
 
 /// 初始相机中心（场景加载前；之后由 [`render_terrain`] 按体素尺寸重新取景）。
 pub(crate) fn camera_center() -> Vec2 {
-    Vec2::new(
-        DEFAULT_ARENA_TILES.0 as f32 * TILE * 0.5,
-        -(DEFAULT_ARENA_TILES.1 as f32) * TILE * 0.5,
-    )
+    // 24×16 地图的等距包围盒中心：x 取 (max_x - max_y)/2，y 取 -(max_x + max_y)/2。
+    let max = TilePos::new(
+        DEFAULT_ARENA_TILES.0 as i32 - 1,
+        DEFAULT_ARENA_TILES.1 as i32 - 1,
+    );
+    let min_world = tile_to_world(TilePos::new(0, max.y));
+    let max_world = tile_to_world(TilePos::new(max.x, 0));
+    (min_world + max_world) * 0.5
 }
 
 // ---------------------------------------------------------------------------
@@ -155,12 +158,11 @@ pub(crate) fn camera_center() -> Vec2 {
 
 fn setup_camera(mut commands: Commands) {
     let center = camera_center();
+    commands.insert_resource(CameraBase(center));
     commands.spawn((
         Camera2d,
         Projection::Orthographic(OrthographicProjection {
-            scaling_mode: ScalingMode::FixedVertical {
-                viewport_height: VIEWPORT_HEIGHT,
-            },
+            scale: 1.0,
             ..OrthographicProjection::default_2d()
         }),
         Transform::from_xyz(center.x, center.y, 0.0),
@@ -173,23 +175,45 @@ fn setup_camera(mut commands: Commands) {
 // 地面 / 树 / 岩石
 // ---------------------------------------------------------------------------
 
-/// 地形渲染的一次性状态（资产句柄 + 是否已渲染 + 外部树/岩素材等待）。
+/// 地形渲染状态：当前体素资产 + 是否需要重建。
 #[derive(Resource, Default)]
 struct TerrainState {
-    /// 场景配置句柄（场景里有体素 id）。
+    /// 场景配置句柄（没有装配层时的兜底加载）。
     scenario: Option<Handle<ScenarioAsset>>,
+    /// 当前体素资产；换幕/重开时会换成新 handle。
     handle: Option<Handle<VoxelAsset>>,
+    /// 已经渲染过至少一次。
     rendered: bool,
-    /// 已等待外部树/岩素材的秒数（超时后回退程序化装饰）。
-    art_wait: f32,
-    /// 外部树/岩素材等待超时，已回退程序化装饰。
-    art_fallback: bool,
+    /// handle 变了，需要清掉旧地形并重建。
+    rebuild: bool,
 }
 
-/// 资产加载完成后把森林空地画成地面 + 装饰 sprite（只做一次）。
+/// 相机基准中心：screen shake 在它上面加偏移，而不是每帧写死旧地图中心。
+#[derive(Resource, Default)]
+pub(crate) struct CameraBase(pub Vec2);
+
+/// 地形实体标记：换幕/重建时按标记整体清理。
+#[derive(Component)]
+struct TerrainEntity;
+
+/// 记录最近一次成功 install 的体素 handle（`VoxelSource::installed`）。
 ///
-/// 地面/水始终程序化；树/岩石优先用 `data/visuals/props/*.png` 真素材，
-/// 最多等 [`PROP_ART_WAIT_SECS`] 秒，超时回退程序化装饰（素材缺失也能跑，不 panic）。
+/// `VoxelSource.handles` 是 one-shot 队列，install 后会被清空；表现层改读
+/// `installed`，避免依赖系统注册顺序。
+fn capture_terrain_handle(voxel_source: Option<Res<VoxelSource>>, mut state: ResMut<TerrainState>) {
+    let Some(source) = voxel_source else {
+        return;
+    };
+    let Some(handle) = source.installed.last() else {
+        return;
+    };
+    if state.handle.as_ref() != Some(handle) {
+        state.handle = Some(handle.clone());
+        state.rebuild = true;
+    }
+}
+
+/// 体素资产加载完成后，把地图画成等距图块（换幕/重开时重建）。
 #[expect(
     clippy::too_many_arguments,
     reason = "地形渲染一次性要读资产/图像/时间/相机，参数显式展开便于核对初始化顺序"
@@ -198,16 +222,17 @@ fn render_terrain(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     voxel_assets: Res<Assets<VoxelAsset>>,
-    mut images: ResMut<Assets<Image>>,
-    mut visuals: ResMut<VisualAssets>,
+    voxel_source: Option<Res<VoxelSource>>,
+    visuals: Res<VisualAssets>,
     mut state: ResMut<TerrainState>,
-    time: Res<Time>,
     choice: Res<app_core::MapChoice>,
     scenarios: Res<Assets<ScenarioAsset>>,
-    voxel_source: Option<Res<VoxelSource>>,
-    mut cameras: Query<&mut Transform, With<Camera2d>>,
+    mut cameras: Query<(&mut Transform, &mut Projection, &Camera), With<Camera2d>>,
+    mut camera_base: ResMut<CameraBase>,
+    terrain_entities: Query<Entity, With<TerrainEntity>>,
+    mut clear: ResMut<ClearColor>,
 ) {
-    if state.rendered {
+    if state.rendered && !state.rebuild {
         return;
     }
     // 0) 装配层（app-sim）已经把本局体素 handle 放进 `VoxelSource`：数据场景与程序化
@@ -220,7 +245,10 @@ fn render_terrain(
     }
     // 1) 兜底（没有装配层，例如渲染 smoke 测试）：按场景配置加载体素地图。
     //    程序化地图没有数据场景文件，等装配层放进 `installed` 即可，不要尝试 load 不存在的路径。
-    if state.handle.is_none() && !choice.id().starts_with("gen:") {
+    if state.handle.is_none() {
+        if choice.id() == "gen" || choice.id().starts_with("gen:") {
+            return;
+        }
         let scenario_handle = match &state.scenario {
             Some(handle) => handle.clone(),
             None => {
@@ -230,12 +258,13 @@ fn render_terrain(
             }
         };
         let Some(scenario) = scenarios.get(&scenario_handle) else {
-            // 场景配置还没加载完：下一帧再试，不 panic。
             return;
         };
         let handle = asset_server.load::<VoxelAsset>(voxel_path(&scenario.voxel));
         state.handle = Some(handle);
+        state.rebuild = true;
     }
+
     let Some(handle) = state.handle.clone() else {
         return;
     };
@@ -244,133 +273,209 @@ fn render_terrain(
         return;
     };
 
-    // 等真素材：树/岩石都在同一批 Async IO 里，通常和体素资产同帧到达。
-    let props_ready = app_visuals::loaded_size(&images, &visuals.art_tree).is_some()
-        && app_visuals::loaded_size(&images, &visuals.art_rock).is_some();
-    if !props_ready && !state.art_fallback {
-        state.art_wait += time.delta_secs();
-        if state.art_wait < PROP_ART_WAIT_SECS {
-            return;
-        }
-        state.art_fallback = true;
-        warn!("render: 外部树/岩素材 {PROP_ART_WAIT_SECS}s 内未加载，回退程序化装饰");
-    }
-    state.rendered = true;
-
-    // 依据资产实际尺寸给相机重新取景（数据改尺寸不用改代码；仍保持垂直像素 1:1）。
-    let center = Vec2::new(
-        (asset.origin[0] as f32 + asset.size[0] as f32 * 0.5) * TILE,
-        -((asset.origin[1] as f32 + asset.size[1] as f32 * 0.5) * TILE),
-    );
-    for mut transform in &mut cameras {
-        transform.translation.x = center.x;
-        transform.translation.y = center.y;
+    // 清掉上一张地图的地形实体。
+    for entity in &terrain_entities {
+        commands.entity(entity).despawn();
     }
 
-    // 地面垫层材质：优先名字带 grass 的材质（树/岩石脚下用），否则第一个非装饰材质。
+    // 树/岩石脚下垫一层草地（没有草地材质就用第一块地面材质）。
     let ground_name = asset
         .materials
         .keys()
-        .find(|name| name.to_ascii_lowercase().contains("grass"))
-        .cloned()
-        .or_else(|| {
-            asset
-                .materials
-                .keys()
-                .find(|name| app_visuals::material_look(name) == MaterialLook::Ground)
-                .cloned()
-        });
-    let ground_color = ground_name
-        .as_deref()
-        .map_or(FALLBACK_GRAY, |name| material_color(asset, name));
+        .find(|name| {
+            matches!(
+                iso_terrain::material_kind(name),
+                IsoKind::Grass | IsoKind::Dirt
+            )
+        })
+        .cloned();
 
     let mut ground_tiles = 0usize;
     let mut decorations = 0usize;
-    for piece in plan_terrain(asset) {
-        match piece {
-            TerrainPiece::Ground { tile, material } => {
-                let world = tile_to_world(tile);
-                let color = material_color(asset, &material);
-                let look = app_visuals::material_look(&material);
-                let variant = (hash2(tile.x, tile.y) % 4) as usize;
-                let texture =
-                    visuals.material_texture(&mut images, &material, color, look, variant);
-                spawn_ground_at(&mut commands, texture, world, GROUND_Z);
-                ground_tiles += 1;
-            }
-            TerrainPiece::Water { tile, material } => {
-                let color = material_color(asset, &material);
-                let variant = (hash2(tile.x, tile.y) % 4) as usize;
-                let texture = visuals.material_texture(
-                    &mut images,
-                    &material,
-                    color,
-                    MaterialLook::Water,
-                    variant,
-                );
-                spawn_ground(&mut commands, texture, tile);
-                ground_tiles += 1;
-            }
-            TerrainPiece::Tree { tile, material }
-            | TerrainPiece::Rock { tile, material }
-            | TerrainPiece::Block { tile, material } => {
-                let world = tile_to_world(tile);
-                let base_z = layer_z(world.y);
-                // 脚下垫一层草地，避免树/岩石下面是空背景。
+    for piece in iso_terrain::plan_iso_terrain(asset) {
+        let world = tile_to_world(piece.tile);
+        match piece.kind {
+            IsoKind::Tree => {
+                // 树素材暂时移除（与 scrabling 图块不统一）；先只保留脚下地面，后续再统一树。
                 if let Some(name) = ground_name.as_deref() {
-                    let variant = (hash2(tile.x, tile.y) % 4) as usize;
-                    let texture = visuals.material_texture(
-                        &mut images,
-                        name,
-                        ground_color,
-                        MaterialLook::Ground,
-                        variant,
+                    let tile_id = iso_terrain::ground_tile_id(name, piece.tile);
+                    spawn_iso_tile(
+                        &mut commands,
+                        &visuals,
+                        piece.tile,
+                        tile_id,
+                        Color::WHITE,
+                        UNDERLAY_Z,
+                        "terrain_tree_ground",
                     );
-                    spawn_ground_at(&mut commands, texture, world, UNDERLAY_Z);
                 }
-                let color = material_color(asset, &material);
-                let jitter = hash2(tile.x, tile.y);
-                match app_visuals::material_look(&material) {
-                    MaterialLook::Tree => spawn_prop(
+                ground_tiles += 1;
+            }
+            IsoKind::Rock => {
+                if let Some(name) = ground_name.as_deref() {
+                    let tile_id = iso_terrain::ground_tile_id(name, piece.tile);
+                    spawn_iso_tile(
                         &mut commands,
                         &visuals,
-                        &images,
-                        world,
-                        base_z,
-                        jitter,
-                        PropKind::Tree,
-                        color,
-                    ),
-                    MaterialLook::Rock => spawn_prop(
-                        &mut commands,
-                        &visuals,
-                        &images,
-                        world,
-                        base_z,
-                        jitter,
-                        PropKind::Rock,
-                        color,
-                    ),
-                    // 未知 solid 材质：画成普通色块（不 panic、不消失）。
-                    MaterialLook::Ground | MaterialLook::Water => {
-                        commands.spawn((
-                            Sprite {
-                                image: visuals.white.clone(),
-                                color,
-                                custom_size: Some(Vec2::splat(TILE)),
-                                ..default()
-                            },
-                            Transform::from_xyz(world.x, world.y, base_z + 0.005),
-                            Name::new("terrain_block"),
-                        ));
-                    }
+                        piece.tile,
+                        tile_id,
+                        Color::WHITE,
+                        UNDERLAY_Z,
+                        "terrain_underlay",
+                    );
                 }
+                // 岩石也用 scrabling 图块集的 prop 图块（53–67）。
+                spawn_iso_tile(
+                    &mut commands,
+                    &visuals,
+                    piece.tile,
+                    piece.tile_id,
+                    Color::WHITE,
+                    layer_z(world.y) + 0.004,
+                    "terrain_rock",
+                );
                 decorations += 1;
+            }
+            IsoKind::Block => {
+                let color = material_color(asset, &piece.material);
+                spawn_iso_tile(
+                    &mut commands,
+                    &visuals,
+                    piece.tile,
+                    piece.tile_id,
+                    color,
+                    GROUND_Z,
+                    "terrain_block",
+                );
+                ground_tiles += 1;
+            }
+            IsoKind::DryGrass => {
+                spawn_iso_tile(
+                    &mut commands,
+                    &visuals,
+                    piece.tile,
+                    piece.tile_id,
+                    Color::srgb(1.0, 0.96, 0.72),
+                    GROUND_Z,
+                    "terrain_ground",
+                );
+                ground_tiles += 1;
+            }
+            _ => {
+                spawn_iso_tile(
+                    &mut commands,
+                    &visuals,
+                    piece.tile,
+                    piece.tile_id,
+                    Color::WHITE,
+                    GROUND_Z,
+                    "terrain_ground",
+                );
+                ground_tiles += 1;
             }
         }
     }
 
-    info!("render: 地形已渲染（{ground_tiles} 地面格 + {decorations} 装饰格）");
+    // 相机按等距包围盒取景（手写/程序化地图尺寸不同）。
+    let (min, max) = iso_map_bounds(asset);
+    let center = (min + max) * 0.5;
+    let size = max - min;
+    let mut scale = 1.0;
+    for (mut transform, mut projection, camera) in &mut cameras {
+        // 用实际视口而不是写死 1280×720：高 DPI / 窗口缩放时地图不会被缩成一小块。
+        let viewport = camera
+            .logical_viewport_size()
+            .unwrap_or(Vec2::new(VIEWPORT_WIDTH, VIEWPORT_HEIGHT));
+        scale = (size.x / viewport.x.max(1.0))
+            .max(size.y / viewport.y.max(1.0))
+            .max(0.5)
+            * 1.08;
+        transform.translation.x = center.x;
+        transform.translation.y = center.y;
+        if let Projection::Orthographic(ortho) = &mut *projection {
+            ortho.scale = scale;
+        }
+    }
+    camera_base.0 = center;
+    // 背景色取主材质：等距图块的透明角会露出背景，颜色接近主材质时接缝不明显。
+    clear.0 = lighten(dominant_material_color(asset), 0.45);
+
+    state.rendered = true;
+    state.rebuild = false;
+    info!(
+        "render: 等距地形已渲染（{ground_tiles} 地面格 + {decorations} 装饰格，scale {scale:.2}）"
+    );
+}
+
+/// 出现次数最多的材质颜色（背景色用；没有材质时给灰）。
+fn dominant_material_color(asset: &VoxelAsset) -> Color {
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for cell in &asset.cells {
+        *counts.entry(cell.material.as_str()).or_default() += 1;
+    }
+    for volume in &asset.volumes {
+        *counts.entry(volume.material.as_str()).or_default() +=
+            (volume.size[0] * volume.size[1]) as usize;
+    }
+    counts
+        .into_iter()
+        .max_by_key(|(_, count)| *count)
+        .map_or(FALLBACK_GRAY, |(name, _)| material_color(asset, name))
+}
+
+/// 等距地图的世界包围盒（四个角的最小/最大值）。
+fn iso_map_bounds(asset: &VoxelAsset) -> (Vec2, Vec2) {
+    let min_x = asset.origin[0];
+    let min_y = asset.origin[1];
+    let max_x = asset.origin[0] + asset.size[0] as i32 - 1;
+    let max_y = asset.origin[1] + asset.size[1] as i32 - 1;
+    let corners = [
+        tile_to_world(TilePos::new(min_x, min_y)),
+        tile_to_world(TilePos::new(max_x, min_y)),
+        tile_to_world(TilePos::new(min_x, max_y)),
+        tile_to_world(TilePos::new(max_x, max_y)),
+    ];
+    let mut min = Vec2::splat(f32::INFINITY);
+    let mut max = Vec2::splat(f32::NEG_INFINITY);
+    for corner in corners {
+        min = min.min(corner);
+        max = max.max(corner);
+    }
+    (min, max)
+}
+
+/// 单个等距图块：32×32 美术单元，世界缩放 2× → 64×32 菱形。
+fn spawn_iso_tile(
+    commands: &mut Commands,
+    visuals: &VisualAssets,
+    tile: TilePos,
+    tile_id: u32,
+    color: Color,
+    z: f32,
+    name: &'static str,
+) {
+    debug_assert!(
+        (tile_id as usize) < iso_terrain::TILE_COUNT as usize,
+        "等距图块 id {tile_id} 越界"
+    );
+    let world = tile_to_world(tile);
+    // 等距地面也必须按 x+y 做 y-sort：图块侧面要盖住后排图块的顶面，
+    // 否则会看到一格一格的菱形接缝（bevy_ecs_tiled 的 y_sort 在做同一件事）。
+    let sort_z = z + (tile.x + tile.y) as f32 * 0.0005;
+    commands.spawn((
+        Sprite {
+            image: visuals.iso_sheet.clone(),
+            texture_atlas: Some(TextureAtlas {
+                layout: visuals.iso_layout.clone(),
+                index: tile_id as usize,
+            }),
+            color,
+            ..default()
+        },
+        Transform::from_xyz(world.x, world.y, sort_z).with_scale(Vec3::splat(2.0)),
+        TerrainEntity,
+        Name::new(name),
+    ));
 }
 
 /// 取材质的调色板颜色（未知材质给灰）。
@@ -380,274 +485,7 @@ fn material_color(asset: &VoxelAsset, name: &str) -> Color {
     })
 }
 
-// ---------------------------------------------------------------------------
-// 地形规划（纯函数，便于无窗口验证）
-// ---------------------------------------------------------------------------
-
-/// 资产 → 待绘制的地形元素（不 spawn、不碰 ECS，方便测试）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TerrainPiece {
-    /// 显式格子：普通地面（草地/泥路/干草）。
-    Ground { tile: TilePos, material: String },
-    /// 显式格子或体积里的液体：水面。
-    Water { tile: TilePos, material: String },
-    /// 体积里的树：地面垫层 + 树干 + 树冠。
-    Tree { tile: TilePos, material: String },
-    /// 体积里的岩石：地面垫层 + 岩石。
-    Rock { tile: TilePos, material: String },
-    /// 其它 solid 材质：色块（兜底，不 panic）。
-    Block { tile: TilePos, material: String },
-}
-
-impl TerrainPiece {
-    /// 这个元素占的格。
-    pub fn tile(&self) -> TilePos {
-        match self {
-            TerrainPiece::Ground { tile, .. }
-            | TerrainPiece::Water { tile, .. }
-            | TerrainPiece::Tree { tile, .. }
-            | TerrainPiece::Rock { tile, .. }
-            | TerrainPiece::Block { tile, .. } => *tile,
-        }
-    }
-
-    /// 这个元素用的材质名。
-    pub fn material(&self) -> &str {
-        match self {
-            TerrainPiece::Ground { material, .. }
-            | TerrainPiece::Water { material, .. }
-            | TerrainPiece::Tree { material, .. }
-            | TerrainPiece::Rock { material, .. }
-            | TerrainPiece::Block { material, .. } => material,
-        }
-    }
-
-    /// 是否需要脚下地面垫层（体积元素需要）。
-    pub fn needs_underlay(&self) -> bool {
-        matches!(
-            self,
-            TerrainPiece::Tree { .. } | TerrainPiece::Rock { .. } | TerrainPiece::Block { .. }
-        )
-    }
-}
-
-/// 把体素资产展开成绘制计划：
-/// `cells[]` 逐格 → 地面/水；`volumes[]` 按矩形展开 → 树/岩石/色块。
-///
-/// 坐标是**世界格**（`asset.origin + 局部坐标`）；材质名原样带给渲染层查调色板。
-pub fn plan_terrain(asset: &VoxelAsset) -> Vec<TerrainPiece> {
-    let mut pieces = Vec::new();
-    for cell in &asset.cells {
-        let tile = TilePos::new(asset.origin[0] + cell.pos[0], asset.origin[1] + cell.pos[1]);
-        let piece = match app_visuals::material_look(&cell.material) {
-            MaterialLook::Water => TerrainPiece::Water {
-                tile,
-                material: cell.material.clone(),
-            },
-            _ => TerrainPiece::Ground {
-                tile,
-                material: cell.material.clone(),
-            },
-        };
-        pieces.push(piece);
-    }
-    for volume in &asset.volumes {
-        let look = app_visuals::material_look(&volume.material);
-        for dy in 0..volume.size[1] as i32 {
-            for dx in 0..volume.size[0] as i32 {
-                let tile = TilePos::new(
-                    asset.origin[0] + volume.origin[0] + dx,
-                    asset.origin[1] + volume.origin[1] + dy,
-                );
-                let material = volume.material.clone();
-                pieces.push(match look {
-                    MaterialLook::Tree => TerrainPiece::Tree { tile, material },
-                    MaterialLook::Rock => TerrainPiece::Rock { tile, material },
-                    MaterialLook::Water => TerrainPiece::Water { tile, material },
-                    MaterialLook::Ground => TerrainPiece::Block { tile, material },
-                });
-            }
-        }
-    }
-    pieces
-}
-
-fn spawn_ground(commands: &mut Commands, texture: Handle<Image>, tile: TilePos) {
-    let world = tile_to_world(tile);
-    spawn_ground_at(commands, texture, world, GROUND_Z);
-}
-
-fn spawn_ground_at(commands: &mut Commands, texture: Handle<Image>, world: Vec2, z: f32) {
-    commands.spawn((
-        Sprite {
-            image: texture,
-            custom_size: Some(Vec2::splat(TILE)),
-            ..default()
-        },
-        Transform::from_xyz(world.x, world.y, z),
-        Name::new("terrain_ground"),
-    ));
-}
-
-/// 树：**优先 PixelForge 真素材**（`visuals/props/tree.png`，底边中点锚在格中心），
-/// 真素材未就绪时回退程序化「树干 + 两层树冠」。
-#[expect(
-    clippy::too_many_arguments,
-    reason = "单个装饰 sprite 的绘制参数（位置/层级/抖动/种类/颜色），拆结构体只在两个调用点间传递"
-)]
-fn spawn_prop(
-    commands: &mut Commands,
-    visuals: &VisualAssets,
-    images: &Assets<Image>,
-    world: Vec2,
-    base_z: f32,
-    jitter: u32,
-    kind: PropKind,
-    color: Color,
-) {
-    let art = match kind {
-        PropKind::Tree => &visuals.art_tree,
-        PropKind::Rock => &visuals.art_rock,
-    };
-    // 真素材：native 像素 1:1（不缩放），bottom-center 锚在格中心 = 脚底。
-    if let Some(size) = app_visuals::loaded_size(images, art) {
-        let shadow_size = Vec2::new(
-            (size.x * 0.62).clamp(24.0, 64.0),
-            (size.y * 0.13).clamp(10.0, 16.0),
-        );
-        commands.spawn((
-            Sprite {
-                image: visuals.shadow.clone(),
-                custom_size: Some(shadow_size),
-                ..default()
-            },
-            Transform::from_xyz(world.x, world.y - shadow_size.y * 0.30, base_z - 0.002),
-            Name::new(match kind {
-                PropKind::Tree => "tree_shadow",
-                PropKind::Rock => "rock_shadow",
-            }),
-        ));
-        commands.spawn((
-            Sprite {
-                image: art.clone(),
-                custom_size: Some(size),
-                ..default()
-            },
-            Anchor::BOTTOM_CENTER,
-            Transform::from_xyz(world.x, world.y, base_z + 0.004),
-            Name::new(match kind {
-                PropKind::Tree => "tree_art",
-                PropKind::Rock => "rock_art",
-            }),
-        ));
-        return;
-    }
-    // 程序化兜底（素材缺失/未加载）。jitter 只用于轻微左右偏移。
-    match kind {
-        PropKind::Tree => spawn_tree_fallback(commands, visuals, world, base_z, color, jitter),
-        PropKind::Rock => spawn_rock_fallback(commands, visuals, world, base_z, color, jitter),
-    }
-}
-
-/// 装饰物种类（树/岩石）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PropKind {
-    Tree,
-    Rock,
-}
-
-/// 程序化树兜底：阴影 + 树干 + 两层树冠（树冠色 = 材质色，纹理是灰阶圆）。
-fn spawn_tree_fallback(
-    commands: &mut Commands,
-    visuals: &VisualAssets,
-    world: Vec2,
-    base_z: f32,
-    canopy_color: Color,
-    jitter: u32,
-) {
-    let feet = world + Vec2::new(0.0, -TILE * 0.5 + 6.0);
-    // 阴影
-    commands.spawn((
-        Sprite {
-            image: visuals.shadow.clone(),
-            custom_size: Some(Vec2::new(36.0, 15.0)),
-            ..default()
-        },
-        Transform::from_xyz(feet.x, feet.y - 1.0, base_z - 0.002),
-        Name::new("tree_shadow"),
-    ));
-    // 树干（深棕）
-    commands.spawn((
-        Sprite {
-            image: visuals.white.clone(),
-            color: Color::srgb(0.34, 0.23, 0.12),
-            custom_size: Some(Vec2::new(8.0, 22.0)),
-            ..default()
-        },
-        Anchor::BOTTOM_CENTER,
-        Transform::from_xyz(world.x, feet.y + 2.0, base_z),
-        Name::new("tree_trunk"),
-    ));
-    // 树冠（下大上小两层；轻微左右偏移让每棵树不完全一样）
-    let lean = ((jitter % 7) as f32 - 3.0) * 0.8;
-    commands.spawn((
-        Sprite {
-            image: visuals.canopy.clone(),
-            color: canopy_color,
-            custom_size: Some(Vec2::new(48.0, 44.0)),
-            ..default()
-        },
-        Anchor::BOTTOM_CENTER,
-        Transform::from_xyz(world.x + lean, world.y + 4.0, base_z + 0.02),
-        Name::new("tree_canopy_lower"),
-    ));
-    commands.spawn((
-        Sprite {
-            image: visuals.canopy.clone(),
-            color: lighten(canopy_color, 1.35),
-            custom_size: Some(Vec2::new(32.0, 30.0)),
-            ..default()
-        },
-        Anchor::BOTTOM_CENTER,
-        Transform::from_xyz(world.x - lean, world.y + 20.0, base_z + 0.021),
-        Name::new("tree_canopy_upper"),
-    ));
-}
-
-/// 程序化岩石兜底：阴影 + 灰岩（灰阶纹理 tint 材质色）。
-fn spawn_rock_fallback(
-    commands: &mut Commands,
-    visuals: &VisualAssets,
-    world: Vec2,
-    base_z: f32,
-    color: Color,
-    jitter: u32,
-) {
-    let feet = world + Vec2::new(0.0, -TILE * 0.5 + 6.0);
-    let lean = ((jitter % 5) as f32 - 2.0) * 1.2;
-    commands.spawn((
-        Sprite {
-            image: visuals.shadow.clone(),
-            custom_size: Some(Vec2::new(32.0, 13.0)),
-            ..default()
-        },
-        Transform::from_xyz(feet.x, feet.y - 1.0, base_z - 0.002),
-        Name::new("rock_shadow"),
-    ));
-    commands.spawn((
-        Sprite {
-            image: visuals.rock.clone(),
-            color,
-            custom_size: Some(Vec2::new(38.0, 30.0)),
-            ..default()
-        },
-        Anchor::BOTTOM_CENTER,
-        Transform::from_xyz(world.x + lean, feet.y + 4.0, base_z + 0.005),
-        Name::new("rock"),
-    ));
-}
-
-/// sRGB 明度缩放（给树冠加一层更亮的高光冠）。
+/// sRGB 明度缩放（背景色/通用提亮）。
 fn lighten(color: Color, factor: f32) -> Color {
     let srgb = color.to_srgba();
     Color::srgba(
@@ -925,7 +763,8 @@ fn spawn_unit_visuals(
 ) {
     for (unit, look, footprint) in &units {
         let world = tile_to_world(footprint.origin);
-        let feet = world + Vec2::new(0.0, -TILE * 0.5 + 6.0);
+        // 等距格的中心就是角色脚底；HD 帧的脚底锚点/普通 sprite 的底边都对齐这里。
+        let feet = world;
         let z = layer_z(feet.y);
         let target = resolve_unit_art(&visuals, &images, &layouts, look.0);
 
@@ -1059,10 +898,12 @@ fn animate_hd_units(
             continue;
         }
         let is_casting = casting.iter().any(|action| action.0 == visual.unit);
-        let target = tile_to_world(footprint.origin) + Vec2::new(0.0, -TILE * 0.5 + 6.0);
+        let target = tile_to_world(footprint.origin);
         let moving = smooth.is_some_and(|smooth| smooth.current.distance_squared(target) > 4.0);
         if let Some(facing) = facing {
-            state.row = direction_row(facing.dx, facing.dy);
+            // 逻辑朝向是 tile-space；先投影到等距屏幕方向，再选 8 方向图集行。
+            let heading = tile_to_world(TilePos::new(facing.dx, facing.dy));
+            state.row = direction_row(heading.x.signum() as i32, (-heading.y).signum() as i32);
         }
         let want = select_hd_kind(is_casting, moving);
         if want != state.kind {
@@ -1102,7 +943,7 @@ fn update_unit_visuals(
         let Ok((footprint, facing)) = units.get(visual.unit) else {
             continue;
         };
-        let target = tile_to_world(footprint.origin) + Vec2::new(0.0, -TILE * 0.5 + 6.0);
+        let target = tile_to_world(footprint.origin);
         smooth.current = smooth.current.lerp(target, factor.clamp(0.0, 1.0));
         let z = layer_z(smooth.current.y);
         match visual.kind {
@@ -1245,6 +1086,8 @@ fn spawn_impact_rings(
                 )
             }
         };
+        // 等距地面是 2:1 菱形：圆形命中环压扁成椭圆。
+        let base_size = Vec2::new(base_size.x, base_size.y * 0.5);
         commands.spawn((
             ImpactRing {
                 age: 0.0,
@@ -1314,7 +1157,7 @@ fn draw_cast_telegraphs(
         } else {
             cast.windup_progress(now)
         };
-        let feet = tile_to_world(footprint.origin) + Vec2::new(0.0, -TILE * 0.5 + 6.0);
+        let feet = tile_to_world(footprint.origin);
 
         if matches!(*faction, Faction::Hostile) {
             // 外层圆环：黄 → 红
@@ -1449,77 +1292,73 @@ mod tests {
     }
 
     #[test]
-    fn tile_to_world_is_y_up_and_tile_sized() {
-        assert_eq!(tile_to_world(TilePos::new(0, 0)), Vec2::new(0.0, 0.0));
-        assert_eq!(tile_to_world(TilePos::new(1, 0)), Vec2::new(TILE, 0.0));
-        assert_eq!(tile_to_world(TilePos::new(0, 1)), Vec2::new(0.0, -TILE));
+    fn tile_to_world_is_iso_diamond() {
+        use app_core::{ISO_TILE_H, ISO_TILE_W};
+        assert_eq!(tile_to_world(TilePos::new(0, 0)), Vec2::ZERO);
         assert_eq!(
-            tile_to_world(TilePos::new(3, 4)),
-            Vec2::new(3.0 * TILE, -4.0 * TILE)
+            tile_to_world(TilePos::new(1, 0)),
+            Vec2::new(ISO_TILE_W * 0.5, -ISO_TILE_H * 0.5)
         );
+        assert_eq!(
+            tile_to_world(TilePos::new(0, 1)),
+            Vec2::new(-ISO_TILE_W * 0.5, -ISO_TILE_H * 0.5)
+        );
+        assert_eq!(tile_to_world(TilePos::new(3, 4)), Vec2::new(-32.0, -112.0));
     }
 
     #[test]
-    fn painter_order_sorts_lower_rows_on_top() {
-        // 越靠下（y 越大）→ 世界 y 越小 → z 越大 → 后画。
-        let upper = layer_z(tile_to_world(TilePos::new(0, 1)).y);
-        let lower = layer_z(tile_to_world(TilePos::new(0, 2)).y);
-        assert!(lower > upper, "下一排必须画在上一排之上");
-        // 树冠层高于同排单位（+0.02），但仍低于下一排单位（+0.032）。
-        assert!(lower + 0.02 > lower);
-        assert!(lower + 0.02 < lower + 0.032);
-        // 地面层远低于所有单位/装饰。
-        assert!(GROUND_Z < upper && GROUND_Z < lower);
+    fn painter_order_sorts_larger_x_plus_y_on_top() {
+        let back = layer_z(tile_to_world(TilePos::new(1, 1)).y);
+        let front = layer_z(tile_to_world(TilePos::new(2, 2)).y);
+        assert!(front > back, "x+y 越大越靠前");
+        assert!(GROUND_Z < back && GROUND_Z < front);
     }
 
     #[test]
-    fn plan_terrain_expands_cells_and_volumes_to_world_tiles() {
-        let asset = probe_asset();
-        let plan = plan_terrain(&asset);
+    fn plan_iso_terrain_expands_cells_and_volumes_to_world_tiles() {
+        let plan = iso_terrain::plan_iso_terrain(&probe_asset());
 
         // 3 显式格 + 2 树 + 1 岩石 + 1 色块 = 7
         assert_eq!(plan.len(), 7);
-        let count = |f: fn(&TerrainPiece) -> bool| plan.iter().filter(|piece| f(piece)).count();
+        let count = |kind: IsoKind| plan.iter().filter(|piece| piece.kind == kind).count();
+        assert_eq!(count(IsoKind::Grass), 2);
+        assert_eq!(count(IsoKind::Water), 1);
+        assert_eq!(count(IsoKind::Tree), 2);
+        assert_eq!(count(IsoKind::Rock), 1);
         assert_eq!(
-            count(|piece| matches!(piece, TerrainPiece::Ground { .. })),
-            2
-        );
-        assert_eq!(
-            count(|piece| matches!(piece, TerrainPiece::Water { .. })),
-            1
-        );
-        assert_eq!(count(|piece| matches!(piece, TerrainPiece::Tree { .. })), 2);
-        assert_eq!(count(|piece| matches!(piece, TerrainPiece::Rock { .. })), 1);
-        assert_eq!(
-            count(|piece| matches!(piece, TerrainPiece::Block { .. })),
+            count(IsoKind::Block),
             1,
             "不认识的 solid 材质要退化成色块而不是消失"
         );
     }
 
     #[test]
-    fn plan_terrain_applies_asset_origin() {
-        let asset = probe_asset();
-        let plan = plan_terrain(&asset);
-        // 显式格 (0,0) → 世界 (1,2)
-        assert!(plan.iter().any(|piece| {
-            matches!(piece, TerrainPiece::Ground { tile, .. } if *tile == TilePos::new(1, 2))
-        }));
-        // 水格 (1,0) → 世界 (2,2)
-        assert!(plan.iter().any(|piece| {
-            matches!(piece, TerrainPiece::Water { tile, .. } if *tile == TilePos::new(2, 2))
-        }));
-        // 树体积 origin (0,1) size 2×1 → 世界 (1,3) 与 (2,3)
-        assert!(plan.iter().any(|piece| {
-            matches!(piece, TerrainPiece::Tree { tile, .. } if *tile == TilePos::new(1, 3))
-        }));
-        assert!(plan.iter().any(|piece| {
-            matches!(piece, TerrainPiece::Tree { tile, .. } if *tile == TilePos::new(2, 3))
-        }));
-        // 岩石体积 origin (3,2) → 世界 (4,4)
-        assert!(plan.iter().any(|piece| {
-            matches!(piece, TerrainPiece::Rock { tile, .. } if *tile == TilePos::new(4, 4))
-        }));
+    fn plan_iso_terrain_applies_asset_origin() {
+        let plan = iso_terrain::plan_iso_terrain(&probe_asset());
+        assert!(
+            plan.iter()
+                .any(|p| p.kind == IsoKind::Grass && p.tile == TilePos::new(1, 2))
+        );
+        assert!(
+            plan.iter()
+                .any(|p| p.kind == IsoKind::Water && p.tile == TilePos::new(2, 2))
+        );
+        assert!(
+            plan.iter()
+                .any(|p| p.kind == IsoKind::Tree && p.tile == TilePos::new(1, 3))
+        );
+        assert!(
+            plan.iter()
+                .any(|p| p.kind == IsoKind::Tree && p.tile == TilePos::new(2, 3))
+        );
+        assert!(
+            plan.iter()
+                .any(|p| p.kind == IsoKind::Rock && p.tile == TilePos::new(4, 4))
+        );
+        assert!(
+            plan.iter()
+                .any(|p| p.kind == IsoKind::Block && p.tile == TilePos::new(3, 4))
+        );
     }
 
     #[test]
@@ -1535,24 +1374,12 @@ mod tests {
     }
 
     #[test]
-    fn only_volume_pieces_need_underlay() {
-        let plan = plan_terrain(&probe_asset());
-        for piece in &plan {
-            let volume_piece = matches!(
-                piece,
-                TerrainPiece::Tree { .. } | TerrainPiece::Rock { .. } | TerrainPiece::Block { .. }
-            );
-            assert_eq!(piece.needs_underlay(), volume_piece);
-        }
-    }
-
-    #[test]
-    fn plan_terrain_keeps_material_names() {
-        let plan = plan_terrain(&probe_asset());
-        assert!(plan.iter().any(|piece| piece.material() == "water"));
-        assert!(plan.iter().any(|piece| piece.material() == "tree"));
-        assert!(plan.iter().any(|piece| piece.material() == "rock"));
-        assert!(plan.iter().any(|piece| piece.material() == "mystery"));
+    fn plan_iso_terrain_keeps_material_names() {
+        let plan = iso_terrain::plan_iso_terrain(&probe_asset());
+        assert!(plan.iter().any(|piece| piece.material == "water"));
+        assert!(plan.iter().any(|piece| piece.material == "tree"));
+        assert!(plan.iter().any(|piece| piece.material == "rock"));
+        assert!(plan.iter().any(|piece| piece.material == "mystery"));
     }
 
     /// 无窗口冒烟：把 RenderPlugin + HudPlugin 挂到最小 App 上跑几帧，
@@ -1744,31 +1571,19 @@ mod tests {
             assert!(UnitLook::TrainingDummy.idle_anim().is_none());
         }
 
-        // 树/岩石真的用真素材画进场景（外圈 + 内部树 79 棵、岩石 3 块）。
-        let tree_handle = app.world().resource::<VisualAssets>().art_tree.clone();
-        let rock_handle = app.world().resource::<VisualAssets>().art_rock.clone();
-        let (tree_sprites, rock_sprites) = {
+        // 地形应使用 scrabling 等距图集（树暂时不渲染，等素材统一后再接）。
+        let iso_handle = app.world().resource::<VisualAssets>().iso_sheet.clone();
+        let iso_sprites = {
             let world = app.world_mut();
             let mut sprites = world.query::<&Sprite>();
-            let mut trees = 0;
-            let mut rocks = 0;
-            for sprite in sprites.iter(world) {
-                if sprite.image == tree_handle {
-                    trees += 1;
-                }
-                if sprite.image == rock_handle {
-                    rocks += 1;
-                }
-            }
-            (trees, rocks)
+            sprites
+                .iter(world)
+                .filter(|sprite| sprite.image == iso_handle)
+                .count()
         };
         assert!(
-            tree_sprites >= 70,
-            "树应使用 PixelForge 真素材（>=70），实际 {tree_sprites}"
-        );
-        assert!(
-            rock_sprites >= 3,
-            "岩石应使用 PixelForge 真素材，实际 {rock_sprites}"
+            iso_sprites >= 384,
+            "地形应使用等距图块（>=384），实际 {iso_sprites}"
         );
 
         // HUD 文本节点应已生成（HP/MP/技能栏/日志/提示）。
@@ -1785,7 +1600,7 @@ mod tests {
             .hd_sheet(UnitLook::Player, HdAnimKind::Idle)
             .clone();
         app.update();
-        let expected_feet = tile_to_world(TilePos::new(3, 12)) + Vec2::new(0.0, -TILE * 0.5 + 6.0);
+        let expected_feet = tile_to_world(TilePos::new(3, 12));
         {
             let world = app.world_mut();
             let mut visuals = world.query::<&UnitVisual>();
@@ -1811,7 +1626,7 @@ mod tests {
             assert_eq!(
                 size,
                 Some(Vec2::splat(HD_FRAME as f32 * HD_SCALE)),
-                "HD 帧 128px × 0.5 = 64px"
+                "HD 帧 128px × HD_SCALE"
             );
             let atlas = atlas.expect("HD body 应带 TextureAtlas");
             let expected_layout = world
