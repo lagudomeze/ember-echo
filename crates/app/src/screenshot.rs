@@ -299,6 +299,10 @@ fn inject_demo(
             // 跨局档案/成就面板（`P` 键同款）：直接置为打开。
             commands.insert_resource(app_hud::ProfilePanel { open: true });
         }
+        Some("bestiary") => {
+            // 敌人/Boss 图鉴面板（`B` 键同款）：直接置为打开。
+            commands.insert_resource(app_hud::BestiaryPanel { open: true });
+        }
         Some("horde") => {
             // 画面压力：在玩家周围刷 40 只狼，用于渲染层截图核对（同 `--perf` 生成逻辑）。
             if let (Some(assets), Some(world)) = (assets, world) {

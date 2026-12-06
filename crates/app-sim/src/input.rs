@@ -62,6 +62,7 @@ struct IntentWriters<'w> {
     select: MessageWriter<'w, SelectNearest>,
     toggle_pause: MessageWriter<'w, TogglePause>,
     toggle_profile: MessageWriter<'w, crate::gameplay::ToggleProfile>,
+    toggle_bestiary: MessageWriter<'w, app_core::ToggleBestiary>,
     reward_choices: MessageWriter<'w, RewardChoiceRequest>,
     shop_choices: MessageWriter<'w, ShopChoice>,
     saves: MessageWriter<'w, SaveRequest>,
@@ -249,6 +250,10 @@ fn keyboard_intent_system(
     // P：跨局档案/成就面板（只读，不暂停）。
     if keys.just_pressed(KeyCode::KeyP) {
         out.toggle_profile.write(crate::gameplay::ToggleProfile);
+    }
+    // B：敌人/Boss 图鉴面板（只读，不暂停）。
+    if keys.just_pressed(KeyCode::KeyB) {
+        out.toggle_bestiary.write(app_core::ToggleBestiary);
     }
     // R：重开一局（结算后/任何时候）。
     if keys.just_pressed(KeyCode::KeyR) && !shop.is_active() && !reward.is_active() {

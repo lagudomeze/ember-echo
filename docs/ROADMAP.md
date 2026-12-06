@@ -693,6 +693,9 @@
 - [x] **敌人/Boss 图鉴系统**：`BESTIARY_IDS` 26 个 id + `MetaProfile.bestiary`（跨局累计、serde 默认兼容旧档）；
       `track_bestiary` 在场景就绪时按波次 npc 列表解锁并写 `BESTIARY: +n (BESTIARY n/26)` 日志；
       档案面板新增图鉴进度行；core 单测 + scene 集成测试各 1 条，560 全绿
+- [x] **图鉴详情页 + 成就 88 条**：`B` 键开关图鉴面板（26 条两列、未解锁 `???`、`B CLOSE` 提示）；
+      `bestiary_panel_lines`/`bestiary_label` core 单测 + `--demo bestiary` 截图；成就 `VOID 400`/`EVENT MYRIAD`（105 事件）；
+      88 条成就 54 行在 720p 完整显示；561 全绿
 - [ ] **本机无法完成的剩余项**：
       > 成就系统阶段目标（80 条）已完成；后续只做增量，不再以条数为主目标。正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）

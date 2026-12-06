@@ -65,12 +65,18 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HudAnim>()
             .init_resource::<ProfilePanel>()
+            .init_resource::<BestiaryPanel>()
             .add_message::<app_core::ToggleProfile>()
+            .add_message::<app_core::ToggleBestiary>()
             .add_message::<app_core::AchievementUnlocked>()
             .add_message::<app_core::UnitDefeated>()
             .add_message::<app_core::PerfectTiming>()
             .add_message::<combat_rules::combat::lethal_save::LethalSaved>()
             .add_systems(Update, (toggle_profile_panel, update_profile_panel).chain())
+            .add_systems(
+                Update,
+                (toggle_bestiary_panel, update_bestiary_panel).chain(),
+            )
             .add_systems(Startup, setup_hud)
             .add_systems(Update, update_achievement_toast)
             .add_systems(
@@ -201,6 +207,13 @@ struct HudPerfectText;
 #[derive(Component)]
 struct HudLethalRoot;
 
+/// 图鉴面板根（B 开关，默认隐藏）。
+#[derive(Component)]
+struct HudBestiaryRoot;
+
+/// 图鉴面板文本。
+#[derive(Component)]
+struct HudBestiaryText;
 /// 开局操作引导（中央，几秒后淡出）。
 #[derive(Component)]
 struct HudOnboardingRoot;
@@ -414,8 +427,15 @@ struct HudResultRoot;
 struct HudResultText;
 
 /// 跨局档案/成就面板状态（`P` 开关；纯 HUD 本地状态）。
+/// 跨局档案/成就面板状态（`P` 开关；纯 HUD 本地状态）。
 #[derive(Resource, Debug, Default)]
 pub struct ProfilePanel {
+    pub open: bool,
+}
+
+/// 图鉴面板状态（`B` 开关；纯 HUD 本地状态）。
+#[derive(Resource, Debug, Default)]
+pub struct BestiaryPanel {
     pub open: bool,
 }
 
@@ -490,6 +510,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_boss_bar(root);
             spawn_result_banner(root);
             spawn_profile_panel(root);
+            spawn_bestiary_panel(root);
             spawn_defeat_toast(root);
             spawn_danger_overlay(root);
             spawn_enemy_casting(root);
@@ -2472,6 +2493,85 @@ fn spawn_profile_panel(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
+fn spawn_bestiary_panel(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(330.0),
+            top: Val::Px(40.0),
+            width: Val::Px(620.0),
+            flex_direction: FlexDirection::Column,
+            padding: UiRect::all(Val::Px(10.0)),
+            row_gap: Val::Px(1.0),
+            border: UiRect::all(Val::Px(2.0)),
+            ..default()
+        },
+        BorderColor::all(Color::srgba(0.60, 0.85, 0.95, 0.85)),
+        BackgroundColor(Color::srgba(0.04, 0.05, 0.07, 0.94)),
+        Visibility::Hidden,
+        HudBestiaryRoot,
+        Name::new("hud_bestiary_panel"),
+    ))
+    .with_children(|panel| {
+        panel.spawn((
+            label(12.0, Color::srgba(0.88, 0.94, 0.96, 0.98), ""),
+            HudBestiaryText,
+        ));
+    });
+}
+
+fn toggle_bestiary_panel(
+    mut toggles: MessageReader<app_core::ToggleBestiary>,
+    mut panel: ResMut<BestiaryPanel>,
+) {
+    for _ in toggles.read() {
+        panel.open = !panel.open;
+    }
+}
+
+fn update_bestiary_panel(
+    panel: Res<BestiaryPanel>,
+    meta: Option<Res<MetaState>>,
+    mut roots: Query<&mut Visibility, With<HudBestiaryRoot>>,
+    mut texts: Query<&mut Text, With<HudBestiaryText>>,
+) {
+    let visible = panel.open;
+    for mut visibility in &mut roots {
+        let want = if visible {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        if *visibility != want {
+            *visibility = want;
+        }
+    }
+    if !visible {
+        return;
+    }
+    let Some(meta) = meta else {
+        return;
+    };
+    // 两列排版，27 行压到 14 行。
+    let entries = app_core::bestiary_panel_lines(&meta.profile);
+    let body = entries.join("\n");
+    let _ = body;
+    let mut lines: Vec<String> = Vec::new();
+    lines.push(entries.first().cloned().unwrap_or_default());
+    let rows = &entries[1..];
+    for pair in rows.chunks(2) {
+        match pair {
+            [left, right] => lines.push(format!("{left:<20}{right}")),
+            [left] => lines.push(left.clone()),
+            _ => {}
+        }
+    }
+    let body = lines.join("\n");
+    for mut text in &mut texts {
+        set_text(&mut text, &body);
+    }
+}
+
 fn toggle_profile_panel(
     mut toggles: MessageReader<app_core::ToggleProfile>,
     mut panel: ResMut<ProfilePanel>,
@@ -4310,12 +4410,12 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/86");
-        // 5 行头 + 空行 + 43 行（86 条成就双列）+ 图鉴行+ 空行 + HISTORY + NO RUNS YET���。
-        assert_eq!(lines.len(), 53);
-        assert_eq!(lines[50], "BESTIARY 0/26");
-        assert_eq!(lines[51], "HISTORY");
-        assert_eq!(lines[52], "NO RUNS YET");
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/88");
+        // 5 行头 + 空行 + 44 行（88 条成就双列）+ 图鉴行+ 空行 + HISTORY + NO RUNS YET���。
+        assert_eq!(lines.len(), 54);
+        assert_eq!(lines[51], "BESTIARY 0/26");
+        assert_eq!(lines[52], "HISTORY");
+        assert_eq!(lines[53], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
@@ -4924,7 +5024,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/86  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/88  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),
