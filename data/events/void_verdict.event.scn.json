@@ -1,0 +1,49 @@
+{
+  "meta": {
+    "id": "void_verdict",
+    "name": "虚空裁决",
+    "title": "VOID VERDICT",
+    "body": "At act six hundred the rift passes its verdict."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "VERDICT",
+          "detail": "+50 ALL STATS, +4 POTIONS, lose 140 HP (requires CHOICE)",
+          "requires": "choice",
+          "hp_cost": 140,
+          "potions": 4,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 50
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 50
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 50
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 50
+            }
+          ],
+          "sets": "verdict"
+        },
+        {
+          "label": "MERCY",
+          "detail": "+900 GOLD",
+          "gold": 900
+        }
+      ]
+    }
+  ]
+}
