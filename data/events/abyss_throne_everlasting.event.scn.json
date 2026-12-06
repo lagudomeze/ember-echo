@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_throne_everlasting",
+    "name": "深渊永王座",
+    "title": "ABYSS THRONE EVERLASTING",
+    "body": "At act one thousand four hundred ninety the rift sits on an everlasting throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "EVERLAST",
+          "detail": "+76 ALL STATS, lose 390 HP",
+          "hp_cost": 390,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 76
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 76
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 76
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 76
+            }
+          ]
+        },
+        {
+          "label": "EVERLAST VAULT",
+          "detail": "+3700 GOLD",
+          "gold": 3700
+        },
+        {
+          "label": "EVERLAST REST",
+          "detail": "heal 820 HP, +6 POTIONS",
+          "heal": 820,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

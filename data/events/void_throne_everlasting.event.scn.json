@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_throne_everlasting",
+    "name": "虚空永王座",
+    "title": "VOID THRONE EVERLASTING",
+    "body": "At act one thousand five hundred ten the void sits on an everlasting throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "EVERLAST PACT",
+          "detail": "equip ashen_crown, +76 ALL STATS, lose 395 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 395,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 76
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 76
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 76
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 76
+            }
+          ]
+        },
+        {
+          "label": "EVERLAST ECHO",
+          "detail": "+3700 GOLD, +9 POTIONS",
+          "gold": 3700,
+          "potions": 9
+        },
+        {
+          "label": "EVERLAST PEACE",
+          "detail": "heal 1800 HP",
+          "heal": 1800
+        }
+      ]
+    }
+  ]
+}
