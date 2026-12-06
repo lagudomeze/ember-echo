@@ -2129,6 +2129,7 @@ fn boss_phase_system(
     mut log: ResMut<CombatLog>,
     mut converged_act: Local<Option<usize>>,
     mut apotheosis_act: Local<Option<usize>>,
+    mut apotheosis_sfx: MessageWriter<app_core::TriadApotheosis>,
 ) {
     // 三 Boss 联动需要在可变遍历中拿到全体 Boss：先收集实体（不可变借用到此结束）。
     let boss_entities: Vec<Entity> = bosses.iter().map(|(entity, _, _)| entity).collect();
@@ -2300,6 +2301,7 @@ fn boss_phase_system(
             .fold(1.0_f32, f32::min);
         if triad_apotheosis_ready(converged_act.is_some(), min_hp_ratio) {
             *apotheosis_act = Some(assets.act_index);
+            apotheosis_sfx.write(app_core::TriadApotheosis);
             for &ally in &boss_entities {
                 effects.write(ApplyEffect {
                     target: ally,

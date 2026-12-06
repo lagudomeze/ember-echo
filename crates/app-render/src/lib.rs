@@ -102,6 +102,7 @@ impl Plugin for RenderPlugin {
                 status_glyphs::StatusGlyphsPlugin,
                 surface_fx::SurfaceFxPlugin,
             ))
+            .add_message::<app_core::TriadApotheosis>()
             .init_resource::<VisualAssets>()
             .init_resource::<app_core::Selection>()
             .init_resource::<TerrainState>()
@@ -127,6 +128,8 @@ impl Plugin for RenderPlugin {
                     update_death_ghosts,
                     update_familiar_orbs,
                     sync_snare_trap_glyphs,
+                    spawn_apotheosis_fx,
+                    update_apotheosis_fx,
                     draw_cast_telegraphs,
                     cast_fx::draw_player_cast_charge,
                     danger::sync_danger_tiles,
@@ -937,6 +940,103 @@ fn sync_snare_trap_glyphs(
     }
 }
 
+/// 三王终焉扩散环（表现层；寿命/透明度由纯函数控制）。
+#[derive(Component, Debug)]
+pub(crate) struct ApotheosisRing {
+    age: f32,
+}
+
+/// 三王终焉全屏警示（一闪而过）。
+#[derive(Component, Debug)]
+pub(crate) struct ApotheosisFlash {
+    age: f32,
+}
+
+/// 扩散环寿命（秒）与最大半径（px）。
+const APOTHEOSIS_RING_LIFETIME: f32 = 0.9;
+const APOTHEOSIS_RING_MAX_RADIUS: f32 = 260.0;
+/// 全屏警示寿命（秒）。
+const APOTHEOSIS_FLASH_LIFETIME: f32 = 0.35;
+
+/// 扩散环在某时刻的半径（线性扩张）。
+fn apotheosis_ring_radius(age: f32) -> f32 {
+    let progress = (age / APOTHEOSIS_RING_LIFETIME).clamp(0.0, 1.0);
+    12.0 + (APOTHEOSIS_RING_MAX_RADIUS - 12.0) * progress
+}
+
+/// 扩散环在某时刻的透明度（线性淡出）。
+fn apotheosis_ring_alpha(age: f32) -> f32 {
+    (1.0 - age / APOTHEOSIS_RING_LIFETIME).clamp(0.0, 1.0) * 0.85
+}
+
+/// 全屏警示在某时刻的透明度。
+fn apotheosis_flash_alpha(age: f32) -> f32 {
+    (1.0 - age / APOTHEOSIS_FLASH_LIFETIME).clamp(0.0, 1.0) * 0.32
+}
+
+/// 收到「三王终焉」：在玩家位置生成扩散环 + 全屏红色警示。
+fn spawn_apotheosis_fx(
+    mut commands: Commands,
+    mut events: MessageReader<app_core::TriadApotheosis>,
+    players: Query<&Footprint, With<app_core::Player>>,
+    camera: Query<&Transform, With<Camera>>,
+) {
+    for _ in events.read() {
+        let origin = players
+            .iter()
+            .next()
+            .map(|footprint| tile_to_world(footprint.origin))
+            .unwrap_or(Vec2::ZERO);
+        commands.spawn((
+            ApotheosisRing { age: 0.0 },
+            Sprite::from_color(Color::srgba(1.0, 0.32, 0.24, 0.85), Vec2::splat(24.0)),
+            Transform::from_xyz(origin.x, origin.y, 950.0),
+            Name::new("apotheosis_ring"),
+        ));
+        let screen = camera
+            .iter()
+            .next()
+            .map_or(Vec2::new(1280.0, 720.0), |transform| {
+                Vec2::new(transform.translation.x.abs() * 2.0, 24.0)
+            });
+        commands.spawn((
+            ApotheosisFlash { age: 0.0 },
+            Sprite::from_color(Color::srgba(0.85, 0.12, 0.1, 0.32), screen),
+            Transform::from_xyz(0.0, 0.0, 1500.0),
+            Name::new("apotheosis_flash"),
+        ));
+    }
+}
+
+/// 扩散环 / 全屏警示的动画与清理。
+fn update_apotheosis_fx(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut rings: Query<(Entity, &mut ApotheosisRing, &mut Sprite, &mut Transform)>,
+    mut flashes: Query<(Entity, &mut ApotheosisFlash, &mut Sprite), Without<ApotheosisRing>>,
+) {
+    let dt = time.delta_secs().max(0.0);
+    for (entity, mut ring, mut sprite, mut transform) in &mut rings {
+        ring.age += dt;
+        if ring.age >= APOTHEOSIS_RING_LIFETIME {
+            commands.entity(entity).try_despawn();
+            continue;
+        }
+        let radius = apotheosis_ring_radius(ring.age);
+        sprite.custom_size = Some(Vec2::splat(radius * 2.0));
+        sprite.color.set_alpha(apotheosis_ring_alpha(ring.age));
+        transform.scale = Vec3::splat(1.0);
+    }
+    for (entity, mut flash, mut sprite) in &mut flashes {
+        flash.age += dt;
+        if flash.age >= APOTHEOSIS_FLASH_LIFETIME {
+            commands.entity(entity).try_despawn();
+            continue;
+        }
+        sprite.color.set_alpha(apotheosis_flash_alpha(flash.age));
+    }
+}
+
 /// 外部单位立绘的阴影尺寸（按立绘宽度缩放；真素材没有地台阴影，需要补一个）。
 fn unit_shadow_size(art_size: Vec2) -> Vec2 {
     Vec2::new(
@@ -1504,6 +1604,21 @@ mod tests {
                 },
             ],
         }
+    }
+
+    #[test]
+    fn apotheosis_fx_curves_decay_to_zero() {
+        assert!(apotheosis_ring_radius(0.0) <= 12.0);
+        assert!(
+            apotheosis_ring_radius(APOTHEOSIS_RING_LIFETIME) >= APOTHEOSIS_RING_MAX_RADIUS - 1.0
+        );
+        assert!((apotheosis_ring_alpha(0.0) - 0.85).abs() < 1e-6);
+        assert_eq!(apotheosis_ring_alpha(APOTHEOSIS_RING_LIFETIME), 0.0);
+        assert!(apotheosis_flash_alpha(0.0) > 0.0);
+        assert_eq!(apotheosis_flash_alpha(APOTHEOSIS_FLASH_LIFETIME), 0.0);
+        // 半径单调递增、透明度单调递减。
+        assert!(apotheosis_ring_radius(0.2) < apotheosis_ring_radius(0.6));
+        assert!(apotheosis_ring_alpha(0.2) > apotheosis_ring_alpha(0.6));
     }
 
     #[test]
