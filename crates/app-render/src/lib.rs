@@ -126,6 +126,7 @@ impl Plugin for RenderPlugin {
                     update_impact_rings,
                     update_death_ghosts,
                     update_familiar_orbs,
+                    sync_snare_trap_glyphs,
                     draw_cast_telegraphs,
                     cast_fx::draw_player_cast_charge,
                     danger::sync_danger_tiles,
@@ -914,6 +915,28 @@ fn update_death_ghosts(
         sprite.color.set_alpha(ghost_alpha(ghost.age));
     }
 }
+/// 捕网陷阱标记：每个 `SnareTrap` 画一个小金色菱形（无状态，每帧重建，数量 ≤3）。
+fn sync_snare_trap_glyphs(
+    mut commands: Commands,
+    traps: Query<&Footprint, With<app_core::SnareTrap>>,
+    glyphs: Query<Entity, With<app_core::SnareTrapGlyph>>,
+) {
+    for entity in &glyphs {
+        commands.entity(entity).try_despawn();
+    }
+    for footprint in &traps {
+        let base = tile_to_world(footprint.origin);
+        let mut sprite = Sprite::from_color(Color::srgba(1.0, 0.86, 0.32, 0.85), Vec2::splat(9.0));
+        sprite.custom_size = Some(Vec2::splat(9.0));
+        commands.spawn((
+            app_core::SnareTrapGlyph,
+            sprite,
+            Transform::from_xyz(base.x, base.y - 4.0, 240.0),
+            Name::new("snare_trap_glyph"),
+        ));
+    }
+}
+
 /// 外部单位立绘的阴影尺寸（按立绘宽度缩放；真素材没有地台阴影，需要补一个）。
 fn unit_shadow_size(art_size: Vec2) -> Vec2 {
     Vec2::new(

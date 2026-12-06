@@ -39,6 +39,17 @@ pub fn data_dir_string() -> String {
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct Player;
 
+/// 游侠「捕网陷阱」：放置在地面的单次触发陷阱（伤害由 app-sim 结算，app-render 画标记）。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct SnareTrap {
+    /// 剩余存活时间（秒）。
+    pub remaining: f32,
+}
+
+/// 游侠陷阱落点标记（app-render 画出来的小菱形）。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct SnareTrapGlyph;
+
 /// 玩家当前锁定的目标（Tab 选择；输入/施法/渲染共享）。
 ///
 /// 只是一份"表现层的意图指针"：目标可能已经死亡/消失，使用方必须自己校验实体是否还在。
@@ -887,11 +898,15 @@ pub enum Achievement {
     VoidThousandEightHundred,
     /// 单局结算 195 个幕间事件。
     EventDithyramb,
+    /// 无尽模式到达第 1900 幕（虚空千九）。
+    VoidThousandNineHundred,
+    /// 单局结算 200 个幕间事件。
+    EventApotheosis,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 130] = [
+    pub const ALL: [Achievement; 132] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1022,6 +1037,8 @@ impl Achievement {
         Achievement::EventCantata,
         Achievement::VoidThousandEightHundred,
         Achievement::EventDithyramb,
+        Achievement::VoidThousandNineHundred,
+        Achievement::EventApotheosis,
     ];
 
     /// 档案里的稳定 id。
@@ -1157,6 +1174,8 @@ impl Achievement {
             Achievement::EventCantata => "event_cantata",
             Achievement::VoidThousandEightHundred => "void_thousand_eight_hundred",
             Achievement::EventDithyramb => "event_dithyramb",
+            Achievement::VoidThousandNineHundred => "void_thousand_nine_hundred",
+            Achievement::EventApotheosis => "event_apotheosis",
         }
     }
 
@@ -1293,6 +1312,8 @@ impl Achievement {
             Achievement::EventCantata => "EVENT CANTATA",
             Achievement::VoidThousandEightHundred => "VOID 1800",
             Achievement::EventDithyramb => "EVENT DITHYRAMB",
+            Achievement::VoidThousandNineHundred => "VOID 1900",
+            Achievement::EventApotheosis => "EVENT APOTHEOSIS",
         }
     }
 
@@ -1750,6 +1771,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.events_resolved >= 195 {
         unlocked.push(Achievement::EventDithyramb);
+    }
+    if input.endless && input.best_act >= 1900 {
+        unlocked.push(Achievement::VoidThousandNineHundred);
+    }
+    if input.events_resolved >= 200 {
+        unlocked.push(Achievement::EventApotheosis);
     }
     if input.endless && input.best_act >= 1300 {
         unlocked.push(Achievement::VoidThousandThreeHundred);
@@ -3430,7 +3457,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 1800,
+            best_act: 1900,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -3447,7 +3474,7 @@ mod tests {
             challenges: 2,
             boss_kills: 20,
             shields_broken: 6,
-            events_resolved: 195,
+            events_resolved: 200,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -3503,7 +3530,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/130");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/132");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -3711,7 +3738,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/130"));
+        assert!(text.contains("ACHIEVEMENTS 1/132"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -3901,7 +3928,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/130"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/132"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");
