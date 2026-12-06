@@ -1322,11 +1322,15 @@ pub enum Achievement {
     VoidSixThousandFiveHundred,
     /// 单局结算 405 个幕间事件。
     EventObsecratio,
+    /// 无尽模式到达第 6600 幕（虚空六千六）。
+    VoidSixThousandSixHundred,
+    /// 单局结算 410 个幕间事件。
+    EventDeprecatio,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 224] = [
+    pub const ALL: [Achievement; 226] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1551,6 +1555,8 @@ impl Achievement {
         Achievement::VoidSixThousandFourHundred,
         Achievement::VoidSixThousandFiveHundred,
         Achievement::EventObsecratio,
+        Achievement::VoidSixThousandSixHundred,
+        Achievement::EventDeprecatio,
     ];
 
     /// 档案里的稳定 id。
@@ -1780,6 +1786,8 @@ impl Achievement {
             Achievement::VoidSixThousandFourHundred => "void_six_thousand_four_hundred",
             Achievement::VoidSixThousandFiveHundred => "void_six_thousand_five_hundred",
             Achievement::EventObsecratio => "event_obsecratio",
+            Achievement::VoidSixThousandSixHundred => "void_six_thousand_six_hundred",
+            Achievement::EventDeprecatio => "event_deprecatio",
         }
     }
 
@@ -2010,6 +2018,8 @@ impl Achievement {
             Achievement::VoidSixThousandFourHundred => "VOID 6400",
             Achievement::VoidSixThousandFiveHundred => "VOID 6500",
             Achievement::EventObsecratio => "EVENT OBSECRATIO",
+            Achievement::VoidSixThousandSixHundred => "VOID 6600",
+            Achievement::EventDeprecatio => "EVENT DEPRECATIO",
         }
     }
 
@@ -2737,6 +2747,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     if input.endless && input.best_act >= 6500 {
         unlocked.push(Achievement::VoidSixThousandFiveHundred);
     }
+    if input.endless && input.best_act >= 6600 {
+        unlocked.push(Achievement::VoidSixThousandSixHundred);
+    }
+    if input.events_resolved >= 410 {
+        unlocked.push(Achievement::EventDeprecatio);
+    }
     if input.events_resolved >= 405 {
         unlocked.push(Achievement::EventObsecratio);
     }
@@ -3032,6 +3048,26 @@ impl EliteAffix {
             EliteAffix::Bloodthirsty => "BLOODTHIRSTY",
             EliteAffix::Volatile => "VOLATILE",
             EliteAffix::Warded => "WARDED",
+        }
+    }
+}
+
+/// 精英词缀的视觉标记（渲染层据此给精英加一圈词缀色光环）。
+#[derive(bevy::prelude::Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EliteAffixVisual(pub EliteAffix);
+
+impl EliteAffix {
+    /// 词缀光环颜色（RGBA，0–1）；基础 5 档与深层 3 档各一色。
+    pub fn aura_rgb(self) -> (f32, f32, f32) {
+        match self {
+            EliteAffix::Empowered => (0.98, 0.65, 0.22),
+            EliteAffix::Rallying => (0.95, 0.42, 0.24),
+            EliteAffix::Vital => (0.36, 0.86, 0.45),
+            EliteAffix::Swift => (0.35, 0.78, 0.98),
+            EliteAffix::Hardened => (0.62, 0.66, 0.78),
+            EliteAffix::Bloodthirsty => (0.85, 0.18, 0.30),
+            EliteAffix::Volatile => (0.98, 0.86, 0.20),
+            EliteAffix::Warded => (0.66, 0.44, 0.98),
         }
     }
 }
@@ -4526,7 +4562,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 6500,
+            best_act: 6600,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -4547,7 +4583,7 @@ mod tests {
             challenges: 2,
             boss_kills: 20,
             shields_broken: 6,
-            events_resolved: 405,
+            events_resolved: 410,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -4603,7 +4639,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/224");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/226");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -4811,7 +4847,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/224"));
+        assert!(text.contains("ACHIEVEMENTS 1/226"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -4849,6 +4885,35 @@ mod tests {
         assert_eq!(event_option_icon(0, 0, 10, 0, false, false), "[HP+]");
         assert_eq!(event_option_icon(0, 0, 0, 0, false, true), "[!]");
         assert_eq!(event_option_icon(0, 0, 0, 0, false, false), "[?]");
+    }
+
+    #[test]
+    fn elite_affix_aura_colors_are_distinct() {
+        use super::EliteAffix;
+        let all = [
+            EliteAffix::Empowered,
+            EliteAffix::Rallying,
+            EliteAffix::Vital,
+            EliteAffix::Swift,
+            EliteAffix::Hardened,
+            EliteAffix::Bloodthirsty,
+            EliteAffix::Volatile,
+            EliteAffix::Warded,
+        ];
+        let mut colors: Vec<(u32, u32, u32)> = all
+            .iter()
+            .map(|affix| {
+                let (r, g, b) = affix.aura_rgb();
+                (
+                    (r * 1000.0) as u32,
+                    (g * 1000.0) as u32,
+                    (b * 1000.0) as u32,
+                )
+            })
+            .collect();
+        colors.sort_unstable();
+        colors.dedup();
+        assert_eq!(colors.len(), 8, "8 个词缀光环颜色应互不相同");
     }
 
     #[test]
@@ -5208,7 +5273,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/224"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/226"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");

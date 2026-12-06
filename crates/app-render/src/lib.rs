@@ -128,6 +128,8 @@ impl Plugin for RenderPlugin {
                     update_death_ghosts,
                     update_familiar_orbs,
                     sync_snare_trap_glyphs,
+                    spawn_elite_affix_auras,
+                    update_elite_affix_auras,
                     spawn_apotheosis_fx,
                     update_apotheosis_fx,
                     draw_cast_telegraphs,
@@ -937,6 +939,61 @@ fn sync_snare_trap_glyphs(
             Transform::from_xyz(base.x, base.y - 4.0, 240.0),
             Name::new("snare_trap_glyph"),
         ));
+    }
+}
+
+/// 词缀光环半径（世界像素）。
+const AFFIX_AURA_SIZE: f32 = 32.0;
+/// 词缀光环透明度。
+const AFFIX_AURA_ALPHA: f32 = 0.5;
+
+/// 词缀光环实体（独立 sprite，跟随宿主单位）。
+#[derive(Component, Debug, Clone, Copy)]
+struct AffixAura {
+    owner: Entity,
+}
+
+/// 精英词缀光环：给带 `EliteAffixVisual` 的敌人挂一圈词缀色小方块（独立实体，跟随宿主）。
+///
+/// 独立实体而不是子实体：单位位置由 y-sort 系统直接写 `Transform`，
+/// 子实体会继承错误的世界坐标；跟随式改由 `update_elite_affix_auras` 每帧同步。
+fn spawn_elite_affix_auras(
+    mut commands: Commands,
+    fresh: Query<(Entity, &app_core::EliteAffixVisual, &Transform), Without<AffixAuraHost>>,
+) {
+    for (entity, visual, transform) in &fresh {
+        let (r, g, b) = visual.0.aura_rgb();
+        let sprite = Sprite::from_color(
+            Color::srgba(r, g, b, AFFIX_AURA_ALPHA),
+            Vec2::splat(AFFIX_AURA_SIZE),
+        );
+        let mut aura = transform.clone();
+        aura.translation.x += 0.0;
+        aura.translation.y -= 6.0;
+        aura.translation.z += 0.5;
+        commands.spawn((sprite, aura, AffixAura { owner: entity }));
+        commands.entity(entity).try_insert(AffixAuraHost);
+    }
+}
+
+/// 已挂词缀光环的宿主标记（避免重复生成）。
+#[derive(Component)]
+struct AffixAuraHost;
+
+/// 跟随宿主位置；宿主被销毁后光环也销毁。
+fn update_elite_affix_auras(
+    mut commands: Commands,
+    mut auras: Query<(Entity, &AffixAura, &mut Transform)>,
+    hosts: Query<&Transform, (With<AffixAuraHost>, Without<AffixAura>)>,
+) {
+    for (aura_entity, aura, mut transform) in &mut auras {
+        let Ok(host) = hosts.get(aura.owner) else {
+            commands.entity(aura_entity).try_despawn();
+            continue;
+        };
+        transform.translation.x = host.translation.x;
+        transform.translation.y = host.translation.y - 6.0;
+        transform.translation.z = host.translation.z + 0.5;
     }
 }
 

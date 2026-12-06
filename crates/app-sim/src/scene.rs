@@ -2199,6 +2199,7 @@ fn apply_elite_affixes(
             insert_stat_modifier(&mut entity_commands, stat, StatOp::Add, value);
         }
         entity_commands.try_insert(Affixed);
+        entity_commands.try_insert(app_core::EliteAffixVisual(affix));
         let mut label = affix.label().to_string();
         if deep {
             // 第二词缀：深层专属 8 档池，相邻种子起扫到与第一档不同的那个。
@@ -8880,6 +8881,12 @@ mod tests {
             assert!(
                 app.world().get::<Affixed>(elite).is_some(),
                 "精英应被标记已加词缀"
+            );
+            assert!(
+                app.world()
+                    .get::<app_core::EliteAffixVisual>(elite)
+                    .is_some(),
+                "精英应带词缀视觉标记（渲染层挂光环用）"
             );
             app.world()
                 .resource::<CombatLog>()
