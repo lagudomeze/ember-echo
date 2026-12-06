@@ -601,11 +601,15 @@ pub enum Achievement {
     VoidHundredSeventy,
     /// 单局结算 75 个幕间事件。
     EventZenith,
+    /// 无尽模式到达第 180 幕（虚空百八）。
+    VoidHundredEighty,
+    /// 单局结算 80 个幕间事件。
+    EventEternalTitan,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 76] = [
+    pub const ALL: [Achievement; 78] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -682,6 +686,8 @@ impl Achievement {
         Achievement::EventTranscendent,
         Achievement::VoidHundredSeventy,
         Achievement::EventZenith,
+        Achievement::VoidHundredEighty,
+        Achievement::EventEternalTitan,
     ];
 
     /// 档案里的稳定 id。
@@ -763,6 +769,8 @@ impl Achievement {
             Achievement::EventTranscendent => "event_transcendent",
             Achievement::VoidHundredSeventy => "void_hundred_seventy",
             Achievement::EventZenith => "event_zenith",
+            Achievement::VoidHundredEighty => "void_hundred_eighty",
+            Achievement::EventEternalTitan => "event_eternal_titan",
         }
     }
 
@@ -845,6 +853,8 @@ impl Achievement {
             Achievement::EventTranscendent => "EVENT TRANSCENDENT",
             Achievement::VoidHundredSeventy => "VOID 170",
             Achievement::EventZenith => "EVENT ZENITH",
+            Achievement::VoidHundredEighty => "VOID 180",
+            Achievement::EventEternalTitan => "ETERNAL TITAN",
         }
     }
 
@@ -1144,6 +1154,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     if input.events_resolved >= 75 {
         unlocked.push(Achievement::EventZenith);
     }
+    if input.endless && input.best_act >= 180 {
+        unlocked.push(Achievement::VoidHundredEighty);
+    }
+    if input.events_resolved >= 80 {
+        unlocked.push(Achievement::EventEternalTitan);
+    }
     unlocked
 }
 
@@ -1411,7 +1427,7 @@ pub fn elite_affix_for(seed: u32) -> EliteAffix {
         _ => EliteAffix::Hardened,
     }
 }
-pub const EVENT_IDS: [&str; 25] = [
+pub const EVENT_IDS: [&str; 27] = [
     "shrine",
     "treasure",
     "gambler",
@@ -1437,6 +1453,8 @@ pub const EVENT_IDS: [&str; 25] = [
     "void_rites",
     "abyss_zenith",
     "abyss_eternity",
+    "void_communion",
+    "abyss_tempest",
 ];
 
 /// 下一幕索引（0 起）→ 幕间事件 id（确定性轮转；第 1 幕前没有事件，无尽里持续轮转）。
@@ -2700,7 +2718,7 @@ mod tests {
         assert_eq!(super::event_id_for(1), Some("shrine"));
         assert_eq!(super::event_id_for(2), Some("treasure"));
         assert_eq!(
-            super::event_id_for(26),
+            super::event_id_for(28),
             Some(super::EVENT_IDS[0]),
             "无尽模式越过原始幕数后继续轮转"
         );
@@ -2771,7 +2789,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 170,
+            best_act: 180,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -2784,7 +2802,7 @@ mod tests {
             challenges: 2,
             boss_kills: 20,
             shields_broken: 6,
-            events_resolved: 75,
+            events_resolved: 80,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -2840,7 +2858,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/76");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/78");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -3048,7 +3066,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/76"));
+        assert!(text.contains("ACHIEVEMENTS 1/78"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");

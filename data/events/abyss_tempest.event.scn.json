@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_tempest", "name": "深渊风暴", "title": "ABYSS TEMPEST", "body": "At act ninety the rift itself starts to spin." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "RIDE TEMPEST", "detail": "+6 ALL STATS, lose 30 HP", "hp_cost": 30, "modifiers": [ { "stat": "strength", "op": "add", "value": 6 }, { "stat": "dexterity", "op": "add", "value": 6 }, { "stat": "constitution", "op": "add", "value": 6 }, { "stat": "willpower", "op": "add", "value": 6 } ] },
+        { "label": "TEMPEST SPOILS", "detail": "+200 GOLD", "gold": 200 },
+        { "label": "SHELTER", "detail": "heal 60 HP, +1 POTION", "heal": 60, "potions": 1 }
+      ]
+    }
+  ]
+}
