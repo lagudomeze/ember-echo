@@ -12,7 +12,7 @@
         "level": 1,
         "strength": 8,
         "dexterity": 12,
-        "constitution": 16,
+        "constitution": 17,
         "willpower": 12
       }
     },
@@ -85,7 +85,7 @@
         },
         {
           "key": "physical",
-          "percent": 0.08
+          "percent": 0.16
         }
       ]
     },
