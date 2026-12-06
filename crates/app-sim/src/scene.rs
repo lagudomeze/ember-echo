@@ -1333,6 +1333,8 @@ fn setup_ember_ward(
 fn tick_ember_ward(
     time: Res<Time>,
     assets: Res<ArenaAssets>,
+    meta: Res<MetaState>,
+    class: Option<Res<ClassChoice>>,
     mut effects: MessageWriter<ApplyEffect>,
     mut log: ResMut<CombatLog>,
     mut players: ParamSet<(
@@ -1341,6 +1343,8 @@ fn tick_ember_ward(
         Query<Entity, With<Player>>,
     )>,
 ) {
+    let mastery = class.map_or(0, |choice| app_core::class_mastery(&meta.profile, choice.0));
+    let heal = app_core::mastery_scaled(EMBER_WARD_HEAL, 4, mastery);
     let dt = time.delta_secs();
     let mut triggered = false;
     let max_health;
@@ -1363,7 +1367,7 @@ fn tick_ember_ward(
     }
     let mut health_query = players.p1();
     if let Ok(mut current) = health_query.single_mut() {
-        let healed = (current.current() + value::Milli::from_int(EMBER_WARD_HEAL)).min(max_health);
+        let healed = (current.current() + value::Milli::from_int(heal)).min(max_health);
         *current.mut_current() = healed;
         *current.mut_current() = healed;
     }
@@ -1381,7 +1385,7 @@ fn tick_ember_ward(
     }
     log.push(
         app_core::LogKind::System,
-        format!("EMBER WARD: +{EMBER_WARD_HEAL} HP"),
+        format!("EMBER WARD: +{heal} HP (M{mastery})"),
     );
 }
 
@@ -1426,10 +1430,14 @@ fn setup_bulwark(
 fn tick_bulwark(
     mut commands: Commands,
     time: Res<Time>,
+    meta: Res<MetaState>,
+    class: Option<Res<ClassChoice>>,
     mut log: ResMut<CombatLog>,
     mut players: Query<(Entity, &mut Bulwark, Option<&mut ArmorPlates>), With<Player>>,
 ) {
     let dt = time.delta_secs();
+    let mastery = class.map_or(0, |choice| app_core::class_mastery(&meta.profile, choice.0));
+    let plate_hp = app_core::mastery_scaled(BULWARK_PLATE_HP, 3, mastery);
     for (entity, mut bulwark, armor) in &mut players {
         bulwark.cooldown = (bulwark.cooldown - dt).max(0.0);
         let has_armor = armor.as_ref().is_some_and(|armor| armor.has_armor());
@@ -1437,7 +1445,7 @@ fn tick_bulwark(
             continue;
         }
         bulwark.cooldown = BULWARK_COOLDOWN;
-        let plate = Plate::new("壁垒", BULWARK_PLATE_HP, None, 1);
+        let plate = Plate::new("壁垒", plate_hp, None, 1);
         match armor {
             Some(mut armor) => armor.plates.push(plate),
             None => {
@@ -1448,7 +1456,7 @@ fn tick_bulwark(
         }
         log.push(
             app_core::LogKind::System,
-            format!("BULWARK: plate restored ({BULWARK_PLATE_HP} HP)"),
+            format!("BULWARK: plate restored ({plate_hp} HP, M{mastery})"),
         );
     }
 }
@@ -1498,6 +1506,8 @@ fn setup_snare_traps(
 /// 陷阱结算：放置 / 倒计时销毁 / 敌人踩中触发伤害。
 fn tick_snare_traps(
     time: Res<Time>,
+    meta: Res<MetaState>,
+    class: Option<Res<ClassChoice>>,
     mut commands: Commands,
     mut players: Query<(&mut SnareTrapCooldown, &Footprint), (With<Player>, Without<SnareTrap>)>,
     mut traps: Query<(Entity, &mut SnareTrap, &Footprint)>,
@@ -1506,6 +1516,8 @@ fn tick_snare_traps(
     mut log: ResMut<CombatLog>,
 ) {
     let dt = time.delta_secs();
+    let mastery = class.map_or(0, |choice| app_core::class_mastery(&meta.profile, choice.0));
+    let trap_damage = app_core::mastery_scaled(SNARE_TRAP_DAMAGE, 4, mastery);
     // ① 冷却与放置。
     if let Ok((mut cooldown, player_footprint)) = players.single_mut() {
         cooldown.remaining = (cooldown.remaining - dt).max(0.0);
@@ -1543,7 +1555,7 @@ fn tick_snare_traps(
             damage.write(DamageEvent {
                 source: None,
                 target: enemy,
-                amount: value::Milli::from_int(SNARE_TRAP_DAMAGE),
+                amount: value::Milli::from_int(trap_damage),
                 damage_type: None,
                 is_attack: false,
                 ignores_cover: true,
@@ -1551,7 +1563,7 @@ fn tick_snare_traps(
             commands.entity(trap_entity).try_despawn();
             log.push(
                 app_core::LogKind::Info,
-                format!("SNARE TRIGGERED: -{SNARE_TRAP_DAMAGE} HP"),
+                format!("SNARE TRIGGERED: -{trap_damage} HP (M{mastery})"),
             );
         }
     }
@@ -1700,6 +1712,8 @@ fn setup_sanctuary(
 /// 圣所结算：低血按比例回血。
 fn tick_sanctuary(
     time: Res<Time>,
+    meta: Res<MetaState>,
+    class: Option<Res<ClassChoice>>,
     mut log: ResMut<CombatLog>,
     mut players: ParamSet<(
         Query<(&mut Sanctuary, PoolView<Health>), With<Player>>,
@@ -1707,6 +1721,7 @@ fn tick_sanctuary(
     )>,
 ) {
     let dt = time.delta_secs();
+    let mastery = class.map_or(0, |choice| app_core::class_mastery(&meta.profile, choice.0));
     let mut heal = None;
     {
         let mut query = players.p0();
@@ -1724,7 +1739,8 @@ fn tick_sanctuary(
     let Some(max) = heal else {
         return;
     };
-    let amount = sanctuary_heal_amount(max.to_int());
+    let base = sanctuary_heal_amount(max.to_int());
+    let amount = app_core::mastery_scaled(base, 2, mastery).min(max.to_int());
     let mut query = players.p1();
     if let Ok(mut current) = query.single_mut() {
         let healed = (current.current() + value::Milli::from_int(amount)).min(max);
@@ -1732,7 +1748,7 @@ fn tick_sanctuary(
     }
     log.push(
         app_core::LogKind::System,
-        format!("SANCTUARY: +{amount} HP"),
+        format!("SANCTUARY: +{amount} HP (M{mastery})"),
     );
 }
 
@@ -3327,6 +3343,11 @@ fn track_meta_progress(
         chain_trinity: app_core::has_event_flag(&meta.profile, "covenant")
             && app_core::has_event_flag(&meta.profile, "reward")
             && app_core::has_event_flag(&meta.profile, "verdict"),
+        mastery_max: app_core::PlayerClass::ALL
+            .iter()
+            .map(|class| app_core::class_mastery(&meta.profile, *class))
+            .max()
+            .unwrap_or(0),
     });
     for achievement in unlocked {
         if meta
