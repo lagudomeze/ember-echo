@@ -344,6 +344,8 @@ impl Plugin for ArenaPlugin {
                     tick_bulwark,
                     setup_snare_traps,
                     tick_snare_traps,
+                    setup_blood_pact,
+                    tick_blood_pact,
                     handle_export_result,
                     handle_plate_breaks,
                     flush_pending_despawns,
@@ -1537,6 +1539,104 @@ fn tick_snare_traps(
             });
         }
     }
+}
+
+/// 术士「血契」：以生命换力量——血量充足时定期献祭自身生命，换取赋能与力量。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct BloodPact {
+    /// 剩余冷却（秒）。
+    pub remaining: f32,
+}
+
+/// 血契冷却（秒）。
+pub const BLOOD_PACT_COOLDOWN: f32 = 10.0;
+/// 血契自伤量。
+pub const BLOOD_PACT_COST: i32 = 6;
+/// 血契要求的血量比例下限（太低不献祭，避免自杀）。
+pub const BLOOD_PACT_HP_FLOOR: f32 = 0.6;
+
+const _: () = assert!(BLOOD_PACT_COST == 6, "血契代价必须是 6");
+const _: () = assert!(BLOOD_PACT_COOLDOWN >= 5.0, "血契冷却不能太短");
+
+/// 是否应献祭：冷却结束且血量高于下限。
+pub fn blood_pact_ready(hp_ratio: f32, cooldown: f32) -> bool {
+    cooldown <= 0.0 && hp_ratio > BLOOD_PACT_HP_FLOOR
+}
+
+/// 给术士玩家挂血契组件（其它职业不挂）。
+fn setup_blood_pact(
+    class: Option<Res<ClassChoice>>,
+    mut commands: Commands,
+    players: Query<Entity, (With<Player>, Without<BloodPact>)>,
+) {
+    if !class.is_some_and(|choice| choice.0 == app_core::PlayerClass::Warlock) {
+        return;
+    }
+    for entity in &players {
+        commands.entity(entity).insert(BloodPact { remaining: 0.0 });
+    }
+}
+
+/// 血契结算：自伤 + 赋能/力量，冷却内不重复。
+fn tick_blood_pact(
+    time: Res<Time>,
+    assets: Res<ArenaAssets>,
+    mut effects: MessageWriter<ApplyEffect>,
+    mut damage: MessageWriter<DamageEvent>,
+    mut log: ResMut<CombatLog>,
+    mut players: ParamSet<(
+        Query<(&mut BloodPact, PoolView<Health>), With<Player>>,
+        Query<Entity, With<Player>>,
+    )>,
+) {
+    let dt = time.delta_secs();
+    let should_offer = {
+        let mut query = players.p0();
+        let Ok((mut pact, health)) = query.single_mut() else {
+            return;
+        };
+        pact.remaining = (pact.remaining - dt).max(0.0);
+        let max = health.max().to_f32().max(1.0);
+        let ratio = health.current().to_f32() / max;
+        if blood_pact_ready(ratio, pact.remaining) {
+            pact.remaining = BLOOD_PACT_COOLDOWN;
+            true
+        } else {
+            false
+        }
+    };
+    if !should_offer {
+        return;
+    }
+    let Ok(player) = players.p1().single() else {
+        return;
+    };
+    damage.write(DamageEvent {
+        source: None,
+        target: player,
+        amount: value::Milli::from_int(BLOOD_PACT_COST),
+        damage_type: None,
+        is_attack: false,
+        ignores_cover: true,
+    });
+    effects.write(ApplyEffect {
+        target: player,
+        effect: assets.reward_empower.clone(),
+        stacks: 1,
+        power: value::Milli::from_int(500),
+        kind: damage_loader::PowerKind::Spell,
+    });
+    effects.write(ApplyEffect {
+        target: player,
+        effect: assets.boss_buff.clone(),
+        stacks: 1,
+        power: value::Milli::from_int(500),
+        kind: damage_loader::PowerKind::Spell,
+    });
+    log.push(
+        app_core::LogKind::System,
+        format!("BLOOD PACT: -{BLOOD_PACT_COST} HP, +EMPOWER"),
+    );
 }
 
 /// 生成单位实体：`ScenePatchInstance` 会在资产（含依赖）就绪后把 NPC 组件补到**根实体**上。
@@ -4966,7 +5066,7 @@ mod tests {
                 .world_mut()
                 .get_mut::<Current<Health>>(player)
                 .expect("Health");
-            *health.mut_current() = Milli::from_int(42);
+            *health.mut_current() = Milli::from_int(60);
         }
         app.world_mut().resource_mut::<Gold>().0 = 9;
 
@@ -4977,7 +5077,7 @@ mod tests {
         assert_eq!(saved.map_id, "forest_clearing");
         assert_eq!(saved.wave, 1);
         assert_eq!(saved.gold, 9);
-        assert_eq!(saved.player_hp, 42);
+        assert_eq!(saved.player_hp, 60);
         assert_eq!(saved.talent_levels[0], 3);
 
         // 新实例读档：从第 1 波重开，恢复金币/血量/等级。
@@ -5006,7 +5106,7 @@ mod tests {
             .expect("Health")
             .current()
             .to_int();
-        assert_eq!(hp, 42);
+        assert_eq!(hp, 60);
         let list = app2.world().get::<TalentList>(player2).expect("TalentList");
         let level2 = app2
             .world()
@@ -5177,6 +5277,15 @@ mod tests {
             (1..=2).contains(&distance),
             "熔岩步应前进 1~2 格（起点 {start:?} 实际 {moved:?}）"
         );
+    }
+
+    #[test]
+    fn blood_pact_needs_high_hp_and_ready_cooldown() {
+        assert!(blood_pact_ready(1.0, 0.0), "满血冷却好应献祭");
+        assert!(!blood_pact_ready(1.0, 3.0), "冷却中不献祭");
+        assert!(!blood_pact_ready(0.4, 0.0), "血量太低不献祭");
+        assert!(blood_pact_ready(0.61, 0.0), "刚好高于下限可以献祭");
+        assert!(!blood_pact_ready(0.6, 0.0), "等于下限不献祭");
     }
 
     #[test]
