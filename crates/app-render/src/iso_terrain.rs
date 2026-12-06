@@ -52,6 +52,10 @@ pub enum IsoKind {
 /// 材质名 → 表现分类。
 pub fn material_kind(name: &str) -> IsoKind {
     let lower = name.to_ascii_lowercase();
+    // 五个主题的材质名（生成器 palette）在旧字符串启发式里不可见，先显式归类。
+    if let Some(kind) = themed_material_kind(&lower) {
+        return kind;
+    }
     if lower.contains("deep") && lower.contains("water") {
         IsoKind::DeepWater
     } else if lower.contains("water") || lower.contains("liquid") || lower.contains("shore") {
@@ -71,6 +75,16 @@ pub fn material_kind(name: &str) -> IsoKind {
     }
 }
 
+/// 主题材质名 → 表现分类；未知返回 `None`（继续走字符串启发式）。
+fn themed_material_kind(lower: &str) -> Option<IsoKind> {
+    match lower {
+        "lava" | "acid_pool" | "brine" | "void_pool" => Some(IsoKind::Water),
+        "ash" | "basalt" | "snow" | "ice" | "void_dust" | "void_stone" => Some(IsoKind::Dirt),
+        "obsidian" | "pillar" | "ice_rock" | "ice_shard" | "rubble" | "broken_pillar"
+        | "void_rock" | "void_spire" => Some(IsoKind::Rock),
+        _ => None,
+    }
+}
 /// 一个待绘制的地形元素。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IsoPiece {
@@ -206,6 +220,28 @@ fn is_land(x: i32, y: i32, materials: &HashMap<(i32, i32), &str>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn themed_materials_map_to_visible_tiles() {
+        for liquid in ["lava", "acid_pool", "brine", "void_pool"] {
+            assert_eq!(material_kind(liquid), IsoKind::Water, "{liquid}");
+        }
+        for ground in ["ash", "basalt", "snow", "ice", "void_dust", "void_stone"] {
+            assert_eq!(material_kind(ground), IsoKind::Dirt, "{ground}");
+        }
+        for rock in [
+            "obsidian",
+            "pillar",
+            "ice_rock",
+            "ice_shard",
+            "rubble",
+            "broken_pillar",
+            "void_rock",
+            "void_spire",
+        ] {
+            assert_eq!(material_kind(rock), IsoKind::Rock, "{rock}");
+        }
+    }
 
     #[test]
     fn material_names_map_to_iso_kinds() {
