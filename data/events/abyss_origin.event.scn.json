@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_origin", "name": "深渊原点", "title": "ABYSS ORIGIN", "body": "At act one hundred fifty the rift remembers the first room." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "ORIGIN PACT", "detail": "equip ashen_crown, +6 ALL STATS, lose 50 HP", "grant": "ashen_crown", "hp_cost": 50, "modifiers": [ { "stat": "strength", "op": "add", "value": 6 }, { "stat": "dexterity", "op": "add", "value": 6 }, { "stat": "constitution", "op": "add", "value": 6 }, { "stat": "willpower", "op": "add", "value": 6 } ] },
+        { "label": "ORIGIN ECHO", "detail": "+300 GOLD, +2 POTIONS", "gold": 300, "potions": 2 },
+        { "label": "ORIGIN REST", "detail": "heal 100 HP", "heal": 100 }
+      ]
+    }
+  ]
+}

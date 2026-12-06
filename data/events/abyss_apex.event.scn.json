@@ -1,0 +1,12 @@
+{
+  "meta": { "id": "abyss_apex", "name": "深渊顶点", "title": "ABYSS APEX", "body": "At act one hundred twenty the rift reaches its own summit." },
+  "scenes": [
+    {
+      "options": [
+        { "label": "APEX CLAIM", "detail": "+8 ALL STATS, lose 45 HP", "hp_cost": 45, "modifiers": [ { "stat": "strength", "op": "add", "value": 8 }, { "stat": "dexterity", "op": "add", "value": 8 }, { "stat": "constitution", "op": "add", "value": 8 }, { "stat": "willpower", "op": "add", "value": 8 } ] },
+        { "label": "APEX VAULT", "detail": "+250 GOLD", "gold": 250 },
+        { "label": "APEX SANCTUM", "detail": "heal 80 HP, +2 POTIONS", "heal": 80, "potions": 2 }
+      ]
+    }
+  ]
+}
