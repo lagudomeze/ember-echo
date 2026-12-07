@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_solar_throne",
+    "name": "深渊日耀王座",
+    "title": "ABYSS SOLAR THRONE",
+    "body": "At act one thousand nine hundred seventy the rift sits on a solar throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SOLAR",
+          "detail": "+100 ALL STATS, lose 510 HP",
+          "hp_cost": 510,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 100
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 100
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 100
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 100
+            }
+          ]
+        },
+        {
+          "label": "SOLAR VAULT",
+          "detail": "+4900 GOLD",
+          "gold": 4900
+        },
+        {
+          "label": "SOLAR REST",
+          "detail": "heal 1060 HP, +6 POTIONS",
+          "heal": 1060,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_solar_throne",
+    "name": "虚空日耀王座",
+    "title": "VOID SOLAR THRONE",
+    "body": "At act one thousand nine hundred ninety the void sits on a solar throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SOLAR PACT",
+          "detail": "equip ashen_crown, +100 ALL STATS, lose 515 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 515,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 100
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 100
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 100
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 100
+            }
+          ]
+        },
+        {
+          "label": "SOLAR ECHO",
+          "detail": "+4900 GOLD, +9 POTIONS",
+          "gold": 4900,
+          "potions": 9
+        },
+        {
+          "label": "SOLAR PEACE",
+          "detail": "heal 2400 HP",
+          "heal": 2400
+        }
+      ]
+    }
+  ]
+}
