@@ -1,0 +1,68 @@
+{
+  "meta": {
+    "id": "void_weaver",
+    "name": "虚空织法者"
+  },
+  "scenes": [
+    {
+      "include": {
+        "type": "npc",
+        "id": "fragments/hostile"
+      }
+    },
+    {
+      "name": "虚空怨灵"
+    },
+    {
+      "attributes": {
+        "level": 11,
+        "strength": 5,
+        "dexterity": 12,
+        "constitution": 10,
+        "willpower": 22
+      }
+    },
+    {
+      "talent_book": {
+        "talents": [
+          "plague",
+          "curse",
+          "shadow_bolt"
+        ]
+      }
+    },
+    {
+      "ai_brain": {
+        "profile": "void_weaver"
+      }
+    },
+    {
+      "loadout": {
+        "weapon": null,
+        "armor": null,
+        "accessory": null
+      }
+    },
+    {
+      "combat_stats": {
+        "hardiness": 0.15,
+        "crit_chance": 0.12,
+        "crit_mult": 1.7,
+        "speed": 1.1,
+        "armor_pen": 4
+      }
+    },
+    {
+      "resistances": [
+        {
+          "key": "mental",
+          "percent": 0.5
+        },
+        {
+          "key": "fire",
+          "percent": 0.15
+        }
+      ]
+    }
+  ]
+}

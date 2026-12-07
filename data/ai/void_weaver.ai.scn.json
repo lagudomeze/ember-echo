@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "id": "void_weaver",
+    "name": "虚空织法者（后排持续伤害）"
+  },
+  "scenes": [
+    {
+      "behavior": {
+        "aggression": 0.5,
+        "preferred_range": 6,
+        "flee_hp_pct": 0.35,
+        "reaction_chance": 0.4,
+        "role": "back"
+      }
+    },
+    {
+      "skills": [
+        {
+          "talent": "curse",
+          "priority": 18,
+          "range": 6
+        },
+        {
+          "talent": "plague",
+          "priority": 14,
+          "range": 6
+        }
+      ]
+    }
+  ]
+}

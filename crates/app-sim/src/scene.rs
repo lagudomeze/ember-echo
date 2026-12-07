@@ -937,6 +937,10 @@ fn install_generated_scene(
                         // 第 24 幕起：主题波加入深渊圣堂武士（高护甲前排）。
                         enemies.push(spawn("abyss_templar", 0.45));
                     }
+                    if act_index >= 28 {
+                        // 第 29 幕起：主题波加入虚空织法者（后排持续伤害）。
+                        enemies.push(spawn("void_weaver", 0.72));
+                    }
                     enemies
                 },
             },
@@ -979,6 +983,10 @@ fn install_generated_scene(
                     if act_index >= 23 {
                         // 第 24 幕起：主题波加入深渊圣堂武士（高护甲前排）。
                         enemies.push(spawn("abyss_templar", 0.45));
+                    }
+                    if act_index >= 28 {
+                        // 第 29 幕起：主题波加入虚空织法者（后排持续伤害）。
+                        enemies.push(spawn("void_weaver", 0.72));
                     }
                     enemies
                 },
@@ -1032,6 +1040,10 @@ fn install_generated_scene(
                     if act_index >= 33 {
                         // 第 34 幕起：Boss 波再补一名深渊圣堂武士（高护甲前排）。
                         enemies.push(spawn("abyss_templar", 0.85));
+                    }
+                    if act_index >= 38 {
+                        // 第 39 幕起：Boss 波再补一名虚空织法者（后排诅咒）。
+                        enemies.push(spawn("void_weaver", 0.62));
                     }
                     if act_index >= 49 {
                         // 核心形态（第 50 幕起）：三 Boss 同场，终局分水岭。
@@ -1344,6 +1356,7 @@ fn look_for_npc(npc_id: &str) -> UnitLook {
         | "goblin_shaman"
         | "frost_wisp"
         | "void_wraith"
+        | "void_weaver"
         | "ash_priest" => UnitLook::GoblinArcher,
         // 主题 Boss 用 Spell of Mastery 的 128px 怪物立绘（含主分支新增的 3 个 Boss）。
         "glacier_matron" => UnitLook::SpellWraith,
@@ -9011,7 +9024,8 @@ mod tests {
             (23, 11),
             (29, 12),
             (33, 13),
-            (49, 14),
+            (38, 14),
+            (49, 15),
         ] {
             let mut app = test_app();
             app.world_mut().resource_mut::<ArenaAssets>().act_index = act_index;
@@ -9050,6 +9064,7 @@ mod tests {
         assert_eq!(look_for_npc("rift_warlord"), UnitLook::SpellGolem);
         assert_eq!(look_for_npc("void_wraith"), UnitLook::GoblinArcher);
         assert_eq!(look_for_npc("abyss_templar"), UnitLook::ShieldGuard);
+        assert_eq!(look_for_npc("void_weaver"), UnitLook::GoblinArcher);
         assert_eq!(look_for_npc("ember_sovereign"), UnitLook::SpellIfrit);
         assert_eq!(look_for_npc("frost_matron"), UnitLook::SpellWraith);
         assert_eq!(look_for_npc("glacier_matron"), UnitLook::SpellWraith);
