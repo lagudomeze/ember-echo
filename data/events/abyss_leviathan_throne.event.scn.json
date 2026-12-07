@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_leviathan_throne",
+    "name": "深渊利维坦王座",
+    "title": "ABYSS LEVIATHAN THRONE",
+    "body": "At act two thousand two hundred thirty the rift sits on a leviathan throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "LEVIATHAN",
+          "detail": "+112 ALL STATS, lose 570 HP",
+          "hp_cost": 570,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 112
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 112
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 112
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 112
+            }
+          ]
+        },
+        {
+          "label": "LEVIATHAN VAULT",
+          "detail": "+5500 GOLD",
+          "gold": 5500
+        },
+        {
+          "label": "LEVIATHAN REST",
+          "detail": "heal 1180 HP, +6 POTIONS",
+          "heal": 1180,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
