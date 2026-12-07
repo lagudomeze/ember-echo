@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_aurora_throne",
+    "name": "深渊极光王座",
+    "title": "ABYSS AURORA THRONE",
+    "body": "At act one thousand nine hundred thirty the rift sits on an aurora throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "AURORA",
+          "detail": "+98 ALL STATS, lose 500 HP",
+          "hp_cost": 500,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 98
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 98
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 98
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 98
+            }
+          ]
+        },
+        {
+          "label": "AURORA VAULT",
+          "detail": "+4800 GOLD",
+          "gold": 4800
+        },
+        {
+          "label": "AURORA REST",
+          "detail": "heal 1040 HP, +6 POTIONS",
+          "heal": 1040,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

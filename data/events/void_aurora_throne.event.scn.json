@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_aurora_throne",
+    "name": "虚空极光王座",
+    "title": "VOID AURORA THRONE",
+    "body": "At act one thousand nine hundred fifty the void sits on an aurora throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "AURORA PACT",
+          "detail": "equip ashen_crown, +98 ALL STATS, lose 505 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 505,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 98
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 98
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 98
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 98
+            }
+          ]
+        },
+        {
+          "label": "AURORA ECHO",
+          "detail": "+4800 GOLD, +9 POTIONS",
+          "gold": 4800,
+          "potions": 9
+        },
+        {
+          "label": "AURORA PEACE",
+          "detail": "heal 2350 HP",
+          "heal": 2350
+        }
+      ]
+    }
+  ]
+}
