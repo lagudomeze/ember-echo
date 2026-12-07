@@ -409,7 +409,7 @@ pub fn tag_for(kind: StoryKind, amount: Option<i32>, first_of_kind: bool) -> Sto
 pub const STORY_MAX: usize = 200;
 
 /// 因果账本（环形裁剪：先淘汰最旧的 `Routine`，再 `Notable`，`Pivotal` 不动）。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(bevy::prelude::Resource, Debug, Clone, Default, PartialEq, Eq)]
 pub struct StoryLedger {
     /// 按时间顺序的记录。
     pub events: Vec<StoryEvent>,

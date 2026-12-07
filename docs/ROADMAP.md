@@ -997,6 +997,9 @@
 - [x] **故事层步骤 1（纯数据）落地**：`app-core` 新增 `StoryKind`/`StoryTag`/`StoryRef`/`StoryCause`/`StoryEvent`/`StoryLedger`；
       账本 `push` 按关键度裁剪（Routine→Notable→Pivotal 不淘汰）、`highlights(n)` 关键事件优先、`tag_for` 纯函数；
       3 组单测（tag 规则/裁剪与排序/kind id 稳定）；**未接 ECS、无战斗行为变化**；步骤 2–4 等 #9 定位决策；604 全绿
+- [x] **故事层步骤 2（只读记账）落地**：`app-sim::story::StoryPlugin` 读 `UnitDefeated` → `StoryLedger`；
+      击杀/精英/Boss/玩家倒地四类入库，`first_of_kind` 自动升格；2 组单测；**不写日志、不改 HUD/数值**；
+      步骤 3–4（`chronicle()` 史书 + 结算页接线）等 #9 定位决策；606 全绿
 - [ ] **本机无法完成的剩余项**：
       > 成就系统阶段目标（80 条）已完成；后续只做增量，不再以条数为主目标。正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）

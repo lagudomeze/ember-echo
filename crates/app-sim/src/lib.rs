@@ -19,6 +19,7 @@ pub mod gauge;
 pub mod input;
 pub mod move_action;
 pub mod scene;
+pub mod story;
 
 use bevy::prelude::*;
 
@@ -35,6 +36,7 @@ impl Plugin for LogicPlugin {
             flow::SimFlowPlugin,
             gauge::GaugePlugin,
             feedback::FeedbackPlugin,
+            story::StoryPlugin,
         ));
     }
 }
