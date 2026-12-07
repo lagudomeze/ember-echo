@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_millennium_throne",
+    "name": "深渊千年王座",
+    "title": "ABYSS MILLENNIUM THRONE",
+    "body": "The two thousandth act: the rift reaches its millennium throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "MILLENNIUM",
+          "detail": "+120 ALL STATS, lose 600 HP",
+          "hp_cost": 600,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 120
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 120
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 120
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 120
+            }
+          ]
+        },
+        {
+          "label": "MILLENNIUM VAULT",
+          "detail": "+6000 GOLD",
+          "gold": 6000
+        },
+        {
+          "label": "MILLENNIUM REST",
+          "detail": "heal 1200 HP, +9 POTIONS",
+          "heal": 1200,
+          "potions": 9
+        }
+      ]
+    }
+  ]
+}

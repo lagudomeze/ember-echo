@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_millennium_throne",
+    "name": "虚空千年王座",
+    "title": "VOID MILLENNIUM THRONE",
+    "body": "The two thousand twentieth act: the void answers the millennium throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "MILLENNIUM PACT",
+          "detail": "equip ashen_crown, +120 ALL STATS, lose 605 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 605,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 120
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 120
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 120
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 120
+            }
+          ]
+        },
+        {
+          "label": "MILLENNIUM ECHO",
+          "detail": "+6000 GOLD, +12 POTIONS",
+          "gold": 6000,
+          "potions": 12
+        },
+        {
+          "label": "MILLENNIUM PEACE",
+          "detail": "heal 2600 HP",
+          "heal": 2600
+        }
+      ]
+    }
+  ]
+}
