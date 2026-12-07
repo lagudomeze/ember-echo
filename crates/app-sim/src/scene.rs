@@ -1271,6 +1271,8 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         1749 => Some("void_astral_throne"),
         1769 => Some("abyss_ethereal_throne"),
         1789 => Some("void_ethereal_throne"),
+        1809 => Some("abyss_shimmer_throne"),
+        1829 => Some("void_shimmer_throne"),
         499 => Some("abyss_choice"),
         599 => Some("void_verdict"),
         99 => Some("abyss_vow"),
@@ -8935,6 +8937,8 @@ mod tests {
         assert_eq!(event_for_next_act(1749), Some("void_astral_throne"));
         assert_eq!(event_for_next_act(1769), Some("abyss_ethereal_throne"));
         assert_eq!(event_for_next_act(1789), Some("void_ethereal_throne"));
+        assert_eq!(event_for_next_act(1809), Some("abyss_shimmer_throne"));
+        assert_eq!(event_for_next_act(1829), Some("void_shimmer_throne"));
         assert_eq!(event_for_next_act(499), Some("abyss_choice"));
         assert_eq!(event_for_next_act(599), Some("void_verdict"));
         assert_eq!(event_for_next_act(99), Some("abyss_vow"));

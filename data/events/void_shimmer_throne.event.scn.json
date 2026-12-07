@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_shimmer_throne",
+    "name": "虚空微光王座",
+    "title": "VOID SHIMMER THRONE",
+    "body": "At act one thousand eight hundred thirty the void sits on a shimmering throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SHIMMER PACT",
+          "detail": "equip ashen_crown, +92 ALL STATS, lose 475 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 475,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 92
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 92
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 92
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 92
+            }
+          ]
+        },
+        {
+          "label": "SHIMMER ECHO",
+          "detail": "+4500 GOLD, +9 POTIONS",
+          "gold": 4500,
+          "potions": 9
+        },
+        {
+          "label": "SHIMMER PEACE",
+          "detail": "heal 2200 HP",
+          "heal": 2200
+        }
+      ]
+    }
+  ]
+}

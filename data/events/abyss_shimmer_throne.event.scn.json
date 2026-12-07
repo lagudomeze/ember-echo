@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_shimmer_throne",
+    "name": "深渊微光王座",
+    "title": "ABYSS SHIMMER THRONE",
+    "body": "At act one thousand eight hundred ten the rift sits on a shimmering throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SHIMMER",
+          "detail": "+92 ALL STATS, lose 470 HP",
+          "hp_cost": 470,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 92
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 92
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 92
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 92
+            }
+          ]
+        },
+        {
+          "label": "SHIMMER VAULT",
+          "detail": "+4500 GOLD",
+          "gold": 4500
+        },
+        {
+          "label": "SHIMMER REST",
+          "detail": "heal 980 HP, +6 POTIONS",
+          "heal": 980,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
