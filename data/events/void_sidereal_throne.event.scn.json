@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_sidereal_throne",
+    "name": "虚空恒星王座",
+    "title": "VOID SIDEREAL THRONE",
+    "body": "At act two thousand ninety the void sits on a sidereal throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SIDEREAL PACT",
+          "detail": "equip ashen_crown, +104 ALL STATS, lose 535 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 535,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 104
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 104
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 104
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 104
+            }
+          ]
+        },
+        {
+          "label": "SIDEREAL ECHO",
+          "detail": "+5100 GOLD, +9 POTIONS",
+          "gold": 5100,
+          "potions": 9
+        },
+        {
+          "label": "SIDEREAL PEACE",
+          "detail": "heal 2500 HP",
+          "heal": 2500
+        }
+      ]
+    }
+  ]
+}

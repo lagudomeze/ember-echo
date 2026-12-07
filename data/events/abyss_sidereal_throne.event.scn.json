@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_sidereal_throne",
+    "name": "深渊恒星王座",
+    "title": "ABYSS SIDEREAL THRONE",
+    "body": "At act two thousand seventy the rift sits on a sidereal throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SIDEREAL",
+          "detail": "+104 ALL STATS, lose 530 HP",
+          "hp_cost": 530,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 104
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 104
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 104
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 104
+            }
+          ]
+        },
+        {
+          "label": "SIDEREAL VAULT",
+          "detail": "+5100 GOLD",
+          "gold": 5100
+        },
+        {
+          "label": "SIDEREAL REST",
+          "detail": "heal 1100 HP, +6 POTIONS",
+          "heal": 1100,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
