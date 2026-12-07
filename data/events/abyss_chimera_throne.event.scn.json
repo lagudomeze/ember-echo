@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_chimera_throne",
+    "name": "深渊喀迈拉王座",
+    "title": "ABYSS CHIMERA THRONE",
+    "body": "At act two thousand five hundred ten the rift sits on a chimera throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CHIMERA",
+          "detail": "+126 ALL STATS, lose 640 HP",
+          "hp_cost": 640,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 126
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 126
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 126
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 126
+            }
+          ]
+        },
+        {
+          "label": "CHIMERA VAULT",
+          "detail": "+6200 GOLD",
+          "gold": 6200
+        },
+        {
+          "label": "CHIMERA REST",
+          "detail": "heal 1320 HP, +6 POTIONS",
+          "heal": 1320,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

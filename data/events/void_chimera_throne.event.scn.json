@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_chimera_throne",
+    "name": "虚空喀迈拉王座",
+    "title": "VOID CHIMERA THRONE",
+    "body": "At act two thousand five hundred thirty the void sits on a chimera throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CHIMERA PACT",
+          "detail": "equip ashen_crown, +126 ALL STATS, lose 645 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 645,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 126
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 126
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 126
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 126
+            }
+          ]
+        },
+        {
+          "label": "CHIMERA ECHO",
+          "detail": "+6200 GOLD, +9 POTIONS",
+          "gold": 6200,
+          "potions": 9
+        },
+        {
+          "label": "CHIMERA PEACE",
+          "detail": "heal 3050 HP",
+          "heal": 3050
+        }
+      ]
+    }
+  ]
+}
