@@ -466,6 +466,130 @@ impl StoryLedger {
     }
 }
 
+/// 局末史书最多输出的句子数（设计稿 §4：≤5 条）。
+pub const CHRONICLE_MAX_LINES: usize = 5;
+
+impl StoryLedger {
+    /// 把账本翻译成局末史书（模板 + 槽位，可复现、无 LLM）。
+    ///
+    /// 优先级：Boss 击杀 → 打断+击杀 → 最大连锁 → 火焰 → 玩家倒地；
+    /// 不足 `3` 条时补一条统计句；最多 [`CHRONICLE_MAX_LINES`] 条。
+    pub fn chronicle(&self) -> Vec<String> {
+        let mut lines: Vec<String> = Vec::new();
+        let mut seen: Vec<String> = Vec::new();
+
+        let push_once = |lines: &mut Vec<String>, seen: &mut Vec<String>, line: String| {
+            if seen.iter().any(|existing| existing == &line) {
+                return;
+            }
+            seen.push(line.clone());
+            lines.push(line);
+        };
+
+        // 1) Boss 击杀：取最近一次，附幕号。
+        if let Some(boss) = self
+            .events
+            .iter()
+            .rev()
+            .find(|event| event.kind == StoryKind::BossKill)
+        {
+            let line = match &boss.cause {
+                Some(cause) => format!(
+                    "你击倒了 {}，最后一击来自 {}。",
+                    boss.target.name, cause.name
+                ),
+                None => format!("你击倒了 {}（第 {} 幕）。", boss.target.name, boss.act + 1),
+            };
+            push_once(&mut lines, &mut seen, line);
+        }
+
+        // 2) 被打断过的敌人随后倒下（跨事件配对，按目标显示名匹配）。
+        let interrupts: Vec<&StoryEvent> = self
+            .events
+            .iter()
+            .filter(|event| event.kind == StoryKind::Interrupt)
+            .collect();
+        for interrupt in interrupts {
+            let combo = self.events.iter().rev().find(|event| {
+                event.kind == StoryKind::Kill && event.target.name == interrupt.target.name
+            });
+            let Some(combo) = combo else {
+                continue;
+            };
+            push_once(
+                &mut lines,
+                &mut seen,
+                format!(
+                    "{} 的前摇被你打断，随后倒下（第 {} 幕）。",
+                    combo.target.name,
+                    combo.act + 1
+                ),
+            );
+        }
+
+        // 3) 本局最大连锁。
+        if let Some(chain) = self
+            .events
+            .iter()
+            .filter(|event| event.kind == StoryKind::Chain)
+            .max_by_key(|event| event.amount.unwrap_or(0))
+        {
+            push_once(
+                &mut lines,
+                &mut seen,
+                format!(
+                    "你在第 {} 幕打出过 {} 连锁。",
+                    chain.act + 1,
+                    chain.amount.unwrap_or(0)
+                ),
+            );
+        }
+
+        // 4) 火焰（点燃跳伤次数）。
+        let ignites = self.count(StoryKind::Ignite);
+        if ignites > 0 {
+            push_once(
+                &mut lines,
+                &mut seen,
+                format!("火焰替你烧掉了 {ignites} 次威胁。"),
+            );
+        }
+
+        // 5) 玩家倒地。
+        if let Some(down) = self
+            .events
+            .iter()
+            .rev()
+            .find(|event| event.kind == StoryKind::Down)
+        {
+            push_once(
+                &mut lines,
+                &mut seen,
+                format!("你在第 {} 幕倒下。", down.act + 1),
+            );
+        }
+
+        // 不足 3 条时补一条统计句（只补一次，保持可读）。
+        if lines.len() < 3 {
+            let kills = self.count(StoryKind::Kill)
+                + self.count(StoryKind::EliteKill)
+                + self.count(StoryKind::BossKill);
+            if kills > 0 {
+                push_once(
+                    &mut lines,
+                    &mut seen,
+                    format!("本局你击倒了 {kills} 个敌人。"),
+                );
+            } else {
+                push_once(&mut lines, &mut seen, "本局你没有留下战果。".to_string());
+            }
+        }
+
+        lines.truncate(CHRONICLE_MAX_LINES);
+        lines
+    }
+}
+
 /// 档案面板的每日挑战后缀：`DAILY 2026-12-06 1200 (CLEAR) STREAK 3`（无记录返回 `None`）。
 pub fn daily_panel_suffix(profile: &MetaProfile) -> Option<String> {
     let best = profile.daily_best.first();
@@ -5758,6 +5882,79 @@ mod tests {
             event.cause.as_ref().map(|cause| cause.id.as_str()),
             Some("fire")
         );
+    }
+
+    #[test]
+    fn chronicle_renders_boss_chain_and_death() {
+        use super::{StoryCause, StoryEvent, StoryKind, StoryLedger, StoryRef};
+        let mut ledger = StoryLedger::default();
+        ledger.push(StoryEvent::new(
+            4,
+            1,
+            StoryKind::Chain,
+            StoryRef::new("player", "你"),
+            StoryRef::new("wolves", "狼群"),
+            None,
+            Some(4),
+            false,
+        ));
+        ledger.push(StoryEvent::new(
+            4,
+            2,
+            StoryKind::BossKill,
+            StoryRef::new("player", "你"),
+            StoryRef::new("triad", "三王"),
+            Some(StoryCause {
+                id: "ember_burst".to_string(),
+                name: "余烬爆裂".to_string(),
+            }),
+            None,
+            false,
+        ));
+        ledger.push(StoryEvent::new(
+            4,
+            2,
+            StoryKind::Down,
+            StoryRef::new("triad", "三王"),
+            StoryRef::new("player", "你"),
+            None,
+            None,
+            false,
+        ));
+        let lines = ledger.chronicle();
+        assert_eq!(lines.len(), 3, "三条关键事件各一句：{lines:?}");
+        assert!(lines[0].contains("三王") && lines[0].contains("余烬爆裂"));
+        assert!(lines.iter().any(|line| line.contains("4 连锁")));
+        assert!(lines.iter().any(|line| line.contains("倒下")));
+        // 不超过上限。
+        assert!(lines.len() <= super::CHRONICLE_MAX_LINES);
+    }
+
+    #[test]
+    fn chronicle_fills_stats_line_and_caps_lines() {
+        use super::{StoryEvent, StoryKind, StoryLedger, StoryRef};
+        let mut ledger = StoryLedger::default();
+        for _ in 0..7 {
+            ledger.push(StoryEvent::new(
+                1,
+                1,
+                StoryKind::Kill,
+                StoryRef::new("player", "你"),
+                StoryRef::new("wolf", "狼"),
+                None,
+                None,
+                false,
+            ));
+        }
+        let lines = ledger.chronicle();
+        assert!(
+            lines.iter().any(|line| line.contains("击倒了 7 个敌人")),
+            "{lines:?}"
+        );
+        assert!(lines.len() <= super::CHRONICLE_MAX_LINES);
+        // 空账本：给一句保底。
+        let empty = StoryLedger::default().chronicle();
+        assert!(!empty.is_empty());
     }
 
     #[test]

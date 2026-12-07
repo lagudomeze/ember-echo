@@ -239,6 +239,19 @@ pub fn run(
     for line in &report.lines {
         println!("{line}");
     }
+    // `--story`：打印本局因果账本的局末史书（诊断用；不进正常 UI，等 #9 决策再上结算页）。
+    if std::env::args().any(|arg| arg == "--story") {
+        let ledger = app.world().resource::<app_sim::story::StoryLedger>();
+        let lines = ledger.chronicle();
+        println!(
+            "STORY | events={} | lines={}",
+            ledger.events.len(),
+            lines.len()
+        );
+        for line in &lines {
+            println!("STORY | {line}");
+        }
+    }
     if !report.ok {
         eprintln!(
             "headless 失败：场景未在 {} 帧内就绪（体素/ NPC 场景资产未加载）。\

@@ -4,7 +4,7 @@
 //! 写入 `StoryLedger` 资源。**不改任何战斗数值、不写日志、不影响 HUD**；
 //! `chronicle()`（步骤 3）与结算页接线仍等 #9 定位决策。
 
-use app_core::{
+pub use app_core::{
     ArenaState, StoryCause, StoryEvent, StoryKind, StoryLedger, StoryRef, UnitDefeated,
 };
 use bevy::prelude::*;
