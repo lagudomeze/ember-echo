@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_celestial_throne",
+    "name": "深渊天神王座",
+    "title": "ABYSS CELESTIAL THRONE",
+    "body": "At act one thousand six hundred ninety the rift sits on a celestial throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CELESTIAL",
+          "detail": "+86 ALL STATS, lose 440 HP",
+          "hp_cost": 440,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 86
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 86
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 86
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 86
+            }
+          ]
+        },
+        {
+          "label": "CELESTIAL VAULT",
+          "detail": "+4200 GOLD",
+          "gold": 4200
+        },
+        {
+          "label": "CELESTIAL REST",
+          "detail": "heal 920 HP, +6 POTIONS",
+          "heal": 920,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

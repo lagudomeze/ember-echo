@@ -1792,6 +1792,8 @@ fn events_load_with_rich_options() {
         "void_crown_star",
         "abyss_radiant_throne",
         "void_radiant_throne",
+        "abyss_celestial_throne",
+        "void_celestial_throne",
     ];
     let handles: Vec<Handle<EventAsset>> =
         ids.iter().map(|id| server.load(event_path(id))).collect();

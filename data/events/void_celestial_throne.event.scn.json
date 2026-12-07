@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_celestial_throne",
+    "name": "虚空天神王座",
+    "title": "VOID CELESTIAL THRONE",
+    "body": "At act one thousand seven hundred ten the void sits on a celestial throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CELESTIAL PACT",
+          "detail": "equip ashen_crown, +86 ALL STATS, lose 445 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 445,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 86
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 86
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 86
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 86
+            }
+          ]
+        },
+        {
+          "label": "CELESTIAL ECHO",
+          "detail": "+4200 GOLD, +9 POTIONS",
+          "gold": 4200,
+          "potions": 9
+        },
+        {
+          "label": "CELESTIAL PEACE",
+          "detail": "heal 2050 HP",
+          "heal": 2050
+        }
+      ]
+    }
+  ]
+}
