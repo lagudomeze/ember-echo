@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_charybdis_throne",
+    "name": "深渊卡律布狄斯王座",
+    "title": "ABYSS CHARYBDIS THRONE",
+    "body": "At act two thousand three hundred ten the rift sits on a charybdis throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CHARYBDIS",
+          "detail": "+116 ALL STATS, lose 590 HP",
+          "hp_cost": 590,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 116
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 116
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 116
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 116
+            }
+          ]
+        },
+        {
+          "label": "CHARYBDIS VAULT",
+          "detail": "+5700 GOLD",
+          "gold": 5700
+        },
+        {
+          "label": "CHARYBDIS REST",
+          "detail": "heal 1220 HP, +6 POTIONS",
+          "heal": 1220,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

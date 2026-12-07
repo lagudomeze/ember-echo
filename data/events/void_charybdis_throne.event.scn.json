@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_charybdis_throne",
+    "name": "虚空卡律布狄斯王座",
+    "title": "VOID CHARYBDIS THRONE",
+    "body": "At act two thousand three hundred thirty the void sits on a charybdis throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CHARYBDIS PACT",
+          "detail": "equip ashen_crown, +116 ALL STATS, lose 595 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 595,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 116
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 116
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 116
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 116
+            }
+          ]
+        },
+        {
+          "label": "CHARYBDIS ECHO",
+          "detail": "+5700 GOLD, +9 POTIONS",
+          "gold": 5700,
+          "potions": 9
+        },
+        {
+          "label": "CHARYBDIS PEACE",
+          "detail": "heal 2800 HP",
+          "heal": 2800
+        }
+      ]
+    }
+  ]
+}
