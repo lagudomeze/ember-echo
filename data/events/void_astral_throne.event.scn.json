@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_astral_throne",
+    "name": "虚空星界王座",
+    "title": "VOID ASTRAL THRONE",
+    "body": "At act one thousand seven hundred fifty the void sits on an astral throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "ASTRAL PACT",
+          "detail": "equip ashen_crown, +88 ALL STATS, lose 455 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 455,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 88
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 88
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 88
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 88
+            }
+          ]
+        },
+        {
+          "label": "ASTRAL ECHO",
+          "detail": "+4300 GOLD, +9 POTIONS",
+          "gold": 4300,
+          "potions": 9
+        },
+        {
+          "label": "ASTRAL PEACE",
+          "detail": "heal 2100 HP",
+          "heal": 2100
+        }
+      ]
+    }
+  ]
+}

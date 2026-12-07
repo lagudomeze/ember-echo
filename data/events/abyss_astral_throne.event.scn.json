@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_astral_throne",
+    "name": "深渊星界王座",
+    "title": "ABYSS ASTRAL THRONE",
+    "body": "At act one thousand seven hundred thirty the rift sits on an astral throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "ASTRAL",
+          "detail": "+88 ALL STATS, lose 450 HP",
+          "hp_cost": 450,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 88
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 88
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 88
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 88
+            }
+          ]
+        },
+        {
+          "label": "ASTRAL VAULT",
+          "detail": "+4300 GOLD",
+          "gold": 4300
+        },
+        {
+          "label": "ASTRAL REST",
+          "detail": "heal 940 HP, +6 POTIONS",
+          "heal": 940,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
