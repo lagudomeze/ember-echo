@@ -268,6 +268,36 @@ pub fn daily_panel_suffix(profile: &MetaProfile) -> Option<String> {
     }
 }
 
+/// 赛季挑战最佳成绩（单条：当前赛季即最新赛季）。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct SeasonBest {
+    /// 赛季标签 `SEASON 2026-12`。
+    pub label: String,
+    /// 本季最佳分数。
+    pub score: u32,
+    /// 是否通关。
+    pub cleared: bool,
+}
+
+impl SeasonBest {
+    /// 记录赛季成绩：不同赛季覆盖（只留最新赛季），同赛季取更高分。
+    pub fn upsert(slot: &mut Option<Self>, entry: Self) -> bool {
+        match slot {
+            Some(existing) if existing.label == entry.label => {
+                if entry.score <= existing.score {
+                    return false;
+                }
+                *slot = Some(entry);
+                true
+            }
+            _ => {
+                *slot = Some(entry);
+                true
+            }
+        }
+    }
+}
+
 /// 档案里的每日最佳文案行（无记录返回 `None`）。
 pub fn daily_best_line(profile: &MetaProfile) -> Option<String> {
     let best = profile.daily_best.first()?;
@@ -867,6 +897,9 @@ pub struct MetaProfile {
     /// 上次完成每日挑战的 UTC 天数（`None` 表示从未）。
     #[serde(default)]
     pub daily_last_days: Option<i64>,
+    /// 赛季挑战最佳成绩（旧档案为空）。
+    #[serde(default)]
+    pub season_best: Option<SeasonBest>,
     /// 开始过多少局。
     pub runs_started: u32,
     /// 通关（整局 CLEAR）次数。
@@ -1442,11 +1475,15 @@ pub enum Achievement {
     SeasonClear,
     /// 无尽模式到达第 7400 幕（虚空七千四）。
     VoidSevenThousandFourHundred,
+    /// 无尽模式到达第 7500 幕（虚空七千五）。
+    VoidSevenThousandFiveHundred,
+    /// 单局结算 450 个幕间事件。
+    EventGaudium,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 242] = [
+    pub const ALL: [Achievement; 244] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1689,6 +1726,8 @@ impl Achievement {
         Achievement::EventLaetitia,
         Achievement::SeasonClear,
         Achievement::VoidSevenThousandFourHundred,
+        Achievement::VoidSevenThousandFiveHundred,
+        Achievement::EventGaudium,
     ];
 
     /// 档案里的稳定 id。
@@ -1936,6 +1975,8 @@ impl Achievement {
             Achievement::EventLaetitia => "event_laetitia",
             Achievement::SeasonClear => "season_clear",
             Achievement::VoidSevenThousandFourHundred => "void_seven_thousand_four_hundred",
+            Achievement::VoidSevenThousandFiveHundred => "void_seven_thousand_five_hundred",
+            Achievement::EventGaudium => "event_gaudium",
         }
     }
 
@@ -2184,6 +2225,8 @@ impl Achievement {
             Achievement::EventLaetitia => "EVENT LAETITIA",
             Achievement::SeasonClear => "SEASON CLEAR",
             Achievement::VoidSevenThousandFourHundred => "VOID 7400",
+            Achievement::VoidSevenThousandFiveHundred => "VOID 7500",
+            Achievement::EventGaudium => "EVENT GAUDIUM",
         }
     }
 
@@ -2942,6 +2985,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.endless && input.best_act >= 7400 {
         unlocked.push(Achievement::VoidSevenThousandFourHundred);
+    }
+    if input.endless && input.best_act >= 7500 {
+        unlocked.push(Achievement::VoidSevenThousandFiveHundred);
+    }
+    if input.events_resolved >= 450 {
+        unlocked.push(Achievement::EventGaudium);
     }
     if input.events_resolved >= 445 {
         unlocked.push(Achievement::EventLaetitia);
@@ -4787,7 +4836,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 7400,
+            best_act: 7500,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -4809,7 +4858,7 @@ mod tests {
             challenges: 2,
             boss_kills: 20,
             shields_broken: 6,
-            events_resolved: 445,
+            events_resolved: 450,
             consumables_used: 5,
             curses_equipped: 4,
             clear_hp_percent: 100,
@@ -4865,7 +4914,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/242");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/244");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -5073,7 +5122,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/242"));
+        assert!(text.contains("ACHIEVEMENTS 1/244"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -5140,6 +5189,56 @@ mod tests {
         colors.sort_unstable();
         colors.dedup();
         assert_eq!(colors.len(), 8, "8 个词缀光环颜色应互不相同");
+    }
+
+    #[test]
+    fn season_best_upsert_keeps_top_score_per_season() {
+        use super::{MetaProfile, SeasonBest};
+        let mut slot = None;
+        assert!(SeasonBest::upsert(
+            &mut slot,
+            SeasonBest {
+                label: "SEASON 2026-12".to_string(),
+                score: 800,
+                cleared: false,
+            }
+        ));
+        assert!(!SeasonBest::upsert(
+            &mut slot,
+            SeasonBest {
+                label: "SEASON 2026-12".to_string(),
+                score: 500,
+                cleared: true,
+            }
+        ));
+        assert!(SeasonBest::upsert(
+            &mut slot,
+            SeasonBest {
+                label: "SEASON 2026-12".to_string(),
+                score: 1200,
+                cleared: true,
+            }
+        ));
+        assert_eq!(slot.as_ref().map(|best| best.score), Some(1200));
+        // 新赛季覆盖旧赛季记录。
+        assert!(SeasonBest::upsert(
+            &mut slot,
+            SeasonBest {
+                label: "SEASON 2027-01".to_string(),
+                score: 200,
+                cleared: false,
+            }
+        ));
+        assert_eq!(
+            slot.as_ref().map(|best| best.label.as_str()),
+            Some("SEASON 2027-01")
+        );
+        let profile = MetaProfile {
+            season_best: slot,
+            ..Default::default()
+        };
+        let best = profile.season_best.expect("有赛季记录");
+        assert_eq!(best.score, 200);
     }
 
     #[test]
@@ -5549,7 +5648,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/242"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/244"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");

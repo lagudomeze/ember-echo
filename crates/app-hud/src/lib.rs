@@ -1299,6 +1299,7 @@ fn spawn_season_hint(root: &mut ChildSpawnerCommands<'_>) {
 /// 赛季挑战刷新：`SEASON 2026-12  FRENZY + SWARM`。
 fn update_season_hint(
     season: Option<Res<app_core::SeasonRun>>,
+    meta: Option<Res<MetaState>>,
     mut texts: Query<&mut Text, With<HudSeasonText>>,
 ) {
     let value = season.map_or_else(String::new, |season| {
@@ -1308,7 +1309,15 @@ fn update_season_hint(
             .map(|challenge| challenge.replace('_', " ").to_ascii_uppercase())
             .collect::<Vec<_>>()
             .join(" + ");
-        format!("{}  {trials}", season.label)
+        let mut text = format!("{}  {trials}", season.label);
+        if let Some(best) = meta
+            .as_deref()
+            .and_then(|meta| meta.profile.season_best.as_ref())
+            .filter(|best| best.label == season.label)
+        {
+            text.push_str(&format!("  BEST {}", best.score));
+        }
+        text
     });
     for mut text in &mut texts {
         set_text(&mut text, &value);
@@ -4573,13 +4582,14 @@ mod tests {
             daily_best: Vec::new(),
             daily_streak: 0,
             daily_last_days: None,
+            season_best: None,
             ..Default::default()
         };
         let lines = profile_panel_lines(&profile);
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/242");
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/244");
         assert_eq!(lines.len(), 70);
         assert!(
             lines[67].starts_with("BESTIARY 0/28"),
@@ -5191,6 +5201,7 @@ mod tests {
             daily_best: Vec::new(),
             daily_streak: 0,
             daily_last_days: None,
+            season_best: None,
             cleared_themes: Vec::new(),
             sfx_muted: false,
             sfx_volume: 1.0,
@@ -5202,7 +5213,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/242  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/244  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),

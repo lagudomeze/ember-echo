@@ -6184,6 +6184,7 @@ mod tests {
             daily_best: Vec::new(),
             daily_streak: 0,
             daily_last_days: None,
+            season_best: None,
             cleared_themes: Vec::new(),
             sfx_muted: false,
             sfx_volume: 1.0,
