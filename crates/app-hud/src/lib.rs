@@ -104,6 +104,7 @@ impl Plugin for HudPlugin {
                     update_floating_texts,
                 ),
             )
+            .add_systems(Update, update_result_story)
             .add_systems(Update, update_skill_reaction_highlight)
             .add_systems(Update, update_onboarding)
             .add_systems(Update, update_reward_panel)
@@ -339,6 +340,13 @@ struct HudLethalText;
 /// 结算统计行（CLEAR/DEFEATED 下方）。
 #[derive(Component)]
 struct HudResultStats;
+/// 结算页的史书文本（`--story` 时显示；默认隐藏）。
+#[derive(Component)]
+struct HudStoryText;
+
+/// `--story` 开关：由 `app` 在窗口版解析参数后插入；缺省不显示史书。
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct StoryShowcase(pub bool);
 
 /// 结算评级（S/A/B/C）。
 #[derive(Component)]
@@ -2825,6 +2833,10 @@ fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
                 label(12.0, Color::srgba(0.95, 0.60, 0.55, 0.85), ""),
                 HudResultDetail(3),
             ));
+            column.spawn((
+                label(12.0, Color::srgba(0.86, 0.90, 0.78, 0.92), ""),
+                HudStoryText,
+            ));
             column.spawn(label(
                 13.0,
                 Color::srgba(0.95, 0.78, 0.32, 0.85),
@@ -4164,6 +4176,35 @@ fn update_defeat_toast(
     }
 }
 
+/// 结算页史书刷新：仅当 `--story` 开关打开且本局已结束，才把 `StoryLedger::chronicle()` 写进面板。
+///
+/// 默认关闭的原因：故事层定位与首版范围仍在 #9 决策中；开关保证默认玩家体验不变。
+fn update_result_story(
+    showcase: Option<Res<StoryShowcase>>,
+    ledger: Option<Res<app_core::StoryLedger>>,
+    arena: Option<Res<ArenaState>>,
+    mut texts: Query<&mut Text, With<HudStoryText>>,
+) {
+    let show = showcase.is_some_and(|showcase| showcase.0);
+    let finished = arena
+        .as_deref()
+        .is_some_and(|arena| arena.cleared || arena.failed);
+    let value = match (show, finished, ledger) {
+        (true, true, Some(ledger)) => {
+            let lines = ledger.chronicle_ascii();
+            if lines.is_empty() {
+                String::new()
+            } else {
+                format!("THIS RUN\n{}", lines.join("\n"))
+            }
+        }
+        _ => String::new(),
+    };
+    for mut text in &mut texts {
+        set_text(&mut text, &value);
+    }
+}
+
 /// 中央胜负横幅。
 #[expect(
     clippy::too_many_arguments,
@@ -4573,6 +4614,46 @@ mod tests {
             class_title_text("SHADE / UMBRA", 5),
             "SHADE / UMBRA  Lv.1  ★MASTER"
         );
+    }
+
+    #[test]
+    fn story_showcase_only_shows_when_enabled_and_finished() {
+        fn run(show: bool, finished: bool, with_ledger: bool) -> String {
+            let mut app = App::new();
+            app.add_plugins(MinimalPlugins);
+            app.insert_resource(StoryShowcase(show));
+            app.insert_resource(ArenaState {
+                cleared: finished,
+                ..Default::default()
+            });
+            if with_ledger {
+                let mut ledger = app_core::StoryLedger::default();
+                ledger.push(app_core::StoryEvent::new(
+                    0,
+                    1,
+                    app_core::StoryKind::Kill,
+                    app_core::StoryRef::new("player", "你"),
+                    app_core::StoryRef::new("wolf", "狼"),
+                    None,
+                    None,
+                    false,
+                ));
+                app.insert_resource(ledger);
+            }
+            let entity = app.world_mut().spawn(Text::default()).id();
+            app.world_mut().entity_mut(entity).insert(HudStoryText);
+            app.add_systems(Update, update_result_story);
+            app.update();
+            app.world()
+                .get::<Text>(entity)
+                .map_or_else(String::new, |text| text.0.clone())
+        }
+        assert_eq!(run(false, true, true), "", "默认关闭不显示");
+        assert_eq!(run(true, false, true), "", "未结束不显示");
+        let shown = run(true, true, true);
+        assert!(shown.starts_with("THIS RUN"), "开启且结束应显示：{shown:?}");
+        assert!(shown.contains("brought down 1 enemies"), "{shown:?}");
+        assert_eq!(run(true, true, false), "", "无账本不显示");
     }
 
     #[test]

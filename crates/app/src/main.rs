@@ -387,6 +387,40 @@ fn main() {
         if parse_arg(&args, "--colorblind").is_some() {
             app.insert_resource(app_core::ColorModeOverride(color_vision));
         }
+        if args.iter().any(|arg| arg == "--story") {
+            app.insert_resource(app_hud::StoryShowcase(true));
+            // 截图自检：`--demo` 时注入一段演示账本，保证史书截图有内容可看。
+            if args.iter().any(|arg| arg == "--demo") {
+                let mut ledger = app_core::StoryLedger::default();
+                for (kind, target, amount) in [
+                    (app_core::StoryKind::Chain, "Wolves", Some(4)),
+                    (app_core::StoryKind::EliteKill, "Elite Wolf", None),
+                    (app_core::StoryKind::BossKill, "TRIAD", None),
+                ] {
+                    ledger.push(app_core::StoryEvent::new(
+                        2,
+                        4,
+                        kind,
+                        app_core::StoryRef::new("player", "你"),
+                        app_core::StoryRef::new(target, target),
+                        None,
+                        amount,
+                        false,
+                    ));
+                }
+                ledger.push(app_core::StoryEvent::new(
+                    2,
+                    4,
+                    app_core::StoryKind::Down,
+                    app_core::StoryRef::new("triad", "TRIAD"),
+                    app_core::StoryRef::new("player", "你"),
+                    None,
+                    None,
+                    false,
+                ));
+                app.insert_resource(ledger);
+            }
+        }
         if let Some(path) = path {
             let demo = parse_arg(&args, "--demo");
             // 截图自检用独立档案：预置一份"老兵"进度，保证截图里的 meta 数字稳定，

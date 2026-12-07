@@ -466,6 +466,116 @@ impl StoryLedger {
     }
 }
 
+impl StoryLedger {
+    /// 局末史书的**ASCII 出口**（HUD 像素字体只支持 ASCII；中文版走 [`StoryLedger::chronicle`]）。
+    ///
+    /// 与中文版同一套优先级与去重规则，只是模板换成英文，保证 HUD 不再出现 tofu。
+    pub fn chronicle_ascii(&self) -> Vec<String> {
+        let mut lines: Vec<String> = Vec::new();
+        let mut seen: Vec<String> = Vec::new();
+        let push_once = |lines: &mut Vec<String>, seen: &mut Vec<String>, line: String| {
+            if seen.iter().any(|existing| existing == &line) {
+                return;
+            }
+            seen.push(line.clone());
+            lines.push(line);
+        };
+
+        if let Some(boss) = self
+            .events
+            .iter()
+            .rev()
+            .find(|event| event.kind == StoryKind::BossKill)
+        {
+            let line = match &boss.cause {
+                Some(cause) => format!("You felled {} with {}.", boss.target.name, cause.name),
+                None => format!("You felled {} in act {}.", boss.target.name, boss.act + 1),
+            };
+            push_once(&mut lines, &mut seen, line);
+        }
+
+        let interrupts: Vec<&StoryEvent> = self
+            .events
+            .iter()
+            .filter(|event| event.kind == StoryKind::Interrupt)
+            .collect();
+        for interrupt in interrupts {
+            let combo = self.events.iter().rev().find(|event| {
+                event.kind == StoryKind::Kill && event.target.name == interrupt.target.name
+            });
+            let Some(combo) = combo else {
+                continue;
+            };
+            push_once(
+                &mut lines,
+                &mut seen,
+                format!(
+                    "{} fell after you interrupted its windup (act {}).",
+                    combo.target.name,
+                    combo.act + 1
+                ),
+            );
+        }
+
+        if let Some(chain) = self
+            .events
+            .iter()
+            .filter(|event| event.kind == StoryKind::Chain)
+            .max_by_key(|event| event.amount.unwrap_or(0))
+        {
+            push_once(
+                &mut lines,
+                &mut seen,
+                format!(
+                    "You landed a {} chain in act {}.",
+                    chain.amount.unwrap_or(0),
+                    chain.act + 1
+                ),
+            );
+        }
+
+        let ignites = self.count(StoryKind::Ignite);
+        if ignites > 0 {
+            push_once(
+                &mut lines,
+                &mut seen,
+                format!("Fire burned {ignites} threats for you."),
+            );
+        }
+
+        if let Some(down) = self
+            .events
+            .iter()
+            .rev()
+            .find(|event| event.kind == StoryKind::Down)
+        {
+            push_once(
+                &mut lines,
+                &mut seen,
+                format!("You fell in act {}.", down.act + 1),
+            );
+        }
+
+        if lines.len() < 3 {
+            let kills = self.count(StoryKind::Kill)
+                + self.count(StoryKind::EliteKill)
+                + self.count(StoryKind::BossKill);
+            if kills > 0 {
+                push_once(
+                    &mut lines,
+                    &mut seen,
+                    format!("You brought down {kills} enemies."),
+                );
+            } else {
+                push_once(&mut lines, &mut seen, "No trophies this run.".to_string());
+            }
+        }
+
+        lines.truncate(CHRONICLE_MAX_LINES);
+        lines
+    }
+}
+
 /// 局末史书最多输出的句子数（设计稿 §4：≤5 条）。
 pub const CHRONICLE_MAX_LINES: usize = 5;
 
