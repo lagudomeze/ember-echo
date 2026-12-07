@@ -298,6 +298,39 @@ impl SeasonBest {
     }
 }
 
+/// 可选专属遗物（精英专属掉落）全集。
+pub const RELIC_IDS: [&str; 2] = ["templar_plate", "weaver_orb"];
+
+/// 记录一件专属遗物；返回是否是**首次**收集。
+pub fn record_relic(profile: &mut MetaProfile, id: &str) -> bool {
+    if !RELIC_IDS.contains(&id) || profile.relics.iter().any(|relic| relic == id) {
+        return false;
+    }
+    profile.relics.push(id.to_string());
+    true
+}
+
+/// 档案面板的遗物收集行：`RELICS 1/2 (templar_plate)`；无收集时 `RELICS 0/2`。
+pub fn relic_line(profile: &MetaProfile) -> String {
+    let mut ids = profile
+        .relics
+        .iter()
+        .filter(|relic| RELIC_IDS.contains(&relic.as_str()))
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    ids.sort_unstable();
+    if ids.is_empty() {
+        format!("RELICS 0/{}", RELIC_IDS.len())
+    } else {
+        format!(
+            "RELICS {}/{} ({})",
+            ids.len(),
+            RELIC_IDS.len(),
+            ids.join(",")
+        )
+    }
+}
+
 /// 档案里的每日最佳文案行（无记录返回 `None`）。
 pub fn daily_best_line(profile: &MetaProfile) -> Option<String> {
     let best = profile.daily_best.first()?;
@@ -902,6 +935,9 @@ pub struct MetaProfile {
     /// 赛季挑战最佳成绩（旧档案为空）。
     #[serde(default)]
     pub season_best: Option<SeasonBest>,
+    /// 已收集的专属遗物 id（`templar_plate` / `weaver_orb` 等）。
+    #[serde(default)]
+    pub relics: Vec<String>,
     /// 开始过多少局。
     pub runs_started: u32,
     /// 通关（整局 CLEAR）次数。
@@ -1505,11 +1541,15 @@ pub enum Achievement {
     VoidEightThousandOneHundred,
     /// 单局结算 480 个幕间事件。
     EventComissatio,
+    /// 收集全部 2 件专属遗物。
+    RelicCollector,
+    /// 无尽模式到达第 8200 幕（虚空八千二）。
+    VoidEightThousandTwoHundred,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 256] = [
+    pub const ALL: [Achievement; 258] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1766,6 +1806,8 @@ impl Achievement {
         Achievement::EventEpulae,
         Achievement::VoidEightThousandOneHundred,
         Achievement::EventComissatio,
+        Achievement::RelicCollector,
+        Achievement::VoidEightThousandTwoHundred,
     ];
 
     /// 档案里的稳定 id。
@@ -2027,6 +2069,8 @@ impl Achievement {
             Achievement::EventEpulae => "event_epulae",
             Achievement::VoidEightThousandOneHundred => "void_eight_thousand_one_hundred",
             Achievement::EventComissatio => "event_comissatio",
+            Achievement::RelicCollector => "relic_collector",
+            Achievement::VoidEightThousandTwoHundred => "void_eight_thousand_two_hundred",
         }
     }
 
@@ -2289,6 +2333,8 @@ impl Achievement {
             Achievement::EventEpulae => "EVENT EPULAE",
             Achievement::VoidEightThousandOneHundred => "VOID 8100",
             Achievement::EventComissatio => "EVENT COMISSATIO",
+            Achievement::RelicCollector => "RELIC COLLECTOR",
+            Achievement::VoidEightThousandTwoHundred => "VOID 8200",
         }
     }
 
@@ -2334,6 +2380,8 @@ pub struct AchievementInput {
     pub daily: bool,
     /// 是否赛季挑战局（用于 `season_clear`）。
     pub season: bool,
+    /// 已收集专属遗物数量。
+    pub relics: u32,
     /// 每日挑战连续天数（用于 `daily_streak_seven`）。
     pub daily_streak: u32,
     /// 通关时的生命百分比 0-100（未通关为 0；用于 `untouched`）。
@@ -3071,6 +3119,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.endless && input.best_act >= 8100 {
         unlocked.push(Achievement::VoidEightThousandOneHundred);
+    }
+    if input.relics >= 2 {
+        unlocked.push(Achievement::RelicCollector);
+    }
+    if input.endless && input.best_act >= 8200 {
+        unlocked.push(Achievement::VoidEightThousandTwoHundred);
     }
     if input.events_resolved >= 480 {
         unlocked.push(Achievement::EventComissatio);
@@ -4911,6 +4965,7 @@ mod tests {
             curse_tier: 0,
             daily: false,
             season: false,
+            relics: 0,
             daily_streak: 0,
             hard: false,
             endless: false,
@@ -4940,7 +4995,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 8100,
+            best_act: 8200,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -4956,6 +5011,7 @@ mod tests {
             curse_tier: 4,
             daily: true,
             season: true,
+            relics: 2,
             daily_streak: 7,
             hard: true,
             endless: true,
@@ -5018,7 +5074,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/256");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/258");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -5226,7 +5282,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/256"));
+        assert!(text.contains("ACHIEVEMENTS 1/258"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -5293,6 +5349,25 @@ mod tests {
         colors.sort_unstable();
         colors.dedup();
         assert_eq!(colors.len(), 8, "8 个词缀光环颜色应互不相同");
+    }
+
+    #[test]
+    fn relic_collection_tracks_unique_drops() {
+        use super::{MetaProfile, RELIC_IDS, record_relic, relic_line};
+        let mut profile = MetaProfile::default();
+        assert_eq!(relic_line(&profile), "RELICS 0/2");
+        assert!(record_relic(&mut profile, RELIC_IDS[0]));
+        assert!(!record_relic(&mut profile, RELIC_IDS[0]), "重复不重复计");
+        assert!(
+            !record_relic(&mut profile, "not_a_relic"),
+            "非专用遗物不记录"
+        );
+        assert_eq!(relic_line(&profile), "RELICS 1/2 (templar_plate)");
+        assert!(record_relic(&mut profile, RELIC_IDS[1]));
+        assert_eq!(
+            relic_line(&profile),
+            "RELICS 2/2 (templar_plate,weaver_orb)"
+        );
     }
 
     #[test]
@@ -5752,7 +5827,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/256"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/258"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");

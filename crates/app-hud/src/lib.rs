@@ -2599,6 +2599,7 @@ pub fn profile_panel_lines(profile: &app_core::MetaProfile) -> Vec<String> {
         ));
     }
     lines.push(summary);
+    lines.push(app_core::relic_line(profile));
     lines.push("HISTORY".to_string());
     if profile.history.is_empty() {
         lines.push("NO RUNS YET".to_string());
@@ -4596,16 +4597,16 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/256");
-        assert_eq!(lines.len(), 73);
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/258");
+        assert_eq!(lines.len(), 75);
         assert!(
-            lines[70].starts_with("BESTIARY 0/29"),
+            lines[71].starts_with("BESTIARY 0/29"),
             "图鉴行：{}",
-            lines[70]
+            lines[71]
         );
-        assert!(lines[70].contains("MASTERY P 0"), "精通行：{}", lines[92]);
-        assert_eq!(lines[71], "HISTORY");
-        assert_eq!(lines[72], "NO RUNS YET");
+        assert!(lines[71].contains("MASTERY P 0"), "精通行：{}", lines[71]);
+        assert_eq!(lines[73], "HISTORY");
+        assert_eq!(lines[74], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
@@ -5209,6 +5210,7 @@ mod tests {
             daily_streak: 0,
             daily_last_days: None,
             season_best: None,
+            relics: Vec::new(),
             cleared_themes: Vec::new(),
             sfx_muted: false,
             sfx_volume: 1.0,
@@ -5220,7 +5222,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/256  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/258  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),

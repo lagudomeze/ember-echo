@@ -434,6 +434,7 @@ fn seed_demo_profile() -> Option<app_sim::scene::ProfilePath> {
   ],
   "daily_streak": 3,
   "season_best": { "label": "SEASON 2026-12", "score": 1564, "cleared": true },
+  "relics": ["templar_plate", "weaver_orb"],
   "sfx_muted": false
 }"#;
     let path = std::path::Path::new("target/shots/demo-profile.json");

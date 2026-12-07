@@ -3640,6 +3640,7 @@ fn track_meta_progress(
         curse_tier: app_core::curse_tier(stats.curses_equipped),
         daily: daily.is_some(),
         season: season.is_some(),
+        relics: u32::try_from(meta.profile.relics.len()).unwrap_or(0),
         daily_streak: meta.profile.daily_streak,
         clear_hp_percent: stats.clear_hp_percent,
         ember_cleared: meta
@@ -4962,6 +4963,7 @@ pub const WEAVER_LOOT_GOLD: u32 = 40;
 fn grant_elite_loot(
     mut defeated: MessageReader<UnitDefeated>,
     mut players: Query<&mut Loadout, With<Player>>,
+    mut meta: ResMut<MetaState>,
     assets: Res<ArenaAssets>,
     objects: Res<Assets<ObjectAsset>>,
     mut gold: ResMut<Gold>,
@@ -4982,6 +4984,14 @@ fn grant_elite_loot(
         let Some(object) = objects.get(handle) else {
             continue;
         };
+        // 首次获得即记入档案（即使槽位已满折算金币，也算"见过"）。
+        if app_core::record_relic(&mut meta.profile, object.id.as_str()) {
+            meta.dirty = true;
+            log.push(
+                app_core::LogKind::System,
+                format!("RELIC UNLOCKED: {}", object.id),
+            );
+        }
         let Ok(mut loadout) = players.single_mut() else {
             continue;
         };
@@ -6239,6 +6249,7 @@ mod tests {
             daily_streak: 0,
             daily_last_days: None,
             season_best: None,
+            relics: Vec::new(),
             cleared_themes: Vec::new(),
             sfx_muted: false,
             sfx_volume: 1.0,
