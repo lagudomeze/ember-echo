@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_radiant_throne",
+    "name": "虚空辉王座",
+    "title": "VOID RADIANT THRONE",
+    "body": "At act one thousand six hundred seventy the void sits on a radiant throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "RADIANT PACT",
+          "detail": "equip ashen_crown, +84 ALL STATS, lose 435 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 435,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 84
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 84
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 84
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 84
+            }
+          ]
+        },
+        {
+          "label": "RADIANT ECHO",
+          "detail": "+4100 GOLD, +9 POTIONS",
+          "gold": 4100,
+          "potions": 9
+        },
+        {
+          "label": "RADIANT PEACE",
+          "detail": "heal 2000 HP",
+          "heal": 2000
+        }
+      ]
+    }
+  ]
+}

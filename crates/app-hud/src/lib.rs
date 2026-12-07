@@ -4589,16 +4589,16 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/244");
-        assert_eq!(lines.len(), 70);
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/246");
+        assert_eq!(lines.len(), 71);
         assert!(
-            lines[67].starts_with("BESTIARY 0/28"),
+            lines[68].starts_with("BESTIARY 0/28"),
             "图鉴行：{}",
-            lines[67]
+            lines[68]
         );
-        assert!(lines[67].contains("MASTERY P 0"), "精通行：{}", lines[92]);
-        assert_eq!(lines[68], "HISTORY");
-        assert_eq!(lines[69], "NO RUNS YET");
+        assert!(lines[68].contains("MASTERY P 0"), "精通行：{}", lines[92]);
+        assert_eq!(lines[69], "HISTORY");
+        assert_eq!(lines[70], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
@@ -5213,7 +5213,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/244  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/246  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),

@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_radiant_throne",
+    "name": "深渊辉王座",
+    "title": "ABYSS RADIANT THRONE",
+    "body": "At act one thousand six hundred fifty the rift sits on a radiant throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "RADIANT",
+          "detail": "+84 ALL STATS, lose 430 HP",
+          "hp_cost": 430,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 84
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 84
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 84
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 84
+            }
+          ]
+        },
+        {
+          "label": "RADIANT VAULT",
+          "detail": "+4100 GOLD",
+          "gold": 4100
+        },
+        {
+          "label": "RADIANT REST",
+          "detail": "heal 900 HP, +6 POTIONS",
+          "heal": 900,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
