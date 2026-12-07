@@ -2580,15 +2580,21 @@ pub fn profile_panel_lines(profile: &app_core::MetaProfile) -> Vec<String> {
             format!("{mark} {}", achievement.label())
         })
         .collect();
-    // 四列排版：224 条 → 56 行（比三列再省 19 行，字距也够读）。
-    for quad in cells.chunks(4) {
-        match quad {
-            [a, b, c, d] => lines.push(format!("{a:<15}{b:<15}{c:<15}{d}")),
-            [a, b, c] => lines.push(format!("{a:<15}{b:<15}{c}")),
-            [a, b] => lines.push(format!("{a:<15}{b}")),
-            [a] => lines.push(a.clone()),
-            _ => {}
-        }
+    // 五列排版：成就条数到 278 后四列仍会顶出 720p；五列（17 字符槽）把行数压到 56 行，
+    // 同时仍只占面板一半宽度（面板 620px），字体可以回到 7.0px。
+    for row in cells.chunks(5) {
+        let line = row
+            .iter()
+            .enumerate()
+            .map(|(index, cell)| {
+                if index + 1 == row.len() {
+                    cell.clone()
+                } else {
+                    format!("{cell:<17}")
+                }
+            })
+            .collect::<String>();
+        lines.push(line);
     }
     let mut summary = format!(
         "{}  {}",
@@ -2663,7 +2669,7 @@ fn spawn_profile_panel(root: &mut ChildSpawnerCommands<'_>) {
     ))
     .with_children(|panel| {
         panel.spawn((
-            label(6.8, Color::srgba(0.92, 0.96, 0.88, 0.98), ""),
+            label(7.0, Color::srgba(0.92, 0.96, 0.88, 0.98), ""),
             HudProfileText,
         ));
     });
@@ -4692,16 +4698,16 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/276");
-        assert_eq!(lines.len(), 79);
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/278");
+        assert_eq!(lines.len(), 66);
         assert!(
-            lines[75].starts_with("BESTIARY 0/29"),
+            lines[62].starts_with("BESTIARY 0/29"),
             "图鉴行：{}",
-            lines[75]
+            lines[62]
         );
-        assert!(lines[75].contains("MASTERY P 0"), "精通行：{}", lines[71]);
-        assert_eq!(lines[77], "HISTORY");
-        assert_eq!(lines[78], "NO RUNS YET");
+        assert!(lines[62].contains("MASTERY P 0"), "精通行：{}", lines[71]);
+        assert_eq!(lines[64], "HISTORY");
+        assert_eq!(lines[65], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
@@ -5317,7 +5323,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/276  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/278  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),

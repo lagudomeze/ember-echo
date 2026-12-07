@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_nebular_throne",
+    "name": "虚空星云王座",
+    "title": "VOID NEBULAR THRONE",
+    "body": "At act two thousand one hundred thirty the void sits on a nebular throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "NEBULAR PACT",
+          "detail": "equip ashen_crown, +106 ALL STATS, lose 545 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 545,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 106
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 106
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 106
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 106
+            }
+          ]
+        },
+        {
+          "label": "NEBULAR ECHO",
+          "detail": "+5200 GOLD, +9 POTIONS",
+          "gold": 5200,
+          "potions": 9
+        },
+        {
+          "label": "NEBULAR PEACE",
+          "detail": "heal 2550 HP",
+          "heal": 2550
+        }
+      ]
+    }
+  ]
+}

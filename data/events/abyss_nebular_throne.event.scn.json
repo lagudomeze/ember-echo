@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_nebular_throne",
+    "name": "深渊星云王座",
+    "title": "ABYSS NEBULAR THRONE",
+    "body": "At act two thousand one hundred ten the rift sits on a nebular throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "NEBULAR",
+          "detail": "+106 ALL STATS, lose 540 HP",
+          "hp_cost": 540,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 106
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 106
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 106
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 106
+            }
+          ]
+        },
+        {
+          "label": "NEBULAR VAULT",
+          "detail": "+5200 GOLD",
+          "gold": 5200
+        },
+        {
+          "label": "NEBULAR REST",
+          "detail": "heal 1120 HP, +6 POTIONS",
+          "heal": 1120,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
