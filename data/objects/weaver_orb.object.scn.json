@@ -1,0 +1,23 @@
+{
+  "meta": { "id": "weaver_orb", "name": "织法黑球", "description": "虚空织法者残留的诅咒法球：法术强度暴涨，但会持续反噬心智与步法。" },
+  "scenes": [
+    { "item": { "kind": "accessory", "slot": "amulet", "tier": 4, "requires_level": 1 } },
+    { "combat": { "damage": 0, "armor": 0, "accuracy": 1, "evasion": 0 } },
+    {
+      "modifiers": [
+        { "stat": "willpower", "op": "add", "value": 5 },
+        { "stat": "spell_power", "op": "add", "value": 4 }
+      ]
+    },
+    { "tags": { "material_tag": null, "quality": 3, "magic_tag": "void" } },
+    {
+      "curse": {
+        "name": "织法反噬",
+        "modifiers": [
+          { "stat": "constitution", "op": "add", "value": -3 },
+          { "stat": "evasion", "op": "add", "value": -2 }
+        ]
+      }
+    }
+  ]
+}

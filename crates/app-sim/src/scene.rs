@@ -103,6 +103,8 @@ pub struct ArenaAssets {
     pub loot_pool: Vec<Handle<ObjectAsset>>,
     /// 深渊圣堂武士专属掉落（`templar_plate`；首次装配时加载）。
     pub elite_loot: Option<Handle<ObjectAsset>>,
+    /// 虚空织法者专属掉落（`weaver_orb`；诅咒法球）。
+    pub weaver_loot: Option<Handle<ObjectAsset>>,
     /// 当前幕要加载的地图 id（由 `RunPlan` 决定；切换幕时更新）。
     pub map_id: Option<String>,
     /// 当前幕下标（0 起）。
@@ -754,6 +756,10 @@ fn install_scenario(
     if assets.elite_loot.is_none() {
         assets.elite_loot =
             Some(asset_server.load(content_asset::object_path(TEMPLAR_LOOT_OBJECT)));
+    }
+    if assets.weaver_loot.is_none() {
+        assets.weaver_loot =
+            Some(asset_server.load(content_asset::object_path(WEAVER_LOOT_OBJECT)));
     }
     // 首次装配：从 RunPlan 取本幕地图 id；`--act N` 可直接跳到某幕（截图/调试）。
     if assets.map_id.is_none() {
@@ -4945,8 +4951,12 @@ fn tick_run_timer(time: Res<Time<Fixed>>, arena: Res<ArenaState>, mut timer: Res
 pub const TEMPLAR_LOOT_OBJECT: &str = "templar_plate";
 /// 圣堂武士击败时的保底金币（副手已满时换算成金币）。
 pub const TEMPLAR_LOOT_GOLD: u32 = 30;
+/// 虚空织法者专属掉落对象 id。
+pub const WEAVER_LOOT_OBJECT: &str = "weaver_orb";
+/// 织法者击败时的保底金币（饰品槽已占时换算成金币）。
+pub const WEAVER_LOOT_GOLD: u32 = 40;
 
-/// 深渊圣堂武士击杀掉落：把 `templar_plate` 装进副手（已有副手则折算金币）。
+/// 精英专属掉落：圣堂武士 → `templar_plate`（副手），虚空织法者 → `weaver_orb`（饰品）。
 fn grant_elite_loot(
     mut defeated: MessageReader<UnitDefeated>,
     mut players: Query<&mut Loadout, With<Player>>,
@@ -4955,34 +4965,59 @@ fn grant_elite_loot(
     mut gold: ResMut<Gold>,
     mut log: ResMut<CombatLog>,
 ) {
-    let Some(handle) = assets.elite_loot.as_ref() else {
-        return;
-    };
-    let Some(object) = objects.get(handle) else {
-        return;
-    };
     for event in defeated.read() {
-        if !event.elite || event.npc != "abyss_templar" {
+        if !event.elite {
             continue;
         }
+        let (handle, slot_is_offhand) = match event.npc.as_str() {
+            "abyss_templar" => (assets.elite_loot.as_ref(), true),
+            "void_weaver" => (assets.weaver_loot.as_ref(), false),
+            _ => continue,
+        };
+        let Some(handle) = handle else {
+            continue;
+        };
+        let Some(object) = objects.get(handle) else {
+            continue;
+        };
         let Ok(mut loadout) = players.single_mut() else {
             continue;
         };
-        if loadout.offhand.as_ref() == Some(handle) {
+        let occupied_gold = if slot_is_offhand {
+            (
+                loadout.offhand.is_some(),
+                TEMPLAR_LOOT_GOLD,
+                "TEMPLAR RELIC",
+            )
+        } else {
+            (
+                loadout.accessory.is_some(),
+                WEAVER_LOOT_GOLD,
+                "WEAVER RELIC",
+            )
+        };
+        if slot_is_offhand && loadout.offhand.as_ref() == Some(handle) {
             continue;
         }
-        if loadout.offhand.is_some() {
-            gold.0 = gold.0.saturating_add(TEMPLAR_LOOT_GOLD);
+        if !slot_is_offhand && loadout.accessory.as_ref() == Some(handle) {
+            continue;
+        }
+        if occupied_gold.0 {
+            gold.0 = gold.0.saturating_add(occupied_gold.1);
             log.push(
                 app_core::LogKind::Kill,
-                format!("TEMPLAR RELIC: +{TEMPLAR_LOOT_GOLD}G (offhand occupied)"),
+                format!("{}: +{}G (slot occupied)", occupied_gold.2, occupied_gold.1),
             );
             continue;
         }
-        loadout.offhand = Some(handle.clone());
+        if slot_is_offhand {
+            loadout.offhand = Some(handle.clone());
+        } else {
+            loadout.accessory = Some(handle.clone());
+        }
         log.push(
             app_core::LogKind::Kill,
-            format!("TEMPLAR RELIC: equipped {} [EPIC]", object.id),
+            format!("{}: equipped {} [EPIC]", occupied_gold.2, object.id),
         );
     }
 }
@@ -6735,6 +6770,57 @@ mod tests {
         assert!(
             plates.iter().any(|(name, _)| name == "余烬护壳"),
             "法师开局应带余烬护壳：{plates:?}"
+        );
+    }
+
+    #[test]
+    fn weaver_defeat_grants_weaver_orb() {
+        let mut app = test_app();
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world().resource::<SceneReady>().ready
+        });
+        drive_until(&mut app, Duration::from_secs(30), |app| {
+            let assets = app.world().resource::<ArenaAssets>();
+            let objects = app.world().resource::<Assets<ObjectAsset>>();
+            assets
+                .weaver_loot
+                .as_ref()
+                .is_some_and(|handle| objects.get(handle).is_some())
+        });
+        app.world_mut().write_message(UnitDefeated {
+            unit: Entity::PLACEHOLDER,
+            pos: TilePos::new(10, 10),
+            hostile: true,
+            boss: false,
+            elite: true,
+            name: "VOID WEAVER".to_string(),
+            npc: "void_weaver".to_string(),
+        });
+        let player = {
+            let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+            query.iter(app.world()).next().expect("玩家")
+        };
+        drive_until(&mut app, Duration::from_secs(10), |app| {
+            app.world()
+                .get::<Loadout>(player)
+                .is_some_and(|loadout| loadout.accessory.is_some())
+        });
+        let loadout = app.world().get::<Loadout>(player).expect("Loadout");
+        assert!(
+            loadout.accessory.is_some(),
+            "饰品槽应装上织法黑球：{loadout:?}"
+        );
+        let log_text = app
+            .world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(
+            log_text.contains("WEAVER RELIC"),
+            "应有织法者掉落日志：{log_text}"
         );
     }
 
