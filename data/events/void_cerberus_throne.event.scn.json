@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_cerberus_throne",
+    "name": "虚空刻耳柏洛斯王座",
+    "title": "VOID CERBERUS THRONE",
+    "body": "At act two thousand four hundred fifty the void sits on a cerberus throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CERBERUS PACT",
+          "detail": "equip ashen_crown, +122 ALL STATS, lose 625 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 625,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 122
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 122
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 122
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 122
+            }
+          ]
+        },
+        {
+          "label": "CERBERUS ECHO",
+          "detail": "+6000 GOLD, +9 POTIONS",
+          "gold": 6000,
+          "potions": 9
+        },
+        {
+          "label": "CERBERUS PEACE",
+          "detail": "heal 2950 HP",
+          "heal": 2950
+        }
+      ]
+    }
+  ]
+}

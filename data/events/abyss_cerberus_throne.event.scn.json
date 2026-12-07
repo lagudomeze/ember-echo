@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_cerberus_throne",
+    "name": "深渊刻耳柏洛斯王座",
+    "title": "ABYSS CERBERUS THRONE",
+    "body": "At act two thousand four hundred thirty the rift sits on a cerberus throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "CERBERUS",
+          "detail": "+122 ALL STATS, lose 620 HP",
+          "hp_cost": 620,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 122
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 122
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 122
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 122
+            }
+          ]
+        },
+        {
+          "label": "CERBERUS VAULT",
+          "detail": "+6000 GOLD",
+          "gold": 6000
+        },
+        {
+          "label": "CERBERUS REST",
+          "detail": "heal 1280 HP, +6 POTIONS",
+          "heal": 1280,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
