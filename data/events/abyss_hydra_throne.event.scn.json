@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_hydra_throne",
+    "name": "深渊九头蛇王座",
+    "title": "ABYSS HYDRA THRONE",
+    "body": "At act two thousand three hundred ninety the rift sits on a hydra throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "HYDRA",
+          "detail": "+120 ALL STATS, lose 610 HP",
+          "hp_cost": 610,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 120
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 120
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 120
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 120
+            }
+          ]
+        },
+        {
+          "label": "HYDRA VAULT",
+          "detail": "+5900 GOLD",
+          "gold": 5900
+        },
+        {
+          "label": "HYDRA REST",
+          "detail": "heal 1260 HP, +6 POTIONS",
+          "heal": 1260,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

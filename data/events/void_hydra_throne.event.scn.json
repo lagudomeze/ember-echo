@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_hydra_throne",
+    "name": "虚空九头蛇王座",
+    "title": "VOID HYDRA THRONE",
+    "body": "At act two thousand four hundred ten the void sits on a hydra throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "HYDRA PACT",
+          "detail": "equip ashen_crown, +120 ALL STATS, lose 615 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 615,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 120
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 120
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 120
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 120
+            }
+          ]
+        },
+        {
+          "label": "HYDRA ECHO",
+          "detail": "+5900 GOLD, +9 POTIONS",
+          "gold": 5900,
+          "potions": 9
+        },
+        {
+          "label": "HYDRA PEACE",
+          "detail": "heal 2900 HP",
+          "heal": 2900
+        }
+      ]
+    }
+  ]
+}
