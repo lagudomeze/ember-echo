@@ -5,9 +5,10 @@
 //! `chronicle()`（步骤 3）与结算页接线仍等 #9 定位决策。
 
 pub use app_core::{
-    ArenaState, StoryCause, StoryEvent, StoryKind, StoryLedger, StoryRef, UnitDefeated,
+    ArenaState, ComboState, StoryCause, StoryEvent, StoryKind, StoryLedger, StoryRef, UnitDefeated,
 };
 use bevy::prelude::*;
+use combat_rules::combat::cast::CastInterrupted;
 
 /// 玩家在账本里的引用（稳定 id `player`）。
 fn player_ref() -> StoryRef {
@@ -21,9 +22,53 @@ fn player_ref() -> StoryRef {
 /// `first_of_kind` 由账本自身判断（本局首次该类事件 → Notable 候选）。
 fn record_story_events(
     mut defeated: MessageReader<UnitDefeated>,
+    mut interrupts: MessageReader<CastInterrupted>,
+    combo: Option<Res<ComboState>>,
+    mut last_chain: Local<u32>,
     arena: Res<ArenaState>,
     mut ledger: ResMut<StoryLedger>,
+    names: Query<(Option<&Name>, Has<app_core::Player>)>,
 ) {
+    // 玩家打断敌方前摇：`CastInterrupted.actor` 是被打断者；玩家打断才记。
+    for event in interrupts.read() {
+        let Ok((name, is_player)) = names.get(event.actor) else {
+            continue;
+        };
+        if is_player {
+            // 玩家自己被打断不入账（`Down` 已覆盖失败叙事）。
+            continue;
+        }
+        let name = name.map_or_else(|| "Enemy".to_string(), |name| name.as_str().to_string());
+        let first = !ledger.has(StoryKind::Interrupt);
+        ledger.push(StoryEvent::new(
+            arena.act.saturating_sub(1),
+            arena.wave,
+            StoryKind::Interrupt,
+            player_ref(),
+            StoryRef::new("enemy", name),
+            None,
+            None,
+            first,
+        ));
+    }
+    // 连锁：ComboState 只在连击数**上升**时入账一次（避免每帧写账本）。
+    if let Some(combo) = combo.as_deref() {
+        let count = combo.count;
+        if count > *last_chain && count >= 3 {
+            let first = !ledger.has(StoryKind::Chain);
+            ledger.push(StoryEvent::new(
+                arena.act.saturating_sub(1),
+                arena.wave,
+                StoryKind::Chain,
+                player_ref(),
+                StoryRef::new("enemies", "敌群"),
+                None,
+                Some(i32::try_from(count).unwrap_or(i32::MAX)),
+                first,
+            ));
+        }
+        *last_chain = count;
+    }
     for event in defeated.read() {
         let (kind, actor, target) = if event.hostile {
             let kind = if event.boss {
@@ -82,6 +127,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
         app.add_message::<UnitDefeated>();
+        app.add_message::<CastInterrupted>();
         app.init_resource::<ArenaState>();
         app.init_resource::<StoryLedger>();
         app.add_systems(Update, record_story_events);
@@ -143,6 +189,73 @@ mod tests {
         assert!(ledger.events.iter().any(|event| {
             event.kind == StoryKind::Down && event.tag == app_core::StoryTag::Pivotal
         }));
+    }
+
+    #[test]
+    fn records_enemy_interrupt_and_chain_spikes() {
+        use talent::InterruptClass;
+
+        let mut app = story_app();
+        app.insert_resource(ComboState::default());
+        // 一个敌人实体 + 一个玩家实体：打断敌人要入账，打断玩家不入账。
+        let enemy = app.world_mut().spawn(Name::new("ASH PRIEST")).id();
+        let player = app.world_mut().spawn(Name::new("PYROMANCER")).id();
+        app.world_mut().entity_mut(player).insert(app_core::Player);
+        app.update();
+        app.world_mut().write_message(CastInterrupted {
+            actor: enemy,
+            talent: Entity::PLACEHOLDER,
+            class: InterruptClass::Physical,
+        });
+        app.world_mut().write_message(CastInterrupted {
+            actor: player,
+            talent: Entity::PLACEHOLDER,
+            class: InterruptClass::Physical,
+        });
+        app.update();
+        {
+            let ledger = app.world().resource::<StoryLedger>();
+            assert_eq!(ledger.count(StoryKind::Interrupt), 1, "只记玩家打断敌人");
+            assert!(
+                ledger
+                    .events
+                    .iter()
+                    .any(|event| event.target.name == "ASH PRIEST")
+            );
+        }
+        // 连锁≥3 只在上升时记一次；回落到 1 再升到 5 会再记一次（不同数值）。
+        {
+            let mut combo = app.world_mut().resource_mut::<ComboState>();
+            combo.count = 2;
+        }
+        app.update();
+        assert_eq!(
+            app.world()
+                .resource::<StoryLedger>()
+                .count(StoryKind::Chain),
+            0,
+            "2 连锁不记"
+        );
+        {
+            let mut combo = app.world_mut().resource_mut::<ComboState>();
+            combo.count = 4;
+        }
+        app.update();
+        assert_eq!(
+            app.world()
+                .resource::<StoryLedger>()
+                .count(StoryKind::Chain),
+            1
+        );
+        // 同一连击不重复记账。
+        app.update();
+        assert_eq!(
+            app.world()
+                .resource::<StoryLedger>()
+                .count(StoryKind::Chain),
+            1,
+            "未上升不重复记账"
+        );
     }
 
     #[test]

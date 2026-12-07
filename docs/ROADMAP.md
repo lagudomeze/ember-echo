@@ -1006,6 +1006,9 @@
 - [x] **故事层步骤 4（结算页接线，默认关闭）**：`--story` → `StoryShowcase` → 结算页 `THIS RUN` + ASCII 史书（`chronicle_ascii`）；
       新增 `StoryShowcase` 资源、`update_result_story` 系统与 1 组单测（开关/未结束/无账本/正常四种）；
       截图 `story.png`（30 张）；HUD 字体仅 ASCII，故中文 `chronicle()` 保留给 stdout；默认体验不变；609 全绿
+- [x] **故事层来源扩展（Interrupt/Chain）**：`record_story_events` 读 `CastInterrupted`（玩家打断敌人 → Interrupt）
+      与 `ComboState` 上升沿（≥3 连锁 → Chain，不重复记账）；`--headless --story` 实测 `events=13 / 11 连锁`；
+      Break/Ignite/Curse 来源与矩阵回归待史书默认开启后做；610 全绿
 - [ ] **本机无法完成的剩余项**：
       > 成就系统阶段目标（80 条）已完成；后续只做增量，不再以条数为主目标。正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
