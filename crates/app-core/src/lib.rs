@@ -901,6 +901,7 @@ pub fn result_export_text(
     ));
     lines.join("\n")
 }
+
 /// 跨局档案的 ASCII 战绩卡（`--headless --summary` 与控制台分享用）。
 pub fn profile_summary_text(profile: &MetaProfile) -> String {
     let mut lines = vec![
@@ -929,6 +930,11 @@ pub fn profile_summary_text(profile: &MetaProfile) -> String {
             } else {
                 profile.cleared_themes.join(" ")
             }
+        ),
+        relic_line(profile),
+        format!(
+            "DAILY {}",
+            daily_panel_suffix(profile).unwrap_or_else(|| "none".to_string())
         ),
         "HISTORY".to_string(),
     ];
@@ -6135,6 +6141,34 @@ mod tests {
         assert_eq!(StoryKind::Heal.id(), "heal");
         assert_eq!(StoryKind::Run.id(), "run");
         assert_eq!(StoryKind::Down.id(), "down");
+    }
+
+    #[test]
+    fn profile_summary_includes_relics_and_daily() {
+        use super::{DailyBest, MetaProfile, SeasonBest, profile_summary_text};
+        let mut profile = MetaProfile::default();
+        assert!(profile_summary_text(&profile).contains("RELICS 0/2"));
+        assert!(profile_summary_text(&profile).contains("DAILY none"));
+        profile.relics.push("templar_plate".to_string());
+        profile.daily_best.push(DailyBest {
+            date: "2026-12-06".to_string(),
+            score: 1204,
+            cleared: true,
+        });
+        profile.daily_streak = 3;
+        let text = profile_summary_text(&profile);
+        assert!(text.contains("RELICS 1/2 (templar_plate)"), "{text}");
+        assert!(
+            text.contains("DAILY 2026-12-06 1204 (CLEAR)  STREAK 3"),
+            "{text}"
+        );
+        // 赛季记录不影响战绩卡本文（保持 ASCII 简洁）。
+        profile.season_best = Some(SeasonBest {
+            label: "SEASON 2026-12".to_string(),
+            score: 1564,
+            cleared: true,
+        });
+        let _ = profile_summary_text(&profile);
     }
 
     #[test]
