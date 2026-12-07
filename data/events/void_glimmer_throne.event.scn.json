@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_glimmer_throne",
+    "name": "虚空幽光王座",
+    "title": "VOID GLIMMER THRONE",
+    "body": "At act one thousand eight hundred seventy the void sits on a glimmering throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "GLIMMER PACT",
+          "detail": "equip ashen_crown, +94 ALL STATS, lose 485 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 485,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 94
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 94
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 94
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 94
+            }
+          ]
+        },
+        {
+          "label": "GLIMMER ECHO",
+          "detail": "+4600 GOLD, +9 POTIONS",
+          "gold": 4600,
+          "potions": 9
+        },
+        {
+          "label": "GLIMMER PEACE",
+          "detail": "heal 2250 HP",
+          "heal": 2250
+        }
+      ]
+    }
+  ]
+}

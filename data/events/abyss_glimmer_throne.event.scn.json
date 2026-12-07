@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_glimmer_throne",
+    "name": "深渊幽光王座",
+    "title": "ABYSS GLIMMER THRONE",
+    "body": "At act one thousand eight hundred fifty the rift sits on a glimmering throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "GLIMMER",
+          "detail": "+94 ALL STATS, lose 480 HP",
+          "hp_cost": 480,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 94
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 94
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 94
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 94
+            }
+          ]
+        },
+        {
+          "label": "GLIMMER VAULT",
+          "detail": "+4600 GOLD",
+          "gold": 4600
+        },
+        {
+          "label": "GLIMMER REST",
+          "detail": "heal 1000 HP, +6 POTIONS",
+          "heal": 1000,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
