@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_scylla_throne",
+    "name": "虚空斯库拉王座",
+    "title": "VOID SCYLLA THRONE",
+    "body": "At act two thousand three hundred seventy the void sits on a scylla throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SCYLLA PACT",
+          "detail": "equip ashen_crown, +118 ALL STATS, lose 605 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 605,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 118
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 118
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 118
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 118
+            }
+          ]
+        },
+        {
+          "label": "SCYLLA ECHO",
+          "detail": "+5800 GOLD, +9 POTIONS",
+          "gold": 5800,
+          "potions": 9
+        },
+        {
+          "label": "SCYLLA PEACE",
+          "detail": "heal 2850 HP",
+          "heal": 2850
+        }
+      ]
+    }
+  ]
+}

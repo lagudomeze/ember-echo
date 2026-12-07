@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_scylla_throne",
+    "name": "深渊斯库拉王座",
+    "title": "ABYSS SCYLLA THRONE",
+    "body": "At act two thousand three hundred fifty the rift sits on a scylla throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "SCYLLA",
+          "detail": "+118 ALL STATS, lose 600 HP",
+          "hp_cost": 600,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 118
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 118
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 118
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 118
+            }
+          ]
+        },
+        {
+          "label": "SCYLLA VAULT",
+          "detail": "+5800 GOLD",
+          "gold": 5800
+        },
+        {
+          "label": "SCYLLA REST",
+          "detail": "heal 1240 HP, +6 POTIONS",
+          "heal": 1240,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
