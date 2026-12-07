@@ -242,6 +242,7 @@ fn capture_terrain_handle(voxel_source: Option<Res<VoxelSource>>, mut state: Res
 fn render_terrain(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
+    images: Res<Assets<Image>>,
     voxel_assets: Res<Assets<VoxelAsset>>,
     voxel_source: Option<Res<VoxelSource>>,
     visuals: Res<VisualAssets>,
@@ -317,7 +318,22 @@ fn render_terrain(
         let world = tile_to_world(piece.tile);
         match piece.kind {
             IsoKind::Tree => {
-                // 树素材暂时移除（与 scrabling 图块不统一）；先只保留脚下地面，后续再统一树。
+                // 树：A 档美术回归真素材，高度压到约 2 格（32px 格 ≈ 64–72px），
+                // 只做前景遮挡，不挡住中心单位；素材未就绪时退回脚下地面。
+                if let Some(size) = app_visuals::loaded_size(&images, &visuals.art_tree) {
+                    // 统一比例：树高 ≤ 2 格（72px），宽按原图比例。
+                    let target_h = 72.0_f32;
+                    let scale = target_h / size.y.max(1.0);
+                    let mut sprite = Sprite::from_image(visuals.art_tree.clone());
+                    sprite.custom_size = Some(Vec2::new(size.x * scale, size.y * scale));
+                    commands.spawn((
+                        sprite,
+                        Transform::from_xyz(world.x, world.y, layer_z(world.y) + 0.006),
+                        TerrainEntity,
+                        Name::new("terrain_tree"),
+                    ));
+                    decorations += 1;
+                }
                 if let Some(name) = ground_name.as_deref() {
                     let tile_id = iso_terrain::ground_tile_id(name, piece.tile);
                     spawn_iso_tile(
@@ -376,7 +392,7 @@ fn render_terrain(
                     &visuals,
                     piece.tile,
                     piece.tile_id,
-                    Color::srgb(1.0, 0.96, 0.72),
+                    Color::srgb(0.74, 0.80, 0.54),
                     GROUND_Z,
                     "terrain_ground",
                 );

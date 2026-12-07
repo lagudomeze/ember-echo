@@ -18,7 +18,9 @@ pub const TILE_COUNT: u32 = 121;
 const DIRT: [u32; 24] = [
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 25, 26,
 ];
-const GRASS: [u32; 7] = [22, 23, 24, 37, 38, 39, 40];
+const GRASS: [u32; 3] = [22, 23, 24];
+/// 干草（枯草）图块：只给 `DryGrass` 材质用，避免草地混入亮黄块。
+const GRASS_DRY: [u32; 4] = [37, 38, 39, 40];
 /// 陆地岩石 prop（53–67）；树暂时移除以统一素材，后续再补。
 const ROCK_PROP: [u32; 15] = [53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67];
 const DEEP_WATER: [u32; 9] = [99, 100, 101, 102, 103, 104, 105, 106, 107];
@@ -147,8 +149,9 @@ pub fn plan_iso_terrain(asset: &VoxelAsset) -> Vec<IsoPiece> {
 fn piece_for(tile: TilePos, material: &str, materials: &HashMap<(i32, i32), &str>) -> IsoPiece {
     let kind = material_kind(material);
     let tile_id = match kind {
-        IsoKind::Dirt | IsoKind::Block => variant(&DIRT, tile),
-        IsoKind::Grass | IsoKind::DryGrass => variant(&GRASS, tile),
+        IsoKind::Dirt | IsoKind::Block => variant_coarse(&DIRT, tile, 2),
+        IsoKind::Grass => variant_coarse(&GRASS, tile, 2),
+        IsoKind::DryGrass => variant_coarse(&GRASS_DRY, tile, 2),
         IsoKind::DeepWater => variant(&DEEP_WATER, tile),
         // 近岸水用浅水/岸线；四面都没有陆地的大片水用深水图块。
         IsoKind::Water => {
@@ -175,11 +178,22 @@ fn variant(ids: &[u32], tile: TilePos) -> u32 {
     ids[index]
 }
 
+/// 粗粒度变体：按 `block`×`block` 的块共享同一图块，把单格噪点压成块状材质。
+///
+/// A 档美术：草地/泥土的逐格随机是"亮噪点"的主要来源，用 2×2 块聚合后视觉更安静。
+fn variant_coarse(ids: &[u32], tile: TilePos, block: i32) -> u32 {
+    let block = block.max(1);
+    let bx = tile.x.div_euclid(block);
+    let by = tile.y.div_euclid(block);
+    let index = (app_visuals::hash2(bx, by) as usize) % ids.len();
+    ids[index]
+}
+
 /// 树/岩石脚下垫层用的图块（优先草地，其次泥土；水/未知也落到草地）。
 pub fn ground_tile_id(name: &str, tile: TilePos) -> u32 {
     match material_kind(name) {
         IsoKind::Dirt | IsoKind::Block => variant(&DIRT, tile),
-        _ => variant(&GRASS, tile),
+        _ => variant_coarse(&GRASS, tile, 2),
     }
 }
 
@@ -272,7 +286,7 @@ mod tests {
             let tile = TilePos::new(0, 0);
             let id = match kind {
                 IsoKind::Dirt | IsoKind::Block => variant(&DIRT, tile),
-                IsoKind::Grass | IsoKind::DryGrass => variant(&GRASS, tile),
+                IsoKind::Grass | IsoKind::DryGrass => variant_coarse(&GRASS, tile, 2),
                 IsoKind::DeepWater => variant(&DEEP_WATER, tile),
                 IsoKind::Water => water_tile(tile, &materials),
                 IsoKind::Tree => 0,

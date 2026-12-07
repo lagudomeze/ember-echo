@@ -2788,6 +2788,19 @@ fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
         HudResultRoot,
     ))
     .with_children(|wrap| {
+        // A 档美术：结算时压暗战场（全屏半透明黑罩），让中央面板成为唯一焦点。
+        wrap.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(-50.0),
+                top: Val::Percent(-50.0),
+                width: Val::Percent(200.0),
+                height: Val::Percent(200.0),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)),
+            Name::new("result_backdrop"),
+        ));
         wrap.spawn((
             Node {
                 flex_direction: FlexDirection::Column,
@@ -3100,7 +3113,8 @@ pub fn skill_slot_state(input: SkillSlotInput) -> SkillState {
 /// 技能格状态文案（纯函数）。
 pub fn skill_state_label(state: SkillState) -> String {
     match state {
-        SkillState::Ready => "READY".to_string(),
+        // A 档美术：底栏不再重复 15 次 READY，就绪状态留空（图标本身已足够）。
+        SkillState::Ready => String::new(),
         SkillState::Waiting(percent) => format!("WAIT {percent}%"),
         SkillState::Cooldown(remaining) => format!("CD {remaining:.1}s"),
         SkillState::Unaffordable => "NO RES".to_string(),
@@ -4987,7 +5001,7 @@ mod tests {
             SkillState::Ready
         );
 
-        assert_eq!(skill_state_label(SkillState::Ready), "READY");
+        assert_eq!(skill_state_label(SkillState::Ready), "");
         assert_eq!(skill_state_label(SkillState::Waiting(62)), "WAIT 62%");
         assert_eq!(skill_state_label(SkillState::Cooldown(1.24)), "CD 1.2s");
         assert_eq!(skill_state_label(SkillState::Unaffordable), "NO RES");

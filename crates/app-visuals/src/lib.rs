@@ -171,8 +171,8 @@ pub const HD_FRAME: u32 = 128;
 pub const HD_COLUMNS: u32 = 15;
 /// HD 角色图集行数（= 8 个方向）。
 pub const HD_ROWS: u32 = 8;
-/// HD 角色渲染缩放：128px 帧 × 0.5 = 64px 世界像素（本体约 1 格高，与 32px 图块协调）。
-pub const HD_SCALE: f32 = 1.0;
+/// HD 角色渲染缩放：128px 帧 × 1.35 ≈ 172px 世界像素（角色本体约 2 格高，成为画面里最清晰的可动对象）。
+pub const HD_SCALE: f32 = 1.35;
 
 /// HD 角色的动作种类（对应三张 sheet）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
