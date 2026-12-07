@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_ethereal_throne",
+    "name": "深渊以太王座",
+    "title": "ABYSS ETHEREAL THRONE",
+    "body": "At act one thousand seven hundred seventy the rift sits on an ethereal throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "ETHEREAL",
+          "detail": "+90 ALL STATS, lose 460 HP",
+          "hp_cost": 460,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 90
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 90
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 90
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 90
+            }
+          ]
+        },
+        {
+          "label": "ETHEREAL VAULT",
+          "detail": "+4400 GOLD",
+          "gold": 4400
+        },
+        {
+          "label": "ETHEREAL REST",
+          "detail": "heal 960 HP, +6 POTIONS",
+          "heal": 960,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

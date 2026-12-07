@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_ethereal_throne",
+    "name": "虚空以太王座",
+    "title": "VOID ETHEREAL THRONE",
+    "body": "At act one thousand seven hundred ninety the void sits on an ethereal throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "ETHEREAL PACT",
+          "detail": "equip ashen_crown, +90 ALL STATS, lose 465 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 465,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 90
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 90
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 90
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 90
+            }
+          ]
+        },
+        {
+          "label": "ETHEREAL ECHO",
+          "detail": "+4400 GOLD, +9 POTIONS",
+          "gold": 4400,
+          "potions": 9
+        },
+        {
+          "label": "ETHEREAL PEACE",
+          "detail": "heal 2150 HP",
+          "heal": 2150
+        }
+      ]
+    }
+  ]
+}
