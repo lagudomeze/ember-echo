@@ -2596,23 +2596,26 @@ pub fn profile_panel_lines(profile: &app_core::MetaProfile) -> Vec<String> {
             .collect::<String>();
         lines.push(line);
     }
-    let mut summary = format!(
+    // 图鉴 + 精通单独一行；每日 + 赛季单独一行（两行都短，避免自动换行破坏行数预算）。
+    lines.push(format!(
         "{}  {}",
         app_core::bestiary_progress(profile),
         app_core::mastery_line(profile)
-    );
-    if let Some(daily) = app_core::daily_panel_suffix(profile) {
-        summary.push_str("  ");
-        summary.push_str(&daily);
-    }
+    ));
+    let mut daily = app_core::daily_panel_suffix(profile).unwrap_or_default();
     if let Some(season) = profile.season_best.as_ref() {
-        summary.push_str(&format!(
-            "  {} BEST {}",
+        if !daily.is_empty() {
+            daily.push_str("  ");
+        }
+        daily.push_str(&format!(
+            "{} BEST {}",
             season.label.split_whitespace().nth(1).unwrap_or("-"),
             season.score
         ));
     }
-    lines.push(summary);
+    if !daily.is_empty() {
+        lines.push(daily);
+    }
     lines.push(app_core::relic_line(profile));
     lines.push("HISTORY".to_string());
     if profile.history.is_empty() {
@@ -4701,16 +4704,16 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/280");
-        assert_eq!(lines.len(), 66);
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/282");
+        assert_eq!(lines.len(), 67);
         assert!(
-            lines[62].starts_with("BESTIARY 0/29"),
+            lines[63].starts_with("BESTIARY 0/29"),
             "图鉴行：{}",
-            lines[62]
+            lines[63]
         );
-        assert!(lines[62].contains("MASTERY P 0"), "精通行：{}", lines[71]);
-        assert_eq!(lines[64], "HISTORY");
-        assert_eq!(lines[65], "NO RUNS YET");
+        assert!(lines[63].contains("MASTERY P 0"), "精通行：{}", lines[71]);
+        assert_eq!(lines[65], "HISTORY");
+        assert_eq!(lines[66], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
@@ -5326,7 +5329,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/280  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/282  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),

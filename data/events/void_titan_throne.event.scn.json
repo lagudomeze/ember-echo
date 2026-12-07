@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_titan_throne",
+    "name": "虚空泰坦王座",
+    "title": "VOID TITAN THRONE",
+    "body": "At act two thousand two hundred ten the void sits on a titan throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "TITAN PACT",
+          "detail": "equip ashen_crown, +110 ALL STATS, lose 565 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 565,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 110
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 110
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 110
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 110
+            }
+          ]
+        },
+        {
+          "label": "TITAN ECHO",
+          "detail": "+5400 GOLD, +9 POTIONS",
+          "gold": 5400,
+          "potions": 9
+        },
+        {
+          "label": "TITAN PEACE",
+          "detail": "heal 2650 HP",
+          "heal": 2650
+        }
+      ]
+    }
+  ]
+}

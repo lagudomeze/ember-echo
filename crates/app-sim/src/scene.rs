@@ -1291,6 +1291,8 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         2129 => Some("void_nebular_throne"),
         2149 => Some("abyss_cometary_throne"),
         2169 => Some("void_cometary_throne"),
+        2189 => Some("abyss_titan_throne"),
+        2209 => Some("void_titan_throne"),
         499 => Some("abyss_choice"),
         599 => Some("void_verdict"),
         99 => Some("abyss_vow"),
@@ -3663,6 +3665,7 @@ fn track_meta_progress(
         daily: daily.is_some(),
         season: season.is_some(),
         relics: u32::try_from(meta.profile.relics.len()).unwrap_or(0),
+        max_hit: stats.max_hit,
         daily_streak: meta.profile.daily_streak,
         clear_hp_percent: stats.clear_hp_percent,
         ember_cleared: meta
@@ -8975,6 +8978,8 @@ mod tests {
         assert_eq!(event_for_next_act(2129), Some("void_nebular_throne"));
         assert_eq!(event_for_next_act(2149), Some("abyss_cometary_throne"));
         assert_eq!(event_for_next_act(2169), Some("void_cometary_throne"));
+        assert_eq!(event_for_next_act(2189), Some("abyss_titan_throne"));
+        assert_eq!(event_for_next_act(2209), Some("void_titan_throne"));
         assert_eq!(event_for_next_act(499), Some("abyss_choice"));
         assert_eq!(event_for_next_act(599), Some("void_verdict"));
         assert_eq!(event_for_next_act(99), Some("abyss_vow"));

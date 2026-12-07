@@ -2049,11 +2049,15 @@ pub enum Achievement {
     VoidNineThousandFourHundred,
     /// 单局结算 535 个幕间事件。
     EventSymphonia,
+    /// 无尽模式到达第 9500 幕（虚空九千五）。
+    VoidNineThousandFiveHundred,
+    /// 单局打出 120 点以上单次伤害。
+    MaxHit,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 280] = [
+    pub const ALL: [Achievement; 282] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -2334,6 +2338,8 @@ impl Achievement {
         Achievement::EventModulatio,
         Achievement::VoidNineThousandFourHundred,
         Achievement::EventSymphonia,
+        Achievement::VoidNineThousandFiveHundred,
+        Achievement::MaxHit,
     ];
 
     /// 档案里的稳定 id。
@@ -2619,6 +2625,8 @@ impl Achievement {
             Achievement::EventModulatio => "event_modulatio",
             Achievement::VoidNineThousandFourHundred => "void_nine_thousand_four_hundred",
             Achievement::EventSymphonia => "event_symphonia",
+            Achievement::VoidNineThousandFiveHundred => "void_nine_thousand_five_hundred",
+            Achievement::MaxHit => "max_hit",
         }
     }
 
@@ -2905,6 +2913,8 @@ impl Achievement {
             Achievement::EventModulatio => "EVENT MODULATIO",
             Achievement::VoidNineThousandFourHundred => "VOID 9400",
             Achievement::EventSymphonia => "EVENT SYMPHONIA",
+            Achievement::VoidNineThousandFiveHundred => "VOID 9500",
+            Achievement::MaxHit => "MAX HIT 120",
         }
     }
 
@@ -2952,6 +2962,8 @@ pub struct AchievementInput {
     pub season: bool,
     /// 已收集专属遗物数量。
     pub relics: u32,
+    /// 本局最高单次伤害（`MAX HIT` 成就用）。
+    pub max_hit: u32,
     /// 每日挑战连续天数（用于 `daily_streak_seven`）。
     pub daily_streak: u32,
     /// 通关时的生命百分比 0-100（未通关为 0；用于 `untouched`）。
@@ -3729,6 +3741,12 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     if input.endless && input.best_act >= 9400 {
         unlocked.push(Achievement::VoidNineThousandFourHundred);
     }
+    if input.endless && input.best_act >= 9500 {
+        unlocked.push(Achievement::VoidNineThousandFiveHundred);
+    }
+    if input.max_hit >= 120 {
+        unlocked.push(Achievement::MaxHit);
+    }
     if input.events_resolved >= 535 {
         unlocked.push(Achievement::EventSymphonia);
     }
@@ -4153,7 +4171,7 @@ pub fn elite_affix_for_deep(seed: u32) -> EliteAffix {
         _ => EliteAffix::Warded,
     }
 }
-pub const EVENT_IDS: [&str; 137] = [
+pub const EVENT_IDS: [&str; 139] = [
     "shrine",
     "treasure",
     "gambler",
@@ -4291,6 +4309,8 @@ pub const EVENT_IDS: [&str; 137] = [
     "void_nebular_throne",
     "abyss_cometary_throne",
     "void_cometary_throne",
+    "abyss_titan_throne",
+    "void_titan_throne",
 ];
 
 /// 下一幕索引（0 起）→ 幕间事件 id（确定性轮转；第 1 幕前没有事件，无尽里持续轮转）。
@@ -5445,6 +5465,53 @@ pub fn direction_toward(from: TilePos, to: TilePos) -> TilePos {
 
 #[cfg(test)]
 mod tests {
+    // 统一基线（各字段零值 + 少量既有进度），供本模块多个测试复用。
+    use super::AchievementInput;
+    fn base_input() -> AchievementInput {
+        AchievementInput {
+            best_act: 1,
+            best_chain: 0,
+            nine_lives: 0,
+            perfects: 0,
+            gold_earned: 0,
+            boss_killed: false,
+            gear_slots: 0,
+            cleared: false,
+            chain_covenant: false,
+            chain_reward: false,
+            chain_verdict: false,
+            chain_trinity: false,
+            mastery_max: 0,
+            curse_tier: 0,
+            daily: false,
+            season: false,
+            relics: 0,
+            max_hit: 0,
+            daily_streak: 0,
+            hard: false,
+            endless: false,
+            challenges: 0,
+            boss_kills: 0,
+            shields_broken: 0,
+            events_resolved: 0,
+            consumables_used: 0,
+            curses_equipped: 0,
+            clear_hp_percent: 0,
+            ember_cleared: false,
+            frost_cleared: false,
+            ruin_cleared: false,
+            elite_hunt_cleared: false,
+            multi_trial_cleared: false,
+            abyss_clear: false,
+            triple_trial_cleared: false,
+            elites_killed: 0,
+            abyss_spawns_killed: 0,
+            bosses_killed: 0,
+            abyss_difficulty: false,
+            crits: 0,
+        }
+    }
+
     use super::{COMBO_WINDOW_SECS, ComboState};
 
     #[test]
@@ -5574,7 +5641,7 @@ mod tests {
         assert_eq!(super::event_id_for(1), Some("shrine"));
         assert_eq!(super::event_id_for(2), Some("treasure"));
         assert_eq!(
-            super::event_id_for(138),
+            super::event_id_for(140),
             Some(super::EVENT_IDS[0]),
             "无尽模式越过原始幕数后继续轮转"
         );
@@ -5626,6 +5693,7 @@ mod tests {
             daily: false,
             season: false,
             relics: 0,
+            max_hit: 20,
             daily_streak: 0,
             hard: false,
             endless: false,
@@ -5655,7 +5723,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 9400,
+            best_act: 9500,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -5672,6 +5740,7 @@ mod tests {
             daily: true,
             season: true,
             relics: 2,
+            max_hit: 130,
             daily_streak: 7,
             hard: true,
             endless: true,
@@ -5734,7 +5803,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/280");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/282");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -5942,7 +6011,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/280"));
+        assert!(text.contains("ACHIEVEMENTS 1/282"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -6009,6 +6078,34 @@ mod tests {
         colors.sort_unstable();
         colors.dedup();
         assert_eq!(colors.len(), 8, "8 个词缀光环颜色应互不相同");
+    }
+
+    #[test]
+    fn max_hit_achievement_uses_run_peak() {
+        use super::{Achievement, AchievementInput, evaluate_achievements};
+        let base = AchievementInput {
+            best_act: 1,
+            best_chain: 2,
+            gold_earned: 10,
+            max_hit: 20,
+            ..base_input()
+        };
+        assert!(!evaluate_achievements(base).contains(&Achievement::MaxHit));
+        assert!(
+            evaluate_achievements(AchievementInput {
+                max_hit: 130,
+                ..base
+            })
+            .contains(&Achievement::MaxHit)
+        );
+        assert!(
+            !evaluate_achievements(AchievementInput {
+                max_hit: 119,
+                ..base
+            })
+            .contains(&Achievement::MaxHit),
+            "119 不达门槛"
+        );
     }
 
     #[test]
@@ -6703,7 +6800,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/280"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/282"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");

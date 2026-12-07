@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_titan_throne",
+    "name": "深渊泰坦王座",
+    "title": "ABYSS TITAN THRONE",
+    "body": "At act two thousand one hundred ninety the rift sits on a titan throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "TITAN",
+          "detail": "+110 ALL STATS, lose 560 HP",
+          "hp_cost": 560,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 110
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 110
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 110
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 110
+            }
+          ]
+        },
+        {
+          "label": "TITAN VAULT",
+          "detail": "+5400 GOLD",
+          "gold": 5400
+        },
+        {
+          "label": "TITAN REST",
+          "detail": "heal 1160 HP, +6 POTIONS",
+          "heal": 1160,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
