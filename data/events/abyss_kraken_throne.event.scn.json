@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_kraken_throne",
+    "name": "深渊海妖王座",
+    "title": "ABYSS KRAKEN THRONE",
+    "body": "At act two thousand two hundred seventy the rift sits on a kraken throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "KRAKEN",
+          "detail": "+114 ALL STATS, lose 580 HP",
+          "hp_cost": 580,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 114
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 114
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 114
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 114
+            }
+          ]
+        },
+        {
+          "label": "KRAKEN VAULT",
+          "detail": "+5600 GOLD",
+          "gold": 5600
+        },
+        {
+          "label": "KRAKEN REST",
+          "detail": "heal 1200 HP, +6 POTIONS",
+          "heal": 1200,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

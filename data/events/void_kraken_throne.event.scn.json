@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_kraken_throne",
+    "name": "虚空海妖王座",
+    "title": "VOID KRAKEN THRONE",
+    "body": "At act two thousand two hundred ninety the void sits on a kraken throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "KRAKEN PACT",
+          "detail": "equip ashen_crown, +114 ALL STATS, lose 585 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 585,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 114
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 114
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 114
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 114
+            }
+          ]
+        },
+        {
+          "label": "KRAKEN ECHO",
+          "detail": "+5600 GOLD, +9 POTIONS",
+          "gold": 5600,
+          "potions": 9
+        },
+        {
+          "label": "KRAKEN PEACE",
+          "detail": "heal 2750 HP",
+          "heal": 2750
+        }
+      ]
+    }
+  ]
+}
