@@ -1283,6 +1283,8 @@ fn event_for_next_act(next_act: usize) -> Option<&'static str> {
         1989 => Some("void_solar_throne"),
         1999 => Some("abyss_millennium_throne"),
         2019 => Some("void_millennium_throne"),
+        2029 => Some("abyss_lunar_throne"),
+        2049 => Some("void_lunar_throne"),
         499 => Some("abyss_choice"),
         599 => Some("void_verdict"),
         99 => Some("abyss_vow"),
@@ -8959,6 +8961,8 @@ mod tests {
         assert_eq!(event_for_next_act(1989), Some("void_solar_throne"));
         assert_eq!(event_for_next_act(1999), Some("abyss_millennium_throne"));
         assert_eq!(event_for_next_act(2019), Some("void_millennium_throne"));
+        assert_eq!(event_for_next_act(2029), Some("abyss_lunar_throne"));
+        assert_eq!(event_for_next_act(2049), Some("void_lunar_throne"));
         assert_eq!(event_for_next_act(499), Some("abyss_choice"));
         assert_eq!(event_for_next_act(599), Some("void_verdict"));
         assert_eq!(event_for_next_act(99), Some("abyss_vow"));

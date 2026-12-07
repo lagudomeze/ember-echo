@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_lunar_throne",
+    "name": "虚空月华王座",
+    "title": "VOID LUNAR THRONE",
+    "body": "At act two thousand fifty the void sits on a lunar throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "LUNAR PACT",
+          "detail": "equip ashen_crown, +102 ALL STATS, lose 525 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 525,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 102
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 102
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 102
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 102
+            }
+          ]
+        },
+        {
+          "label": "LUNAR ECHO",
+          "detail": "+5000 GOLD, +9 POTIONS",
+          "gold": 5000,
+          "potions": 9
+        },
+        {
+          "label": "LUNAR PEACE",
+          "detail": "heal 2450 HP",
+          "heal": 2450
+        }
+      ]
+    }
+  ]
+}

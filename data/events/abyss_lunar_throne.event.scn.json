@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_lunar_throne",
+    "name": "深渊月华王座",
+    "title": "ABYSS LUNAR THRONE",
+    "body": "At act two thousand thirty the rift sits on a lunar throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "LUNAR",
+          "detail": "+102 ALL STATS, lose 520 HP",
+          "hp_cost": 520,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 102
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 102
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 102
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 102
+            }
+          ]
+        },
+        {
+          "label": "LUNAR VAULT",
+          "detail": "+5000 GOLD",
+          "gold": 5000
+        },
+        {
+          "label": "LUNAR REST",
+          "detail": "heal 1080 HP, +6 POTIONS",
+          "heal": 1080,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
