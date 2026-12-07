@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_luminous_throne",
+    "name": "虚空明光王座",
+    "title": "VOID LUMINOUS THRONE",
+    "body": "At act one thousand nine hundred ten the void sits on a luminous throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "LUMINOUS PACT",
+          "detail": "equip ashen_crown, +96 ALL STATS, lose 495 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 495,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 96
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 96
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 96
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 96
+            }
+          ]
+        },
+        {
+          "label": "LUMINOUS ECHO",
+          "detail": "+4700 GOLD, +9 POTIONS",
+          "gold": 4700,
+          "potions": 9
+        },
+        {
+          "label": "LUMINOUS PEACE",
+          "detail": "heal 2300 HP",
+          "heal": 2300
+        }
+      ]
+    }
+  ]
+}

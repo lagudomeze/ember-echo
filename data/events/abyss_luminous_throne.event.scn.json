@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_luminous_throne",
+    "name": "深渊明光王座",
+    "title": "ABYSS LUMINOUS THRONE",
+    "body": "At act one thousand eight hundred ninety the rift sits on a luminous throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "LUMINOUS",
+          "detail": "+96 ALL STATS, lose 490 HP",
+          "hp_cost": 490,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 96
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 96
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 96
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 96
+            }
+          ]
+        },
+        {
+          "label": "LUMINOUS VAULT",
+          "detail": "+4700 GOLD",
+          "gold": 4700
+        },
+        {
+          "label": "LUMINOUS REST",
+          "detail": "heal 1020 HP, +6 POTIONS",
+          "heal": 1020,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

@@ -1802,6 +1802,8 @@ fn events_load_with_rich_options() {
         "void_shimmer_throne",
         "abyss_glimmer_throne",
         "void_glimmer_throne",
+        "abyss_luminous_throne",
+        "void_luminous_throne",
     ];
     let handles: Vec<Handle<EventAsset>> =
         ids.iter().map(|id| server.load(event_path(id))).collect();
