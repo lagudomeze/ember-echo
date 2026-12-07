@@ -1836,6 +1836,8 @@ fn events_load_with_rich_options() {
         "void_minotaur_throne",
         "abyss_chimera_throne",
         "void_chimera_throne",
+        "abyss_basilisk_throne",
+        "void_basilisk_throne",
     ];
     let handles: Vec<Handle<EventAsset>> =
         ids.iter().map(|id| server.load(event_path(id))).collect();

@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_basilisk_throne",
+    "name": "深渊石化蜥王座",
+    "title": "ABYSS BASILISK THRONE",
+    "body": "At act two thousand five hundred fifty the rift sits on a basilisk throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "BASILISK",
+          "detail": "+128 ALL STATS, lose 650 HP",
+          "hp_cost": 650,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 128
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 128
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 128
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 128
+            }
+          ]
+        },
+        {
+          "label": "BASILISK VAULT",
+          "detail": "+6300 GOLD",
+          "gold": 6300
+        },
+        {
+          "label": "BASILISK REST",
+          "detail": "heal 1340 HP, +6 POTIONS",
+          "heal": 1340,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

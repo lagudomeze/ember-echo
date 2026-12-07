@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_basilisk_throne",
+    "name": "虚空石化蜥王座",
+    "title": "VOID BASILISK THRONE",
+    "body": "At act two thousand five hundred seventy the void sits on a basilisk throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "BASILISK PACT",
+          "detail": "equip ashen_crown, +128 ALL STATS, lose 655 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 655,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 128
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 128
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 128
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 128
+            }
+          ]
+        },
+        {
+          "label": "BASILISK ECHO",
+          "detail": "+6300 GOLD, +9 POTIONS",
+          "gold": 6300,
+          "potions": 9
+        },
+        {
+          "label": "BASILISK PEACE",
+          "detail": "heal 3100 HP",
+          "heal": 3100
+        }
+      ]
+    }
+  ]
+}
