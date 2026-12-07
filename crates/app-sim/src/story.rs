@@ -4,11 +4,15 @@
 //! 写入 `StoryLedger` 资源。**不改任何战斗数值、不写日志、不影响 HUD**；
 //! `chronicle()`（步骤 3）与结算页接线仍等 #9 定位决策。
 
+use crate::scene::Enemy;
 pub use app_core::{
     ArenaState, ComboState, StoryCause, StoryEvent, StoryKind, StoryLedger, StoryRef, UnitDefeated,
 };
 use bevy::prelude::*;
 use combat_rules::combat::cast::CastInterrupted;
+use combat_rules::combat::plates::PlateBroken;
+use combat_rules::combat::systems::DamageApplied;
+use content_data::loaders::damage_loader::DamageTypeAsset;
 
 /// 玩家在账本里的引用（稳定 id `player`）。
 fn player_ref() -> StoryRef {
@@ -23,12 +27,94 @@ fn player_ref() -> StoryRef {
 fn record_story_events(
     mut defeated: MessageReader<UnitDefeated>,
     mut interrupts: MessageReader<CastInterrupted>,
+    mut damage: MessageReader<DamageApplied>,
+    mut plates: MessageReader<PlateBroken>,
     combo: Option<Res<ComboState>>,
     mut last_chain: Local<u32>,
     arena: Res<ArenaState>,
     mut ledger: ResMut<StoryLedger>,
     names: Query<(Option<&Name>, Has<app_core::Player>)>,
+    enemies: Query<(), With<Enemy>>,
+    damage_types: Option<Res<Assets<DamageTypeAsset>>>,
 ) {
+    // "本幕是否已记过该类型"：DoT/破甲会高频发生，同一幕只记一条，避免淹没关键事件。
+    let recorded_in_act = |ledger: &StoryLedger, kind: StoryKind| {
+        ledger
+            .events
+            .iter()
+            .any(|event| event.kind == kind && event.act == arena.act.saturating_sub(1))
+    };
+    // 玩家破甲：只记"玩家击碎敌人护甲板"。
+    for event in plates.read() {
+        if !enemies.contains(event.unit) || recorded_in_act(&ledger, StoryKind::Break) {
+            continue;
+        }
+        let target = names
+            .get(event.unit)
+            .ok()
+            .and_then(|(name, _)| name.map(|name| name.as_str().to_string()))
+            .unwrap_or_else(|| event.name.clone());
+        let first = !ledger.has(StoryKind::Break);
+        ledger.push(StoryEvent::new(
+            arena.act.saturating_sub(1),
+            arena.wave,
+            StoryKind::Break,
+            player_ref(),
+            StoryRef::new("enemy", target),
+            Some(StoryCause {
+                id: "plate_break".to_string(),
+                name: event.name.clone(),
+            }),
+            None,
+            first,
+        ));
+    }
+    // 持续伤害：非直接伤害 + 目标是敌人 → 按伤害类型归为 Ignite/Curse（同一幕只记一条）。
+    for event in damage.read() {
+        if event.direct
+            || !event.hit
+            || event.amount.to_int() <= 0
+            || !enemies.contains(event.target)
+        {
+            continue;
+        }
+        let Some(handle) = event.damage_type.as_ref() else {
+            continue;
+        };
+        let Some(assets) = damage_types.as_deref() else {
+            continue;
+        };
+        let Some(damage_type) = assets.get(handle) else {
+            continue;
+        };
+        let kind = if damage_type.id.contains("fire") {
+            StoryKind::Ignite
+        } else if damage_type.id.contains("curse")
+            || damage_type.id.contains("poison")
+            || damage_type.id.contains("shadow")
+        {
+            StoryKind::Curse
+        } else {
+            continue;
+        };
+        if recorded_in_act(&ledger, kind) {
+            continue;
+        }
+        let first = !ledger.has(kind);
+        ledger.push(StoryEvent::new(
+            arena.act.saturating_sub(1),
+            arena.wave,
+            kind,
+            player_ref(),
+            StoryRef::new("enemy", "Enemy"),
+            Some(StoryCause {
+                id: damage_type.id.clone(),
+                name: damage_type.name.clone(),
+            }),
+            Some(event.amount.to_int()),
+            first,
+        ));
+    }
     // 玩家打断敌方前摇：`CastInterrupted.actor` 是被打断者；玩家打断才记。
     for event in interrupts.read() {
         let Ok((name, is_player)) = names.get(event.actor) else {
@@ -128,6 +214,9 @@ mod tests {
         app.add_plugins(MinimalPlugins);
         app.add_message::<UnitDefeated>();
         app.add_message::<CastInterrupted>();
+        app.add_message::<DamageApplied>();
+        app.add_message::<PlateBroken>();
+        app.init_resource::<Assets<DamageTypeAsset>>();
         app.init_resource::<ArenaState>();
         app.init_resource::<StoryLedger>();
         app.add_systems(Update, record_story_events);
@@ -256,6 +345,63 @@ mod tests {
             1,
             "未上升不重复记账"
         );
+    }
+
+    #[test]
+    fn records_plate_break_and_dot_damage_once_per_act() {
+        use combat_rules::combat::plates::PlateBroken;
+        use combat_rules::combat::systems::DamageApplied;
+        use content_data::loaders::damage_loader::DamageTypeAsset;
+        use value::Milli;
+
+        let mut app = story_app();
+        let enemy = app
+            .world_mut()
+            .spawn((Name::new("ABYSS TEMPLAR"), Enemy))
+            .id();
+        // 造一张 fire 伤害类型资产。
+        let mut assets = Assets::<DamageTypeAsset>::default();
+        let fire = assets.add(DamageTypeAsset {
+            id: "fire".to_string(),
+            name: "火焰".to_string(),
+            ..Default::default()
+        });
+        app.insert_resource(assets);
+        app.update();
+        app.world_mut().write_message(PlateBroken {
+            unit: enemy,
+            name: "Tower Shield".to_string(),
+        });
+        app.update();
+        app.world_mut().write_message(DamageApplied {
+            source: None,
+            target: enemy,
+            damage_type: Some(fire.clone()),
+            amount: Milli::from_int(4),
+            hit: true,
+            crit: false,
+            direct: false,
+        });
+        app.update();
+        // 同一幕再触发一次 DoT：不重复记账。
+        app.world_mut().write_message(DamageApplied {
+            source: None,
+            target: enemy,
+            damage_type: Some(fire),
+            amount: Milli::from_int(4),
+            hit: true,
+            crit: false,
+            direct: false,
+        });
+        app.update();
+        {
+            let ledger = app.world().resource::<StoryLedger>();
+            assert_eq!(ledger.count(StoryKind::Break), 1);
+            assert_eq!(ledger.count(StoryKind::Ignite), 1, "同一幕只记一条点燃");
+            assert!(ledger.events.iter().any(
+                |event| event.kind == StoryKind::Break && event.target.name == "ABYSS TEMPLAR"
+            ));
+        }
     }
 
     #[test]

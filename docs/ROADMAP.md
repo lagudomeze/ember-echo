@@ -1009,6 +1009,9 @@
 - [x] **故事层来源扩展（Interrupt/Chain）**：`record_story_events` 读 `CastInterrupted`（玩家打断敌人 → Interrupt）
       与 `ComboState` 上升沿（≥3 连锁 → Chain，不重复记账）；`--headless --story` 实测 `events=13 / 11 连锁`；
       Break/Ignite/Curse 来源与矩阵回归待史书默认开启后做；610 全绿
+- [x] **故事层来源补齐（Break/Ignite/Curse）**：`PlateBroken` → Break（玩家击碎敌方护甲板）；
+      `DamageApplied` 非直接命中 + 伤害类型 id 归 fire→Ignite / curse|poison|shadow→Curse；同一幕同类只记一条；
+      `--headless --story` 实测 17 条账本 / 3 句史书（含「火焰替你烧掉了 1 次威胁」）；611 全绿
 - [ ] **本机无法完成的剩余项**：
       > 成就系统阶段目标（80 条）已完成；后续只做增量，不再以条数为主目标。正式美术素材包（本机缺失）、正式音频素材（音色需人工验收）、
       真人试玩调平衡、6 职业 × 2 分支与 18 条反应（M5 范围，工作量按月计）
