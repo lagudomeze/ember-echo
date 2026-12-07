@@ -2591,6 +2591,13 @@ pub fn profile_panel_lines(profile: &app_core::MetaProfile) -> Vec<String> {
         summary.push_str("  ");
         summary.push_str(&daily);
     }
+    if let Some(season) = profile.season_best.as_ref() {
+        summary.push_str(&format!(
+            "  {} BEST {}",
+            season.label.split_whitespace().nth(1).unwrap_or("-"),
+            season.score
+        ));
+    }
     lines.push(summary);
     lines.push("HISTORY".to_string());
     if profile.history.is_empty() {
@@ -4589,7 +4596,7 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/246");
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/248");
         assert_eq!(lines.len(), 71);
         assert!(
             lines[68].starts_with("BESTIARY 0/28"),
@@ -5213,7 +5220,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/246  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/248  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),
