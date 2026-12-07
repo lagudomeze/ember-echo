@@ -193,11 +193,38 @@ fn main() {
             .map_or(0, |elapsed| elapsed.as_secs() / 86_400) as i64;
         app_core::daily_run(days)
     });
+    // `--season`：按年月派生地图种子 + 2 词条组合（与每日挑战互斥，优先每日）。
+    let season = (daily.is_none() && args.iter().any(|arg| arg == "--season")).then(|| {
+        let days = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs() / 86_400) as i64;
+        app_core::season_run(app_core::season_year_month(days))
+    });
+    if let Some(season) = season.as_ref() {
+        #[expect(
+            clippy::print_stdout,
+            reason = "`--season` 需要在启动时打印本季种子与词条"
+        )]
+        {
+            println!(
+                "SEASON | {} | seed={} | challenges={}",
+                season.label,
+                season.seed,
+                season.challenges.join(",")
+            );
+        }
+    }
     let (map_id, explicit_map, challenges) = if let Some(daily) = daily.as_ref() {
         (
             app_core::MapChoice(format!("gen:{}", daily.seed)),
             true,
             app_core::ChallengeChoice::parse(&daily.challenge),
+        )
+    } else if let Some(season) = season.as_ref() {
+        (
+            app_core::MapChoice(format!("gen:{}", season.seed)),
+            true,
+            app_core::ChallengeChoice(season.challenges.clone()),
         )
     } else {
         (map_id, explicit_map, challenges)
@@ -344,6 +371,9 @@ fn main() {
         app.insert_resource(endless);
         if let Some(daily) = daily {
             app.insert_resource(daily);
+        }
+        if let Some(season) = season {
+            app.insert_resource(season);
         }
         if let Some(act) = parse_arg(&args, "--act").and_then(|raw| raw.parse::<usize>().ok()) {
             app.insert_resource(app_sim::scene::ActStart(act));

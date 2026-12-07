@@ -739,6 +739,51 @@ pub const DAILY_CHALLENGE_POOL: [&str; 7] = [
     "swarm",
 ];
 
+/// 赛季挑战（`--season`）：按年月派生地图种子 + 2 个固定词条组合。
+#[derive(Resource, Debug, Clone)]
+pub struct SeasonRun {
+    /// 面板文案：`SEASON 2026-12`。
+    pub label: String,
+    /// 地图种子。
+    pub seed: u32,
+    /// 本季固定词条（2 个）。
+    pub challenges: Vec<String>,
+}
+
+/// 由年月（`year * 12 + month0`）生成赛季种子。
+pub fn season_seed(year_month: u32) -> u32 {
+    let mut hash: u64 = 0x9e37_79b9_7f4a_7c15;
+    hash ^= u64::from(year_month);
+    hash = hash.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    (hash >> 32) as u32
+}
+
+/// 由年月挑 2 个不同的赛季词条（7 选 2，稳定）。
+pub fn season_combo(year_month: u32) -> [&'static str; 2] {
+    let seed = season_seed(year_month);
+    let len = DAILY_CHALLENGE_POOL.len();
+    let first = seed as usize % len;
+    let second = (first + 1 + (seed as usize / len) % (len - 1)) % len;
+    [DAILY_CHALLENGE_POOL[first], DAILY_CHALLENGE_POOL[second]]
+}
+
+/// 赛季标签：`SEASON 2026-12`。
+pub fn season_label(year_month: u32) -> String {
+    format!("SEASON {:04}-{:02}", year_month / 12, year_month % 12 + 1)
+}
+
+/// 构造赛季资源。
+pub fn season_run(year_month: u32) -> SeasonRun {
+    SeasonRun {
+        label: season_label(year_month),
+        seed: season_seed(year_month),
+        challenges: season_combo(year_month)
+            .iter()
+            .map(|challenge| (*challenge).to_string())
+            .collect(),
+    }
+}
+
 /// 由"距 1970-01-01 的天数"生成每日种子（稳定、可跨机复现）。
 pub fn daily_seed(unix_days: i64) -> u32 {
     // FNV-1a 风格混合，保证相邻日期种子差异大（地图布局不同）。
@@ -754,8 +799,8 @@ pub fn daily_seed(unix_days: i64) -> u32 {
     (hash >> 32) as u32
 }
 
-/// 由天数生成 `YYYY-MM-DD`（Howard Hinnant 的 civil-from-days）。
-pub fn daily_date_label(unix_days: i64) -> String {
+/// 由天数生成 `(年, 月, 日)`（Howard Hinnant 的 civil-from-days）。
+pub fn daily_date_parts(unix_days: i64) -> (i64, u32, u32) {
     let z = unix_days + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
     let doe = z - era * 146_097;
@@ -766,7 +811,24 @@ pub fn daily_date_label(unix_days: i64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
+    (
+        y,
+        u32::try_from(m).unwrap_or(1),
+        u32::try_from(d).unwrap_or(1),
+    )
+}
+
+/// 由天数生成 `YYYY-MM-DD`。
+pub fn daily_date_label(unix_days: i64) -> String {
+    let (y, m, d) = daily_date_parts(unix_days);
     format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// 由天数得到"年月序号"（`year * 12 + month0`），用于赛季种子。
+pub fn season_year_month(unix_days: i64) -> u32 {
+    let (year, month, _) = daily_date_parts(unix_days);
+    let year = u32::try_from(year.max(0)).unwrap_or(0);
+    year * 12 + month.saturating_sub(1)
 }
 
 /// 由种子挑当日挑战词条（7 选 1，稳定）。
@@ -1376,11 +1438,15 @@ pub enum Achievement {
     VoidSevenThousandThreeHundred,
     /// 单局结算 445 个幕间事件。
     EventLaetitia,
+    /// 完成一次赛季挑战（`--season` 并通关）。
+    SeasonClear,
+    /// 无尽模式到达第 7400 幕（虚空七千四）。
+    VoidSevenThousandFourHundred,
 }
 
 impl Achievement {
     /// 全部成就（展示与进度统计用）。
-    pub const ALL: [Achievement; 240] = [
+    pub const ALL: [Achievement; 242] = [
         Achievement::BossSlayer,
         Achievement::DeepestAct,
         Achievement::ChainTen,
@@ -1621,6 +1687,8 @@ impl Achievement {
         Achievement::EventSalutatio,
         Achievement::VoidSevenThousandThreeHundred,
         Achievement::EventLaetitia,
+        Achievement::SeasonClear,
+        Achievement::VoidSevenThousandFourHundred,
     ];
 
     /// 档案里的稳定 id。
@@ -1866,6 +1934,8 @@ impl Achievement {
             Achievement::EventSalutatio => "event_salutatio",
             Achievement::VoidSevenThousandThreeHundred => "void_seven_thousand_three_hundred",
             Achievement::EventLaetitia => "event_laetitia",
+            Achievement::SeasonClear => "season_clear",
+            Achievement::VoidSevenThousandFourHundred => "void_seven_thousand_four_hundred",
         }
     }
 
@@ -2112,6 +2182,8 @@ impl Achievement {
             Achievement::EventSalutatio => "EVENT SALUTATIO",
             Achievement::VoidSevenThousandThreeHundred => "VOID 7300",
             Achievement::EventLaetitia => "EVENT LAETITIA",
+            Achievement::SeasonClear => "SEASON CLEAR",
+            Achievement::VoidSevenThousandFourHundred => "VOID 7400",
         }
     }
 
@@ -2155,6 +2227,8 @@ pub struct AchievementInput {
     pub curse_tier: u8,
     /// 是否每日挑战局（用于 `daily_clear`）。
     pub daily: bool,
+    /// 是否赛季挑战局（用于 `season_clear`）。
+    pub season: bool,
     /// 每日挑战连续天数（用于 `daily_streak_seven`）。
     pub daily_streak: u32,
     /// 通关时的生命百分比 0-100（未通关为 0；用于 `untouched`）。
@@ -2830,6 +2904,9 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     if input.cleared && input.daily {
         unlocked.push(Achievement::DailyClear);
     }
+    if input.cleared && input.season {
+        unlocked.push(Achievement::SeasonClear);
+    }
     if input.daily_streak >= 7 {
         unlocked.push(Achievement::DailyStreakSeven);
     }
@@ -2862,6 +2939,9 @@ pub fn evaluate_achievements(input: AchievementInput) -> Vec<Achievement> {
     }
     if input.endless && input.best_act >= 7300 {
         unlocked.push(Achievement::VoidSevenThousandThreeHundred);
+    }
+    if input.endless && input.best_act >= 7400 {
+        unlocked.push(Achievement::VoidSevenThousandFourHundred);
     }
     if input.events_resolved >= 445 {
         unlocked.push(Achievement::EventLaetitia);
@@ -4677,6 +4757,7 @@ mod tests {
             mastery_max: 0,
             curse_tier: 0,
             daily: false,
+            season: false,
             daily_streak: 0,
             hard: false,
             endless: false,
@@ -4706,7 +4787,7 @@ mod tests {
         );
 
         let veteran = AchievementInput {
-            best_act: 7300,
+            best_act: 7400,
             best_chain: 24,
             nine_lives: 1,
             perfects: 3,
@@ -4721,6 +4802,7 @@ mod tests {
             mastery_max: 5,
             curse_tier: 4,
             daily: true,
+            season: true,
             daily_streak: 7,
             hard: true,
             endless: true,
@@ -4783,7 +4865,7 @@ mod tests {
             achievements: vec!["boss_slayer".into(), "chain_ten".into()],
             ..Default::default()
         };
-        assert_eq!(super::achievement_progress(&profile), "ACH 2/240");
+        assert_eq!(super::achievement_progress(&profile), "ACH 2/242");
         // 只有通关 + Hard 才给 HARD CLEAR。
         let normal_clear = AchievementInput {
             cleared: true,
@@ -4991,7 +5073,7 @@ mod tests {
         assert!(text.starts_with("EMBER ECHO - RUN SUMMARY"));
         assert!(text.contains("RUNS 8   CLEARS 2   KILLS 91"));
         assert!(text.contains("BEST A12-W4   EMBERS 166   BOSSES 2"));
-        assert!(text.contains("ACHIEVEMENTS 1/240"));
+        assert!(text.contains("ACHIEVEMENTS 1/242"));
         assert!(text.contains("THEMES EMBER FROST"));
         assert!(text.contains("1. A12-W4  K96  shade EMBER T1  ENDED  1564"));
         assert!(text.is_ascii(), "分享文案必须 ASCII 可直接粘贴");
@@ -5058,6 +5140,25 @@ mod tests {
         colors.sort_unstable();
         colors.dedup();
         assert_eq!(colors.len(), 8, "8 个词缀光环颜色应互不相同");
+    }
+
+    #[test]
+    fn season_combo_picks_two_distinct_challenges() {
+        use super::{DAILY_CHALLENGE_POOL, season_combo, season_label, season_run, season_seed};
+        // 同月稳定、相邻月不同种子。
+        assert_eq!(season_seed(2026 * 12 + 11), season_seed(2026 * 12 + 11));
+        assert_ne!(season_seed(2026 * 12 + 11), season_seed(2026 * 12));
+        for month in 0..24 {
+            let combo = season_combo(2026 * 12 + month);
+            assert_ne!(combo[0], combo[1], "赛季两词条必须不同：{combo:?}");
+            assert!(DAILY_CHALLENGE_POOL.contains(&combo[0]));
+            assert!(DAILY_CHALLENGE_POOL.contains(&combo[1]));
+        }
+        assert_eq!(season_label(2026 * 12 + 11), "SEASON 2026-12");
+        assert_eq!(season_label(2026 * 12), "SEASON 2026-01");
+        let run = season_run(2026 * 12 + 11);
+        assert_eq!(run.challenges.len(), 2);
+        assert_eq!(run.seed, season_seed(2026 * 12 + 11));
     }
 
     #[test]
@@ -5169,6 +5270,8 @@ mod tests {
         assert_eq!(daily_date_label(0), "1970-01-01");
         assert_eq!(daily_date_label(20_454), "2026-01-01");
         assert_eq!(daily_date_label(20_651), "2026-07-17");
+        assert_eq!(super::season_year_month(20_454), 2026 * 12, "2026-01");
+        assert_eq!(super::season_year_month(20_651), 2026 * 12 + 6, "2026-07");
         // 同日同种子、相邻日不同种子。
         assert_eq!(daily_seed(20_454), daily_seed(20_454));
         assert_ne!(daily_seed(20_454), daily_seed(20_455));
@@ -5446,7 +5549,7 @@ mod tests {
         assert!(text.contains("KILLS 42"));
         assert!(text.contains("ELITES 4  SPAWNS 6  BOSSES 1  TRIALS 2"));
         assert!(text.contains("DEPTH 7"));
-        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/240"));
+        assert!(text.contains("CLASS shade/umbra  TIME 12:34  ACH 0/242"));
         assert!(text.contains("RUNS 0  CLEARS 0  BOSSES 0  EMBERS 0"));
         assert!(text.contains("BEST A20-W6"));
         assert!(text.is_ascii(), "导出卡应为 ASCII");

@@ -3538,6 +3538,7 @@ fn apply_meta_start(
     reason = "跨局进度要同时看战局/战斗统计/掉落品质/难度与击杀消息，显式展开便于核对"
 )]
 fn track_meta_progress(
+    season: Option<Res<app_core::SeasonRun>>,
     path: Res<ProfilePath>,
     mut meta: ResMut<MetaState>,
     players: Query<PoolView<Health>, With<Player>>,
@@ -3613,6 +3614,7 @@ fn track_meta_progress(
         curses_equipped: stats.curses_equipped,
         curse_tier: app_core::curse_tier(stats.curses_equipped),
         daily: daily.is_some(),
+        season: season.is_some(),
         daily_streak: meta.profile.daily_streak,
         clear_hp_percent: stats.clear_hp_percent,
         ember_cleared: meta

@@ -122,6 +122,7 @@ impl Plugin for HudPlugin {
                     update_trials_hint,
                     update_curse_hint,
                     update_daily_hint,
+                    update_season_hint,
                     update_class_title,
                     update_meta_shop_panel,
                     update_event_panel,
@@ -278,6 +279,10 @@ struct HudCurseText;
 /// 每日挑战标签（诅咒等级下方；仅 `--daily` 时显示）。
 #[derive(Component)]
 struct HudDailyText;
+
+/// 赛季挑战标签（每日标签下方；仅 `--season` 时显示）。
+#[derive(Component)]
+struct HudSeasonText;
 
 /// 幕间随机事件（默认隐藏）。
 #[derive(Component)]
@@ -513,6 +518,7 @@ fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_trials_hint(root);
             spawn_curse_hint(root);
             spawn_daily_hint(root);
+            spawn_season_hint(root);
             spawn_meta_shop_panel(root);
             spawn_event_panel(root);
             spawn_cast_bar(root);
@@ -1272,6 +1278,41 @@ fn spawn_daily_hint(root: &mut ChildSpawnerCommands<'_>) {
             HudDailyText,
         ));
     });
+}
+
+/// 左侧（每日标签下方）：赛季挑战标签（无 `SeasonRun` 资源时隐藏）。
+fn spawn_season_hint(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(16.0),
+        top: Val::Px(302.0),
+        ..default()
+    })
+    .with_children(|wrap| {
+        wrap.spawn((
+            label(11.0, Color::srgba(0.98, 0.78, 0.42, 0.85), ""),
+            HudSeasonText,
+        ));
+    });
+}
+
+/// 赛季挑战刷新：`SEASON 2026-12  FRENZY + SWARM`。
+fn update_season_hint(
+    season: Option<Res<app_core::SeasonRun>>,
+    mut texts: Query<&mut Text, With<HudSeasonText>>,
+) {
+    let value = season.map_or_else(String::new, |season| {
+        let trials = season
+            .challenges
+            .iter()
+            .map(|challenge| challenge.replace('_', " ").to_ascii_uppercase())
+            .collect::<Vec<_>>()
+            .join(" + ");
+        format!("{}  {trials}", season.label)
+    });
+    for mut text in &mut texts {
+        set_text(&mut text, &value);
+    }
 }
 
 /// 每日挑战刷新：`DAILY 2026-12-07  GLASS CANNON`。
@@ -4538,16 +4579,16 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/240");
-        assert_eq!(lines.len(), 69);
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/242");
+        assert_eq!(lines.len(), 70);
         assert!(
-            lines[66].starts_with("BESTIARY 0/28"),
+            lines[67].starts_with("BESTIARY 0/28"),
             "图鉴行：{}",
-            lines[66]
+            lines[67]
         );
-        assert!(lines[66].contains("MASTERY P 0"), "精通行：{}", lines[92]);
-        assert_eq!(lines[67], "HISTORY");
-        assert_eq!(lines[68], "NO RUNS YET");
+        assert!(lines[67].contains("MASTERY P 0"), "精通行：{}", lines[92]);
+        assert_eq!(lines[68], "HISTORY");
+        assert_eq!(lines[69], "NO RUNS YET");
         let body = lines[5..].join("\n");
         assert!(body.contains("[x] BOSS SLAYER"));
         assert!(body.contains("[x] CHAIN x10"));
@@ -5161,7 +5202,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/240  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/242  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),
