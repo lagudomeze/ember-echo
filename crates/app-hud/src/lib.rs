@@ -4704,7 +4704,7 @@ mod tests {
         assert_eq!(lines[0], "PROFILE");
         assert!(lines[1].contains("RUNS 4") && lines[1].contains("CLEARS 1"));
         assert!(lines[2].contains("BEST A3-W6") && lines[2].contains("EMBERS 55"));
-        assert_eq!(lines[3], "ACHIEVEMENTS 2/296");
+        assert_eq!(lines[3], "ACHIEVEMENTS 2/298");
         assert_eq!(lines.len(), 60);
         assert!(
             lines[56].starts_with("BESTIARY 0/29"),
@@ -5329,7 +5329,7 @@ mod tests {
         };
         assert_eq!(
             meta_line(&profile),
-            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/296  BEST A2-W6"
+            "RUNS 3  CLEARS 1  EMBERS 0  ACH 0/298  BEST A2-W6"
         );
         assert_eq!(
             meta_shop_line(0, MetaShopItem::EmberHeart { cost: 40 }),

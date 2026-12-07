@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_minotaur_throne",
+    "name": "深渊弥诺陶洛斯王座",
+    "title": "ABYSS MINOTAUR THRONE",
+    "body": "At act two thousand four hundred seventy the rift sits on a minotaur throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "MINOTAUR",
+          "detail": "+124 ALL STATS, lose 630 HP",
+          "hp_cost": 630,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 124
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 124
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 124
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 124
+            }
+          ]
+        },
+        {
+          "label": "MINOTAUR VAULT",
+          "detail": "+6100 GOLD",
+          "gold": 6100
+        },
+        {
+          "label": "MINOTAUR REST",
+          "detail": "heal 1300 HP, +6 POTIONS",
+          "heal": 1300,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}

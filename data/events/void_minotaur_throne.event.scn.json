@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_minotaur_throne",
+    "name": "虚空弥诺陶洛斯王座",
+    "title": "VOID MINOTAUR THRONE",
+    "body": "At act two thousand four hundred ninety the void sits on a minotaur throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "MINOTAUR PACT",
+          "detail": "equip ashen_crown, +124 ALL STATS, lose 635 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 635,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 124
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 124
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 124
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 124
+            }
+          ]
+        },
+        {
+          "label": "MINOTAUR ECHO",
+          "detail": "+6100 GOLD, +9 POTIONS",
+          "gold": 6100,
+          "potions": 9
+        },
+        {
+          "label": "MINOTAUR PEACE",
+          "detail": "heal 3000 HP",
+          "heal": 3000
+        }
+      ]
+    }
+  ]
+}
