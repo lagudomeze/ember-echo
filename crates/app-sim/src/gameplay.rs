@@ -1020,9 +1020,9 @@ fn track_battle_stats(
             .get(event.target)
             .is_ok_and(|faction| faction.is_hostile_to(Faction::Player))
         {
-            stats.damage_to_enemies = stats
-                .damage_to_enemies
-                .saturating_add(event.amount.to_int().max(0) as u32);
+            let amount = event.amount.to_int().max(0) as u32;
+            stats.damage_to_enemies = stats.damage_to_enemies.saturating_add(amount);
+            stats.max_hit = stats.max_hit.max(amount);
             if event.crit {
                 stats.crits = stats.crits.saturating_add(1);
             }
@@ -1047,6 +1047,51 @@ fn track_battle_stats(
         stats.casts = stats
             .casts
             .saturating_add(started.read().filter(|event| event.actor == player).count() as u32);
+    }
+}
+
+#[cfg(test)]
+mod battle_stats_tests {
+    use super::track_battle_stats;
+    use app_core::{BattleStats, ComboState, Player};
+    use bevy::prelude::*;
+    use combat_rules::combat::systems::DamageApplied;
+    use combat_rules::components::Faction;
+    use value::Milli;
+
+    #[test]
+    fn tracks_max_hit_against_enemies() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.add_message::<DamageApplied>();
+        app.add_message::<combat_rules::combat::cast::CastStarted>();
+        app.add_message::<combat_rules::combat::lethal_save::LethalSaved>();
+        app.add_message::<app_core::PerfectTiming>();
+        app.init_resource::<BattleStats>();
+        app.init_resource::<ComboState>();
+        // 玩家 + 一个敌对目标。
+        app.world_mut().spawn((Name::new("PYROMANCER"), Player));
+        let enemy = app
+            .world_mut()
+            .spawn((Name::new("WOLF"), Faction::Hostile))
+            .id();
+        app.add_systems(Update, track_battle_stats);
+        app.update();
+        for amount in [12, 40, 8] {
+            app.world_mut().write_message(DamageApplied {
+                source: None,
+                target: enemy,
+                damage_type: None,
+                amount: Milli::from_int(amount),
+                hit: true,
+                crit: false,
+                direct: true,
+            });
+            app.update();
+        }
+        let stats = app.world().resource::<BattleStats>();
+        assert_eq!(stats.damage_to_enemies, 60);
+        assert_eq!(stats.max_hit, 40, "max_hit 应取最大单次伤害");
     }
 }
 

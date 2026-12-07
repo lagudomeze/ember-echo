@@ -5195,6 +5195,8 @@ pub struct BattleStats {
     pub abyss_spawns_killed: u32,
     /// 本局击杀的 Boss 数。
     pub boss_kills_run: u32,
+    /// 对敌人造成的**最高单次伤害**（结算面板展示）。
+    pub max_hit: u32,
 }
 
 /// 本局计时（固定步长累计；结算界面显示用）。

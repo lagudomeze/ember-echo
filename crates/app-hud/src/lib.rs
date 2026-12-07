@@ -3815,14 +3815,16 @@ pub fn rank_text(rank: BattleRank) -> String {
 }
 pub fn result_stats_text(
     damage: u32,
+    max_hit: u32,
     crits: u32,
     casts: u32,
     best_chain: u32,
     nine_lives: u32,
     perfects: u32,
 ) -> String {
-    let mut text =
-        format!("DMG {damage}   CRITS {crits}   CASTS {casts}   BEST CHAIN x{best_chain}");
+    let mut text = format!(
+        "DMG {damage}   MAX HIT {max_hit}   CRITS {crits}   CASTS {casts}   BEST CHAIN x{best_chain}"
+    );
     if nine_lives > 0 {
         text.push_str(&format!("   NINE LIVES x{nine_lives}"));
     }
@@ -4306,6 +4308,7 @@ fn update_result_banner(
         let stats_text = stats.as_deref().map_or_else(String::new, |stats| {
             result_stats_text(
                 stats.damage_to_enemies,
+                stats.max_hit,
                 stats.crits,
                 stats.casts,
                 stats.best_chain,
@@ -5143,8 +5146,8 @@ mod tests {
     #[test]
     fn result_stats_text_summarizes_a_run() {
         assert_eq!(
-            result_stats_text(67, 1, 16, 3, 0, 0),
-            "DMG 67   CRITS 1   CASTS 16   BEST CHAIN x3"
+            result_stats_text(67, 24, 1, 16, 3, 0, 0),
+            "DMG 67   MAX HIT 24   CRITS 1   CASTS 16   BEST CHAIN x3"
         );
     }
 
@@ -5371,11 +5374,11 @@ mod tests {
 
     #[test]
     fn result_stats_text_lists_clutch_plays() {
-        let plain = result_stats_text(120, 2, 5, 6, 0, 0);
+        let plain = result_stats_text(120, 40, 2, 5, 6, 0, 0);
         assert!(plain.contains("DMG 120"), "{plain}");
         assert!(plain.contains("BEST CHAIN x6"), "{plain}");
         assert!(!plain.contains("NINE LIVES"), "没触发九命不显示");
-        let clutch = result_stats_text(300, 4, 9, 12, 1, 3);
+        let clutch = result_stats_text(300, 88, 4, 9, 12, 1, 3);
         assert!(clutch.contains("NINE LIVES x1"), "{clutch}");
         assert!(clutch.contains("PERFECT x3"), "{clutch}");
     }
