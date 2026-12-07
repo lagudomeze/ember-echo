@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "id": "void_cometary_throne",
+    "name": "虚空彗星王座",
+    "title": "VOID COMETARY THRONE",
+    "body": "At act two thousand one hundred seventy the void sits on a cometary throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "COMETARY PACT",
+          "detail": "equip ashen_crown, +108 ALL STATS, lose 555 HP",
+          "grant": "ashen_crown",
+          "hp_cost": 555,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 108
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 108
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 108
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 108
+            }
+          ]
+        },
+        {
+          "label": "COMETARY ECHO",
+          "detail": "+5300 GOLD, +9 POTIONS",
+          "gold": 5300,
+          "potions": 9
+        },
+        {
+          "label": "COMETARY PEACE",
+          "detail": "heal 2600 HP",
+          "heal": 2600
+        }
+      ]
+    }
+  ]
+}

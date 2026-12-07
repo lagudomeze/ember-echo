@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "id": "abyss_cometary_throne",
+    "name": "深渊彗星王座",
+    "title": "ABYSS COMETARY THRONE",
+    "body": "At act two thousand one hundred fifty the rift sits on a cometary throne."
+  },
+  "scenes": [
+    {
+      "options": [
+        {
+          "label": "COMETARY",
+          "detail": "+108 ALL STATS, lose 550 HP",
+          "hp_cost": 550,
+          "modifiers": [
+            {
+              "stat": "strength",
+              "op": "add",
+              "value": 108
+            },
+            {
+              "stat": "dexterity",
+              "op": "add",
+              "value": 108
+            },
+            {
+              "stat": "constitution",
+              "op": "add",
+              "value": 108
+            },
+            {
+              "stat": "willpower",
+              "op": "add",
+              "value": 108
+            }
+          ]
+        },
+        {
+          "label": "COMETARY VAULT",
+          "detail": "+5300 GOLD",
+          "gold": 5300
+        },
+        {
+          "label": "COMETARY REST",
+          "detail": "heal 1140 HP, +6 POTIONS",
+          "heal": 1140,
+          "potions": 6
+        }
+      ]
+    }
+  ]
+}
