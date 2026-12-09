@@ -6,6 +6,9 @@ use bevy::time::TimeUpdateStrategy;
 use resource::Current;
 use value::Milli;
 
+use combat_rules::effects::Effects;
+
+use super::meta::write_save;
 use super::*;
 use crate::gameplay::{Dead, EventChoice, MetaShopChoice, RewardChoiceRequest, ShopChoice};
 use app_core::{EventOffer, Gold, POTION_CAP, RewardOffer, RewardOption, ShopItem, ShopOffer};
