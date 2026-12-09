@@ -18,8 +18,8 @@ use bevy::asset::AssetPlugin;
 use bevy::prelude::*;
 use bevy::scene::ScenePlugin;
 
-use crate::loaders::npc_loader::NpcSceneLoader;
 use combat_rules::CombatRulesPlugin;
+use combat_rules::npc_loader::NpcSceneLoader;
 use content_data::loaders::ai_loader::{AiLoader, AiProfileAsset};
 use content_data::loaders::challenge_loader::{ChallengeAsset, ChallengeLoader};
 use content_data::loaders::damage_loader::{DamageLoader, DamageTypeAsset};

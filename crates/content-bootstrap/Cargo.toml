@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "内容组合根：资产 loader 注册 + 领域插件装配 + NPC scene loader"
+description = "内容组合根：资产 loader 注册 + 领域插件装配"
 
 # 依赖方向（D33）：`content-bootstrap` 是**内容组合根**，只依赖领域 crate；
 # 机制层（value/adjust/recompute/resource/rng/spatial）与战斗基础（combat）

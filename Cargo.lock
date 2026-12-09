@@ -2341,6 +2341,7 @@ dependencies = [
  "resource",
  "rng",
  "serde",
+ "serde_json",
  "spatial",
  "talent",
  "value",

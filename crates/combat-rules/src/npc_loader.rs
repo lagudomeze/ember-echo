@@ -21,15 +21,15 @@ use bevy::scene::{
 };
 use serde::Deserialize;
 
-use combat_rules::attributes::{self, AttributesProps};
-use combat_rules::combat::lethal_save::LethalSave;
-use combat_rules::combat::plates::{ArmorPlates, Plate};
-use combat_rules::combat::talent_instance::TalentLoadout;
-use combat_rules::components::{
+use crate::attributes::{self, AttributesProps};
+use crate::combat::lethal_save::LethalSave;
+use crate::combat::plates::{ArmorPlates, Plate};
+use crate::combat::talent_instance::TalentLoadout;
+use crate::components::{
     AiBrain, CombatStats, CombatStatsProps, DamageReduction, Faction, Loadout, Penetrations,
     ReductionEntry, ResistEntry, Resistances,
 };
-use combat_rules::skill::trigger::{
+use crate::skill::trigger::{
     TriggerAction, TriggerEvent, TriggerSpec, TriggerState, TriggerTarget, Triggers,
 };
 use content_asset::{ai_path, effect_path, insert_component, object_path, read_json, talent_path};
@@ -220,9 +220,9 @@ impl Scene for NpcComp {
                             .as_deref()
                             .map(|id| context.assets.load::<EffectAsset>(effect_path(id)));
                         let side = match plate.side {
-                            PlateSideProps::Front => combat_rules::combat::plates::PlateSide::Front,
-                            PlateSideProps::Back => combat_rules::combat::plates::PlateSide::Back,
-                            PlateSideProps::All => combat_rules::combat::plates::PlateSide::All,
+                            PlateSideProps::Front => crate::combat::plates::PlateSide::Front,
+                            PlateSideProps::Back => crate::combat::plates::PlateSide::Back,
+                            PlateSideProps::All => crate::combat::plates::PlateSide::All,
                         };
                         Plate::with_gold(
                             plate.name,
@@ -395,9 +395,9 @@ impl AssetLoader for NpcSceneLoader {
         // - `Effects`（效果列表，关系目标）与 `Facing`（朝向）；
         // - 生命/耐力/法力三个池（上限由主属性派生，配置不写）。
         // 配置只描述内容，不重复写基础设施。
-        let effects = combat_rules::effects::Effects::default();
-        let facing = combat_rules::components::Facing::default();
-        let regen = combat_rules::components::ResourceRegen::default();
+        let effects = crate::effects::Effects::default();
+        let facing = crate::components::Facing::default();
+        let regen = crate::components::ResourceRegen::default();
         Ok(ScenePatch::load_with(
             load_context,
             (
@@ -409,7 +409,7 @@ impl AssetLoader for NpcSceneLoader {
                 content_asset::component_scene(effects),
                 content_asset::component_scene(facing),
                 content_asset::component_scene(regen),
-                content_asset::bundle_scene(combat_rules::vitals::bundle()),
+                content_asset::bundle_scene(crate::vitals::bundle()),
             ),
         ))
     }

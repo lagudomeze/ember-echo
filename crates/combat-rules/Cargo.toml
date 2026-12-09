@@ -10,6 +10,7 @@ description = "战斗规则运行时：属性块、资源池、装备修正、�
 [dependencies]
 bevy.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 
 adjust = { path = "../adjust" }
 combat = { path = "../combat" }
