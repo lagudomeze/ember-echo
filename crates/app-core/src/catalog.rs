@@ -427,7 +427,7 @@ pub enum ShopItem {
         armor: i32,
         cost: u32,
     },
-    /// 购买治疗药水（库存，最多 [`POTION_CAP`] 瓶）。
+    /// 购买治疗药水（库存，最多 [`crate::POTION_CAP`] 瓶）。
     Potion { count: u32, cost: u32 },
     /// 购买火焰瓶（`G` 投掷：范围灼烧 + 火地表）。
     FireFlask { cost: u32 },
