@@ -1841,7 +1841,7 @@ mod tests {
             // 天赋定义实体靠 `ScenePlugin` 应用 resolved 场景；headless 也要挂，
             // 否则 HUD 读不到 `TalentName`，技能栏只会显示占位符。
             bevy::scene::ScenePlugin,
-            content::ContentPlugin,
+            content_bootstrap::ContentPlugin,
         ));
         // 窗口版真正的 `ImageLoader` 由 bevy_render 的 `RenderPlugin::finish` 注册；
         // headless 测试没有渲染后端，这里手动补上（否则 PNG 会永远停在 Loading）。

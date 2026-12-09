@@ -2,14 +2,14 @@
 
 > 状态：**审计快照**（2026-12-01，机制层收口 + P1 facade 退役后）。数据来源：各 crate `Cargo.toml` + 全仓库 import 统计。
 > 目的：用**每层一张小图**检查依赖方向（D33：机制层 → 领域层 → 表现层）。
-> 变更：① `timeline` / `contest` 并入 `combat`；② 表现层直连领域 crate，`content` 的迁移期 facade 已删除，只有 `app` 依赖 `content`。
+> 变更：① `timeline` / `contest` 并入 `combat`；② 表现层直连领域 crate，`content` 的迁移期 facade 已删除，只有 `app` 依赖 `content-bootstrap`；③ 2026-12-08：组合根 `content` 更名为 `content-bootstrap`，`CombatRulesPlugin`/`CraftingPlugin` 已抽出（§6 的 P1/P2 行为历史快照）。
 
 ## 0. 跨层总览（每层一个节点）
 
 ```mermaid
 flowchart LR
   A[表现层组合根<br/>app] --> P[表现层 5]
-  A --> C[内容组合根<br/>content]
+  A --> C[内容组合根<br/>content-bootstrap]
   P --> D[领域层 7]
   P --> C
   P --> M[机制层 6]
@@ -77,18 +77,16 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  content --> combat
-  content --> combat-rules
-  content --> content-asset
-  content --> content-data
-  content --> crafting
-  content --> talent
-  content --> voxel
-  content --> MECH[机制层<br/>recompute / rng]
+  content-bootstrap --> combat-rules
+  content-bootstrap --> content-asset
+  content-bootstrap --> content-data
+  content-bootstrap --> crafting
+  content-bootstrap --> talent
+  content-bootstrap --> voxel
 ```
 
-- 职责：资产 loader 注册 + `ContentSet` 系统链装配 + NPC loader。
-- 迁移期 facade 已删除（`content::combat` 等路径不再存在），**只有 `app` 依赖它**。
+- 职责：资产 loader 注册 + 领域插件装配（`CombatRulesPlugin` / `CraftingPlugin` / `VoxelPlugin`）+ NPC loader。
+- 迁移期 facade 已删除（旧 `content::combat` 等路径不再存在），**只有 `app` 依赖它**；`recompute` / `rng` 只是测试 dev-dependency。
 
 ## 4. 表现层（5 个）
 
@@ -116,11 +114,11 @@ flowchart LR
 |---|---|
 | `app-core` | spatial |
 | `app-visuals` | 无（只有 bevy） |
-| `app-sim` | combat / combat-rules / talent / content-data / content-asset / voxel；resource / rng / spatial / value（`content` 仅 dev-dependency） |
-| `app-render` | combat / combat-rules / talent / content-data / content-asset / voxel；spatial（`content` 仅 dev-dependency） |
+| `app-sim` | combat / combat-rules / talent / content-data / content-asset / voxel；resource / rng / spatial / value（`content-bootstrap` 仅 dev-dependency） |
+| `app-render` | combat / combat-rules / talent / content-data / content-asset / voxel；spatial（`content-bootstrap` 仅 dev-dependency） |
 | `app-hud` | combat / combat-rules / talent / content-data；resource / spatial / value |
 
-`app-sim` / `app-render` / `app-hud` 已直连领域 crate（P1 完成）；`content` 只出现在测试的 dev-dependency 里。
+`app-sim` / `app-render` / `app-hud` 已直连领域 crate（P1 完成）；`content-bootstrap` 只出现在测试的 dev-dependency 里。
 
 ## 5. 表现层组合根（1 个）
 
@@ -130,12 +128,12 @@ flowchart LR
   app --> app-hud
   app --> app-render
   app --> app-sim
-  app --> content
+  app --> content-bootstrap
   app --> DOMAIN[领域层<br/>combat / voxel]
   app --> MECH[机制层<br/>resource / spatial]
 ```
 
-- `app` 是唯一该依赖 `content` 的 crate（窗口/headless 都要装 `ContentPlugin`）。
+- `app` 是唯一该依赖 `content-bootstrap` 的 crate（窗口/headless 都要装 `ContentPlugin`）。
 
 ---
 
@@ -143,9 +141,9 @@ flowchart LR
 
 | 优先级 | 问题 | 建议 |
 |---|---|---|
-| **P1** | 表现层 → `content`（组合根）反向使用 | import 迁到 `combat_rules::*` / `talent::*` / `content_data::*`；迁移后 `app-hud` 去掉 content，`app-sim`/`app-render` 降为 dev-dependency |
-| **P1** | `content` 的 facade re-export | P1 完成后删除，只留组合根职责 |
-| **P2** | `content/plugin.rs` 承担领域装配（182 行） | `combat-rules` 出 `CombatRulesPlugin`、`crafting` 出 `CraftingPlugin`；content 缩到 ≈100 行 |
+| **P1** | 表现层 → `content-bootstrap`（组合根）反向使用 | import 迁到 `combat_rules::*` / `talent::*` / `content_data::*`；迁移后 `app-hud` 去掉 content-bootstrap，`app-sim`/`app-render` 降为 dev-dependency |
+| **P1** | `content-bootstrap` 的 facade re-export | P1 完成后删除，只留组合根职责 |
+| **P2** | `content-bootstrap/plugin.rs` 承担领域装配（182 行） | `combat-rules` 出 `CombatRulesPlugin`、`crafting` 出 `CraftingPlugin`；content-bootstrap 缩到 ≈100 行 |
 | **P2** | `combat` 的零消费 re-export | 删 `Deadline/ReadyAt/Chance/Random/TilePos/Action/Targeting/Dead/HealthMut/ActionTriggered/MIN_WINDUP` 等（crate 外 0 引用） |
 | **P3** | `content-data` 用整包 bevy | 换 `bevy_asset` + `bevy_reflect` + `bevy_scene` |
 | **P3** | `app-sim → app-visuals` | `RenderUnit`/`UnitLook` 由表现层推导或上移 `app-core` |
@@ -165,10 +163,10 @@ flowchart LR
 | voxel | content-asset, spatial |
 | crafting | combat, content-asset, content-data, rng |
 | combat-rules | adjust, combat, content-asset, content-data, recompute, resource, rng, spatial, talent, value, voxel |
-| content | combat, combat-rules, content-asset, content-data, crafting, recompute, rng, talent, voxel |
+| content-bootstrap | combat-rules, content-asset, content-data, crafting, talent, voxel |
 | app-core | spatial |
 | app-visuals | — |
-| app-sim | app-core, app-visuals, combat, content, content-asset, resource, rng, spatial, value, voxel |
-| app-render | app-core, app-visuals, combat, content, content-asset, spatial, voxel |
-| app-hud | app-core, app-visuals, combat, content, resource, spatial, value |
-| app | app-core, app-hud, app-render, app-sim, combat, content, resource, spatial, voxel |
+| app-sim | app-core, app-visuals, combat, content-bootstrap, content-asset, resource, rng, spatial, value, voxel |
+| app-render | app-core, app-visuals, combat, content-bootstrap, content-asset, spatial, voxel |
+| app-hud | app-core, app-visuals, combat, content-bootstrap, resource, spatial, value |
+| app | app-core, app-hud, app-render, app-sim, combat, content-bootstrap, resource, spatial, voxel |

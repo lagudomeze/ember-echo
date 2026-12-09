@@ -137,11 +137,6 @@ pub fn invalid_data(error: serde_json::Error) -> Error {
     Error::new(io::ErrorKind::InvalidData, error)
 }
 
-/// 秒 → 秒。资产层保留 f32 秒；这里留一个显式边界方便以后换 `Duration`。
-pub const fn seconds(value: f32) -> f32 {
-    value
-}
-
 // ---------------------------------------------------------------------------
 // 直接插入组件值（绕过 `bsn!` 的 Template 泛型地狱）
 //

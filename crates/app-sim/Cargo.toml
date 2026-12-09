@@ -28,7 +28,7 @@ talent = { path = "../talent" }
 
 # 集成测试要装 `ContentPlugin`（生产路径不需要它）。
 [dev-dependencies]
-content = { path = "../content" }
+content-bootstrap = { path = "../content-bootstrap" }
 
 [lints]
 workspace = true

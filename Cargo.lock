@@ -270,8 +270,8 @@ dependencies = [
  "bevy",
  "combat",
  "combat-rules",
- "content",
  "content-asset",
+ "content-bootstrap",
  "content-data",
  "resource",
  "rodio",
@@ -318,8 +318,8 @@ dependencies = [
  "bevy",
  "combat",
  "combat-rules",
- "content",
  "content-asset",
+ "content-bootstrap",
  "content-data",
  "spatial",
  "talent",
@@ -337,8 +337,8 @@ dependencies = [
  "bevy",
  "combat",
  "combat-rules",
- "content",
  "content-asset",
+ "content-bootstrap",
  "content-data",
  "recompute",
  "resource",
@@ -2414,11 +2414,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "content"
+name = "content-asset"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "combat",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "content-bootstrap"
+version = "0.1.0"
+dependencies = [
+ "bevy",
  "combat-rules",
  "content-asset",
  "content-data",
@@ -2432,15 +2440,6 @@ dependencies = [
  "talent",
  "value",
  "voxel",
-]
-
-[[package]]
-name = "content-asset"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "serde",
- "serde_json",
 ]
 
 [[package]]

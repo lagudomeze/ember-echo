@@ -31,7 +31,7 @@ use voxel::systems::{
 // 0. 测试基础设施
 // =============================================================================
 
-/// 仓库根 `data/` 的绝对路径（`crates/content` 往上两级）。
+/// 仓库根 `data/` 的绝对路径（`crates/content-bootstrap` 往上两级）。
 ///
 /// `FileAssetReader::new` 做 `get_base_path().join(file_path)`，`join` 遇到绝对路径会整体替换，
 /// 所以这里给绝对路径即可（bsn-probe §4.3）。

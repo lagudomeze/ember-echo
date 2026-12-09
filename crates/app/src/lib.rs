@@ -28,7 +28,7 @@ pub use app_sim::{ai, gameplay, input, scene};
 use bevy::asset::AssetPlugin;
 use bevy::image::ImagePlugin;
 use bevy::prelude::*;
-use content::ContentPlugin;
+use content_bootstrap::ContentPlugin;
 
 /// 表现层总插件（逻辑 + 渲染 + HUD）。
 pub struct EmberEchoPlugin;

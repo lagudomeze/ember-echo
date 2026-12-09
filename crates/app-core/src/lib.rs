@@ -4,8 +4,7 @@
 //!
 //! - **共享状态**：[`Player`] / [`ArenaState`] / [`CombatLog`]
 //! - **调度顺序**：[`AppSet`]（输入 → 暂停 → 决策 → 移动 → 观测）
-//! - **格坐标**：[`ArenaBounds`] / [`MoveRequest`] / [`direction_toward`] / [`TILE`] /
-//!   [`ISO_TILE_W`] / [`ISO_TILE_H`] / [`tile_to_world`] / [`world_to_tile`]
+//! - **格坐标**：[`TILE`] / [`ISO_TILE_W`] / [`ISO_TILE_H`] / [`tile_to_world`] / [`world_to_tile`]
 //! - **显示名**：[`display`]（数据里是中文，表现层统一 ASCII 显示）
 //!
 //! 依赖只有 `bevy` + `spatial`：可以在无窗口、无 content 的环境里单测。
@@ -4027,7 +4026,7 @@ pub fn achievement_progress(profile: &MetaProfile) -> String {
     )
 }
 
-/// 由 meta 档案换算出的"本局起始加成"（纯函数，见 [`meta_bonuses`]）。/// 由 meta 档案换算出的"本局起始加成"（纯函数，见 [`meta_bonuses`]）。
+/// 由 meta 档案换算出的"本局起始加成"（纯函数，见 [`meta_bonuses`]）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct MetaBonuses {
     /// 起始金币。
@@ -4156,7 +4155,7 @@ impl MetaShopOffer {
     }
 }
 
-/// 单局存档（随时可存；读档后**从当前波重新开始**）。/// 单局存档（随时可存；读档后**从当前波重新开始**）。
+/// 单局存档（随时可存；读档后**从当前波重新开始**）。
 ///
 /// 保留金币、玩家血量、技能等级；保留到"波开始"这个粒度：
 /// 当前波进行中的敌人位置/冷却/地表/buff 不保存，读档后重打该波。
@@ -4951,7 +4950,7 @@ pub fn class_branch_label(class: PlayerClass, choice: BranchChoice) -> String {
     }
 }
 
-/// 玩家选择的职业（资源；默认法师，`--class` 可覆盖）。/// 玩家选择的职业（资源；默认法师，`--class` 可覆盖）。
+/// 玩家选择的职业（资源；默认法师，`--class` 可覆盖）。
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ClassChoice(pub PlayerClass);
 
@@ -5054,11 +5053,6 @@ impl ChallengeChoice {
 pub struct EndlessMode(pub bool);
 
 impl EndlessMode {
-    /// 是否为无尽模式额外生成的幕（下标 >= 原始幕数）。
-    pub fn is_extra_act(self, act_index: usize, base_acts: usize) -> bool {
-        self.0 && act_index >= base_acts
-    }
-
     /// 无尽第 N 个额外幕的地图 id（`gen:<seed>`，种子随幕号递增）。
     pub fn extra_act_map(self, act_index: usize) -> String {
         format!("gen:{}", 1000 + act_index * 97)
@@ -5273,7 +5267,7 @@ impl BoonKind {
     }
 }
 
-/// 当前待选奖励（空 = 没有奖励在进行中）。/// 当前待选奖励（空 = 没有奖励在进行中）。
+/// 当前待选奖励（空 = 没有奖励在进行中）。
 ///
 /// `app-sim` 在清波后写入，玩家用数字键 1/2 选择；`app-hud` 只读渲染。
 #[derive(Resource, Debug, Default, Clone)]
@@ -5450,20 +5444,6 @@ impl ComboState {
     }
 }
 
-/// 连击推进（纯函数版本，便于单测）：返回新的 `(count, best, remaining)`。
-pub fn advance_combo(count: u32, best: u32, remaining: f32, hit: bool, dt: f32) -> (u32, u32, f32) {
-    let mut state = ComboState {
-        count,
-        best,
-        remaining,
-    };
-    state.tick(dt);
-    if hit {
-        state.hit();
-    }
-    (state.count, state.best, state.remaining)
-}
-
 /// 要加载的场景 id（`data/scenes/{id}.scene.scn.json`）。
 ///
 /// `app` 启动时按 `--map <id>` 写入；默认森林空地。`app-sim` 用它装场景，
@@ -5600,45 +5580,6 @@ pub fn world_to_tile(world: Vec2) -> TilePos {
         ((u + v) * 0.5).round() as i32,
         ((v - u) * 0.5).round() as i32,
     )
-}
-
-/// 竞技场可用格范围（闭区间）。
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ArenaBounds {
-    pub min: TilePos,
-    pub max: TilePos,
-}
-
-impl ArenaBounds {
-    /// 某个格是否在范围内。
-    pub fn contains(&self, pos: TilePos) -> bool {
-        (self.min.x..=self.max.x).contains(&pos.x) && (self.min.y..=self.max.y).contains(&pos.y)
-    }
-}
-
-/// 请求把一个单位移动一格（8 方向；对角线会被收敛成主轴）。
-#[derive(Message, Debug, Clone, Copy)]
-pub struct MoveRequest {
-    pub actor: Entity,
-    pub dir: TilePos,
-}
-
-/// 玩家已死亡（避免重复写 failed / AI 继续追尸）。
-#[derive(Component, Debug, Clone, Copy)]
-pub struct Dead;
-
-/// 朝目标方向走一步；对角线收敛成主轴（先 x 后 y 的平局规则）。
-pub fn direction_toward(from: TilePos, to: TilePos) -> TilePos {
-    let dx = (to.x - from.x).signum();
-    let dy = (to.y - from.y).signum();
-    if dx == 0 && dy == 0 {
-        return TilePos::new(0, 0);
-    }
-    if dx.abs() >= dy.abs() {
-        TilePos::new(dx, 0)
-    } else {
-        TilePos::new(0, dy)
-    }
 }
 
 #[cfg(test)]

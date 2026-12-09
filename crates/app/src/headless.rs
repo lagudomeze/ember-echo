@@ -19,7 +19,7 @@ use combat::time::DecisionSlot;
 use combat_rules::combat::cast::{CastInterrupted, CastStarted};
 use combat_rules::combat::react::{ReactChoice, ReactWindow};
 use combat_rules::combat::systems::DamageApplied;
-use content::ContentPlugin;
+use content_bootstrap::ContentPlugin;
 use resource::PoolView;
 use spatial::{Footprint, TilePos, chebyshev};
 use voxel::query::VoxelWorld;

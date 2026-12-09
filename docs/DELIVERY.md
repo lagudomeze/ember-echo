@@ -100,7 +100,7 @@
 当前版本的完整数值表（玩家基线 / 7 职业与 79 条天赋 / 24 种敌人与 9 个 Boss / 5 幕波次 /
 幕数与难度缩放 / 经济 / 挑战词条 / 无尽深度奖励）
 见 [`docs/design/平衡曲线-v1.md`](design/平衡曲线-v1.md)。该文档与
-`crates/content/tests/content_pipeline.rs` 里的 `balance_curve_is_locked` 一一对应：
+`crates/content-bootstrap/tests/content_pipeline.rs` 里的 `balance_curve_is_locked` 一一对应：
 改数值必须同时更新两处。另有 `--headless --balance` 无头取样网格做横向复盘（见该文档第 0 节）。
 
 **数据规模（2026-12-07）**：`data/**/*.scn.json` 共 **393** 个：
@@ -274,8 +274,8 @@ cargo run -p app -- --screenshot target/shots/profile.png --demo profile
 | 机制层 | `value` / `adjust` / `recompute` / `resource` / `rng` / `spatial` |
 | 领域层 | `combat` / `combat-rules` / `talent` / `content-data` / `content-asset` / `voxel` / `crafting` |
 | 表现层 | `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud` |
-| 组合根 | `content`（loader 注册 + `ContentPlugin`）、`app`（装配 + main + headless） |
+| 组合根 | `content-bootstrap`（loader 注册 + 领域插件装配）、`app`（装配 + main + headless） |
 | 验证性 | `test_config`（`test_tiled` 已删除，等距渲染并入 `app-render`） |
 
 架构约束见 [`design/工程约束-v1.md`](design/工程约束-v1.md)，
-分层由 `crates/content/tests/layering.rs` 强制。
+分层由 `crates/content-bootstrap/tests/layering.rs` 强制。

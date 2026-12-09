@@ -34,5 +34,5 @@ cargo run -p app -- --headless --frames 600 --map island_shallow
 
 ## 校验
 
-`crates/content/tests/content_pipeline.rs::scenarios_reference_walkable_spawn_tiles`
+`crates/content-bootstrap/tests/content_pipeline.rs::scenarios_reference_walkable_spawn_tiles`
 会加载每个场景与它的体素地图，断言所有出生格都**可走**（数据写错在测试期就报错）。

@@ -36,7 +36,7 @@ use talent::TalentLoader;
 // 0. 测试基础设施
 // =============================================================================
 
-/// 仓库根 `data/` 绝对路径（`CARGO_MANIFEST_DIR` = `crates/content`）。
+/// 仓库根 `data/` 绝对路径（`CARGO_MANIFEST_DIR` = `crates/content-bootstrap`）。
 fn repo_data_dir() -> String {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -46,7 +46,7 @@ fn repo_data_dir() -> String {
         .into_owned()
 }
 
-/// `crates/content/tests/fixtures/` 绝对路径（与 `bsn_probe.rs` 共用资产根）。
+/// `crates/content-bootstrap/tests/fixtures/` 绝对路径（与 `bsn_probe.rs` 共用资产根）。
 fn fixtures_dir() -> String {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")

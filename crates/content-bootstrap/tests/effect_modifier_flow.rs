@@ -120,7 +120,7 @@ fn effect_modifiers_change_finals_until_expiry() {
 }
 
 fn data_dir() -> String {
-    // `crates/content` → 上一级 `crates` → 上一级仓库根。
+    // `crates/content-bootstrap` → 上一级 `crates` → 上一级仓库根。
     let content_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     content_dir
         .ancestors()
@@ -146,7 +146,7 @@ fn warcry_data_loads() {
             ..default()
         },
         ScenePlugin,
-        content::ContentPlugin,
+        content_bootstrap::ContentPlugin,
     ));
     app.finish();
     app.cleanup();

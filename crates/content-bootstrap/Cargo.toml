@@ -1,33 +1,32 @@
 [package]
-name = "content"
+name = "content-bootstrap"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "配置化内容层组合根：资产 loader 注册 + 系统链装配 + NPC scene loader"
+description = "内容组合根：资产 loader 注册 + 领域插件装配 + NPC scene loader"
 
-# 依赖方向（D33）：`content` 是**内容组合根**，只依赖领域 crate；
-# 机制层（value/adjust/recompute/resource/rng/spatial）与战斗基础（combat::time/contest）
+# 依赖方向（D33）：`content-bootstrap` 是**内容组合根**，只依赖领域 crate；
+# 机制层（value/adjust/recompute/resource/rng/spatial）与战斗基础（combat）
 # 由领域 crate 使用，本 crate 不直接依赖。
 [dependencies]
 bevy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
-combat = { path = "../combat" }
 combat-rules = { path = "../combat-rules" }
 content-asset = { path = "../content-asset" }
 content-data = { path = "../content-data" }
 crafting = { path = "../crafting" }
-recompute = { path = "../recompute" }
-rng = { path = "../rng" }
 talent = { path = "../talent" }
 voxel = { path = "../voxel" }
 
-# 集成测试（crates/content/tests）直接断言机制层 crate。
+# 集成测试（crates/content-bootstrap/tests）直接断言机制层 crate。
 [dev-dependencies]
+recompute = { path = "../recompute" }
 resource = { path = "../resource" }
+rng = { path = "../rng" }
 spatial = { path = "../spatial" }
 value = { path = "../value" }
 

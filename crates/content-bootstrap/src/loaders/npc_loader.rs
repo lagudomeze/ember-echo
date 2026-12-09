@@ -13,7 +13,7 @@
 use std::io;
 
 use bevy::asset::io::Reader;
-use bevy::asset::{AssetLoader, AssetPath, Handle, LoadContext};
+use bevy::asset::{AssetLoader, Handle, LoadContext};
 use bevy::prelude::*;
 use bevy::reflect::TypePath;
 use bevy::scene::{
@@ -21,8 +21,6 @@ use bevy::scene::{
 };
 use serde::Deserialize;
 
-use crate::loaders::ai_loader::AiProfileAsset;
-use crate::loaders::object_loader::ObjectAsset;
 use combat_rules::attributes::{self, AttributesProps};
 use combat_rules::combat::lethal_save::LethalSave;
 use combat_rules::combat::plates::{ArmorPlates, Plate};
@@ -35,12 +33,9 @@ use combat_rules::skill::trigger::{
     TriggerAction, TriggerEvent, TriggerSpec, TriggerState, TriggerTarget, Triggers,
 };
 use content_asset::{ai_path, effect_path, insert_component, object_path, read_json, talent_path};
+use content_data::loaders::ai_loader::AiProfileAsset;
 use content_data::loaders::effect_loader::EffectAsset;
-
-/// NPC 资产路径：`npcs/{id}.npc.scn.json`。
-pub fn npc_asset_path(id: &str) -> AssetPath<'static> {
-    content_asset::npc_path(id)
-}
+use content_data::loaders::object_loader::ObjectAsset;
 
 // ---------------------------------------------------------------------------
 // 私有 enum：只属于 NPC 场景领域

@@ -28,13 +28,13 @@ pub trait Computable: Component {
     /// 全局配置资源；没有参数时填 [`NoParams`]。
     type Params: Asset;
 
-    /// asset的id
+    /// 该组件关联的配置资产；没有资产参数时返回 `None`。
     #[inline]
     fn handle(&self) -> Option<&Handle<Self::Params>> {
         None
     }
 
-    // 可能asset不存在
+    /// 写出派生值的 base；`params` 为 `None` 表示配置资产尚未加载。
     fn compute_base<'w, 's>(
         input: &<Self::Input as QueryData>::Item<'w, 's>,
         params: Option<&Self::Params>,

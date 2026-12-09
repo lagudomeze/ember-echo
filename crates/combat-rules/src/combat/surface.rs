@@ -337,11 +337,3 @@ pub fn surface_reaction_system(
         }
     }
 }
-
-/// 地表是否在给定格（测试/上层查询用）。
-pub fn surface_at<'a>(
-    surfaces: impl Iterator<Item = &'a Surface>,
-    pos: TilePos,
-) -> Option<&'a Surface> {
-    surfaces.into_iter().find(|surface| surface.pos == pos)
-}

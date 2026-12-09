@@ -109,7 +109,11 @@ fn production_source(path: &Path) -> Option<String> {
 const DOMAIN_ENUMS: &[(&str, &[&str])] = &[
     (
         "TalentKind",
-        &["talent/src/lib.rs", "combat-rules/src/combat/systems.rs"],
+        &[
+            "talent/src/lib.rs",
+            "combat-rules/src/combat/systems/cast.rs",
+            "combat-rules/src/combat/systems/talent_effect.rs",
+        ],
     ),
     ("ScalingCurve", &["talent/src/lib.rs"]),
     (
@@ -118,7 +122,10 @@ const DOMAIN_ENUMS: &[(&str, &[&str])] = &[
     ),
     (
         "ReactKind",
-        &["talent/src/lib.rs", "combat-rules/src/combat/systems.rs"],
+        &[
+            "talent/src/lib.rs",
+            "combat-rules/src/combat/systems/reaction.rs",
+        ],
     ),
     (
         "TargetShape",
@@ -202,7 +209,10 @@ fn domain_enums_are_only_matched_where_they_are_interpreted() {
 
 #[test]
 fn test_fixture_crates_are_not_production_dependencies() {
-    let manifests = ["crates/content/Cargo.toml", "crates/app/Cargo.toml"];
+    let manifests = [
+        "crates/content-bootstrap/Cargo.toml",
+        "crates/app/Cargo.toml",
+    ];
     let fixtures = ["test_config"];
     let mut violations = Vec::new();
 
@@ -305,8 +315,8 @@ fn domain_leaf_crates_only_depend_downwards() {
                 "app-visuals",
                 "combat",
                 "combat-rules",
-                "content",
                 "content-asset",
+                "content-bootstrap",
                 "content-data",
                 "talent",
                 "voxel",
@@ -332,8 +342,8 @@ fn domain_leaf_crates_only_depend_downwards() {
                 "app-visuals",
                 "combat",
                 "combat-rules",
-                "content",
                 "content-asset",
+                "content-bootstrap",
                 "content-data",
                 "talent",
                 "voxel",

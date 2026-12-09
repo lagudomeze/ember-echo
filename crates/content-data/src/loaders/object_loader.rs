@@ -198,11 +198,6 @@ impl ObjectAsset {
         self.is_weapon() || self.is_shield() || self.is_armor() || self.is_accessory()
     }
 
-    /// 是否提供护甲板。
-    pub fn has_plate(&self) -> bool {
-        self.plate.is_some()
-    }
-
     /// 是否带诅咒。
     pub fn has_curse(&self) -> bool {
         self.curse.is_some()

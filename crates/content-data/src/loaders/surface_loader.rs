@@ -183,7 +183,7 @@ impl SurfaceFile {
                 let convert_to = reaction
                     .convert_to
                     .as_deref()
-                    .map(|id| load_context.load::<SurfaceAsset>(surface_path_inner(id)));
+                    .map(|id| load_context.load::<SurfaceAsset>(content_asset::surface_path(id)));
                 let apply_effect = reaction
                     .apply_effect
                     .as_deref()
@@ -321,10 +321,6 @@ impl AssetLoader for SurfaceLoader {
     fn extensions(&self) -> &[&str] {
         &["surface.scn.json"]
     }
-}
-
-fn surface_path_inner(id: &str) -> AssetPath<'static> {
-    content_asset::surface_path(id)
 }
 
 fn invalid(message: impl Into<String>) -> io::Error {

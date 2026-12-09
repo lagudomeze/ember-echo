@@ -16,6 +16,10 @@
 //! | [`equipment`] | `Loadout` → 装备实体 + `Adjust<T>` 修正 |
 //! | [`vitals`] | 生命/耐力/法力池的接线 |
 //! | [`combat`] | 施法相位、命中/豁免、反应窗口、打断、投射物、天赋实例、效果运行时 |
+//!
+//! 装配入口是 [`CombatRulesPlugin`]：它初始化运行时资源、注册消息、声明
+//! [`combat::ContentSet`] 顺序并把系统链挂到 `FixedUpdate`。内容 loader 与
+//! 场景装配不在本 crate。
 
 pub mod action;
 pub mod action_gauge;
@@ -24,6 +28,9 @@ pub mod combat;
 pub mod components;
 pub mod effects;
 pub mod equipment;
+mod plugin;
 pub mod skill;
 pub mod stat_modifiers;
 pub mod vitals;
+
+pub use plugin::CombatRulesPlugin;

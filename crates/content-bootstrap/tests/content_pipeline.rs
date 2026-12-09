@@ -23,11 +23,11 @@ use combat_rules::components::{
 };
 use combat_rules::skill::trigger::{TriggerAction, TriggerEvent, Triggers};
 use combat_rules::vitals::Health;
-use content::ContentPlugin;
 use content_asset::{
     ai_path, damage_path, effect_path, object_path, recipe_path, scenario_path, talent_path,
     variant_path, voxel_path, workbench_path,
 };
+use content_bootstrap::ContentPlugin;
 use content_data::loaders::ai_loader::AiProfileAsset;
 use content_data::loaders::damage_loader::DamageTypeAsset;
 use content_data::loaders::effect_loader::{EffectAsset, EffectTick};
