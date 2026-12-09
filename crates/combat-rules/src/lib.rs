@@ -16,10 +16,11 @@
 //! | [`equipment`] | `Loadout` → 装备实体 + `Adjust<T>` 修正 |
 //! | [`vitals`] | 生命/耐力/法力池的接线 |
 //! | [`combat`] | 施法相位、命中/豁免、反应窗口、打断、投射物、天赋实例、效果运行时 |
+//! | [`npc_loader`] | NPC 场景 loader（`NpcComp` → `ScenePatch`），跟它构造的运行时组件同住 |
 //!
 //! 装配入口是 [`CombatRulesPlugin`]：它初始化运行时资源、注册消息、声明
-//! [`combat::ContentSet`] 顺序并把系统链挂到 `FixedUpdate`。内容 loader 与
-//! 场景装配不在本 crate。
+//! [`combat::ContentSet`] 顺序并把系统链挂到 `FixedUpdate`。loader 的**注册**仍由
+//! 内容组合根（`content-bootstrap`）负责，本 crate 只提供 loader 实现。
 
 pub mod action;
 pub mod action_gauge;
@@ -28,6 +29,7 @@ pub mod combat;
 pub mod components;
 pub mod effects;
 pub mod equipment;
+pub mod npc_loader;
 mod plugin;
 pub mod skill;
 pub mod stat_modifiers;

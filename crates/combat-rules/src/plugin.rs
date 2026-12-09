@@ -6,7 +6,8 @@
 //! 3. 声明 [`ContentSet`] 的固定步长顺序；
 //! 4. 把规则系统链挂到 `FixedUpdate`。
 //!
-//! 内容 loader、资产路径与 NPC 场景装配**不在这里**：那是内容组合根的职责。
+//! 内容 loader 的**注册**、资产路径与场景装配**不在这里**：那是内容组合根的职责
+//! （loader 实现在 [`crate::npc_loader`]）。
 
 use bevy::asset::Assets;
 use bevy::prelude::*;
