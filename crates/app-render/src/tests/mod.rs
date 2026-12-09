@@ -1,0 +1,761 @@
+//! `app-render` 的无窗口测试：坐标/层排序/地形规划/特效曲线，
+//! 以及把 `RenderPlugin` + `HudPlugin` 挂到最小 App 上的整链冒烟。
+
+use std::collections::BTreeMap;
+
+use bevy::prelude::*;
+
+use combat_rules::combat::projectile::{Projectile, ProjectileImpact};
+use combat_rules::combat::systems::DamageApplied;
+use combat_rules::combat::talent_instance::spawn_talent_instance;
+use spatial::{Footprint, TilePos};
+use talent::{TalentId, TalentName};
+use voxel::loader::{
+    VoxelAsset, VoxelCellSpec, VoxelMaterial, VoxelMaterialClass, VoxelShape, VoxelVolumeSpec,
+};
+
+use app_core::{TILE, tile_to_world};
+use app_visuals::{self, HD_FRAME, HD_SCALE, HdAnimKind, RenderUnit, UnitLook, VisualAssets};
+
+use crate::RenderPlugin;
+use crate::camera::{GROUND_Z, layer_z};
+use crate::iso_terrain::{self, IsoKind};
+use crate::projectiles::{ImpactRing, ProjectileVisual};
+use crate::unit_fx::{
+    APOTHEOSIS_FLASH_LIFETIME, APOTHEOSIS_RING_LIFETIME, APOTHEOSIS_RING_MAX_RADIUS,
+    GHOST_LIFETIME, GHOST_START_ALPHA, apotheosis_flash_alpha, apotheosis_ring_alpha,
+    apotheosis_ring_radius, familiar_offset, ghost_alpha,
+};
+use crate::units::{
+    HD_DEFAULT_ROW, HdVisualState, UnitArtLevel, UnitVisual, UnitVisualKind, select_hd_kind,
+};
+
+#[test]
+fn familiar_orb_orbits_below_player() {
+    // 光点绕玩家脚底下方 20px 左右画扁椭圆，保证不遮挡角色本体。
+    for step in 0..12 {
+        let offset = familiar_offset(step as f32 * 0.37);
+        assert!(offset.x.abs() <= 16.0, "水平半径受限: {offset:?}");
+        assert!(
+            offset.y <= -12.0 && offset.y >= -28.0,
+            "始终在脚下方: {offset:?}"
+        );
+    }
+    let a = familiar_offset(0.0);
+    let b = familiar_offset(std::f32::consts::PI / 2.1);
+    assert!((a - b).length() > 4.0, "随时间移动，形成环绕感");
+}
+
+#[test]
+fn death_ghost_fades_out_within_lifetime() {
+    assert!((ghost_alpha(0.0) - GHOST_START_ALPHA).abs() < 1e-6);
+    assert!(ghost_alpha(0.2) < ghost_alpha(0.0));
+    assert_eq!(ghost_alpha(GHOST_LIFETIME), 0.0, "寿命末尾完全透明");
+    assert_eq!(ghost_alpha(GHOST_LIFETIME + 1.0), 0.0, "超时后保持 0");
+}
+fn material(class: VoxelMaterialClass, color: &str) -> VoxelMaterial {
+    VoxelMaterial {
+        class,
+        color: color.to_string(),
+        occluder: matches!(class, VoxelMaterialClass::Solid),
+        cover: 0.0,
+        structure_hp: 10,
+    }
+}
+
+/// 合成一个 4×3 的小 chunk（原点 (1,2)）：3 个显式格 + 树/岩石体积各一块。
+fn probe_asset() -> VoxelAsset {
+    let mut materials = BTreeMap::new();
+    materials.insert(
+        "grass".to_string(),
+        material(VoxelMaterialClass::Passable, "#4a7c3f"),
+    );
+    materials.insert(
+        "water".to_string(),
+        material(VoxelMaterialClass::Liquid, "#2f6f8f"),
+    );
+    materials.insert(
+        "tree".to_string(),
+        material(VoxelMaterialClass::Solid, "#2f5d2f"),
+    );
+    materials.insert(
+        "rock".to_string(),
+        material(VoxelMaterialClass::Solid, "#7a7a7a"),
+    );
+    materials.insert(
+        "mystery".to_string(),
+        material(VoxelMaterialClass::Solid, "#123456"),
+    );
+    VoxelAsset {
+        id: "probe".into(),
+        shape: VoxelShape::Chunk,
+        origin: [1, 2],
+        size: [4, 3],
+        materials,
+        cells: vec![
+            VoxelCellSpec {
+                pos: [0, 0],
+                material: "grass".into(),
+            },
+            VoxelCellSpec {
+                pos: [1, 0],
+                material: "water".into(),
+            },
+            VoxelCellSpec {
+                pos: [2, 1],
+                material: "grass".into(),
+            },
+        ],
+        volumes: vec![
+            VoxelVolumeSpec {
+                origin: [0, 1],
+                size: [2, 1],
+                material: "tree".into(),
+                destructible: None,
+            },
+            VoxelVolumeSpec {
+                origin: [3, 2],
+                size: [1, 1],
+                material: "rock".into(),
+                destructible: None,
+            },
+            VoxelVolumeSpec {
+                origin: [2, 2],
+                size: [1, 1],
+                material: "mystery".into(),
+                destructible: None,
+            },
+        ],
+    }
+}
+
+#[test]
+fn apotheosis_fx_curves_decay_to_zero() {
+    assert!(apotheosis_ring_radius(0.0) <= 12.0);
+    assert!(apotheosis_ring_radius(APOTHEOSIS_RING_LIFETIME) >= APOTHEOSIS_RING_MAX_RADIUS - 1.0);
+    assert!((apotheosis_ring_alpha(0.0) - 0.85).abs() < 1e-6);
+    assert_eq!(apotheosis_ring_alpha(APOTHEOSIS_RING_LIFETIME), 0.0);
+    assert!(apotheosis_flash_alpha(0.0) > 0.0);
+    assert_eq!(apotheosis_flash_alpha(APOTHEOSIS_FLASH_LIFETIME), 0.0);
+    // 半径单调递增、透明度单调递减。
+    assert!(apotheosis_ring_radius(0.2) < apotheosis_ring_radius(0.6));
+    assert!(apotheosis_ring_alpha(0.2) > apotheosis_ring_alpha(0.6));
+}
+
+#[test]
+fn tile_to_world_is_iso_diamond() {
+    use app_core::{ISO_TILE_H, ISO_TILE_W};
+    assert_eq!(tile_to_world(TilePos::new(0, 0)), Vec2::ZERO);
+    assert_eq!(
+        tile_to_world(TilePos::new(1, 0)),
+        Vec2::new(ISO_TILE_W * 0.5, -ISO_TILE_H * 0.5)
+    );
+    assert_eq!(
+        tile_to_world(TilePos::new(0, 1)),
+        Vec2::new(-ISO_TILE_W * 0.5, -ISO_TILE_H * 0.5)
+    );
+    assert_eq!(tile_to_world(TilePos::new(3, 4)), Vec2::new(-32.0, -112.0));
+}
+
+#[test]
+fn painter_order_sorts_larger_x_plus_y_on_top() {
+    let back = layer_z(tile_to_world(TilePos::new(1, 1)).y);
+    let front = layer_z(tile_to_world(TilePos::new(2, 2)).y);
+    assert!(front > back, "x+y 越大越靠前");
+    assert!(GROUND_Z < back && GROUND_Z < front);
+}
+
+#[test]
+fn plan_iso_terrain_expands_cells_and_volumes_to_world_tiles() {
+    let plan = iso_terrain::plan_iso_terrain(&probe_asset());
+
+    // 3 显式格 + 2 树 + 1 岩石 + 1 色块 = 7
+    assert_eq!(plan.len(), 7);
+    let count = |kind: IsoKind| plan.iter().filter(|piece| piece.kind == kind).count();
+    assert_eq!(count(IsoKind::Grass), 2);
+    assert_eq!(count(IsoKind::Water), 1);
+    assert_eq!(count(IsoKind::Tree), 2);
+    assert_eq!(count(IsoKind::Rock), 1);
+    assert_eq!(
+        count(IsoKind::Block),
+        1,
+        "不认识的 solid 材质要退化成色块而不是消失"
+    );
+}
+
+#[test]
+fn plan_iso_terrain_applies_asset_origin() {
+    let plan = iso_terrain::plan_iso_terrain(&probe_asset());
+    assert!(
+        plan.iter()
+            .any(|p| p.kind == IsoKind::Grass && p.tile == TilePos::new(1, 2))
+    );
+    assert!(
+        plan.iter()
+            .any(|p| p.kind == IsoKind::Water && p.tile == TilePos::new(2, 2))
+    );
+    assert!(
+        plan.iter()
+            .any(|p| p.kind == IsoKind::Tree && p.tile == TilePos::new(1, 3))
+    );
+    assert!(
+        plan.iter()
+            .any(|p| p.kind == IsoKind::Tree && p.tile == TilePos::new(2, 3))
+    );
+    assert!(
+        plan.iter()
+            .any(|p| p.kind == IsoKind::Rock && p.tile == TilePos::new(4, 4))
+    );
+    assert!(
+        plan.iter()
+            .any(|p| p.kind == IsoKind::Block && p.tile == TilePos::new(3, 4))
+    );
+}
+
+#[test]
+fn hd_animation_follows_gameplay_state() {
+    assert_eq!(select_hd_kind(false, false), HdAnimKind::Idle);
+    assert_eq!(select_hd_kind(false, true), HdAnimKind::Walk);
+    assert_eq!(select_hd_kind(true, false), HdAnimKind::Cast);
+    assert_eq!(
+        select_hd_kind(true, true),
+        HdAnimKind::Cast,
+        "施法优先于行走"
+    );
+}
+
+#[test]
+fn plan_iso_terrain_keeps_material_names() {
+    let plan = iso_terrain::plan_iso_terrain(&probe_asset());
+    assert!(plan.iter().any(|piece| piece.material == "water"));
+    assert!(plan.iter().any(|piece| piece.material == "tree"));
+    assert!(plan.iter().any(|piece| piece.material == "rock"));
+    assert!(plan.iter().any(|piece| piece.material == "mystery"));
+}
+
+/// 无窗口冒烟：把 RenderPlugin + HudPlugin 挂到最小 App 上跑几帧，
+/// 验证系统参数/查询不冲突、Startup 不 panic（窗口版无法在本环境人工验收）。
+#[test]
+fn render_and_hud_plugins_run_headless_without_panicking() {
+    use bevy::asset::AssetApp;
+    use bevy::gizmos::config::{DefaultGizmoConfigGroup, GizmoConfig, GizmoConfigStore};
+
+    let mut app = App::new();
+    app.add_plugins((
+        TaskPoolPlugin::default(),
+        bevy::time::TimePlugin,
+        AssetPlugin {
+            file_path: app_core::data_dir_string(),
+            ..default()
+        },
+        // PixelForge 真素材是 PNG，需要 ImageLoader（窗口版由 DefaultPlugins 的
+        // `ImagePlugin::default_nearest()` 提供；headless 测试自己挂一个）。
+        ImagePlugin::default_nearest(),
+        // 天赋定义实体靠 `ScenePlugin` 应用 resolved 场景；headless 也要挂，
+        // 否则 HUD 读不到 `TalentName`，技能栏只会显示占位符。
+        bevy::scene::ScenePlugin,
+        content_bootstrap::ContentPlugin,
+    ));
+    // 窗口版真正的 `ImageLoader` 由 bevy_render 的 `RenderPlugin::finish` 注册；
+    // headless 测试没有渲染后端，这里手动补上（否则 PNG 会永远停在 Loading）。
+    app.register_asset_loader(bevy::image::ImageLoader::new(
+        bevy::image::CompressedImageFormats::NONE,
+    ));
+    // `Assets<TextureAtlasLayout>` 在窗口版由 bevy_sprite/SpritePlugin 的 TextureAtlasPlugin
+    // 初始化；headless 测试手动初始化，供待机动画图集使用。
+    app.init_asset::<TextureAtlasLayout>();
+    // `Gizmos` 系统参数只要求 `GizmoConfigStore` 里有默认组（窗口版由 GizmoPlugin 注册）。
+    // 这里不挂完整 GizmoPlugin：它的 skinned-mesh 调试系统需要渲染侧资源，headless 不适用。
+    app.init_resource::<GizmoConfigStore>();
+    app.world_mut()
+        .resource_mut::<GizmoConfigStore>()
+        .insert::<DefaultGizmoConfigGroup>(GizmoConfig::default(), DefaultGizmoConfigGroup);
+    app.add_plugins((RenderPlugin, app_hud::HudPlugin));
+    app.finish();
+    app.cleanup();
+
+    // 单位在真素材加载前就 spawn：应先得到程序化 token，素材到达后由
+    // `upgrade_unit_art` 原地升级成真素材（这里同时覆盖"先兜底后升级"路径）。
+    let unit = app
+        .world_mut()
+        .spawn((
+            RenderUnit(UnitLook::Player),
+            Footprint::single(TilePos::new(3, 12)),
+        ))
+        .id();
+    app.update();
+    {
+        let world = app.world_mut();
+        let mut cameras = world.query::<&Camera2d>();
+        assert_eq!(cameras.iter(world).count(), 1, "相机应该只建一次");
+        let mut visuals = world.query::<&UnitVisual>();
+        assert_eq!(
+            visuals.iter(world).count(),
+            2,
+            "单位应先得到程序化 body/阴影兜底"
+        );
+    }
+
+    // 等森林空地 + 外部树/岩素材都加载并渲染（限时，不死循环）。
+    // 真素材是异步 PNG 解码：每帧睡 1ms 让 IO/解码线程有机会完成，再 poll 结果。
+    // 地形 sprite 数量先到齐时，单位待机 sheet 可能仍在解码，所以两者都就绪才退出。
+    let started = std::time::Instant::now();
+    let mut rendered = false;
+    while started.elapsed() < std::time::Duration::from_secs(15) {
+        app.update();
+        let sprite_count = {
+            let world = app.world_mut();
+            let mut sprites = world.query::<&Sprite>();
+            sprites.iter(world).count()
+        };
+        let idle_sheets_ready = {
+            let visuals = app.world().resource::<VisualAssets>();
+            let images = app.world().resource::<Assets<Image>>();
+            [
+                UnitLook::Player,
+                UnitLook::Wolf,
+                UnitLook::GoblinArcher,
+                UnitLook::ShieldGuard,
+            ]
+            .into_iter()
+            .all(|look| app_visuals::loaded_size(images, visuals.idle_sheet(look)).is_some())
+        };
+        // 玩家要升到 HD 角色：等三张 3wizard sheet 全部就绪再断言（异步加载顺序不保证）。
+        let hd_ready = {
+            let visuals = app.world().resource::<VisualAssets>();
+            let images = app.world().resource::<Assets<Image>>();
+            visuals.hd_ready(images, UnitLook::Player)
+        };
+        if sprite_count >= 384 && idle_sheets_ready && hd_ready {
+            rendered = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert!(
+        rendered,
+        "森林空地应渲染出 >=384 个 sprite（含 PixelForge 树/岩素材）"
+    );
+
+    // HD 素材就绪后玩家表现实体应原地升级为 Hd 级（不是停在兜底 token）。
+    {
+        let world = app.world_mut();
+        let mut visuals = world.query::<&UnitVisual>();
+        let levels: Vec<UnitArtLevel> = visuals
+            .iter(world)
+            .filter(|visual| visual.kind == UnitVisualKind::Body)
+            .map(|visual| visual.level)
+            .collect();
+        assert_eq!(
+            levels,
+            vec![UnitArtLevel::Hd],
+            "玩家 body 应升级为 HD 角色（实际 {levels:?}）"
+        );
+    }
+
+    // ---- PixelForge 真素材全部加载，尺寸与 manifest 一致 ----
+    {
+        let visuals = app.world().resource::<VisualAssets>();
+        let images = app.world().resource::<Assets<Image>>();
+        let expect = |handle: &Handle<Image>, size: Vec2, name: &str| {
+            assert_eq!(
+                app_visuals::loaded_size(images, handle),
+                Some(size),
+                "{name} 真素材尺寸不对"
+            );
+        };
+        expect(&visuals.art_tree, Vec2::new(97.0, 114.0), "tree");
+        expect(&visuals.art_rock, Vec2::new(58.0, 66.0), "rock");
+        expect(&visuals.art_fireball, Vec2::new(94.0, 66.0), "fireball");
+        expect(
+            &visuals.art_impact_ring,
+            Vec2::new(79.0, 66.0),
+            "impact_ring",
+        );
+        expect(
+            visuals.art_unit(UnitLook::Wolf),
+            Vec2::new(62.0, 66.0),
+            "wolf",
+        );
+        for id in app_visuals::ICON_TALENT_IDS {
+            let icon = visuals.icon_for_talent(id).expect("图标槽位");
+            assert!(
+                app_visuals::loaded_size(images, icon).is_some(),
+                "技能图标 {id} 应加载"
+            );
+        }
+    }
+
+    // ---- 待机动画 sheet + 图集布局（4 个单位） ----
+    {
+        let visuals = app.world().resource::<VisualAssets>();
+        let images = app.world().resource::<Assets<Image>>();
+        let layouts = app.world().resource::<Assets<TextureAtlasLayout>>();
+        let expected = [
+            (UnitLook::Player, (344, 132)),
+            (UnitLook::Wolf, (528, 132)),
+            (UnitLook::GoblinArcher, (448, 198)),
+            (UnitLook::ShieldGuard, (472, 132)),
+        ];
+        for (look, (width, height)) in expected {
+            let anim = look.idle_anim().expect("应有待机动画");
+            assert_eq!(
+                app_visuals::loaded_size(images, visuals.idle_sheet(look)),
+                Some(Vec2::new(width as f32, height as f32)),
+                "{look:?} 动画 sheet 尺寸"
+            );
+            let layout = layouts
+                .get(visuals.idle_layout(look).id())
+                .expect("图集布局应已创建");
+            assert_eq!(
+                layout.len(),
+                (anim.columns * anim.rows) as usize,
+                "{look:?} 图集格子数"
+            );
+            assert!(
+                layout.len() >= anim.frames as usize,
+                "{look:?} 图集格子应覆盖全部帧"
+            );
+            assert_eq!(layout.textures[0].size(), anim.cell);
+        }
+        // 木桩没有动画：sheet/布局都是默认句柄，不参与图集。
+        assert!(UnitLook::TrainingDummy.idle_anim().is_none());
+    }
+
+    // 地形应使用 scrabling 等距图集（树暂时不渲染，等素材统一后再接）。
+    let iso_handle = app.world().resource::<VisualAssets>().iso_sheet.clone();
+    let iso_sprites = {
+        let world = app.world_mut();
+        let mut sprites = world.query::<&Sprite>();
+        sprites
+            .iter(world)
+            .filter(|sprite| sprite.image == iso_handle)
+            .count()
+    };
+    assert!(
+        iso_sprites >= 384,
+        "地形应使用等距图块（>=384），实际 {iso_sprites}"
+    );
+
+    // HUD 文本节点应已生成（HP/MP/技能栏/日志/提示）。
+    {
+        let world = app.world_mut();
+        let mut texts = world.query::<&Text>();
+        assert!(texts.iter(world).count() >= 15, "HUD 文本节点应已生成");
+    }
+
+    // ---- 单位表现：占位 token → 待机动画 → HD 8 方向角色（玩家） ----
+    let player_sheet = app
+        .world()
+        .resource::<VisualAssets>()
+        .hd_sheet(UnitLook::Player, HdAnimKind::Idle)
+        .clone();
+    app.update();
+    let expected_feet = tile_to_world(TilePos::new(3, 12));
+    {
+        let world = app.world_mut();
+        let mut visuals = world.query::<&UnitVisual>();
+        assert_eq!(
+            visuals.iter(world).count(),
+            2,
+            "单位应该生成身体 + 阴影两个表现实体"
+        );
+        let mut bodies = world.query::<(&UnitVisual, &Sprite)>();
+        let (image, size, atlas, level) = bodies
+            .iter(world)
+            .find(|(visual, _)| visual.unit == unit && visual.kind == UnitVisualKind::Body)
+            .map(|(visual, sprite)| {
+                (
+                    sprite.image.clone(),
+                    sprite.custom_size,
+                    sprite.texture_atlas.clone(),
+                    visual.level,
+                )
+            })
+            .expect("单位应有 body sprite");
+        assert_eq!(image, player_sheet, "玩家 body 应升级为 HD 待机 sheet");
+        assert_eq!(
+            size,
+            Some(Vec2::splat(HD_FRAME as f32 * HD_SCALE)),
+            "HD 帧 128px × HD_SCALE"
+        );
+        let atlas = atlas.expect("HD body 应带 TextureAtlas");
+        let expected_layout = world
+            .resource::<VisualAssets>()
+            .hd_layout(UnitLook::Player)
+            .clone();
+        assert_eq!(atlas.layout, expected_layout, "图集布局应是 HD 角色布局");
+        assert_eq!(level, UnitArtLevel::Hd, "素材等级应升到 Hd");
+        let mut transforms = world.query::<&Transform>();
+        let near = transforms
+            .iter(world)
+            .filter(|transform| (transform.translation.x - expected_feet.x).abs() < 1.0)
+            .count();
+        assert!(near >= 2, "表现实体应落在单位格的世界坐标附近");
+    }
+
+    // ---- HD 动画推进：图集下标 = 方向行 × 15 + 动作列；施法中切 Cast sheet ----
+    let body_entity = {
+        let world = app.world_mut();
+        let mut q = world.query::<(Entity, &UnitVisual)>();
+        q.iter(world)
+            .find(|(_, visual)| visual.unit == unit && visual.kind == UnitVisualKind::Body)
+            .map(|(entity, _)| entity)
+            .expect("应有 body 实体")
+    };
+    {
+        let state = app
+            .world()
+            .get::<HdVisualState>(body_entity)
+            .expect("HD body 应有 HdVisualState");
+        assert_eq!(state.row, HD_DEFAULT_ROW, "默认朝南（第 2 行）");
+        let sprite = app.world().get::<Sprite>(body_entity).expect("应带 Sprite");
+        let index = sprite.texture_atlas.as_ref().map_or(0, |atlas| atlas.index);
+        assert_eq!(index / 15, HD_DEFAULT_ROW, "图集下标行优先（15 列）");
+    }
+    // 有攻击/施法 action 时切到 Cast（这里只验证"列号落在 0..15 内"）。
+    app.update();
+    {
+        let sprite = app.world().get::<Sprite>(body_entity).expect("应带 Sprite");
+        let atlas = sprite.texture_atlas.as_ref().expect("HD body 应有图集");
+        assert!(atlas.index < 15 * 8, "图集下标不能越出 15×8");
+    }
+
+    // ---- 飘字：DamageApplied → Text2d ----
+    app.world_mut().write_message(DamageApplied {
+        source: Some(unit),
+        damage_type: None,
+        target: unit,
+        amount: value::Milli::from_int(7),
+        hit: true,
+        crit: false,
+        direct: true,
+    });
+    app.update();
+    {
+        let world = app.world_mut();
+        let mut floating = world.query::<&Text2d>();
+        let labels: Vec<String> = floating.iter(world).map(|text| text.0.clone()).collect();
+        assert!(
+            labels.iter().any(|label| label == "-7"),
+            "命中飘字应为 -7，实际 {labels:?}"
+        );
+    }
+
+    // ---- 命中环：ProjectileImpact 消息 → 真素材扩散环 ----
+    let ring_art = app
+        .world()
+        .resource::<VisualAssets>()
+        .art_impact_ring
+        .clone();
+    app.world_mut().write_message(ProjectileImpact {
+        source: unit,
+        pos: TilePos::new(5, 5),
+        radius: 1,
+        damage_type: None,
+    });
+    app.update();
+    {
+        let world = app.world_mut();
+        let mut rings = world.query::<(&ImpactRing, &Sprite)>();
+        let ring = rings.iter(world).next().expect("应生成命中环");
+        assert!(ring.0.external, "命中环应使用真素材");
+        assert_eq!(ring.1.image, ring_art, "命中环应使用 fx/impact_ring.png");
+    }
+
+    // ---- 投射物：Added<Projectile> 挂火球 sprite，progress 插值 ----
+    // 投射物表现只读运动数据；`talent` 是天赋实例实体，这里给一个最小占位。
+    let talent = app.world_mut().spawn(TalentId("spark".to_string())).id();
+    let projectile = app
+        .world_mut()
+        .spawn(Projectile {
+            variant: None,
+            source: unit,
+            target: Some(unit),
+            from: TilePos::new(1, 1),
+            to: TilePos::new(5, 1),
+            progress: 0.5,
+            duration: 4.0,
+            talent,
+            caster_level: 1,
+        })
+        .id();
+    app.update();
+    {
+        let world = app.world_mut();
+        let fireball_art = world.resource::<VisualAssets>().art_fireball.clone();
+        let sprite = world
+            .get::<Sprite>(projectile)
+            .expect("投射物实体应被挂上火球 sprite");
+        assert_eq!(sprite.image, fireball_art, "火球应使用 fx/fireball.png");
+        assert!(
+            sprite.flip_x,
+            "向右飞的火球应镜像（素材默认尾巴朝右 = 向左飞）"
+        );
+        let base = world
+            .get::<ProjectileVisual>(projectile)
+            .expect("应有火球表现组件")
+            .base_size;
+        assert!(
+            (base.x - 29.9).abs() < 1.5 && (base.y - 21.0).abs() < 1.0,
+            "真素材火球应等比缩到约 30×21，实际 {base:?}"
+        );
+        let from = tile_to_world(TilePos::new(1, 1));
+        let to = tile_to_world(TilePos::new(5, 1));
+        let mid = from.lerp(to, 0.5);
+        let transform = world
+            .get::<Transform>(projectile)
+            .expect("投射物应有 Transform");
+        // progress=0.5 → x 走到中点；y 叠加抛物线弧度（sin(pi/2)*10）。
+        assert!(
+            (transform.translation.x - mid.x).abs() < 1.0,
+            "投射物 x 应插值到一半：{} vs {}",
+            transform.translation.x,
+            mid.x
+        );
+        assert!(
+            transform.translation.y > mid.y + 5.0,
+            "投射物应带抛物线弧度"
+        );
+    }
+
+    // ---- 单位 despawn → 表现实体回收 ----
+    app.world_mut().despawn(unit);
+    for _ in 0..3 {
+        app.update();
+    }
+    let world = app.world_mut();
+    let mut orphans = world.query::<&UnitVisual>();
+    assert_eq!(orphans.iter(world).count(), 0, "单位死亡后表现实体应被回收");
+
+    // ---- 假玩家：HUD 的"有玩家"分支（HP/MP + 真技能图标）也应正常跑 ----
+    let player = app
+        .world_mut()
+        .spawn((
+            app_core::Player,
+            combat_rules::vitals::pool_with(30, 60),
+            combat_rules::vitals::fixed_mana(44),
+        ))
+        .id();
+    // HUD 按 `TalentList` 取槽位，实例参数用同步组件直接给（不依赖资产加载）。
+    spawn_talent_instance(
+        app.world_mut(),
+        player,
+        "spark",
+        (TalentName("spark".to_string()),),
+    );
+    app.update();
+    {
+        let world = app.world_mut();
+        let mut texts = world.query::<&Text>();
+        let all: Vec<String> = texts.iter(world).map(|text| text.0.clone()).collect();
+        assert!(
+            all.iter().any(|line| line.contains("HP 30/60")),
+            "HP 文本应随玩家状态更新：{all:?}"
+        );
+        assert!(
+            all.iter().any(|line| line == "spark"),
+            "技能栏应把中文技能名回退成 ASCII id：{all:?}"
+        );
+        // 技能栏图标：第一个技能（spark）应使用 PixelForge 图标。
+        let spark_icon = world
+            .resource::<VisualAssets>()
+            .icon_for_talent("spark")
+            .expect("spark 图标槽位")
+            .clone();
+        let mut image_nodes = world.query::<&ImageNode>();
+        assert!(
+            image_nodes.iter(world).any(|node| node.image == spark_icon),
+            "技能栏应显示 PixelForge 真图标"
+        );
+    }
+
+    // ---- 回退阶梯：动画缺失 → 静态立绘；静态也缺失 → 程序化 token（不 panic） ----
+    let wolf_anim_sheet = app
+        .world()
+        .resource::<VisualAssets>()
+        .idle_sheet(UnitLook::Wolf)
+        .clone();
+    let wolf_art = app
+        .world()
+        .resource::<VisualAssets>()
+        .art_unit(UnitLook::Wolf)
+        .clone();
+    let wolf_token = app
+        .world()
+        .resource::<VisualAssets>()
+        .unit(UnitLook::Wolf)
+        .clone();
+    let body_of = |app: &mut App, unit: Entity| -> (Handle<Image>, Option<Vec2>, bool) {
+        let world = app.world_mut();
+        let mut bodies = world.query::<(&UnitVisual, &Sprite)>();
+        bodies
+            .iter(world)
+            .find(|(visual, _)| visual.unit == unit && visual.kind == UnitVisualKind::Body)
+            .map(|(_, sprite)| {
+                (
+                    sprite.image.clone(),
+                    sprite.custom_size,
+                    sprite.texture_atlas.is_some(),
+                )
+            })
+            .expect("单位应有 body sprite")
+    };
+
+    // 1) 动画 sheet 缺失 → 回退静态立绘（`visuals/units/wolf.png`）。
+    app.world_mut()
+        .resource_mut::<Assets<Image>>()
+        .remove(wolf_anim_sheet.id());
+    let wolf_static = app
+        .world_mut()
+        .spawn((
+            RenderUnit(UnitLook::Wolf),
+            Footprint::single(TilePos::new(21, 8)),
+        ))
+        .id();
+    for _ in 0..3 {
+        app.update();
+    }
+    let (image, size, has_atlas) = body_of(&mut app, wolf_static);
+    assert_eq!(image, wolf_art, "动画缺失时应回退静态立绘");
+    assert_eq!(size, Some(Vec2::new(62.0, 66.0)));
+    assert!(!has_atlas, "静态立绘不应带图集");
+
+    // 2) 静态立绘也缺失 → 程序化 token（32×32）。
+    app.world_mut()
+        .resource_mut::<Assets<Image>>()
+        .remove(wolf_art.id());
+    let wolf_token_unit = app
+        .world_mut()
+        .spawn((
+            RenderUnit(UnitLook::Wolf),
+            Footprint::single(TilePos::new(20, 8)),
+        ))
+        .id();
+    for _ in 0..3 {
+        app.update();
+    }
+    let (image, size, has_atlas) = body_of(&mut app, wolf_token_unit);
+    assert_eq!(image, wolf_token, "素材全缺时应回退程序化 token");
+    assert_eq!(size, Some(Vec2::splat(TILE)), "回退 token 仍是 32×32");
+    assert!(!has_atlas);
+
+    // 3) 训练木桩没有待机动画：始终走静态立绘（不回退、不 panic）。
+    let dummy = app
+        .world_mut()
+        .spawn((
+            RenderUnit(UnitLook::TrainingDummy),
+            Footprint::single(TilePos::new(12, 5)),
+        ))
+        .id();
+    app.update();
+    let dummy_art = app
+        .world()
+        .resource::<VisualAssets>()
+        .art_unit(UnitLook::TrainingDummy)
+        .clone();
+    let (image, size, has_atlas) = body_of(&mut app, dummy);
+    assert_eq!(image, dummy_art, "木桩应保持静态立绘");
+    assert_eq!(size, Some(Vec2::new(46.0, 66.0)));
+    assert!(!has_atlas, "木桩不应有动画图集");
+}
