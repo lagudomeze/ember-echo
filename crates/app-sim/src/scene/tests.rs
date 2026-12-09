@@ -6,12 +6,20 @@ use bevy::time::TimeUpdateStrategy;
 use resource::Current;
 use value::Milli;
 
+use combat_rules::combat::systems::ApplyEffect;
 use combat_rules::effects::Effects;
+use content_data::loaders::damage_loader;
 
 use super::meta::write_save;
+use super::spawn::{
+    ActScaled, Affixed, should_spawn_elite, triad_all_enraged, triad_apotheosis_ready,
+};
 use super::*;
-use crate::gameplay::{Dead, EventChoice, MetaShopChoice, RewardChoiceRequest, ShopChoice};
+use crate::gameplay::{
+    Dead, EventChoice, MetaShopChoice, RewardChoiceRequest, ShopChoice, SummonRequest,
+};
 use app_core::{EventOffer, Gold, POTION_CAP, RewardOffer, RewardOption, ShopItem, ShopOffer};
+use app_visuals::UnitLook;
 
 fn test_app() -> App {
     let mut app = App::new();
