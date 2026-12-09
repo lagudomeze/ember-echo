@@ -1,0 +1,18 @@
+[package]
+name = "xtask"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "仓库策略检查：分层约束、依赖方向与 lint 政策"
+
+# 规则实现放在 lib 里，`tests/layering.rs` 与 `cargo xtask layering` 共用同一份逻辑。
+# bin 只做子命令分发，不需要自己的测试目标（避免多一个空测试二进制）。
+[[bin]]
+name = "xtask"
+path = "src/main.rs"
+test = false
+
+[lints]
+workspace = true

@@ -74,7 +74,7 @@ app（组合根）──> content-bootstrap（内容组合根）──> 领域 c
 | 领域层 | `combat`、`combat-rules`、`talent`、`content-data`、`content-asset`、`voxel`、`crafting`、`content-bootstrap` | 用机制层 trait + 类型组合规则；领域 crate 只能向下依赖，`content-bootstrap` 是内容组合根（约 130 行） |
 | 表现层 | `app-core` → `app-visuals` → `app-sim` / `app-render` / `app-hud` → `app` | 一种职责一个 crate；`app` 只做插件装配与入口；表现层直连领域 crate（`combat-rules` / `talent` / `content-data`），`content-bootstrap` 只给 `app` 做内容装配 |
 
-机器检查：`crates/content-bootstrap/tests/layering.rs` 锁住"机制层只依赖机制"、
+机器检查：`crates/xtask/tests/layering.rs`（`cargo xtask layering` 同源）锁住"机制层只依赖机制"、
 "测试夹具不进生产依赖"、"`#[allow]` 必须带 reason"。
 
 ## 机制模块速查

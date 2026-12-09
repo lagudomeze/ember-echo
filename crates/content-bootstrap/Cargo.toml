@@ -12,8 +12,6 @@ description = "内容组合根：资产 loader 注册 + 领域插件装配"
 # 由领域 crate 使用，本 crate 不直接依赖。
 [dependencies]
 bevy.workspace = true
-serde.workspace = true
-serde_json.workspace = true
 
 combat-rules = { path = "../combat-rules" }
 content-asset = { path = "../content-asset" }
@@ -22,11 +20,11 @@ crafting = { path = "../crafting" }
 talent = { path = "../talent" }
 voxel = { path = "../voxel" }
 
-# 集成测试（crates/content-bootstrap/tests）直接断言机制层 crate。
+# 只保留真正的 e2e 测试（content_pipeline / effect_modifier_flow），它们直接断言机制层 crate。
+# 领域自有测试（loader / crafting / bsn / layering）已迁到各自 crate（#24）。
 [dev-dependencies]
 recompute = { path = "../recompute" }
 resource = { path = "../resource" }
-rng = { path = "../rng" }
 spatial = { path = "../spatial" }
 value = { path = "../value" }
 

@@ -1,0 +1,4 @@
+# `cargo xtask <cmd>`：仓库策略检查入口（等价于 `cargo run -p xtask -- <cmd>`）。
+# 目前只有 `layering`：分层/依赖方向/lint 政策检查。
+[alias]
+xtask = "run --package xtask --"
