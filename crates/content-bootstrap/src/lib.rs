@@ -11,9 +11,9 @@
 //! | [`voxel`] | 体素资产/查询/破坏（自带 `VoxelPlugin`） |
 //! | [`combat_rules`] | 战斗规则运行时（属性/池/装备/施法/反应/打断/天赋/投射物/效果） |
 //!
-//! 本 crate 里只剩：
-//! - `loaders/npc_loader.rs`：把 NPC 配置展开成实体 scene（要构造运行时组件）；
-//! - `plugin.rs`：内容启动装配，把各领域 crate 的 loader/插件装进 `App`。
+//! 本 crate 里只剩 `plugin.rs`：把各领域 crate 的 loader/插件装进 `App`。
+//! NPC scene loader 跟它构造的运行时组件一起住在 [`combat_rules::npc_loader`]，
+//! 本 crate 只负责注册。
 //!
 //! 本 crate 不含渲染/窗口；`ContentPlugin` 只做资产注册与领域插件装配。
 //!
@@ -27,7 +27,6 @@
 //! **注意**：迁移期的 facade（旧 `content` crate 的 `combat` 等 re-export）已在 P1 删除；
 //! 新代码直接依赖 `combat_rules` / `talent` / `content_data` 等新 crate。
 
-pub mod loaders;
 pub mod plugin;
 
 pub use plugin::ContentPlugin;

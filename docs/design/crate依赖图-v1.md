@@ -85,7 +85,7 @@ flowchart LR
   content-bootstrap --> voxel
 ```
 
-- 职责：资产 loader 注册 + 领域插件装配（`CombatRulesPlugin` / `CraftingPlugin` / `VoxelPlugin`）+ NPC loader。
+- 职责：资产 loader 注册（含 `combat_rules::npc_loader`）+ 领域插件装配（`CombatRulesPlugin` / `CraftingPlugin` / `VoxelPlugin`）。
 - 迁移期 facade 已删除（旧 `content::combat` 等路径不再存在），**只有 `app` 依赖它**；`recompute` / `rng` 只是测试 dev-dependency。
 
 ## 4. 表现层（5 个）
@@ -114,11 +114,11 @@ flowchart LR
 |---|---|
 | `app-core` | spatial |
 | `app-visuals` | 无（只有 bevy） |
-| `app-sim` | combat / combat-rules / talent / content-data / content-asset / voxel；resource / rng / spatial / value（`content-bootstrap` 仅 dev-dependency） |
+| `app-sim` | combat / combat-rules / talent / content-data / content-asset / voxel；adjust / recompute / resource / rng / spatial / value（`content-bootstrap` 仅 dev-dependency） |
 | `app-render` | combat / combat-rules / talent / content-data / content-asset / voxel；spatial（`content-bootstrap` 仅 dev-dependency） |
 | `app-hud` | combat / combat-rules / talent / content-data；resource / spatial / value |
 
-`app-sim` / `app-render` / `app-hud` 已直连领域 crate（P1 完成）；`content-bootstrap` 只出现在测试的 dev-dependency 里。
+`app-sim` / `app-render` / `app-hud` 已直连领域 crate（P1 完成）；`content-bootstrap` 只出现在 `app-sim` / `app-render` 的测试 dev-dependency 里。
 
 ## 5. 表现层组合根（1 个）
 
@@ -137,7 +137,11 @@ flowchart LR
 
 ---
 
-## 6. 需要调整的地方
+## 6. 需要调整的地方（历史待办快照，非当前状态）
+
+> 下表是 2026-12-01 审计时的待办，仅用于追溯。**P1/P2 均已完成**：表现层已直连领域 crate、
+> facade 已删除、`CombatRulesPlugin` / `CraftingPlugin` 已抽出，`content-bootstrap` 现为
+> 127 行。当前依赖以 §1–§5 与各 crate `Cargo.toml` 为准。
 
 | 优先级 | 问题 | 建议 |
 |---|---|---|
@@ -166,7 +170,7 @@ flowchart LR
 | content-bootstrap | combat-rules, content-asset, content-data, crafting, talent, voxel |
 | app-core | spatial |
 | app-visuals | — |
-| app-sim | app-core, app-visuals, combat, content-bootstrap, content-asset, resource, rng, spatial, value, voxel |
-| app-render | app-core, app-visuals, combat, content-bootstrap, content-asset, spatial, voxel |
-| app-hud | app-core, app-visuals, combat, content-bootstrap, resource, spatial, value |
-| app | app-core, app-hud, app-render, app-sim, combat, content-bootstrap, resource, spatial, voxel |
+| app-sim | app-core, app-visuals, adjust, combat, combat-rules, content-asset, content-data, recompute, resource, rng, spatial, talent, value, voxel（`content-bootstrap` 仅 dev-dependency） |
+| app-render | app-core, app-visuals, combat, combat-rules, content-asset, content-data, spatial, talent, voxel（`content-bootstrap` 仅 dev-dependency） |
+| app-hud | app-core, app-visuals, combat, combat-rules, content-data, resource, spatial, talent, value |
+| app | app-core, app-hud, app-render, app-sim, combat, combat-rules, content-asset, content-data, content-bootstrap, resource, spatial, talent, value, voxel |

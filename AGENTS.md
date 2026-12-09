@@ -6,7 +6,7 @@
 
 | 文档 | 管什么 |
 |---|---|
-| [`docs/design/工程约束-v1.md`](docs/design/工程约束-v1.md) | 分层、唯一运行时、数据与代码一致性、lint 政策 |
+| [`docs/design/工程约束-v1.md`](docs/design/工程约束-v1.md) | 数据与代码一致性、lint 政策；§1/§2 是旧分层口径（文首已标注历史） |
 | 本文件 | Rust 语言写法、Bevy ECS 约定与静默 bug、测试与文档、评审顺序 |
 | [`.agents/skills/rust-best-practices/SKILL.md`](.agents/skills/rust-best-practices/SKILL.md) | 同样的规则配上做法与反例（Agent Skill，可被支持的客户端自动加载） |
 
@@ -17,18 +17,25 @@
   按 **机制层 → 领域层 → 表现层** 拆成小 crate；组合用 Bevy `Plugin`，差异用 trait 关联类型。
   完整的 crate 地图、迁移阶段与验收见
   [`docs/discussions/2026-11-30-新crate地图与迁移计划.md`](docs/discussions/2026-11-30-新crate地图与迁移计划.md)。
-- **当前状态（2026-11-30，D33 P0–P5 拆包完成）**：`prototype` 已删除，旧 `content` / `app` 已按
+- **当前状态（2026-12-09，D33 P0–P5 拆包完成）**：`prototype` 已删除，旧 `content` / `app` 已按
   D33 全部拆成小 crate；两个组合根只剩装配职责：
   - 机制层（6 个）：`value` / `adjust` / `recompute` / `resource` / `rng` / `spatial`；
   - 领域层：`combat`（属性/池/动作/Effect trait 家族 + 时间原语 `time` + 对抗公式 `contest`）、
-    `combat-rules`（战斗规则运行时）、
+    `combat-rules`（战斗规则运行时 + NPC scene loader）、
     `talent`（天赋 schema + 组件 + loader）、`content-data`（纯 schema + loader）、
     `content-asset`（JSON/组合工具）、`voxel`、`crafting`；
   - 表现层：`app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`；
-  - 组合根：`content-bootstrap`（loader 注册 + NPC loader + 领域插件装配，约 520 行）、
-    `app`（插件装配 + `main` + headless/QA，约 3.1k 行）。
+  - 组合根：`content-bootstrap`（loader 注册 + 领域插件装配，约 130 行）、
+    `app`（插件装配 + `main` + headless/QA，约 3.3k 行）。
+  - `app-sim` 的场景模块已按职责拆分：`scene.rs` 只留编排（约 615 行），`scene/tables.rs`（Boss/主题/
+    事件/NPC 外观数据表）、`scene/spawn.rs`（单位/波次/Boss 生成）、`scene/events.rs`
+    （幕间事件/商店/奖励结算）、`scene/meta.rs`（跨局档案/单局存档）、
+    `scene/class_passives.rs`（职业被动）、`scene/install.rs`（场景/体素/NPC 装配、重开/切幕、
+    程序化地图，生成细节在 `install/generated.rs`）、`scene/run.rs`（波次状态机、掉落、挑战、
+    局内偏好，子模块 `run/loot.rs` / `run/challenges.rs` / `run/prefs.rs`）、
+    `scene/tests.rs`（玩法集成测试）各自独立。
   - **表现层直接依赖领域 crate**（`combat-rules` / `talent` / `content-data` 等）；
-    `content-bootstrap` 只作为内容组合根（loader 注册 + 领域插件装配 + NPC loader），仅 `app` 依赖它；
+    `content-bootstrap` 只作为内容组合根（loader 注册 + 领域插件装配），仅 `app` 依赖它；
     迁移期 facade（旧 `content::combat` 等 re-export）已删除，不要再加回。
 - **分支卫生**：PR / 分支合并进 `main` 后**立即删除远端分支**
   （`git push origin --delete <branch>`）、`git fetch --prune` 清 tracking ref，
@@ -134,7 +141,7 @@ cargo test --workspace
 1. **会 panic 吗**：`unwrap` / 索引 / `single()` / 资产缺失。
 2. **会静默错吗**：系统顺序、`Commands` 延迟、查询冲突、配置字段没有消费者（工程约束 §4）。
 3. **概念重复了吗**：机制层小 crate（`value` / `adjust` / `recompute` / `resource` / `rng` /
-   `spatial`）与领域基础 crate（`combat` 的 `time` / `contest` 模块）里有没有现成机制；`prototype` 只作参考，不是新代码的落点。
+   `spatial`）与领域基础 crate（`combat` 的 `time` / `contest` 模块）里有没有现成机制；`prototype` 已删除，只在历史文档/备份分支里出现，不是新代码的落点。
 4. **数据写进代码了吗**：数值应在 `data/`，派生值不应手写。
 5. **借用是否过度**：多余的 `clone`、`&String`、`Rc<RefCell<_>>`。
 6. **文档与测试**：新行为有断言，公共项有 `///`，失败模式写进 `# Errors`。
