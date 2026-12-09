@@ -1,9 +1,19 @@
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use bevy::asset::AssetPlugin;
 use bevy::scene::ScenePlugin;
 use bevy::time::TimeUpdateStrategy;
+use combat::Health;
+use combat_rules::combat::plates::ArmorPlates;
+use combat_rules::combat::surface::Surface;
+use combat_rules::combat::talent_instance::{TalentLevel, TalentList};
+use combat_rules::components::Loadout;
+use combat_rules::effects::EffectInstance;
+use content_asset::npc_path;
 use resource::Current;
+use spatial::{Footprint, TilePos};
+use talent::TalentParts;
 use value::Milli;
 
 use combat_rules::combat::systems::ApplyEffect;
@@ -16,9 +26,13 @@ use super::spawn::{
 };
 use super::*;
 use crate::gameplay::{
-    Dead, EventChoice, MetaShopChoice, RewardChoiceRequest, ShopChoice, SummonRequest,
+    CycleColorVision, Dead, EventChoice, MetaShopChoice, RewardChoiceRequest, ShopChoice,
+    SummonRequest, ToggleMute,
 };
-use app_core::{EventOffer, Gold, POTION_CAP, RewardOffer, RewardOption, ShopItem, ShopOffer};
+use app_core::{
+    Boss, BossPhase, ChallengeChoice, Elite, EventOffer, Gold, LootRarity, POTION_CAP, Player,
+    RewardOffer, RewardOption, ShopItem, ShopOffer, UnitDefeated,
+};
 use app_visuals::UnitLook;
 
 fn test_app() -> App {
