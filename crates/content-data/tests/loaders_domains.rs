@@ -1,4 +1,4 @@
-//! 数据型领域 loader 集成测试：`effects` / `damage_types` / `objects` / `ai`。
+//! 数据型领域 loader 集成测试：`damage_types` / `effects` / `objects`。
 //!
 //! 覆盖：
 //! 1. 无头 `App`（`TaskPoolPlugin + AssetPlugin`）加载仓库根 `data/damage_types/*` +
@@ -6,13 +6,14 @@
 //!    同时验证 `effect.tick.damage_type` 被解析成 `Handle<DamageTypeAsset>`（跨领域依赖）。
 //! 2. `objects`：加载 `tests/fixtures/objects/iron_sword.object.scn.json`（真实 `data/objects/`
 //!    由另一工作流写，测试用 fixture 避免争抢）。
-//! 3. `ai`：加载 `tests/fixtures/ai/probe.ai.scn.json`，验证 `skills[].talent` /
-//!    `reaction_talents[]` 被解析成 `Handle<ScenePatch>`（依赖同时也是 fixture）。
-//! 4. 各 serde enum 的取值解析（snake_case / `ring1` 兼容 alias / 非法值报错）。
+//! 3. 各 serde enum 的取值解析（snake_case / `ring1` 兼容 alias / 非法值报错）。
 //!
-//! 运行：`cargo test --offline -p content --test loaders_domains`
+//! `ai` loader 与天赋的跨领域引用（`Handle<ScenePatch>`）在 `talent` 的
+//! `tests/ai_loader.rs` 里（那里能直接用真实 `TalentLoader`，不必让 `content-data` 反向依赖 `talent`）。
 //!
-//! 等待策略与 `bsn_probe.rs` 一致：异步加载靠**限时** `app.update()` 循环推进，绝不死等。
+//! 运行：`cargo test --offline -p content-data --test loaders_domains`
+//!
+//! 等待策略：异步加载靠**限时** `app.update()` 循环推进，绝不死等。
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -20,9 +21,7 @@ use std::time::{Duration, Instant};
 use bevy::app::TaskPoolPlugin;
 use bevy::asset::{AssetApp, AssetPlugin, AssetServer, Assets, Handle};
 use bevy::prelude::*;
-use bevy::scene::ScenePatch;
 
-use content_data::loaders::ai_loader::{AiLoader, AiProfileAsset};
 use content_data::loaders::damage_loader::{DamageLoader, DamageTypeAsset, PowerKind};
 use content_data::loaders::effect_loader::{
     AmountKind, EffectAsset, EffectLoader, EffectTick, ModifierOp, Stacking,
@@ -30,13 +29,12 @@ use content_data::loaders::effect_loader::{
 use content_data::loaders::object_loader::{
     EquipSlot, ObjectAsset, ObjectKind, ObjectLoader, ObjectModifierOp,
 };
-use talent::TalentLoader;
 
 // =============================================================================
 // 0. 测试基础设施
 // =============================================================================
 
-/// 仓库根 `data/` 绝对路径（`CARGO_MANIFEST_DIR` = `crates/content-bootstrap`）。
+/// 仓库根 `data/` 绝对路径（`CARGO_MANIFEST_DIR` = `crates/content-data`）。
 fn repo_data_dir() -> String {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -46,7 +44,7 @@ fn repo_data_dir() -> String {
         .into_owned()
 }
 
-/// `crates/content-bootstrap/tests/fixtures/` 绝对路径（与 `bsn_probe.rs` 共用资产根）。
+/// `crates/content-data/tests/fixtures/` 绝对路径。
 fn fixtures_dir() -> String {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
@@ -89,7 +87,7 @@ fn data_app() -> App {
     app
 }
 
-/// fixtures App：资产根 = `tests/fixtures/`，注册 object + talent + ai + damage_type loader。
+/// fixtures App：资产根 = `tests/fixtures/`，只注册 object loader。
 fn fixtures_app() -> App {
     let mut app = App::new();
     app.add_plugins((
@@ -100,13 +98,7 @@ fn fixtures_app() -> App {
         },
     ));
     app.init_asset::<ObjectAsset>()
-        .register_asset_loader(ObjectLoader)
-        .init_asset::<ScenePatch>()
-        .register_asset_loader(TalentLoader)
-        .init_asset::<DamageTypeAsset>()
-        .register_asset_loader(DamageLoader)
-        .init_asset::<AiProfileAsset>()
-        .register_asset_loader(AiLoader);
+        .register_asset_loader(ObjectLoader);
     app.finish();
     app.cleanup();
     app
@@ -322,47 +314,7 @@ fn loads_object_fixture() {
 }
 
 // =============================================================================
-// 3. ai fixture（跨领域引用 talent；talent 依赖 damage_type）
-// =============================================================================
-
-#[test]
-fn loads_ai_fixture_and_resolves_talent_handles() {
-    let mut app = fixtures_app();
-    let asset_server = app.world().resource::<AssetServer>().clone();
-
-    let ai_handle: Handle<AiProfileAsset> = asset_server.load("ai/probe.ai.scn.json");
-    drive(&mut app, "probe.ai.scn.json 及其 talent 依赖", |_app| {
-        asset_server.is_loaded_with_dependencies(&ai_handle)
-    });
-
-    let profiles = app.world().resource::<Assets<AiProfileAsset>>();
-    let profile = profiles.get(&ai_handle).expect("AI fixture 应已加载");
-    assert_eq!(profile.id, "probe");
-    assert_eq!(profile.name, "探针 AI");
-    assert!((profile.aggression - 0.75).abs() < f32::EPSILON);
-    assert_eq!(profile.preferred_range, 2);
-    assert!((profile.flee_hp_pct - 0.15).abs() < f32::EPSILON);
-    assert!((profile.reaction_chance - 0.5).abs() < f32::EPSILON);
-
-    assert_eq!(profile.skills.len(), 1);
-    assert_eq!(profile.skills[0].priority, 5);
-    assert_eq!(profile.skills[0].range, 2);
-    assert_eq!(profile.reaction_talents.len(), 1);
-
-    // 依赖的天赋 `ScenePatch` 必须真的加载好（`LoadedWithDependencies` 等了它）。
-    let talents = app.world().resource::<Assets<ScenePatch>>();
-    assert!(
-        talents.get(&profile.skills[0].talent).is_some(),
-        "skills[0].talent 的 Handle<ScenePatch> 应能解析"
-    );
-    assert!(
-        talents.get(&profile.reaction_talents[0]).is_some(),
-        "reaction_talents[0] 的 Handle<ScenePatch> 应能解析"
-    );
-}
-
-// =============================================================================
-// 4. 私有 enum 的 serde 解析
+// 3. 私有 enum 的 serde 解析
 // =============================================================================
 
 #[test]

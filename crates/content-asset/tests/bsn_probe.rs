@@ -12,7 +12,7 @@
 //! 5. `q5_*`：`#[derive(SceneComponent)] + #[scene(Props)]` 在自定义 crate 可直接用（Props 只需 `Default`，
 //!    不必 serde）；普通 `Default + Clone` 的 `Component` 也能在 `bsn!` 里直接 patch。
 //!
-//! 运行：`cargo test --offline -p content --test bsn_probe`
+//! 运行：`cargo test --offline -p content-asset --test bsn_probe`
 
 use std::io;
 use std::path::Path;

@@ -1,4 +1,4 @@
-//! 制造领域集成测试（`task-5` 完成标准：`cargo test --offline -p content --test crafting_flow`）。
+//! 制造领域集成测试（`cargo test --offline -p crafting --test crafting_flow`）。
 //!
 //! 两类测试分开：
 //! 1. **系统链**（①-⑤）：裸 `World + Schedule` + `Assets<RecipeAsset>`，不启动 App / 资产系统，
@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use bevy::app::TaskPoolPlugin;
 use bevy::asset::{AssetApp, AssetPlugin, AssetServer, Assets, Handle};
 use bevy::prelude::*;
-use combat_rules::attributes::Level;
+use combat::Level;
 use content_asset::{recipe_path, workbench_path};
 use content_data::loaders::object_loader::ObjectAsset;
 use crafting::components::{CraftingJob, Inventory, KnownRecipes, Workbench};

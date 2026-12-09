@@ -267,7 +267,7 @@ cargo run -p app -- --screenshot target/shots/profile.png --demo profile
 | 渲染性能 | `--stress` 只覆盖逻辑帧；窗口模式 200 敌人下的渲染帧率未测 |
 | 首通率 | 需真人试玩测量（脚本机器人不能代表玩家操作） |
 
-## 8. 代码地图（21 crates）
+## 8. 代码地图（22 crates）
 
 | 层 | crates |
 |---|---|
@@ -276,6 +276,7 @@ cargo run -p app -- --screenshot target/shots/profile.png --demo profile
 | 表现层 | `app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud` |
 | 组合根 | `content-bootstrap`（loader 注册 + 领域插件装配）、`app`（装配 + main + headless） |
 | 验证性 | `test_config`（`test_tiled` 已删除，等距渲染并入 `app-render`） |
+| 工具 | `xtask`（仓库策略检查：`cargo xtask layering`） |
 
 架构约束见 [`design/工程约束-v1.md`](design/工程约束-v1.md)，
-分层由 `crates/content-bootstrap/tests/layering.rs` 强制。
+分层由 `crates/xtask/tests/layering.rs` 强制。
