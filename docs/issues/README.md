@@ -15,9 +15,9 @@
 
 | # | 缺陷 | 证据 | 影响 |
 |---|---|---|---|
-| A | **点击 HUD 会穿透到世界**：点技能格 / 面板时，左键同时被当成“对光标格施放 2 号技能” | [`input.rs`](../../crates/app-sim/src/input.rs#L314-L341) 只读鼠标按键，不检查 UI 命中 | 点技能栏会朝面板后面的地面放火球；点暂停/奖励面板也可能排队一次施法 |
-| B | **技能栏上限 18，但默认法师实际有 19 条天赋** | [`SKILL_SLOTS = 18`](../../crates/app-hud/src/lib.rs#L144)、[`skill_keys()` 18 个](../../crates/app-sim/src/input.rs#L96-L117)、EMBER 分支送 2 条（[`BRANCHES`](../../crates/app-core/src/lib.rs#L1552-L1558)），测试明确断言 19（[`scene.rs`](../../crates/app-sim/src/scene.rs#L6179)） | 第 19 条 `oil_flask` 没有键位、没有格子，默认局即不可用 |
-| C | **行动槽只约束 UI 文案，不约束输入**：`WAIT 62%` 时按技能/移动仍然生效；反应技 `intercept` 占一个“READY”格却永远不能主动施放 | [`skill_slot_state`](../../crates/app-hud/src/lib.rs#L2801-L2823) 声称“槽没满时按什么键都不会出手”；[`player_cast_intent_system`](../../crates/app-sim/src/gameplay.rs#L462-L570)、[`spawn_move_actions`](../../crates/app-sim/src/move_action.rs#L47-L141) 都没有行动槽检查；`cast_start_system` 明确拒绝反应技（[`systems.rs`](../../crates/combat-rules/src/combat/systems.rs#L207-L210)） | “轮到你”的节奏被绕过；技能格显示的状态不可信 |
+| A | **点击 HUD 会穿透到世界**：点技能格 / 面板时，左键同时被当成“对光标格施放 2 号技能” | [`input.rs`](../../crates/app-sim/src/input.rs#L318-L346) 只读鼠标按键，不检查 UI 命中 | 点技能栏会朝面板后面的地面放火球；点暂停/奖励面板也可能排队一次施法 |
+| B | **技能栏上限 18，但默认法师实际有 20 条天赋** | [`SKILL_SLOTS = 18`](../../crates/app-hud/src/skill_bar.rs#L23)、[`skill_keys()` 18 个](../../crates/app-sim/src/input.rs#L97-L118)、EMBER 分支送 2 条（[`BRANCHES`](../../crates/app-core/src/shared/class.rs#L107-L113)），测试明确断言 20（[`scene/tests.rs`](../../crates/app-sim/src/scene/tests.rs#L2822)） | 第 19/20 条 `ember_burst` / `oil_flask` 没有键位、没有格子，默认局即不可用 |
+| C | **行动槽只约束 UI 文案，不约束输入**：`WAIT 62%` 时按技能/移动仍然生效；反应技 `intercept` 占一个“READY”格却永远不能主动施放 | [`skill_slot_state`](../../crates/app-hud/src/skill_bar.rs#L187-L208) 声称“槽没满时按什么键都不会出手”；[`player_cast_intent_system`](../../crates/app-sim/src/gameplay.rs#L464-L572)、[`spawn_move_actions`](../../crates/app-sim/src/move_action.rs#L47-L141) 都没有行动槽检查；`cast_start_system` 明确拒绝反应技（[`cast.rs`](../../crates/combat-rules/src/combat/systems/cast.rs#L86)） | “轮到你”的节奏被绕过；技能格显示的状态不可信 |
 
 因此建议的顺序是：**先修输入路由与决策态（A/C），再压技能数量（B），最后换皮与提示**。
 先做皮肤会把上述问题一起“美化”得更难发现。
@@ -29,7 +29,7 @@
 | ID | 标题 | 优先级 | 规模 | 依赖 | 对应用户反馈 |
 |---|---|---|---|---|---|
 | [UI-01](UI-01-kenney-ui-pack.md) | 接入 Kenney UI Pack（Adventure + RPG Expansion） | P1 | L | UI-06 | ① |
-| [UI-02](UI-02-skill-cap-10.md) | 固定 10 格可配置快捷栏、反应技分离、修复 19 条溢出 | P0 | L | UI-06 / UI-03 | ② |
+| [UI-02](UI-02-skill-cap-10.md) | 固定 10 格可配置快捷栏、反应技分离、修复 20 条溢出 | P0 | L | UI-06 / UI-03 | ② |
 | [UI-03](UI-03-decision-targeting.md) | 决策态：点技能 → 瞄准 → 确认，确认前不走时间 | P0 | L | UI-06 | ③ |
 | [UI-04](UI-04-click-to-move.md) | 点击地面移动 + 白色点状路径预览 | P1 | L | UI-06 / UI-03 | ④ |
 | [UI-05](UI-05-range-preview.md) | 技能范围/形状/AoE 预览与超距拒绝反馈 | P0 | L | UI-03 / UI-06 | ⑤ |
@@ -54,7 +54,7 @@
 
 ### Sprint 2 · 压缩信息量（P0/P1）
 
-4. **UI-02**：固定 10 格、可配置 loadout、反应技分离、19 条进池、存档按技能 id 迁移。
+4. **UI-02**：固定 10 格、可配置 loadout、反应技分离、20 条进池、存档按技能 id 迁移。
 5. **UI-04**：点击移动 + 路径白点；与 UI-03 的瞄准态互斥。
 6. **UI-08**：`YOUR TURN`、瞄准提示、错误 toast、键位表统一生成。
 7. **UI-09**：敌方施法名/倒计时/威胁范围/`INCOMING`。
@@ -142,7 +142,7 @@ cargo run -p app -- --screenshot target/shots/skillbook.png --demo skillbook
 - [ ] 超距目标：留在瞄准态，提示 `OUT OF RANGE`，不消耗资源/冷却。
 - [ ] 点击技能栏、奖励面板、商店面板、暂停遮罩：**不触发**任何世界移动/施法。
 - [ ] 点击地面：出现白色点路径；点到墙/水/占用格有明确拒绝。
-- [ ] 默认法师（EMBER）能看到 10 格；`oil_flask` 等进池，可通过技能书换装，不再有第 19 条隐形技能。
+- [ ] 默认法师（EMBER）能看到 10 格；`oil_flask` 等进池，可通过技能书换装，不再有隐形技能。
 - [ ] `intercept` 不再以 `READY` 的样子占主动格；反应窗口仍能按 `SPACE` 使用。
 - [ ] 悬停敌人能看到威胁范围；敌人施法时头顶有技能名/倒计时，顶部最多 3 行 `INCOMING`；玩家被瞄准时有明确提示。
 

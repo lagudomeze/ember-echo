@@ -12,9 +12,9 @@
 
 ### 1.1 键位提示是手写字符串，已经和实际按键不一致
 
-- 开局引导第一行：`1-9/0 Q E R T Y U I SKILLS`（[`spawn_onboarding`](../../crates/app-hud/src/lib.rs#L792-L832)）——**漏了 `O`**；
-- 暂停遮罩：`1-9/0/Q/E/R/T/Y/U/I SKILLS`（[`spawn_pause_overlay`](../../crates/app-hud/src/lib.rs#L910-L921)）——**也漏了 `O`**；
-- 但技能栏实际有 `[O]` 格（[`skill_key_label`](../../crates/app-hud/src/lib.rs#L2194-L2209)）；
+- 开局引导第一行：`1-9/0 Q E R T Y U I SKILLS`（[`spawn_onboarding`](../../crates/app-hud/src/onboarding.rs#L29-L70)）——**漏了 `O`**；
+- 暂停遮罩：`1-9/0/Q/E/R/T/Y/U/I SKILLS`（[`spawn_pause_overlay`](../../crates/app-hud/src/pause.rs#L16)）——**也漏了 `O`**；
+- 但技能栏实际有 `[O]` 格（[`skill_key_label`](../../crates/app-hud/src/skill_bar.rs#L117-L132)）；
 - [`DELIVERY.md`](../../docs/DELIVERY.md#L24-L54) 和 [`术语对照.md`](../../docs/术语对照.md#L123-L143) 又是另一份 18 键列表。
 
 同一件事写了 4 份，已经漂移。UI-02 改成 10 格后如果不收敛，会再次漂移。
@@ -33,7 +33,7 @@
 
 ### 1.4 `YOUR TURN` 位置尴尬
 
-[`spawn_your_turn`](../../crates/app-hud/src/lib.rs#L2041-L2056) 放在 `bottom: 122px`，而 18 格技能栏高 86px + 底部 14px，实际会贴到战场底部/技能栏上沿；截图里 `YOUR TURN` 几乎被地面和技能栏夹住。
+[`spawn_your_turn`](../../crates/app-hud/src/combat_hints.rs#L347-L365) 放在 `bottom: 122px`，而 18 格技能栏高 86px + 底部 14px，实际会贴到战场底部/技能栏上沿；截图里 `YOUR TURN` 几乎被地面和技能栏夹住。
 
 ### 1.5 tooltip 信息太薄
 

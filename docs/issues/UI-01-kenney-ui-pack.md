@@ -12,8 +12,8 @@
 
 当前 HUD 是“纯色矩形 + 文字”搭出来的：
 
-- 面板、按钮、技能格、血条全靠 [`BackgroundColor` / `BorderColor`](../../crates/app-hud/src/lib.rs#L129-L144)；
-- 技能格只有 `Hovered` 悬停，没有按下/选中/禁用三态（[`spawn_skill_bar`](../../crates/app-hud/src/lib.rs#L607-L674)）；
+- 面板、按钮、技能格、血条全靠 [`BackgroundColor` / `BorderColor`](../../crates/app-hud/src/widgets.rs#L7-L27)；
+- 技能格只有 `Hovered` 悬停，没有按下/选中/禁用三态（[`spawn_skill_bar`](../../crates/app-hud/src/skill_bar.rs#L48-L114)）；
 - 技能图标只有 4 张 PixelForge 真素材，其余是启动时程序化画的 16×16 牌面（[`VisualAssets`](../../crates/app-visuals/src/lib.rs#L443-L496)）；
 - 面板、奖励、商店、结算、暂停各画各的，没有统一的边框、标题横幅、进度条样式。
 
@@ -169,10 +169,10 @@ pub struct UiSkin {
 
 | 现有元素 | 位置 | 换成 |
 |---|---|---|
-| 左上状态面板（HP/MP/ACT/状态） | [`spawn_status_panel`](../../crates/app-hud/src/lib.rs#L500-L605) 附近 | `rpg panel_brown` 九宫格 + `panelInset_brown` 内嵌；HP/MP/ACT 用 `barBack + barRed/barBlue/barYellow` |
-| 技能栏（当前 18 格；UI-02 后 10 格） | [`spawn_skill_bar`](../../crates/app-hud/src/lib.rs#L607-L674) | `buttonSquare_brown`；hover `buttonSquare_beige`；瞄准/按下 `buttonSquare_brown_pressed`；禁用 `buttonSquare_grey` |
-| 技能说明 tooltip | [`spawn_skill_tooltip`](../../crates/app-hud/src/lib.rs#L2165-L2191) | `panelInset_beige` + `panel_border_brown`；文字仍 ASCII |
-| 暂停遮罩 | [`spawn_pause_overlay`](../../crates/app-hud/src/lib.rs#L881-L924) | `panel_brown` + `banner_modern`；`ESC RESUME` 改成 `buttonLong_brown` 可点按钮 |
+| 左上状态面板（HP/MP/ACT/状态） | [`spawn_status_panel`](../../crates/app-hud/src/status.rs#L47) 附近 | `rpg panel_brown` 九宫格 + `panelInset_brown` 内嵌；HP/MP/ACT 用 `barBack + barRed/barBlue/barYellow` |
+| 技能栏（当前 18 格；UI-02 后 10 格） | [`spawn_skill_bar`](../../crates/app-hud/src/skill_bar.rs#L48-L114) | `buttonSquare_brown`；hover `buttonSquare_beige`；瞄准/按下 `buttonSquare_brown_pressed`；禁用 `buttonSquare_grey` |
+| 技能说明 tooltip | [`spawn_skill_tooltip`](../../crates/app-hud/src/skill_tooltip.rs#L25-L52) | `panelInset_beige` + `panel_border_brown`；文字仍 ASCII |
+| 暂停遮罩 | [`spawn_pause_overlay`](../../crates/app-hud/src/pause.rs#L16) | `panel_brown` + `banner_modern`；`ESC RESUME` 改成 `buttonLong_brown` 可点按钮 |
 | 清波奖励 | `spawn_reward_panel` | `panel_brown` + 每行 `buttonLong_brown`；hover/pressed |
 | 波间商店 / meta 商店 / 事件 | 各 `spawn_*_panel` | 同一套 `panel_brown` + `buttonLong_*` + 金币图标 |
 | 战斗日志 | 右上 `panel_brown` | `panelInset_brown` + `scrollbar_grey`（如果做滚动） |
@@ -183,7 +183,7 @@ pub struct UiSkin {
 
 ### 4.6 按钮三态
 
-HUD 目前只有 `Hovered`（[`HudSkillSlot`](../../crates/app-hud/src/lib.rs#L632-L634)），没有 `Button`/`Interaction`。建议：
+HUD 目前只有 `Hovered`（[`HudSkillSlot`](../../crates/app-hud/src/skill_bar.rs#L72-L74)），没有 `Button`/`Interaction`。建议：
 
 1. 所有可点击节点加 `Button` + `Pickable` + `Interaction`（或 Bevy 0.20 的 picking observer，二选一，不要两套并存）。
 2. 一个统一的 `update_skin_button` 系统按 `Interaction` 换 `ImageNode.image`：
@@ -191,12 +191,12 @@ HUD 目前只有 `Hovered`（[`HudSkillSlot`](../../crates/app-hud/src/lib.rs#L6
    - `Hovered` → hover（`buttonLong_beige` 或 tint 提亮）
    - `Pressed` → pressed
    - `Disabled`（业务状态）→ `buttonLong_grey` + 文字 DIM
-3. 技能格的 disabled 由现有 `SkillState` 决定（[`skill_state_dims`](../../crates/app-hud/src/lib.rs#L2849-L2852)），不要另写一套。
+3. 技能格的 disabled 由现有 `SkillState` 决定（[`skill_state_dims`](../../crates/app-hud/src/skill_bar.rs#L234-L236)），不要另写一套。
 
 ### 4.7 回退策略
 
 - `UiSkin` 句柄对应 `Assets<Image>::get` 为空 → 继续用现有纯色样式；不要显示空白九宫格。
-- 图标缺失仍走现有“隐藏图标、显示技能名”的回退（[`update_skill_bar`](../../crates/app-hud/src/lib.rs#L2980-L3025)）。
+- 图标缺失仍走现有“隐藏图标、显示技能名”的回退（[`update_skill_bar`](../../crates/app-hud/src/skill_bar.rs#L266-L400)）。
 - 皮肤加载失败只影响表现，不阻塞场景/战斗。
 
 ---

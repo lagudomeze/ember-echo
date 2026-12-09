@@ -20,18 +20,18 @@ Update:
   → collect_slot_pause 看到槽非空 → apply_pause 解除暂停
 ```
 
-证据：[`player_decision_slot_system`](../../crates/app-sim/src/decision.rs#L77-L99)、[`collect_slot_pause`](../../crates/app-sim/src/flow.rs#L74-L76)。
+证据：[`player_decision_slot_system`](../../crates/app-sim/src/decision.rs#L49-L100)、[`collect_slot_pause`](../../crates/app-sim/src/flow.rs#L74-L76)。
 
-而键盘/鼠标在按下技能键的**同一帧**就写了 `PlayerCastIntent`（[`input.rs`](../../crates/app-sim/src/input.rs#L273-L277)、[`input.rs`](../../crates/app-sim/src/input.rs#L335-L340)）。所以“点技能”和“时间继续”是同一个事件，没有中间态可选目标。
+而键盘/鼠标在按下技能键的**同一帧**就写了 `PlayerCastIntent`（[`input.rs`](../../crates/app-sim/src/input.rs#L273-L277)、[`input.rs`](../../crates/app-sim/src/input.rs#L340-L345)）。所以“点技能”和“时间继续”是同一个事件，没有中间态可选目标。
 
 ### 1.2 没有决策点也会施法
 
-`player_cast_intent_system` 只检查冷却/连击/射程，不检查行动槽或决策槽（[`gameplay.rs`](../../crates/app-sim/src/gameplay.rs#L462-L570)）。
-`cast_start_system` 只拒绝“已有 action / 冻结 / 冷却 / 反应技 / 超距”（[`systems.rs`](../../crates/combat-rules/src/combat/systems.rs#L180-L229)），同样没有行动槽门槛。
+`player_cast_intent_system` 只检查冷却/连击/射程，不检查行动槽或决策槽（[`gameplay.rs`](../../crates/app-sim/src/gameplay.rs#L464-L572)）。
+`cast_start_system` 只拒绝“已有 action / 冻结 / 冷却 / 反应技 / 超距”（[`cast.rs`](../../crates/combat-rules/src/combat/systems/cast.rs#L41-L110)），同样没有行动槽门槛。
 
 因此：
 
-- HUD 显示 `WAIT 62%` 时，按技能仍然会出手；[`skill_slot_state`](../../crates/app-hud/src/lib.rs#L2801-L2823) 的注释“此时按了也没用”是错的；
+- HUD 显示 `WAIT 62%` 时，按技能仍然会出手；[`skill_slot_state`](../../crates/app-hud/src/skill_bar.rs#L187-L208) 的注释“此时按了也没用”是错的；
 - 敌人正在行动、时间流动时，玩家也可以插技能（只要没有自己的 action）；
 - 手动 `Esc` 暂停时，技能键也照常写意图。
 
@@ -42,7 +42,7 @@ Update:
 
 ### 1.4 反应技占主动格且点了没反应
 
-`intercept` 是 `TalentKind::Reaction`，被 `cast_start_system` 明确拒绝（[`systems.rs`](../../crates/combat-rules/src/combat/systems.rs#L207-L210)），但它在每个职业的 `talent_book` 里，HUD 显示 `READY`、有键位（[`player_pyromancer.npc.scn.json`](../../data/npcs/player_pyromancer.npc.scn.json#L26-L43)）。
+`intercept` 是 `TalentKind::Reaction`，被 `cast_start_system` 明确拒绝（[`cast.rs`](../../crates/combat-rules/src/combat/systems/cast.rs#L86)），但它在每个职业的 `talent_book` 里，HUD 显示 `READY`、有键位（[`player_pyromancer.npc.scn.json`](../../data/npcs/player_pyromancer.npc.scn.json#L26-L44)）。
 
 ---
 

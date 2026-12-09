@@ -1,4 +1,4 @@
-# UI-02 · 固定 10 格可配置快捷栏、反应技分离、修复 19 条溢出
+# UI-02 · 固定 10 格可配置快捷栏、反应技分离、修复 20 条溢出
 
 > **状态**：草案（2026-12-06，按第 2 轮反馈修订）
 > **优先级**：P0
@@ -10,23 +10,23 @@
 
 ## 1. 现状
 
-### 1.1 默认法师 19 条天赋，但只有 18 个格子/键位
+### 1.1 默认法师 20 条天赋，但只有 18 个格子/键位
 
-- HUD 常量：`SKILL_SLOTS = 18`（[`app-hud/src/lib.rs`](../../crates/app-hud/src/lib.rs#L144)）；
-- 键盘映射：`skill_keys()` 18 个键，`1-9 / 0 / Q / E / R / T / Y / U / I / O`（[`input.rs`](../../crates/app-sim/src/input.rs#L96-L117)）；
-- 法师基础 17 条（[`player_pyromancer.npc.scn.json`](../../data/npcs/player_pyromancer.npc.scn.json#L26-L43)）；
-- 默认 `EMBER` 分支追加 2 条：`ember_burst` + `oil_flask`（[`BRANCHES`](../../crates/app-core/src/lib.rs#L1552-L1558)）；
-- 测试明确断言默认 EMBER 是 19 条（[`scene.rs`](../../crates/app-sim/src/scene.rs#L6179)）。
+- HUD 常量：`SKILL_SLOTS = 18`（[`skill_bar.rs`](../../crates/app-hud/src/skill_bar.rs#L23)）；
+- 键盘映射：`skill_keys()` 18 个键，`1-9 / 0 / Q / E / R / T / Y / U / I / O`（[`input.rs`](../../crates/app-sim/src/input.rs#L97-L118)）；
+- 法师基础 18 条（[`player_pyromancer.npc.scn.json`](../../data/npcs/player_pyromancer.npc.scn.json#L26-L44)）；
+- 默认 `EMBER` 分支追加 2 条：`ember_burst` + `oil_flask`（[`BRANCHES`](../../crates/app-core/src/shared/class.rs#L107-L113)）；
+- 测试明确断言默认 EMBER 是 20 条（[`scene/tests.rs`](../../crates/app-sim/src/scene/tests.rs#L2822)）。
 
-**17 + 2 = 19 > 18**，第 19 条 `oil_flask` 没有键位、没有格子，默认局即不可用。
+**18 + 2 = 20 > 18**，HUD 只显示前 18 条基础技能，`ember_burst` 和 `oil_flask` 两条分支签名都没有键位/格子，默认局即不可用。
 这不是未来内容，是当前 `cargo run -p app` 的默认状态。
 
 ### 1.2 反应技占主动格，但永远不能主动施放
 
-`intercept` 是 `TalentKind::Reaction`（[`intercept.talent.scn.json`](../../data/talents/intercept.talent.scn.json#L8-L13)），`cast_start_system` 明确拒绝反应技（[`systems.rs`](../../crates/combat-rules/src/combat/systems.rs#L207-L210)）。
+`intercept` 是 `TalentKind::Reaction`（[`intercept.talent.scn.json`](../../data/talents/intercept.talent.scn.json#L8-L13)），`cast_start_system` 明确拒绝反应技（[`cast.rs`](../../crates/combat-rules/src/combat/systems/cast.rs#L86)）。
 但它在每个职业的 `talent_book` 里，HUD 显示 `READY`、有键位，按下去没有反应。
 
-也就是说：法师 17 条里 **16 条主动 + 1 条死格**；其他职业 7 条里 **6 条主动 + 1 条死格**。
+也就是说：法师基础 18 条里 **17 条主动 + 1 条死格**；其他职业 7 条里 **6 条主动 + 1 条死格**。
 
 ### 1.3 `oil_flask` 是什么
 
@@ -78,7 +78,7 @@
 - `PlayerCastIntent.slot` 索引 `ActiveSkills`（0..10），不再索引 `TalentList`；
 - 反应技不进 `ActiveSkills`；反应窗口仍按 `TalentList` 里的 `ReactSpec` 找。
 
-> 这样 19 条实例可以同时存在，但快捷栏只显示 10 个；`oil_flask` 在池里，不装备就没有格子/键位。
+> 这样 20 条实例可以同时存在，但快捷栏只显示 10 个；`oil_flask` 在池里，不装备就没有格子/键位。
 
 ### 3.2 固定 10 格
 
@@ -109,7 +109,7 @@ pub const MAX_ACTIVE_SKILLS: usize = 10;
 
 > 10 是**上限**，不是必须塞满。守卫/游侠等只有 7 条默认主动，就显示 7 格 + 3 个空槽；以后加内容再填。
 >
-> 法师默认 10 条里，基础 9 条 + 分支签名 1 条；`oil_flask`、`charge`、`trample`、`water_jet`、`shock`、`fire_seed`、`fire_wall`、`execution_ember`、`intercept`（反应）都在池里，可换装但不默认装备。
+> 法师默认 10 条里，基础 9 条 + 分支签名 1 条；`oil_flask`、`summon_familiar`、`charge`、`trample`、`water_jet`、`shock`、`fire_seed`、`fire_wall`、`execution_ember`、`intercept`（反应）都在池里，可换装但不默认装备。
 
 ### 3.4 技能池与换装
 
@@ -207,7 +207,7 @@ pub talent_levels: Vec<u8>,
 
 ### 6.2 人工
 
-- [ ] 默认法师 10 格；每一格都有键位/技能，没有隐形第 19 条。
+- [ ] 默认法师 10 格；每一格都有键位/技能，没有隐形技能。
 - [ ] 默认守卫/游侠等 7 格 + 3 个暗格，不强行塞满。
 - [ ] 打开技能书，把 `oil_flask` 从池里放进一个空槽，关闭后按对应键可用；再换掉，等级不丢。
 - [ ] 反应窗口出现时 `SPACE` 仍可用；`intercept` 不再显示为主动 READY。

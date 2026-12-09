@@ -40,8 +40,8 @@ draw_range_ring(...); // TILE * (range + 0.5) 的椭圆
 
 ### 1.3 范围权威判定是 Chebyshev，`metric` 字段没被消费
 
-- 天赋数据有 `metric: chebyshev`（[`TargetingSpec`](../../crates/talent/src/lib.rs#L245-L263)）；
-- [`cast_start_system`](../../crates/combat-rules/src/combat/systems.rs#L211-L229) 和 [`player_cast_intent_system`](../../crates/app-sim/src/gameplay.rs#L499-L534) 都硬编码 `chebyshev`；
+- 天赋数据有 `metric: chebyshev`（[`TargetingSpec`](../../crates/talent/src/lib.rs#L247-L263)）；
+- [`cast_start_system`](../../crates/combat-rules/src/combat/systems/cast.rs#L103) 和 [`player_cast_intent_system`](../../crates/app-sim/src/gameplay.rs#L501-L536) 都硬编码 `chebyshev`；
 - 当前所有玩家技能数据都是 `chebyshev`，所以还没炸；但 UI 若按 `metric` 画，未来加 Euclidean 技能会出现“UI 说能打、结算说超距”。
 
 ### 1.4 线/锥形状固定朝 +x
@@ -179,7 +179,7 @@ REACTION ONLY
 
 ### 3.5 HUD tooltip 补全
 
-[`skill_tooltip_text`](../../crates/app-hud/src/lib.rs#L2211-L2241) 现在只有 `name / cost / CD / RANGE`。建议：
+[`skill_tooltip_text`](../../crates/app-hud/src/skill_tooltip.rs#L54-L98) 现在只有 `name / cost / CD / RANGE`。建议：
 
 ```text
 [2] Fireball Lv1   14 MANA   CD 5.0s   RANGE 8   AoE r1   GROUND

@@ -12,11 +12,11 @@
 
 ### 1.1 职业系统已经存在，但界面只显示一个标题
 
-- 7 个职业 × 3 条分支由 `PlayerClass` / `BRANCHES` 定义（[`app-core/src/lib.rs`](../../crates/app-core/src/lib.rs#L1453-L1535)、[`BRANCHES`](../../crates/app-core/src/lib.rs#L1552-L1684)）；
+- 7 个职业 × 3 条分支由 `PlayerClass` / `BRANCHES` 定义（[`app-core/src/lib.rs`](../../crates/app-core/src/shared/class.rs#L9-L90)、[`BRANCHES`](../../crates/app-core/src/shared/class.rs#L107-L238)）；
 - 选择方式只有命令行：`--class` / `--branch`（[`main.rs`](../../crates/app/src/main.rs#L176-L181)）；
-- HUD 只有左上角一行 `PYROMANCER / EMBER`（[`update_class_title`](../../crates/app-hud/src/lib.rs#L1161) 附近）；
+- HUD 只有左上角一行 `PYROMANCER / EMBER`（[`update_class_title`](../../crates/app-hud/src/counters.rs#L267) 附近）；
 - 技能栏把职业核心、通用、分支签名、反应技混在一起，没有任何分组标记；
-- tooltip 只有 `[键] 名称 消耗 CD 射程`（[`skill_tooltip_text`](../../crates/app-hud/src/lib.rs#L2211-L2241)），看不出“这是职业技还是通用技/分支技”；
+- tooltip 只有 `[键] 名称 消耗 CD 射程`（[`skill_tooltip_text`](../../crates/app-hud/src/skill_tooltip.rs#L54-L98)），看不出“这是职业技还是通用技/分支技”；
 - 没有技能书/换装入口：玩家不能决定 10 个固定格子里放什么，只能接受 NPC 数据里的顺序。
 
 ### 1.2 数据里有 `class_id` / `branch`，但加载器丢弃了
@@ -27,7 +27,7 @@
 "meta": { "id": "fireball", "name": "火球", "class_id": "pyromancer", "branch": "inferno" }
 ```
 
-但 [`TalentMeta`](../../crates/talent/src/lib.rs#L1046-L1052) 只解析 `id` / `name`，`class_id` / `branch` 没有变成组件，HUD 也读不到（[`TalentLoader`](../../crates/talent/src/lib.rs#L1069-L1097)）。
+但 [`TalentMeta`](../../crates/talent/src/lib.rs#L1049-L1056) 只解析 `id` / `name`，`class_id` / `branch` 没有变成组件，HUD 也读不到（[`TalentLoader`](../../crates/talent/src/lib.rs#L1058-L1102)）。
 
 ### 1.3 现有 `class_id` 数据本身不一致
 

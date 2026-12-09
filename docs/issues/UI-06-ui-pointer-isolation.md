@@ -19,14 +19,14 @@ pointer_aim_system:
   右键 just_pressed  → PlayerCastIntent { slot: 0, at: 光标格 }
 ```
 
-证据：[`input.rs`](../../crates/app-sim/src/input.rs#L313-L341)。
+证据：[`input.rs`](../../crates/app-sim/src/input.rs#L318-L346)。
 
 直接后果：
 
 - 点底部技能格、暂停遮罩、奖励/商店面板时，**同一次左键也会被翻译成“对光标后面的地面施放 2 号技能”**；
 - 右键永远是对 1 号技能施法，没有“取消/清除目标”的语义；
 - `CursorTile` 在指针位于 HUD 上时仍然是某个世界格，渲染层以后要做范围/路径预览时会画到面板下面；
-- HUD 目前只有 `Hovered`（[`HudSkillSlot`](../../crates/app-hud/src/lib.rs#L632-L634)），没有统一的“指针被 UI 捕获”状态。
+- HUD 目前只有 `Hovered`（[`HudSkillSlot`](../../crates/app-hud/src/skill_bar.rs#L72-L74)），没有统一的“指针被 UI 捕获”状态。
 
 用户反馈里的“点击技能 / 点击地点 / 选目标”全都要求先有一个**可信的指针路由**，否则每加一个功能都会多一条穿透路径。
 

@@ -13,7 +13,7 @@
 当前移动只有键盘：
 
 - `WASD` 按住，每 0.15s 走一格；四方向，对角线收敛到主轴（[`input.rs`](../../crates/app-sim/src/input.rs#L279-L310)）；
-- 鼠标左键不是移动，而是“对光标格施放 2 号技能”（[`input.rs`](../../crates/app-sim/src/input.rs#L335-L340)）；
+- 鼠标左键不是移动，而是“对光标格施放 2 号技能”（[`input.rs`](../../crates/app-sim/src/input.rs#L340-L345)）；
 - `MoveRequest { actor, dir }` 只表达“下一格往哪走”（[`gameplay.rs`](../../crates/app-sim/src/gameplay.rs#L59-L64)）；
 - 没有路径查找：`spawn_move_actions` 只校验目标格是否可走/占用，然后立即位移一格（[`move_action.rs`](../../crates/app-sim/src/move_action.rs#L47-L141)）；
 - `voxel::generator` 里有一个私有 BFS（[`generator.rs`](../../crates/voxel/src/generator.rs#L598-L638)），但只用于生成地图连通区，不能拿来给玩家寻路；

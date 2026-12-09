@@ -14,8 +14,8 @@
 
 - 头顶一个倒计时数字（只有秒数，没有技能名）：[`windup.rs`](../../crates/app-render/src/windup.rs#L60-L135)；
 - 地面上的半透明危险格（能看出“打哪几格”）：[`danger.rs`](../../crates/app-render/src/danger.rs#L69-L169)；
-- 屏幕顶部一句 `N ENEMIES CASTING`（只有数量，没有名字/技能/剩余时间）：[`update_enemy_casting`](../../crates/app-hud/src/lib.rs#L1973-L2012)；
-- 选中敌人时目标行只有 `TARGET  WOLF  IN RANGE`（或 `OUT OF RANGE` + 护甲板）：[`target_line_text`](../../crates/app-hud/src/lib.rs#L3173-L3191)。
+- 屏幕顶部一句 `N ENEMIES CASTING`（只有数量，没有名字/技能/剩余时间）：[`update_enemy_casting`](../../crates/app-hud/src/combat_hints.rs#L210-L250)；
+- 选中敌人时目标行只有 `TARGET  WOLF  IN RANGE`（或 `OUT OF RANGE` + 护甲板）：[`target_line_text`](../../crates/app-hud/src/targeting.rs#L21-L45)。
 
 缺的是：
 
