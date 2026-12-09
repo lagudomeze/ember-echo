@@ -27,10 +27,13 @@
   - 表现层：`app-core` / `app-visuals` / `app-sim` / `app-render` / `app-hud`；
   - 组合根：`content-bootstrap`（loader 注册 + 领域插件装配，约 130 行）、
     `app`（插件装配 + `main` + headless/QA，约 3.3k 行）。
-  - `app-sim` 的场景模块已按职责拆分：`scene.rs` 只留编排，`scene/tables.rs`（Boss/主题/
+  - `app-sim` 的场景模块已按职责拆分：`scene.rs` 只留编排（约 615 行），`scene/tables.rs`（Boss/主题/
     事件/NPC 外观数据表）、`scene/spawn.rs`（单位/波次/Boss 生成）、`scene/events.rs`
     （幕间事件/商店/奖励结算）、`scene/meta.rs`（跨局档案/单局存档）、
-    `scene/class_passives.rs`（职业被动）、`scene/tests.rs`（玩法集成测试）各自独立。
+    `scene/class_passives.rs`（职业被动）、`scene/install.rs`（场景/体素/NPC 装配、重开/切幕、
+    程序化地图，生成细节在 `install/generated.rs`）、`scene/run.rs`（波次状态机、掉落、挑战、
+    局内偏好，子模块 `run/loot.rs` / `run/challenges.rs` / `run/prefs.rs`）、
+    `scene/tests.rs`（玩法集成测试）各自独立。
   - **表现层直接依赖领域 crate**（`combat-rules` / `talent` / `content-data` 等）；
     `content-bootstrap` 只作为内容组合根（loader 注册 + 领域插件装配），仅 `app` 依赖它；
     迁移期 facade（旧 `content::combat` 等 re-export）已删除，不要再加回。
