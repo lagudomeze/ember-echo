@@ -29,7 +29,8 @@ pub enum CastPhase {
 /// 施法状态机（挂在施法者实体上）。
 ///
 /// **时间用绝对时刻，不用倒计时**：`started_at` / `hit_at` / `ends_at` 都是
-/// `Time<Fixed>` 的累计时刻，配合 `Deadline` 由 `collect_due` 统一排队。
+/// `Time<Fixed>` 的累计时刻；到点调度由行动者身上的 `combat::Action` 承担，
+/// `cast_tick_system` 每推进一个相位就重挂下一个 `ready_at`。
 /// 这样漏一步不会累积误差，也不需要每步 `elapsed += dt`。
 ///
 /// 相位推进由 `cast_tick_system` 消费 `Due` 完成；`Deadline` 挂在施法者身上，
@@ -121,9 +122,9 @@ pub struct CastRequest {
     pub actor: Entity,
     /// 天赋实例实体。
     pub talent: Entity,
-    /// 单位目标（锁定型技能）。
+    /// 单位目标（`Targeting::Unit` / `SelfCast`）；与 `target_pos` 互斥。
     pub target: Option<Entity>,
-    /// 地面目标格（地面目标/落点型技能）；`None` = 跟随单位目标位置。
+    /// 地面目标格（`Targeting::Ground` / `Move`）；Unit 技能必须为 `None`。
     pub target_pos: Option<TilePos>,
 }
 

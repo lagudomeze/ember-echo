@@ -4,6 +4,7 @@ use bevy::ecs::message::message_update_system;
 use bevy::prelude::*;
 use bevy::time::Fixed;
 use combat::time::{Due, collect_due, expire_deadlines};
+use combat::{ActionTriggered, finish_action_system};
 use rng::Random;
 
 use crate::combat::cast::{CastActivated, CastFinished, CastInterrupted, CastRequest, CastStarted};
@@ -59,6 +60,7 @@ pub fn build_world() -> World {
     bevy::ecs::message::MessageRegistry::register_message::<DamageApplied>(&mut world);
     bevy::ecs::message::MessageRegistry::register_message::<ApplyEffect>(&mut world);
     bevy::ecs::message::MessageRegistry::register_message::<ProjectileImpact>(&mut world);
+    bevy::ecs::message::MessageRegistry::register_message::<ActionTriggered>(&mut world);
     bevy::ecs::message::MessageRegistry::register_message::<crate::skill::Effect>(&mut world);
     bevy::ecs::message::MessageRegistry::register_message::<crate::skill::trigger::OnHit>(
         &mut world,
@@ -130,7 +132,11 @@ pub fn build_schedule() -> Schedule {
     );
     schedule.add_systems(cast_start_system.in_set(ContentSet::CastStart));
     schedule.add_systems(react_system.in_set(ContentSet::React));
-    schedule.add_systems(cast_tick_system.in_set(ContentSet::CastTick));
+    schedule.add_systems(
+        (finish_action_system, cast_tick_system)
+            .chain()
+            .in_set(ContentSet::CastTick),
+    );
     schedule.add_systems(talent_effect_system.in_set(ContentSet::TalentEffect));
     schedule.add_systems(projectile_system.in_set(ContentSet::Projectile));
     schedule.add_systems(

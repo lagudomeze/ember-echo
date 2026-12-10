@@ -2,8 +2,8 @@
 
 use bevy::prelude::*;
 use bevy::time::Fixed;
-use combat::time::{Deadline, Due, Expired, ExpiresAt};
-use combat::{Mana, Stamina};
+use combat::time::{Expired, ExpiresAt};
+use combat::{Action as CombatAction, ActionTriggered, Mana, Stamina, TargetIntent};
 use resource::PoolMut;
 use spatial::{Footprint, chebyshev};
 
@@ -19,7 +19,7 @@ use crate::components::Faction;
 use crate::effects::{EffectInstance, Effects, Frozen};
 use content_data::loaders::effect_loader::EffectAsset;
 use content_data::loaders::variant_loader::VariantAsset;
-use talent::{TalentKind, TalentParts};
+use talent::{TalentKind, TalentParts, Targeting};
 
 use super::REACT_RANGE_TILES;
 
@@ -86,11 +86,31 @@ pub fn cast_start_system(
         if parts.kind() == TalentKind::Reaction {
             continue;
         }
+        // 目标意图归一：Unit 只保留实体，Ground/Move 只保留格子。
+        // 否则 `target_pos` 会污染 Unit 技能，让所有点目标技能按旧格结算。
+        let mode = parts.targeting_spec().mode;
+        let target = match mode {
+            Targeting::Unit => request.target,
+            Targeting::SelfCast => Some(request.actor),
+            Targeting::Ground | Targeting::Move => None,
+        };
+        let target_pos = match mode {
+            Targeting::Unit | Targeting::SelfCast => None,
+            Targeting::Ground => request.target_pos.or_else(|| {
+                request.target.and_then(|target| {
+                    reads
+                        .footprints
+                        .get(target)
+                        .ok()
+                        .map(|footprint| footprint.origin)
+                })
+            }),
+            Targeting::Move => request.target_pos,
+        };
         // 权威侧距离校验：表现层/AI 的射程只是意图过滤，最终以定义实体为准。
         // 缺 `Footprint`（无头测试/木桩）时无法度量，保持不拦截以向后兼容。
         if let Ok(caster_footprint) = reads.footprints.get(request.actor) {
-            let destination = request
-                .target
+            let destination = target
                 .and_then(|target| {
                     reads
                         .footprints
@@ -98,7 +118,7 @@ pub fn cast_start_system(
                         .ok()
                         .map(|footprint| footprint.origin)
                 })
-                .or(request.target_pos);
+                .or(target_pos);
             if let Some(destination) = destination
                 && chebyshev(caster_footprint.origin, destination) > parts.targeting_spec().range
             {
@@ -116,18 +136,11 @@ pub fn cast_start_system(
         }
         // 变体：按目标状态选第一个满足条件的；满足就**预扣除**所需层数
         // （设计 B：施放时扣，被打断不返还）。
-        let variant = select_variant(
-            parts.variants(),
-            request.target,
-            &variants,
-            &effects,
-            &instances,
-        );
+        let variant = select_variant(parts.variants(), target, &variants, &effects, &instances);
         if let Some(handle) = &variant
             && let Some(variant_asset) = variants.get(handle)
             && variant_asset.consume
-            && let (Some(target), Some((effect, need))) =
-                (request.target, variant_asset.requires_stacks())
+            && let (Some(target), Some((effect, need))) = (target, variant_asset.requires_stacks())
             && let Some((instance, remaining)) =
                 find_stacks(target, effect, need, &effects, &instances)
         {
@@ -142,26 +155,28 @@ pub fn cast_start_system(
         }
 
         let now = time.elapsed();
-        let mut state = CastState::from_talent(
-            &parts,
-            request.talent,
-            request.target,
-            request.target_pos,
-            now,
-        );
+        let mut state = CastState::from_talent(&parts, request.talent, target, target_pos, now);
         state.variant = variant;
-        // 第一个到点事件是前摇结束；之后每个相位结束都会改写这个 `Deadline`。
-        // 执行落到独立 action 实体（M2 S1）：角色身上不再挂 `CastState`。
+        // 调度统一走 `combat::Action`：一个行动者同一时刻只有一个 Action；
+        // 相位结束时重挂下一个 `ready_at`，不再维护 `Deadline` 副本。
         let windup_end = now.saturating_add(state.windup);
-        let action = commands
-            .spawn((ActionOf(request.actor), state, Deadline::at(windup_end)))
-            .id();
+        let action = commands.spawn((ActionOf(request.actor), state)).id();
+        let targeting = match (target, target_pos) {
+            (Some(target), _) => TargetIntent::Unit(target),
+            (None, Some(point)) => TargetIntent::Point(point),
+            (None, None) => TargetIntent::SelfOnly,
+        };
+        commands.entity(request.actor).insert(CombatAction {
+            ready_at: windup_end,
+            payload: action,
+            targeting,
+        });
         process_started.write(crate::skill::ProcessStarted::cast(request.actor, action));
         started.write(CastStarted {
             actor: request.actor,
             talent: request.talent,
-            target: request.target,
-            target_pos: request.target_pos,
+            target,
+            target_pos,
         });
     }
 }
@@ -284,23 +299,33 @@ pub fn cleanup_expired_react_windows(
     }
 }
 
+/// 把当前施法目标映射成通用动作意图，供 `combat::Action` 重挂调度。
+fn target_intent(cast: &CastState) -> TargetIntent {
+    match (cast.target, cast.target_pos) {
+        (Some(target), _) => TargetIntent::Unit(target),
+        (None, Some(point)) => TargetIntent::Point(point),
+        (None, None) => TargetIntent::SelfOnly,
+    }
+}
+
 /// 推进施法相位；到点发 `CastActivated` / `CastFinished`。
 ///
-/// 只处理 `Due` 里到期的施法者（`collect_due` 已按时刻排好序），
-/// 每次到期推进一个相位并改写 `Deadline`；时间全是绝对时刻。
-/// 一个 tick 内允许连续穿过零时长的相位（`active = 0`、`recovery = 0`）。
+/// 调度只认 `combat::Action`：`finish_action_system` 在到点时移除行动者的
+/// Action 并发 [`ActionTriggered`]；本系统按 payload 找到 action 实体上的
+/// `CastState`，推进一个相位，再为下一个相位重挂 Action。
+/// 零时长相位在同一 tick 内连续穿过（最多 3 次，覆盖 windup/active/recovery）。
 pub fn cast_tick_system(
     time: Res<Time<Fixed>>,
-    due: Res<Due>,
-    mut actions: Query<(&ActionOf, &mut CastState)>,
+    mut triggered: MessageReader<ActionTriggered>,
+    mut actions: Query<(Entity, &ActionOf, &mut CastState)>,
     mut commands: Commands,
     mut activated: MessageWriter<CastActivated>,
     mut finished: MessageWriter<CastFinished>,
     mut process_finished: MessageWriter<crate::skill::ProcessFinished>,
 ) {
     let now = time.elapsed();
-    for (_, entity) in &due.deadlines {
-        let Ok((action_of, mut cast)) = actions.get_mut(*entity) else {
+    for event in triggered.read() {
+        let Ok((entity, action_of, mut cast)) = actions.get_mut(event.payload) else {
             continue;
         };
         let actor = action_of.0;
@@ -342,7 +367,7 @@ pub fn cast_tick_system(
                         finish_cast(
                             &mut cast,
                             &mut commands,
-                            *entity,
+                            entity,
                             actor,
                             &mut finished,
                             &mut process_finished,
@@ -353,7 +378,11 @@ pub fn cast_tick_system(
             };
 
             if let Some(next) = next {
-                commands.entity(*entity).insert(Deadline::at(next));
+                commands.entity(actor).insert(CombatAction {
+                    ready_at: next,
+                    payload: event.payload,
+                    targeting: target_intent(&cast),
+                });
                 break;
             }
         }

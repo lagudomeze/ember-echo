@@ -38,7 +38,7 @@ use bevy_ecs::prelude::*;
 use rng::Random;
 use spatial::TilePos;
 
-use crate::action::{ActionTriggered, Targeting};
+use crate::action::{ActionTriggered, TargetIntent};
 use crate::derived::DerivedView;
 
 /// 触发计算的输入：effect 的 [`Effect::trigger`] 需要的一切都在这里。
@@ -50,7 +50,7 @@ pub struct TriggerContext<'a, 'w, 's> {
     pub source: Entity,
     /// 已解析的目标列表。
     pub targets: &'a [Entity],
-    /// 地面效果的位置（`Targeting::Point` 时非空）。
+    /// 地面效果的位置（`TargetIntent::Point` 时非空）。
     pub position: Option<TilePos>,
     /// 派生值查询：攻守双方都从这里读。
     pub stats: &'a Query<'w, 's, DerivedView>,
@@ -73,12 +73,12 @@ pub trait Effect: Component {
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct OnComplete;
 
-/// 把 `Targeting` 解析成目标实体列表（v0：Point 的空间查询尚未接入）。
-fn resolve_targets(targeting: Targeting, actor: Entity) -> Vec<Entity> {
+/// 把 `TargetIntent` 解析成目标实体列表（v0：Point 的空间查询尚未接入）。
+fn resolve_targets(targeting: TargetIntent, actor: Entity) -> Vec<Entity> {
     match targeting {
-        Targeting::SelfOnly => vec![actor],
-        Targeting::Unit(target) => vec![target],
-        Targeting::Point(_) => Vec::new(),
+        TargetIntent::SelfOnly => vec![actor],
+        TargetIntent::Unit(target) => vec![target],
+        TargetIntent::Point(_) => Vec::new(),
     }
 }
 
@@ -97,9 +97,10 @@ pub fn trigger_on_complete<E: Effect>(
             continue;
         };
 
-        let targets = resolve_targets(action.targeting, action.actor);
-        let position = match action.targeting {
-            Targeting::Point(point) => Some(point),
+        let target_intent = action.targeting;
+        let targets = resolve_targets(target_intent, action.actor);
+        let position = match target_intent {
+            TargetIntent::Point(point) => Some(point),
             _ => None,
         };
         let mut ctx = TriggerContext {

@@ -3,7 +3,7 @@
 //! - [`stats`]：六项基础属性（`Stats` scene + `recompute` + `StatsView`）；
 //! - [`derived`]：九项二级属性（每项一个 SceneComponent + `recompute` + `DerivedView`）；
 //! - [`pools`]：生命 / 法力 / 精力池与扣费；
-//! - [`action`]：动作槽 `Action`、目标意图 `Targeting`、动作完成消息；
+//! - [`action`]：动作槽 `Action`、目标意图 `TargetIntent`、动作完成消息；
 //! - [`effect`]：`Effect` trait（关联触发消息 + `ctx`）+ 具体效果（伤害…）。
 //!
 //! 机制复用：概率/随机源在 [`rng`]，空间在 [`spatial`]；绝对时刻/到期与对抗判定
@@ -22,7 +22,7 @@ mod pools;
 mod stats;
 pub mod time;
 
-pub use action::{Action, ActionTriggered, MIN_WINDUP, Targeting, finish_action_system};
+pub use action::{Action, ActionTriggered, MIN_WINDUP, TargetIntent, finish_action_system};
 pub use derived::{
     Accuracy, Armor, DerivedParams, DerivedProps, DerivedStats, DerivedView, Evasion, MindPower,
     MindSave, PhysicalPower, PhysicalSave, SpellPower, SpellSave, add_derived_systems,

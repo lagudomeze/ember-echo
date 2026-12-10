@@ -13,7 +13,7 @@ use value::Milli;
 use combat::{
     Accuracy, ActionTriggered, Armor, DamageTriggered, Dead, Evasion, FireDamage, Health,
     MindPower, MindSave, OnComplete, PhysicalDamage, PhysicalPower, PhysicalSave, Random,
-    SpellPower, SpellSave, Targeting, damage_apply_system, trigger_on_complete,
+    SpellPower, SpellSave, TargetIntent, damage_apply_system, trigger_on_complete,
 };
 
 /// 九项派生值齐全的实体（`DerivedView` 要求组件齐全）。
@@ -52,8 +52,8 @@ fn complete_action(world: &mut World, actor: Entity, payload: Entity, target: Op
             actor,
             payload,
             targeting: match target {
-                Some(target) => Targeting::Unit(target),
-                None => Targeting::SelfOnly,
+                Some(target) => TargetIntent::Unit(target),
+                None => TargetIntent::SelfOnly,
             },
         });
 }

@@ -54,8 +54,9 @@ pub fn interrupt_system(
         let Some(talent) = cast.talent.take() else {
             continue;
         };
-        // 取消执行：直接 despawn action 实体（角色随之恢复空闲）。
+        // 取消执行：despawn action 实体，并移除行动者身上的通用 Action 调度。
         commands.entity(action).despawn();
+        commands.entity(attempt.target).remove::<combat::Action>();
 
         // 打断惩罚冷却（实例参数）；不改技能等级。
         if let Some(parts) = talents.get(talent).ok()
