@@ -3,7 +3,7 @@
 //! - 没有瞬发路径——最短前摇也至少跨一个固定 tick；
 //! - 前摇结束是一次性的：发 `ActionTriggered` 并清空动作槽；
 //! - 同一 tick 多个触发按 `(ready_at, actor)` 排序；
-//! - `Targeting` 是意图，原样透传（不会在动作阶段被解析成目标实体）。
+//! - `TargetIntent` 是意图，原样透传（不会在动作阶段被解析成目标实体）。
 
 mod common;
 
@@ -12,7 +12,7 @@ use std::time::Duration;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedule;
 
-use combat::{Action, ActionTriggered, MIN_WINDUP, Targeting, TilePos, finish_action_system};
+use combat::{Action, ActionTriggered, MIN_WINDUP, TargetIntent, TilePos, finish_action_system};
 use common::{advance, fixed_time, step};
 
 #[derive(Resource, Default)]
@@ -22,7 +22,11 @@ fn record(mut reader: MessageReader<ActionTriggered>, mut fired: ResMut<Fired>) 
     fired.0.extend(reader.read().copied());
 }
 
-fn spawn_action(world: &mut World, ready_at: Duration, targeting: Targeting) -> (Entity, Entity) {
+fn spawn_action(
+    world: &mut World,
+    ready_at: Duration,
+    targeting: TargetIntent,
+) -> (Entity, Entity) {
     let payload = world.spawn_empty().id();
     let actor = world.spawn_empty().id();
     world.entity_mut(actor).insert(Action {
@@ -46,7 +50,7 @@ fn action_triggers_only_at_ready_at_and_clears_the_slot() {
     world.init_resource::<Messages<ActionTriggered>>();
     world.init_resource::<Fired>();
 
-    let (actor, payload) = spawn_action(&mut world, Duration::from_secs(2), Targeting::SelfOnly);
+    let (actor, payload) = spawn_action(&mut world, Duration::from_secs(2), TargetIntent::SelfOnly);
     let mut schedule = schedule();
 
     // 1.5s：还没到，不应触发，动作槽保留。
@@ -78,7 +82,7 @@ fn minimum_windup_never_triggers_in_the_same_step() {
     world.init_resource::<Fired>();
 
     // 约定：没有瞬发，前摇下限是 MIN_WINDUP；此刻 elapsed 为 0。
-    let (actor, _) = spawn_action(&mut world, MIN_WINDUP, Targeting::SelfOnly);
+    let (actor, _) = spawn_action(&mut world, MIN_WINDUP, TargetIntent::SelfOnly);
     let mut schedule = schedule();
 
     // 同一固定步内 elapsed 不推进 → ready_at > now，不应触发。
@@ -102,10 +106,14 @@ fn due_actions_trigger_in_ready_at_then_actor_order() {
     world.init_resource::<Fired>();
 
     // 故意乱序生成：晚触发的先建、同一 ready_at 的两个与 entity 顺序相反。
-    let (late, _) = spawn_action(&mut world, Duration::from_secs(3), Targeting::SelfOnly);
-    let (same_first, _) = spawn_action(&mut world, Duration::from_secs(1), Targeting::SelfOnly);
-    let (same_second, _) = spawn_action(&mut world, Duration::from_secs(1), Targeting::SelfOnly);
-    let (early, _) = spawn_action(&mut world, Duration::from_millis(500), Targeting::SelfOnly);
+    let (late, _) = spawn_action(&mut world, Duration::from_secs(3), TargetIntent::SelfOnly);
+    let (same_first, _) = spawn_action(&mut world, Duration::from_secs(1), TargetIntent::SelfOnly);
+    let (same_second, _) = spawn_action(&mut world, Duration::from_secs(1), TargetIntent::SelfOnly);
+    let (early, _) = spawn_action(
+        &mut world,
+        Duration::from_millis(500),
+        TargetIntent::SelfOnly,
+    );
 
     let mut same = [same_first, same_second];
     same.sort_unstable();
@@ -136,10 +144,17 @@ fn targeting_is_carried_through_unchanged() {
 
     let target = world.spawn_empty().id();
     let point = TilePos { x: 12, y: 7 };
-    let (self_actor, _) = spawn_action(&mut world, Duration::from_secs(1), Targeting::SelfOnly);
-    let (unit_actor, _) = spawn_action(&mut world, Duration::from_secs(1), Targeting::Unit(target));
-    let (point_actor, _) =
-        spawn_action(&mut world, Duration::from_secs(1), Targeting::Point(point));
+    let (self_actor, _) = spawn_action(&mut world, Duration::from_secs(1), TargetIntent::SelfOnly);
+    let (unit_actor, _) = spawn_action(
+        &mut world,
+        Duration::from_secs(1),
+        TargetIntent::Unit(target),
+    );
+    let (point_actor, _) = spawn_action(
+        &mut world,
+        Duration::from_secs(1),
+        TargetIntent::Point(point),
+    );
 
     let mut schedule = schedule();
     advance(&mut world, Duration::from_secs(1));
@@ -150,16 +165,16 @@ fn targeting_is_carried_through_unchanged() {
     assert!(
         fired
             .iter()
-            .any(|event| event.actor == self_actor && event.targeting == Targeting::SelfOnly)
+            .any(|event| event.actor == self_actor && event.targeting == TargetIntent::SelfOnly)
     );
     assert!(
         fired
             .iter()
-            .any(|event| event.actor == unit_actor && event.targeting == Targeting::Unit(target))
+            .any(|event| event.actor == unit_actor && event.targeting == TargetIntent::Unit(target))
     );
     assert!(
-        fired
-            .iter()
-            .any(|event| event.actor == point_actor && event.targeting == Targeting::Point(point))
+        fired.iter().any(
+            |event| event.actor == point_actor && event.targeting == TargetIntent::Point(point)
+        )
     );
 }

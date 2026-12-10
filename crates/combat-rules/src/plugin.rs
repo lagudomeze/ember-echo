@@ -13,6 +13,7 @@ use bevy::asset::Assets;
 use bevy::prelude::*;
 use bevy::time::Fixed;
 use combat::time::{Due, collect_due, expire_deadlines, fixed_clock};
+use combat::{ActionTriggered, finish_action_system};
 use rng::Random;
 
 use crate::combat::cast::{CastActivated, CastFinished, CastInterrupted, CastRequest, CastStarted};
@@ -73,6 +74,7 @@ impl Plugin for CombatRulesPlugin {
             .add_message::<DamageApplied>()
             .add_message::<ApplyEffect>()
             .add_message::<ProjectileImpact>()
+            .add_message::<ActionTriggered>()
             .add_message::<crate::skill::Effect>()
             .add_message::<crate::skill::ProcessStarted>()
             .add_message::<crate::skill::ProcessFinished>()
@@ -120,7 +122,9 @@ impl Plugin for CombatRulesPlugin {
                     .in_set(ContentSet::TalentRuntime),
                 cast_start_system.in_set(ContentSet::CastStart),
                 react_system.in_set(ContentSet::React),
-                cast_tick_system.in_set(ContentSet::CastTick),
+                (finish_action_system, cast_tick_system)
+                    .chain()
+                    .in_set(ContentSet::CastTick),
                 talent_effect_system.in_set(ContentSet::TalentEffect),
                 projectile_system.in_set(ContentSet::Projectile),
                 (

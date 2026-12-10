@@ -23,7 +23,7 @@ use spatial::Footprint;
 use talent::{
     CooldownFrom, ReactSpec, ResourceCost, ScalingCurve, TalentCooldown, TalentCost, TalentDamage,
     TalentKind, TalentKindComp, TalentLevels, TalentLevelsComp, TalentReact, TalentTargeting,
-    TalentTiming, TargetingSpec,
+    TalentTiming, TargetShape, Targeting, TargetingSpec,
 };
 
 // ---------------------------------------------------------------------------
@@ -126,6 +126,114 @@ fn health(world: &World, entity: Entity) -> i32 {
 // ---------------------------------------------------------------------------
 // 测试
 // ---------------------------------------------------------------------------
+
+#[test]
+fn unit_target_drops_point_ground_keeps_point() {
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let caster = spawn_caster(&mut world, Faction::Player);
+    let target = spawn_target(&mut world);
+
+    let unit_talent = add_talent(&mut world, caster, "unit", |world, entity| {
+        world
+            .entity_mut(entity)
+            .insert(TalentTargeting(TargetingSpec {
+                mode: Targeting::Unit,
+                shape: TargetShape::Point,
+                ..Default::default()
+            }));
+    });
+    world.write_message(CastRequest {
+        actor: caster,
+        talent: unit_talent,
+        target: Some(target),
+        target_pos: Some(spatial::TilePos::new(0, 0)),
+    });
+    step(&mut world, &mut schedule);
+    let state = cast_state(&mut world, caster).expect("Unit 技能应开始施法");
+    assert_eq!(state.target, Some(target), "Unit 只保留实体");
+    assert_eq!(state.target_pos, None, "Unit 不应携带地面快照");
+
+    // 换一个 Ground 技能：保留落点，丢弃实体。
+    let ground_caster = spawn_caster(&mut world, Faction::Player);
+    let ground_talent = add_talent(&mut world, ground_caster, "ground", |world, entity| {
+        world
+            .entity_mut(entity)
+            .insert(TalentTargeting(TargetingSpec {
+                mode: Targeting::Ground,
+                shape: TargetShape::Point,
+                ..Default::default()
+            }));
+    });
+    world.write_message(CastRequest {
+        actor: ground_caster,
+        talent: ground_talent,
+        target: Some(target),
+        target_pos: Some(spatial::TilePos::new(1, 0)),
+    });
+    step(&mut world, &mut schedule);
+    let state = cast_state(&mut world, ground_caster).expect("Ground 技能应开始施法");
+    assert_eq!(state.target, None, "Ground 只保留落点");
+    assert_eq!(
+        state.target_pos,
+        Some(spatial::TilePos::new(1, 0)),
+        "Ground 应保留提交时的格子"
+    );
+}
+
+#[test]
+fn unit_target_follows_moved_target_ground_keeps_snapshot() {
+    // Unit：目标在飞行/前摇期间移动，仍按实体结算。
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let caster = spawn_caster(&mut world, Faction::Player);
+    let target = spawn_target(&mut world);
+    let talent = add_talent(&mut world, caster, "unit_hit", |_, _| {});
+    world.write_message(CastRequest {
+        actor: caster,
+        talent,
+        target: Some(target),
+        target_pos: None,
+    });
+    step(&mut world, &mut schedule);
+    // 前摇中目标换格：Unit 应跟到新位置，不按旧格。
+    world
+        .entity_mut(target)
+        .insert(Footprint::single(spatial::TilePos::new(2, 0)));
+    step_n(&mut world, &mut schedule, 24);
+    assert_eq!(health(&world, target), 80, "Unit 技能应命中移动后的实体");
+
+    // Ground：落点快照，目标走出旧格就躲掉。
+    let mut world = build_world();
+    let mut schedule = build_schedule();
+    let caster = spawn_caster(&mut world, Faction::Player);
+    let target = spawn_target(&mut world);
+    let talent = add_talent(&mut world, caster, "ground_hit", |world, entity| {
+        world
+            .entity_mut(entity)
+            .insert(TalentTargeting(TargetingSpec {
+                mode: Targeting::Ground,
+                shape: TargetShape::Point,
+                ..Default::default()
+            }));
+    });
+    world.write_message(CastRequest {
+        actor: caster,
+        talent,
+        target: None,
+        target_pos: Some(spatial::TilePos::new(1, 0)),
+    });
+    step(&mut world, &mut schedule);
+    world
+        .entity_mut(target)
+        .insert(Footprint::single(spatial::TilePos::new(2, 0)));
+    step_n(&mut world, &mut schedule, 24);
+    assert_eq!(
+        health(&world, target),
+        100,
+        "Ground 技能按旧落点，目标走开应打空"
+    );
+}
 
 #[test]
 fn cast_windup_active_recovery_applies_damage_once() {
