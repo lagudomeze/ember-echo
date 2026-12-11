@@ -11,7 +11,7 @@
 //!
 //! 这样"伤害公式"仍只有一条（`damage_stages`），Effect 只是**入口数据**。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bevy::asset::Handle;
 use bevy::prelude::*;
@@ -318,6 +318,41 @@ fn settle_displace(
     if blocked {
         apply_collision(displace, pos, damage, apply_effect);
     }
+}
+
+/// 闪避落点：找「背离来源」的一格空格，返回 `(from, to)`。
+///
+/// 候选只有 4 个正邻（固定顺序 N→E→S→W，保证同一局面结果可复现）；要求体素可走、
+/// 无其他单位占据、不是来源格；优先切比雪夫距离离 `source` 更远的格子。
+/// `None` = 没地方躲（无体素世界 / 四周被墙、边界或单位围住），调用方据此判反应失败。
+pub(crate) fn dodge_spot(
+    world: &VoxelWorld,
+    footprints: &mut Query<(Entity, &mut Footprint)>,
+    mover: Entity,
+    source: Entity,
+) -> Option<(TilePos, TilePos)> {
+    let from = footprints.get(mover).ok()?.1.origin;
+    let source_pos = footprints.get(source).ok()?.1.origin;
+    // 占位表：除自己外，所有单位的 origin 都算占据（与 `settle_displace` 同口径）。
+    let mut occupied: HashSet<TilePos> = HashSet::new();
+    for (entity, footprint) in footprints.iter() {
+        if entity != mover {
+            occupied.insert(footprint.origin);
+        }
+    }
+    const NEIGHBORS: [(i32, i32); 4] = [(0, 1), (1, 0), (0, -1), (-1, 0)];
+    let mut best: Option<(TilePos, u32)> = None;
+    for (dx, dy) in NEIGHBORS {
+        let pos = from.offset(dx, dy);
+        if pos == source_pos || occupied.contains(&pos) || !world.is_walkable(pos) {
+            continue;
+        }
+        let dist = spatial::chebyshev(source_pos, pos);
+        if best.is_none_or(|(_, best_dist)| dist > best_dist) {
+            best = Some((pos, dist));
+        }
+    }
+    best.map(|(pos, _)| (from, pos))
 }
 
 /// 撞墙结算：额外伤害 + 额外状态（都挂给被移动者）。
