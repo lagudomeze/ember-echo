@@ -42,7 +42,7 @@ pub(crate) fn spawn_pause_overlay(root: &mut ChildSpawnerCommands<'_>) {
         ))
         .with_children(|panel| {
             panel.spawn(label(46.0, GOLD, "PAUSED"));
-            panel.spawn(label(15.0, WHITE, "ESC  RESUME"));
+            panel.spawn(label(15.0, WHITE, "观察 · 选择移动/技能后自动继续"));
             panel.spawn(label(
                 13.0,
                 Color::srgba(0.82, 0.82, 0.78, 0.85),

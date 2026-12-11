@@ -22,7 +22,7 @@ use bevy::prelude::*;
 use combat::time::DecisionSlot;
 use combat_rules::action::ActionOf;
 
-use crate::flow::collect_slot_pause;
+use crate::flow::{PauseReasons, collect_slot_pause};
 use crate::gameplay::{AppSet, Dead, MoveRequest, PlayerCastIntent};
 use app_core::{ArenaState, Player};
 use combat_rules::components::ActionGauge;
@@ -56,6 +56,7 @@ fn player_decision_slot_system(
     gauges: Query<&ActionGauge>,
     mut moves: MessageReader<MoveRequest>,
     mut casts: MessageReader<PlayerCastIntent>,
+    mut reasons: ResMut<PauseReasons>,
 ) {
     let Ok((player, slot)) = players.single_mut() else {
         return;
@@ -76,6 +77,11 @@ fn player_decision_slot_system(
 
     // 本帧玩家下了意图（移动/施法）：立刻填槽，让 FixedUpdate 有机会消费意图。
     let intent = moves.read().next().is_some() || casts.read().next().is_some();
+    // 战术暂停：暂停中下达移动/技能后自动恢复，行动结束再由槽空暂停。
+    // 这样暂停只用于“看清再决定”，不会变成额外的操作窗口。
+    if intent {
+        reasons.user = false;
+    }
 
     // 执行中：action 实体存在（移动/施法都算）。
     let action = actions
@@ -116,6 +122,7 @@ mod tests {
         app.init_resource::<Time<Virtual>>();
         app.insert_resource(Time::<Fixed>::from_hz(60.0));
         app.init_resource::<ArenaState>();
+        app.init_resource::<crate::flow::PauseReasons>();
         app.insert_resource(SceneReady { ready: true });
         app.add_message::<MoveRequest>();
         app.add_message::<PlayerCastIntent>();
@@ -200,6 +207,29 @@ mod tests {
         });
         app.update();
         assert!(slot_is_empty(&mut app), "蓄满后应清槽等玩家决策");
+    }
+
+    #[test]
+    fn tactical_pause_resumes_on_intent() {
+        let mut app = test_app();
+        app.update();
+        app.update();
+        let owner = player(&mut app);
+        app.world_mut()
+            .resource_mut::<crate::flow::PauseReasons>()
+            .user = true;
+
+        app.world_mut().write_message(MoveRequest {
+            actor: owner,
+            dir: spatial::TilePos::new(1, 0),
+        });
+        app.update();
+
+        assert!(
+            !app.world().resource::<crate::flow::PauseReasons>().user,
+            "暂停中下达移动意图应解除用户暂停"
+        );
+        assert!(!slot_is_empty(&mut app), "意图应填槽，让逻辑继续");
     }
 
     /// 与真实暂停链路联调：槽空 → 冻结；下意图 → 解除；行动结束 → 再冻结。
