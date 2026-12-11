@@ -206,9 +206,12 @@ fn dodge_moves_one_tile_away_from_source() {
         ),
         "位移事件应描述 1 格背离位移"
     );
-    assert!(
-        drain::<CounterEvent>(&mut world).is_empty(),
-        "闪避不再走 CounterEvent"
+    let counters = drain::<CounterEvent>(&mut world);
+    assert_eq!(counters.len(), 1, "闪避仍须给表现层一条反馈信号");
+    assert_eq!(
+        (counters[0].actor, counters[0].target, counters[0].kind),
+        (reactor, source, ReactKind::Dodge),
+        "反馈信号描述反应者向来源闪避"
     );
 }
 
@@ -242,6 +245,10 @@ fn no_room_surrounded_by_units_keeps_resources_and_position() {
         drain::<DisplacementApplied>(&mut world).is_empty(),
         "失败不发位移事件"
     );
+    assert!(
+        drain::<CounterEvent>(&mut world).is_empty(),
+        "失败不发表现层反馈"
+    );
 }
 
 #[test]
@@ -264,6 +271,10 @@ fn walls_around_reactor_are_not_room() {
     assert_eq!(mana(&world, reactor), 100, "不可走格不算空位，不扣费");
     assert_eq!(cooldown(&world, talent), 0.0, "失败不进冷却");
     assert!(world.get::<ReactWindow>(reactor).is_none(), "失败也关窗");
+    assert!(
+        drain::<CounterEvent>(&mut world).is_empty(),
+        "失败不发表现层反馈"
+    );
 }
 
 #[test]
@@ -282,4 +293,8 @@ fn missing_voxel_world_fails_without_spending() {
     assert_eq!(mana(&world, reactor), 100, "无体素世界不扣费");
     assert_eq!(cooldown(&world, talent), 0.0, "无体素世界不进冷却");
     assert!(world.get::<ReactWindow>(reactor).is_none(), "失败也关窗");
+    assert!(
+        drain::<CounterEvent>(&mut world).is_empty(),
+        "失败不发表现层反馈"
+    );
 }
