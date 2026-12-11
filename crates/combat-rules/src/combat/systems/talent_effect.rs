@@ -13,7 +13,7 @@ use crate::combat::projectile::{
     DEFAULT_RINGS, HitCandidate, resolve_target_hits, spawn_projectile,
 };
 use crate::combat::talent_instance::TalentLevel;
-use crate::components::Faction;
+use crate::components::{Facing, Faction};
 use crate::skill::execution::{ExecutionContext, execute_root, hp_percent};
 use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
 use content_data::loaders::effect_loader::EffectAsset;
@@ -181,12 +181,20 @@ pub fn talent_effect_system(
         // 变体可能扩大范围（`radius_bonus`）——形状怎么解释在 projectile 里，
         // 这里只把加成传过去（领域 enum 不在本文件 match）。
         let radius_bonus = variant_asset.map_or(0, |variant| variant.radius_bonus);
+        // 形状以落点为原点、按"施法者 → 落点"展开；施法者位置缺失时退回默认朝向。
+        let facing = footprints
+            .get(event.actor)
+            .ok()
+            .map_or_else(Facing::default, |footprint| {
+                Facing::towards(footprint.origin, center)
+            });
         let hits = resolve_target_hits(
             event.actor,
             factions.get(event.actor).ok().copied(),
             parts.targeting_spec(),
             radius_bonus,
             center,
+            facing,
             event.target,
             DEFAULT_RINGS,
             targets
