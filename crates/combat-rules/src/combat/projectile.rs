@@ -14,7 +14,7 @@ use value::{Factor, Milli};
 
 use crate::combat::systems::scale_amount;
 use crate::combat::talent_instance::TalentLevel;
-use crate::components::Faction;
+use crate::components::{Facing, Faction};
 use crate::skill::execution::{ExecutionContext, execute_root, hp_percent};
 use combat::{DerivedView, Health};
 use content_data::loaders::damage_loader::{DamageTypeAsset, PowerKind};
@@ -145,6 +145,11 @@ pub fn projectile_system(
             });
 
         // 结算目标：单位锁定 → 只打目标；否则按目标格形状取范围内的敌对单位。
+        // 形状以落点为原点、按"施法者 → 落点"展开；施法者位置缺失时退回默认朝向。
+        let facing = targets.get(projectile.source).map_or_else(
+            |_| Facing::default(),
+            |(_, footprint, _, _)| Facing::towards(footprint.origin, projectile.to),
+        );
         let hits = resolve_target_hits(
             projectile.source,
             factions.get(projectile.source).ok().copied(),
@@ -155,6 +160,7 @@ pub fn projectile_system(
                 .and_then(|handle| variants.get(handle))
                 .map_or(0, |variant| variant.radius_bonus),
             projectile.to,
+            facing,
             projectile.target,
             DEFAULT_RINGS,
             targets
@@ -265,10 +271,10 @@ pub struct HitCandidate {
 /// 目标形状 → 命中列表（实体, 衰减系数）。投射物与非投射物天赋共用这一处解释。
 ///
 /// - `Targeting::Unit` + `Point`：显式锁定单体，只打目标（不按阵营过滤）；
-/// - 其余情况：以 `center` 为形状原点，排除施法者、死亡单位与友军。
+/// - 其余情况：以 `center` 为形状原点、`facing` 为形状朝向展开，排除施法者、死亡单位与友军。
 #[expect(
     clippy::too_many_arguments,
-    reason = "形状结算要同时知道施法者/阵营/形状/变体加成/锁定目标/衰减/候选集合"
+    reason = "形状结算要同时知道施法者/阵营/形状/变体加成/原点/朝向/锁定目标/衰减/候选集合"
 )]
 pub fn resolve_target_hits(
     source: Entity,
@@ -276,6 +282,7 @@ pub fn resolve_target_hits(
     targeting: TargetingSpec,
     radius_bonus: u32,
     center: TilePos,
+    facing: Facing,
     locked_target: Option<Entity>,
     falloff: impl Falloff,
     candidates: impl IntoIterator<Item = HitCandidate>,
@@ -308,7 +315,7 @@ pub fn resolve_target_hits(
         if !faction_allows(source_faction, candidate.faction) {
             continue;
         }
-        if !shape_contains(targeting.shape, center, pos) {
+        if !shape_contains(targeting.shape, center, pos, facing) {
             continue;
         }
         // 距离衰减走 `combat::contest::Falloff`：没有衰减时按全额。
@@ -350,8 +357,8 @@ pub fn targeting_with_radius_bonus(targeting: TargetingSpec, bonus: u32) -> Targ
     }
 }
 
-/// 目标形状包含判定（天赋领域 enum 的运行时解释；`TilePos` 以 `origin` 为圆心）。
-fn shape_contains(shape: TargetShape, origin: TilePos, point: TilePos) -> bool {
+/// 目标形状包含判定（天赋领域 enum 的运行时解释；`origin` 为形状原点，`facing` 只影响线/锥）。
+fn shape_contains(shape: TargetShape, origin: TilePos, point: TilePos, facing: Facing) -> bool {
     let dx = point.x - origin.x;
     let dy = point.y - origin.y;
     match shape {
@@ -361,19 +368,33 @@ fn shape_contains(shape: TargetShape, origin: TilePos, point: TilePos) -> bool {
             dx * dx + dy * dy <= radius * radius
         }
         TargetShape::Line { len, width } => {
-            dx >= 0 && (dx as u32) < len && dy.unsigned_abs() <= width
+            // 方向向量投影：`dot` 沿朝向的长度，`cross` 到中心线的垂直距离（未归一化）。
+            let (fx, fy) = facing_axes(facing);
+            let norm2 = i64::from(fx) * i64::from(fx) + i64::from(fy) * i64::from(fy);
+            let (dx, dy) = (i64::from(dx), i64::from(dy));
+            let dot = dx * i64::from(fx) + dy * i64::from(fy);
+            let cross = dx * i64::from(fy) - dy * i64::from(fx);
+            dot >= 0
+                && dot < i64::from(len) * norm2
+                && cross * cross <= i64::from(width) * i64::from(width) * norm2
         }
         TargetShape::Cone { len, degrees } => {
-            if dx < 0 || (dx as u32) >= len {
-                return false;
-            }
-            if dx == 0 && dy == 0 {
-                return true;
-            }
-            // 朝 +x 的扇形：夹角阈值（M1 简化：不做任意朝向旋转）。
-            let angle = (dy as f32).atan2(dx as f32).abs().to_degrees();
-            angle <= (degrees as f32) / 2.0
+            // 与轴向的夹角 <= 半张角，且切比雪夫长度在 `len` 内（避免正后方被包进扇形）。
+            let (fx, fy) = facing_axes(facing);
+            let dot = dx as f32 * fx as f32 + dy as f32 * fy as f32;
+            let cross = dx as f32 * fy as f32 - dy as f32 * fx as f32;
+            let angle = cross.atan2(dot).abs().to_degrees();
+            angle <= (degrees as f32) / 2.0 && dx.unsigned_abs().max(dy.unsigned_abs()) < len
         }
+    }
+}
+
+/// 形状朝向的方向向量；零向量（`Facing::new(0, 0)`）回退到默认朝向，保证几何判定总有方向。
+fn facing_axes(facing: Facing) -> (i32, i32) {
+    if facing.dx == 0 && facing.dy == 0 {
+        (Facing::default().dx, Facing::default().dy)
+    } else {
+        (facing.dx, facing.dy)
     }
 }
 
@@ -399,17 +420,17 @@ pub static DEFAULT_FALLOFF: [Factor; 2] = [Factor::ONE, Factor::from_percent(50)
 /// 默认环表。
 pub const DEFAULT_RINGS: Rings = Rings(&DEFAULT_FALLOFF);
 
-/// 形状覆盖的格子列表（以 `center` 为原点，行优先）。
+/// 形状覆盖的格子列表（以 `center` 为原点、`facing` 为朝向，行优先）。
 ///
 /// 这是"敌人要打哪里"预警的唯一几何来源：与 `resolve_target_hits` 共用
 /// [`shape_contains`]，避免表现层另写一份形状解释（一个概念只有一份定义）。
-pub fn shape_tiles(targeting: TargetingSpec, center: TilePos) -> Vec<TilePos> {
+pub fn shape_tiles(targeting: TargetingSpec, center: TilePos, facing: Facing) -> Vec<TilePos> {
     let radius = shape_radius(targeting) as i32;
     let mut tiles = Vec::new();
     for dy in -radius..=radius {
         for dx in -radius..=radius {
             let point = TilePos::new(center.x + dx, center.y + dy);
-            if shape_contains(targeting.shape, center, point) {
+            if shape_contains(targeting.shape, center, point, facing) {
                 tiles.push(point);
             }
         }
@@ -427,7 +448,11 @@ fn shape_radius(targeting: TargetingSpec) -> u32 {
 
 #[cfg(test)]
 mod shape_tiles_tests {
-    use super::{shape_tiles, targeting_with_radius_bonus};
+    use super::{
+        DEFAULT_RINGS, Facing, HitCandidate, resolve_target_hits, shape_tiles,
+        targeting_with_radius_bonus,
+    };
+    use bevy::prelude::Entity;
     use spatial::TilePos;
     use talent::{TargetShape, TargetingSpec};
 
@@ -442,14 +467,18 @@ mod shape_tiles_tests {
     #[test]
     fn point_shape_covers_exactly_one_tile() {
         let center = TilePos::new(3, 4);
-        let tiles = shape_tiles(spec(TargetShape::Point, 1), center);
+        let tiles = shape_tiles(spec(TargetShape::Point, 1), center, Facing::new(1, 0));
         assert_eq!(tiles, vec![center]);
     }
 
     #[test]
     fn circle_covers_radius_cross() {
         let center = TilePos::new(0, 0);
-        let tiles = shape_tiles(spec(TargetShape::Circle { radius: 1 }, 3), center);
+        let tiles = shape_tiles(
+            spec(TargetShape::Circle { radius: 1 }, 3),
+            center,
+            Facing::new(1, 0),
+        );
         assert_eq!(
             tiles.len(),
             5,
@@ -462,10 +491,114 @@ mod shape_tiles_tests {
     #[test]
     fn line_is_forward_only() {
         let center = TilePos::new(0, 0);
-        let tiles = shape_tiles(spec(TargetShape::Line { len: 3, width: 0 }, 3), center);
-        assert_eq!(tiles.len(), 3);
-        assert!(tiles.iter().all(|tile| tile.x >= 0), "线只朝 +x");
+        let shape = spec(TargetShape::Line { len: 3, width: 0 }, 3);
+        let tiles = shape_tiles(shape, center, Facing::new(1, 0));
+        assert_eq!(tiles.len(), 3, "+x 线覆盖 3 格，实际 {tiles:?}");
+        assert!(tiles.iter().all(|tile| tile.x >= 0), "线只朝 +x：{tiles:?}");
         assert!(tiles.contains(&TilePos::new(2, 0)));
+        assert_eq!(
+            shape_tiles(shape, center, Facing::new(0, 0)),
+            shape_tiles(shape, center, Facing::default()),
+            "零向量朝向回退到默认朝向"
+        );
+    }
+
+    #[test]
+    fn line_rotates_with_facing() {
+        let center = TilePos::new(0, 0);
+        let shape = spec(TargetShape::Line { len: 3, width: 0 }, 3);
+        let north = shape_tiles(shape, center, Facing::new(0, -1));
+        assert_eq!(north.len(), 3, "北向线覆盖 3 格，实际 {north:?}");
+        assert!(
+            north.iter().all(|tile| tile.x == 0 && tile.y <= 0),
+            "北向线只覆盖北侧，实际 {north:?}"
+        );
+        let west = shape_tiles(shape, center, Facing::new(-1, 0));
+        assert!(
+            west.iter().all(|tile| tile.y == 0 && tile.x <= 0),
+            "西向线只覆盖西侧，实际 {west:?}"
+        );
+        assert!(
+            west.contains(&TilePos::new(-2, 0)),
+            "西向线含 -2 格：{west:?}"
+        );
+    }
+
+    #[test]
+    fn cone_rotates_with_facing() {
+        let center = TilePos::new(0, 0);
+        let shape = spec(
+            TargetShape::Cone {
+                len: 3,
+                degrees: 90,
+            },
+            3,
+        );
+        let east = shape_tiles(shape, center, Facing::new(1, 0));
+        assert!(
+            east.contains(&TilePos::new(1, 0)),
+            "正东在 90° 锥内：{east:?}"
+        );
+        assert!(
+            east.contains(&TilePos::new(2, 1)),
+            "东偏南 26.6° 在 90° 锥内：{east:?}"
+        );
+        assert!(
+            !east.contains(&TilePos::new(-1, 0)),
+            "背后不该命中：{east:?}"
+        );
+    }
+
+    #[test]
+    fn diagonal_line_stays_on_its_axis() {
+        let center = TilePos::new(0, 0);
+        let shape = spec(TargetShape::Line { len: 3, width: 0 }, 3);
+        let diagonal = shape_tiles(shape, center, Facing::new(1, 1));
+        assert!(diagonal.contains(&TilePos::new(1, 1)), "{diagonal:?}");
+        assert!(diagonal.contains(&TilePos::new(2, 2)), "{diagonal:?}");
+        assert!(
+            !diagonal.contains(&TilePos::new(1, 0)),
+            "斜向线不该覆盖轴向右邻：{diagonal:?}"
+        );
+        assert!(
+            !diagonal.contains(&TilePos::new(-1, -1)),
+            "反方向不该命中：{diagonal:?}"
+        );
+    }
+
+    #[test]
+    fn resolve_target_hits_uses_facing() {
+        let source = Entity::from_bits(1);
+        let north = HitCandidate {
+            entity: Entity::from_bits(2),
+            pos: Some(TilePos::new(0, -2)),
+            dead: false,
+            faction: None,
+        };
+        let east = HitCandidate {
+            entity: Entity::from_bits(3),
+            pos: Some(TilePos::new(2, 0)),
+            dead: false,
+            faction: None,
+        };
+        let hits = resolve_target_hits(
+            source,
+            None,
+            spec(TargetShape::Line { len: 3, width: 0 }, 3),
+            0,
+            TilePos::new(0, 0),
+            Facing::new(0, -1),
+            None,
+            DEFAULT_RINGS,
+            [north, east],
+        );
+        assert_eq!(hits.len(), 1, "朝北只命中北侧目标，实际 {hits:?}");
+        assert_eq!(hits[0].0, north.entity, "命中的应是北侧目标：{hits:?}");
+        assert!(
+            (hits[0].1 - 0.5).abs() < 1e-6,
+            "第 2 环衰减 50%，实际 {}",
+            hits[0].1
+        );
     }
 
     #[test]

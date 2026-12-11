@@ -18,7 +18,7 @@ use app_visuals::VisualAssets;
 use combat_rules::action::ActionOf;
 use combat_rules::combat::cast::{CastPhase, CastState};
 use combat_rules::combat::projectile::{shape_tiles, targeting_with_radius_bonus};
-use combat_rules::components::Faction;
+use combat_rules::components::{Facing, Faction};
 use content_data::loaders::variant_loader::VariantAsset;
 use spatial::{Footprint, TilePos};
 use talent::TalentParts;
@@ -121,7 +121,12 @@ pub fn sync_danger_tiles(
             continue;
         };
         let progress = windup_progress(now, cast.started_at, cast.windup);
-        for pos in shape_tiles(targeting, center) {
+        // 形状朝向与结算链路一致：施法者位置 → 落点；缺失时退回默认朝向。
+        let facing = footprints.get(action_of.0).map_or_else(
+            |_| Facing::default(),
+            |footprint| Facing::towards(footprint.origin, center),
+        );
+        for pos in shape_tiles(targeting, center, facing) {
             let hits_player = player_pos == Some(pos);
             let entry = wanted
                 .entry((action, pos))
