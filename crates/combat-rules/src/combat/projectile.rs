@@ -425,6 +425,17 @@ fn shape_radius(targeting: TargetingSpec) -> u32 {
     }
 }
 
+/// 命中扩散环的表现半径（格）：点=0，圆=半径，线/锥=长度一半。
+///
+/// 表现层不自己解释 `TargetShape`（工程约束 §3），需要"这次效果多大"时统一从这里取。
+pub fn shape_impact_radius(targeting: TargetingSpec) -> u32 {
+    match targeting.shape {
+        TargetShape::Point => 0,
+        TargetShape::Circle { radius } => radius,
+        TargetShape::Line { len, .. } | TargetShape::Cone { len, .. } => len / 2,
+    }
+}
+
 #[cfg(test)]
 mod shape_tiles_tests {
     use super::{shape_tiles, targeting_with_radius_bonus};
@@ -437,6 +448,36 @@ mod shape_tiles_tests {
             range,
             ..TargetingSpec::default()
         }
+    }
+
+    #[test]
+    fn impact_radius_follows_shape() {
+        assert_eq!(
+            super::shape_impact_radius(spec(TargetShape::Point, 1)),
+            0,
+            "点形状无扩散"
+        );
+        assert_eq!(
+            super::shape_impact_radius(spec(TargetShape::Circle { radius: 3 }, 1)),
+            3,
+            "圆形取半径"
+        );
+        assert_eq!(
+            super::shape_impact_radius(spec(TargetShape::Line { len: 5, width: 1 }, 1)),
+            2,
+            "线形取长度一半"
+        );
+        assert_eq!(
+            super::shape_impact_radius(spec(
+                TargetShape::Cone {
+                    len: 6,
+                    degrees: 90
+                },
+                1
+            )),
+            3,
+            "锥形取长度一半"
+        );
     }
 
     #[test]

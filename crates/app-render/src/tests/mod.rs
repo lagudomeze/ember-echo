@@ -759,3 +759,86 @@ fn render_and_hud_plugins_run_headless_without_panicking() {
     assert_eq!(size, Some(Vec2::new(46.0, 66.0)));
     assert!(!has_atlas, "木桩不应有动画图集");
 }
+
+/// 非投射物技能的 `CastActivated` 在生效格出命中环；投射物交给 `ProjectileImpact`。
+#[test]
+fn cast_activated_spawns_impact_ring_for_non_projectile_only() {
+    use combat_rules::combat::cast::CastActivated;
+    use talent::{
+        DistanceMetric, ProjectileBehavior, ProjectileSpec, TalentProjectile, TalentTargeting,
+        TargetShape, Targeting, TargetingSpec,
+    };
+
+    let mut app = App::new();
+    // 只验证组件生成，不需要 AssetServer：直接初始化空 `Assets<Image>`。
+    app.init_resource::<Assets<Image>>();
+    app.init_resource::<VisualAssets>();
+    app.add_message::<CastActivated>();
+    app.add_systems(Update, crate::projectiles::spawn_cast_impact_rings);
+
+    let actor = app
+        .world_mut()
+        .spawn(Footprint::single(TilePos::new(1, 1)))
+        .id();
+    let target = app
+        .world_mut()
+        .spawn(Footprint::single(TilePos::new(5, 5)))
+        .id();
+    let talent = app
+        .world_mut()
+        .spawn((
+            TalentId("blast".to_string()),
+            TalentTargeting(TargetingSpec {
+                mode: Targeting::Ground,
+                shape: TargetShape::Circle { radius: 2 },
+                range: 10,
+                metric: DistanceMetric::Chebyshev,
+            }),
+        ))
+        .id();
+    app.world_mut().write_message(CastActivated {
+        actor,
+        talent,
+        target: Some(target),
+        target_pos: None,
+        variant: None,
+    });
+    app.update();
+    {
+        let world = app.world_mut();
+        let mut rings = world.query::<(&ImpactRing, &Transform)>();
+        let rings: Vec<_> = rings.iter(world).collect();
+        assert_eq!(rings.len(), 1, "非投射物激活应只生成 1 个命中环");
+        let want = tile_to_world(TilePos::new(5, 5));
+        assert_eq!(
+            rings[0].1.translation.truncate(),
+            want,
+            "命中环应落在目标格"
+        );
+    }
+
+    // 加了 `TalentProjectile` 后由落地消息负责出环，这里不应再新增。
+    app.world_mut()
+        .entity_mut(talent)
+        .insert(TalentProjectile(ProjectileSpec {
+            behavior: ProjectileBehavior::Locked,
+            speed: 120.0,
+        }));
+    app.world_mut().write_message(CastActivated {
+        actor,
+        talent,
+        target: Some(target),
+        target_pos: None,
+        variant: None,
+    });
+    app.update();
+    {
+        let world = app.world_mut();
+        let mut rings = world.query::<&ImpactRing>();
+        assert_eq!(
+            rings.iter(world).count(),
+            1,
+            "投射物不应由 CastActivated 出环"
+        );
+    }
+}
