@@ -12,6 +12,9 @@ Cargo.lock.bak
 # CodeGraph 本地索引（按机器重建，不入库）
 /.codegraph/
 
+# 并行 PR 用的 git worktree（烬序自动循环创建，不入库）
+/.worktrees/
+
 # 本地完整角色包（约 189MB，可选，不入库）
 /data/characters/pack/
 
