@@ -1005,12 +1005,12 @@
 - [x] **故事层步骤 3（史书纯函数 + 诊断输出）落地**：`StoryLedger::chronicle()` 5 级优先级（Boss/打断+击杀/连锁/火焰/倒地）
       + 去重 + 统计兜底 + `CHRONICLE_MAX_LINES=5`；`--headless --story` 打印 `STORY | ...`；2 组单测；
       结算页/`--summary` 正式接线仍等 #9；608 全绿
-- [x] **故事层步骤 4（结算页接线，默认关闭）**：`--story` → `StoryShowcase` → 结算页 `THIS RUN` + ASCII 史书（`chronicle_ascii`）；
+- [x] **故事层步骤 4（结算页接线，**#9 已决：默认开启**）**：`StoryShowcase(true)` → 结算页 `THIS RUN` + ASCII 史书（`chronicle_ascii`）；
       新增 `StoryShowcase` 资源、`update_result_story` 系统与 1 组单测（开关/未结束/无账本/正常四种）；
       截图 `story.png`（30 张）；HUD 字体仅 ASCII，故中文 `chronicle()` 保留给 stdout；默认体验不变；609 全绿
 - [x] **故事层来源扩展（Interrupt/Chain）**：`record_story_events` 读 `CastInterrupted`（玩家打断敌人 → Interrupt）
       与 `ComboState` 上升沿（≥3 连锁 → Chain，不重复记账）；`--headless --story` 实测 `events=13 / 11 连锁`；
-      Break/Ignite/Curse 来源与矩阵回归待史书默认开启后做；610 全绿
+      Break/Ignite/Curse 来源已接；矩阵回归见 v34；610 全绿
 - [x] **故事层来源补齐（Break/Ignite/Curse）**：`PlateBroken` → Break（玩家击碎敌方护甲板）；
       `DamageApplied` 非直接命中 + 伤害类型 id 归 fire→Ignite / curse|poison|shadow→Curse；同一幕同类只记一条；
       `--headless --story` 实测 17 条账本 / 3 句史书（含「火焰替你烧掉了 1 次威胁」）；611 全绿
