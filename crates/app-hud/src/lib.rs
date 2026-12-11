@@ -136,7 +136,7 @@ pub use toasts::{
     defeat_toast_alpha, defeat_toast_size, lethal_toast_alpha, lethal_toast_size,
     next_achievement_toast, perfect_toast_alpha, perfect_toast_size,
 };
-/// `--story` 开关：由 `app` 在窗口版解析参数后插入；缺省不显示史书。
+/// 结算页史书开关：窗口版默认插入 `StoryShowcase(true)`（#9 已决：史书默认开启）；缺省或 `false` 时不显示。
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct StoryShowcase(pub bool);
 
