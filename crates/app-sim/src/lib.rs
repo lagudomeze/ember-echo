@@ -18,6 +18,7 @@ pub mod gameplay;
 pub mod gauge;
 pub mod input;
 pub mod move_action;
+pub mod path_follow;
 pub mod scene;
 pub mod story;
 
@@ -33,6 +34,7 @@ impl Plugin for LogicPlugin {
             input::InputPlugin,
             ai::AiPlugin,
             gameplay::GameplayPlugin,
+            path_follow::PathFollowPlugin,
             flow::SimFlowPlugin,
             gauge::GaugePlugin,
             feedback::FeedbackPlugin,

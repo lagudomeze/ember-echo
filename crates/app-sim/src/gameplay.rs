@@ -63,6 +63,16 @@ pub struct MoveRequest {
     pub dir: TilePos,
 }
 
+/// 请求一个单位走到某格（点击地面移动；逐格执行见 [`crate::path_follow`]）。
+///
+/// 与 [`MoveRequest`] 的区别：这里只说"去哪"，路径由 `spatial::path::find_path_4` 算，
+/// 实际位移仍由 [`crate::move_action::spawn_move_actions`] 一格一格结算。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct MoveToRequest {
+    pub actor: Entity,
+    pub target: TilePos,
+}
+
 /// 玩家按键/鼠标产生的施法意图（`slot` = `TalentList` 顺序下标）。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct PlayerCastIntent {
@@ -265,6 +275,7 @@ impl Plugin for GameplayPlugin {
             .add_message::<combat_rules::combat::lethal_save::LethalSaved>()
             .add_message::<combat_rules::combat::plates::PlateBroken>()
             .add_message::<MoveRequest>()
+            .add_message::<MoveToRequest>()
             .add_message::<PlayerCastIntent>()
             .add_message::<PlayerReactIntent>()
             .add_message::<SelectNearest>()
