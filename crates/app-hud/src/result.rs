@@ -327,7 +327,7 @@ pub fn result_death_text(death_blow: Option<&str>, damage_taken: u32) -> String 
 
 /// 结算页史书刷新：本局已结束且史书开关打开（窗口版默认开启）时，把 `StoryLedger::chronicle_ascii()` 写进面板。
 ///
-/// `StoryShowcase(false)` 或无账本时保持空白，保留无头/测试按需关闭的路径。
+/// `StoryShowcase(false)` 或无账本时保持空白，保留测试按需关闭的路径（无头版不插该资源）。
 pub(crate) fn update_result_story(
     showcase: Option<Res<StoryShowcase>>,
     ledger: Option<Res<app_core::StoryLedger>>,
