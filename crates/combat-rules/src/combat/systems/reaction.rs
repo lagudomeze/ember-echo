@@ -99,6 +99,13 @@ pub fn react_choice_system(
                 // 闪避 = 背离来源的 1 格位移；复用 `PushAway` 让表现层走同一套拖尾。
                 mode: DisplaceMode::PushAway,
             });
+            // 机制是位移；`CounterEvent` 仅作为既有表现层（日志/音效/特效）的反馈信号，
+            // 避免闪避对玩家静默。失败路径不发任何消息。
+            counters.write(CounterEvent {
+                actor: choice.actor,
+                target: source,
+                kind: ReactKind::Dodge,
+            });
             close_react_window(&mut commands, choice.actor);
             continue;
         }
