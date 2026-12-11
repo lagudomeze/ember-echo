@@ -9,6 +9,7 @@
 //! 组合入口是 [`LogicPlugin`]；窗口版由 `app` 在此基础上叠加渲染与 HUD。
 
 pub mod ai;
+pub mod aim;
 pub mod decision;
 pub mod feedback;
 
