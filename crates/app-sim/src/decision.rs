@@ -23,7 +23,7 @@ use combat::time::DecisionSlot;
 use combat_rules::action::ActionOf;
 
 use crate::flow::{PauseReasons, collect_slot_pause};
-use crate::gameplay::{AppSet, Dead, MoveRequest, PlayerCastIntent};
+use crate::gameplay::{AppSet, Dead, MoveRequest, MoveToRequest, PlayerCastIntent};
 use app_core::{ArenaState, Player};
 use combat_rules::components::ActionGauge;
 
@@ -55,6 +55,7 @@ fn player_decision_slot_system(
     actions: Query<(Entity, &ActionOf)>,
     gauges: Query<&ActionGauge>,
     mut moves: MessageReader<MoveRequest>,
+    mut move_tos: MessageReader<MoveToRequest>,
     mut casts: MessageReader<PlayerCastIntent>,
     mut reasons: ResMut<PauseReasons>,
 ) {
@@ -75,8 +76,11 @@ fn player_decision_slot_system(
         return;
     }
 
-    // 本帧玩家下了意图（移动/施法）：立刻填槽，让 FixedUpdate 有机会消费意图。
-    let intent = moves.read().next().is_some() || casts.read().next().is_some();
+    // 本帧玩家下了意图（移动/路径移动/施法）：立刻填槽，让 FixedUpdate 有机会消费意图。
+    // `MoveToRequest` 也必须算：槽空 → 暂停 → FixedUpdate 不跑 → 路径永远起不来。
+    let intent = moves.read().next().is_some()
+        || move_tos.read().next().is_some()
+        || casts.read().next().is_some();
     // 战术暂停：暂停中下达移动/技能后自动恢复，行动结束再由槽空暂停。
     // 这样暂停只用于“看清再决定”，不会变成额外的操作窗口。
     if intent {
@@ -112,7 +116,7 @@ mod tests {
     use combat_rules::action::ActionOf;
 
     use super::DecisionPausePlugin;
-    use crate::gameplay::{MoveRequest, PlayerCastIntent};
+    use crate::gameplay::{MoveRequest, MoveToRequest, PlayerCastIntent};
     use crate::scene::SceneReady;
     use app_core::{ArenaState, Player};
     use combat_rules::components::ActionGauge;
@@ -125,6 +129,7 @@ mod tests {
         app.init_resource::<crate::flow::PauseReasons>();
         app.insert_resource(SceneReady { ready: true });
         app.add_message::<MoveRequest>();
+        app.add_message::<MoveToRequest>();
         app.add_message::<PlayerCastIntent>();
         app.add_plugins(DecisionPausePlugin);
         app.world_mut().spawn((Player, DecisionSlot::empty()));
@@ -168,6 +173,24 @@ mod tests {
         // 本测试没装 move_action 系统 → 没有真实 action，下一帧清槽。
         app.update();
         assert!(slot_is_empty(&mut app), "意图消费后应清槽");
+    }
+
+    #[test]
+    fn move_to_intent_fills_slot_on_the_same_frame() {
+        let mut app = test_app();
+        app.update();
+        app.update();
+        let owner = player(&mut app);
+        app.world_mut().write_message(MoveToRequest {
+            actor: owner,
+            target: spatial::TilePos::new(2, 0),
+        });
+        // 同一帧：Update 里就能看到意图；否则槽空 → 暂停 → FixedUpdate 不跑。
+        app.update();
+        assert!(
+            !slot_is_empty(&mut app),
+            "MoveToRequest 应与 MoveRequest 一样填槽，路径才能在 FixedUpdate 启动"
+        );
     }
 
     #[test]
