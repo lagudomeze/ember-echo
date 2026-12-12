@@ -130,6 +130,19 @@ pub fn skill_key_label(slot: usize) -> String {
     }
 }
 
+/// 技能栏键位行（单一来源，供引导/暂停等文案复用）：`1-9 / 0 / Q E R T Y U I O`。
+///
+/// 槽位数随 [`SKILL_SLOTS`] 变化；10 格方案落地后自动只返回 `1-9 / 0`。
+pub(crate) fn skill_keys_line() -> String {
+    let mut line = String::from("1-9 / 0");
+    if SKILL_SLOTS > 10 {
+        let letters: Vec<String> = (10..SKILL_SLOTS).map(skill_key_label).collect();
+        line.push_str(" / ");
+        line.push_str(&letters.join(" "));
+    }
+    line
+}
+
 /// 技能栏里的一个槽位节点：父节点带 `HudSkillPart`，图标子节点带 `HudSkillIcon`。
 pub(crate) type SkillSlotNodes<'w, 's> = Query<
     'w,
@@ -540,5 +553,27 @@ mod tests {
         assert_eq!(skill_key_label(16), "I");
         assert_eq!(skill_key_label(17), "O");
         assert_eq!(skill_key_label(18), "-");
+    }
+
+    #[test]
+    fn skill_keys_line_matches_slot_labels() {
+        let line = skill_keys_line();
+        assert!(
+            line.starts_with("1-9 / 0"),
+            "键位行应以 1-9 / 0 开头，实际 {line}"
+        );
+        for slot in 10..SKILL_SLOTS {
+            let label = skill_key_label(slot);
+            assert!(
+                line.contains(&label),
+                "第 {slot} 格按键 {label} 不在键位行里：{line}"
+            );
+        }
+        if SKILL_SLOTS >= 18 {
+            assert!(
+                line.contains('O'),
+                "18 格方案不能漏 O 键（旧文案的 bug）：{line}"
+            );
+        }
     }
 }
