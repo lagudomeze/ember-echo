@@ -74,10 +74,18 @@ pub(crate) fn update_path_preview(
             && world.as_deref().is_none_or(|world| world.is_walkable(pos))
             && !occupied.contains(&pos)
     };
-    // 失败与空路径（光标就在玩家脚下）同属"没有可走的路"：不画点，只保留目标格给红叉。
-    preview.tiles = find_path_4(start, goal, MAX_PREVIEW_STEPS, can_enter).unwrap_or_default();
+    // 区分「没有路」（None → 红叉）与「原地不动」（Some(空) → 合法，不画红叉）。
     preview.target = Some(goal);
-    preview.reachable = !preview.tiles.is_empty();
+    match find_path_4(start, goal, MAX_PREVIEW_STEPS, can_enter) {
+        Some(path) => {
+            preview.tiles = path;
+            preview.reachable = true;
+        }
+        None => {
+            preview.tiles.clear();
+            preview.reachable = false;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -144,6 +152,19 @@ mod tests {
         );
         assert_eq!(target(&app), Some(p(3, 0)), "可达时目标格记录光标格");
         assert!(reachable(&app), "有路径时 reachable 应为 true");
+    }
+
+    #[test]
+    fn cursor_on_player_tile_is_reachable_without_path() {
+        let mut app = test_app();
+        spawn_player(&mut app, p(2, 2));
+        set_cursor(&mut app, Some(p(2, 2)));
+        app.update();
+
+        let tiles = preview(&app);
+        assert!(tiles.is_empty(), "原地不动不应有路径，实际 {tiles:?}");
+        assert_eq!(target(&app), Some(p(2, 2)), "目标格仍记录光标格");
+        assert!(reachable(&app), "原地不动是合法目标，不应显示红叉");
     }
 
     #[test]
