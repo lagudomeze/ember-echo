@@ -5,7 +5,7 @@
 //!
 //! | 状态 | 进入 | 左键 | 右键 | Esc |
 //! |---|---|---|---|---|
-//! | Idle | 默认 / 取消 | 无操作（点击移动在 UI-04） | 无操作 | 手动暂停 |
+//! | Idle | 默认 / 取消 | 点击移动（[`crate::input::path_pointer_system`]） | 无操作 | 手动暂停 |
 //! | Aiming{slot} | 按技能键且是决策点 | 射程内确认施法；超距留在瞄准 | 取消 | 取消，不暂停 |
 //!
 //! SelfCast 技能不进入瞄准，按键即施放。
@@ -18,7 +18,7 @@ use resource::PoolView;
 use spatial::{Footprint, chebyshev};
 use talent::{TalentParts, Targeting};
 
-use crate::gameplay::{ArmSkill, Dead, PlayerCastIntent, hostile_alive};
+use crate::gameplay::{ArmSkill, CancelPath, Dead, PlayerCastIntent, hostile_alive};
 use crate::input::CursorTile;
 use app_core::{CombatLog, LogKind, Player, Selection};
 
@@ -37,13 +37,14 @@ pub struct AimState(pub Option<Aim>);
 /// 只在玩家存活且 `DecisionSlot` 为空（决策点）时生效；行动执行中或技能参数未就绪则忽略。
 pub(crate) fn arm_skill_system(
     mut armed: MessageReader<ArmSkill>,
-    players: Query<(&TalentList, &DecisionSlot), (With<Player>, Without<Dead>)>,
+    players: Query<(Entity, &TalentList, &DecisionSlot), (With<Player>, Without<Dead>)>,
     instances: Query<TalentParts>,
     mut aim: ResMut<AimState>,
     mut casts: MessageWriter<PlayerCastIntent>,
+    mut cancels: MessageWriter<CancelPath>,
 ) {
     for request in armed.read() {
-        let Ok((list, slot)) = players.single() else {
+        let Ok((actor, list, slot)) = players.single() else {
             continue;
         };
         if !slot.is_empty() {
@@ -63,6 +64,8 @@ pub(crate) fn arm_skill_system(
             });
         } else {
             aim.0 = Some(Aim { slot: request.slot });
+            // 进入瞄准即手动操作：取消正在跟随的点击移动路径。
+            cancels.write(CancelPath { actor });
         }
     }
 }
@@ -132,7 +135,7 @@ mod tests {
     use talent::{TalentTargeting, Targeting, TargetingSpec};
 
     use super::{AimState, aim_pointer_system, arm_skill_system};
-    use crate::gameplay::{ArmSkill, PlayerCastIntent};
+    use crate::gameplay::{ArmSkill, CancelPath, PlayerCastIntent};
     use crate::input::CursorTile;
     use app_core::{CombatLog, Player, Selection};
 
@@ -144,6 +147,7 @@ mod tests {
             .init_resource::<CombatLog>()
             .insert_resource(ButtonInput::<MouseButton>::default())
             .add_message::<ArmSkill>()
+            .add_message::<CancelPath>()
             .add_message::<PlayerCastIntent>()
             .add_systems(Update, (arm_skill_system, aim_pointer_system).chain());
         let player = app
