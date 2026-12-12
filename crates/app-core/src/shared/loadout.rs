@@ -1,0 +1,362 @@
+//! 技能快捷栏配置（纯数据，不接 ECS）。
+//!
+//! 负责：10 格主动槽的 id 表、按职业/分支的默认 preset、换装校验。
+//! 不负责：把槽位解析成天赋实例（`ActiveSkills` 投影在 `app-sim`，issue #54 第 2 步）、
+//! 技能书面板（第 3 步）与存档迁移（第 4 步）。
+//!
+//! 技能 id 用字符串而不是 `talent::TalentId`：`app-core` 只依赖 `bevy` + `spatial`，
+//! 不依赖 `talent` 领域 crate；字符串与 `data/talents/{id}.talent.scn.json` 的
+//! `meta.id` 一一对应，loader 按同一 id 解析成 `ScenePatch`。
+
+use super::PlayerClass;
+
+/// 主动技能槽位数（键位 `1-9/0`；反应技走 `SPACE`，不占槽）。
+pub const MAX_ACTIVE_SKILLS: usize = 10;
+
+/// 技能能否放进主动槽。
+///
+/// `app-core` 不依赖 `talent` crate，这里只放两态镜像；调用方从
+/// `talent::TalentKind` 映射：`Instant` / `Channel` → [`SkillKind::Active`]，
+/// `Reaction` → [`SkillKind::Reaction`]。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkillKind {
+    /// 主动技，可施放、可进快捷栏。
+    Active,
+    /// 反应技，只走反应窗口。
+    Reaction,
+}
+
+/// 换装被拒的原因（技能书直接展示）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EquipError {
+    /// 槽位下标越界。
+    SlotOutOfRange,
+    /// 同一技能已装在别的槽。
+    Duplicate,
+    /// 反应技不占主动槽。
+    Reaction,
+}
+
+/// 玩家的主动技能配置：固定 10 个槽，`None` = 空槽（合法）。
+///
+/// 字段私有：只能通过 [`SkillLoadout::equip`] / [`SkillLoadout::clear`] 修改，
+/// 保证"无重复、无反应技"的不变量（重复 id 会让等级/冷却错配到两个槽）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SkillLoadout {
+    slots: [Option<String>; MAX_ACTIVE_SKILLS],
+}
+
+impl SkillLoadout {
+    /// 空配置（10 个空槽）。
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 指定槽位的技能 id（空槽或越界返回 `None`）。
+    pub fn slot(&self, index: usize) -> Option<&str> {
+        self.slots.get(index).and_then(Option::as_deref)
+    }
+
+    /// 全部槽位（按 HUD 顺序渲染；空槽也算合法项）。
+    pub fn slots(&self) -> &[Option<String>; MAX_ACTIVE_SKILLS] {
+        &self.slots
+    }
+
+    /// 已装备的技能 id（跳过空槽）。
+    pub fn equipped(&self) -> impl Iterator<Item = &str> {
+        self.slots.iter().filter_map(Option::as_deref)
+    }
+
+    /// 是否已装备某技能。
+    pub fn contains(&self, skill: &str) -> bool {
+        self.equipped().any(|equipped| equipped == skill)
+    }
+
+    /// 把技能放进指定槽（覆盖槽内原内容）。
+    ///
+    /// # Errors
+    ///
+    /// 槽位越界（[`EquipError::SlotOutOfRange`]）、技能已装在别的槽
+    /// （[`EquipError::Duplicate`]）、或技能是反应技（[`EquipError::Reaction`]）时拒绝。
+    pub fn equip(&mut self, slot: usize, skill: &str, kind: SkillKind) -> Result<(), EquipError> {
+        if slot >= MAX_ACTIVE_SKILLS {
+            return Err(EquipError::SlotOutOfRange);
+        }
+        if kind == SkillKind::Reaction {
+            return Err(EquipError::Reaction);
+        }
+        // 同一槽原位重放是幂等的；装在别的槽才算重复。
+        let duplicated = self
+            .slots
+            .iter()
+            .enumerate()
+            .any(|(index, equipped)| index != slot && equipped.as_deref() == Some(skill));
+        if duplicated {
+            return Err(EquipError::Duplicate);
+        }
+        self.slots[slot] = Some(skill.to_string());
+        Ok(())
+    }
+
+    /// 清空槽位，返回原内容（移除已装备技能）。
+    pub fn clear(&mut self, slot: usize) -> Option<String> {
+        self.slots.get_mut(slot)?.take()
+    }
+}
+
+/// 该职业的默认基础主动技（不含分支签名；顺序即默认槽位顺序）。
+fn class_actives(class: PlayerClass) -> &'static [&'static str] {
+    match class {
+        PlayerClass::Pyromancer => &[
+            "spark",
+            "fireball",
+            "ignite",
+            "detonate",
+            "scorch",
+            "meteor",
+            "conflagration",
+            "warcry",
+            "magma_step",
+        ],
+        PlayerClass::Warden => &[
+            "cleave",
+            "shield_slam",
+            "charge",
+            "trample",
+            "warcry",
+            "magma_step",
+        ],
+        PlayerClass::Ranger => &[
+            "quick_shot",
+            "aimed_shot",
+            "hunter_mark",
+            "trample",
+            "warcry",
+            "magma_step",
+        ],
+        PlayerClass::Monk => &[
+            "jab",
+            "roundhouse",
+            "flurry",
+            "warcry",
+            "trample",
+            "magma_step",
+        ],
+        PlayerClass::Priest => &[
+            "smite",
+            "mend",
+            "judgement",
+            "curse",
+            "warcry",
+            "magma_step",
+        ],
+        PlayerClass::Warlock => &[
+            "hex_bolt",
+            "drain_life",
+            "plague",
+            "curse",
+            "smite",
+            "magma_step",
+        ],
+        PlayerClass::Shade => &[
+            "shadow_slash",
+            "throwing_fan",
+            "smoke_veil",
+            "venom_strike",
+            "assassinate",
+            "magma_step",
+        ],
+    }
+}
+
+/// 默认 preset：职业基础主动 + 当前分支签名（`BranchInfo::talents[0]`）。
+///
+/// 不塞满：不足 10 条时空槽合法。`oil_flask`（EMBER 第二条签名）、`intercept`
+/// 等留在技能池里，由技能书换装（issue #54 第 3 步）。
+/// `branch` 越界时 clamp 到最后一个分支，与 [`super::BranchChoice::resolve`] 同口径。
+pub fn default_loadout(class: PlayerClass, branch: usize) -> SkillLoadout {
+    let branches = class.branches();
+    let branch = &branches[branch.min(branches.len() - 1)];
+    let mut loadout = SkillLoadout::new();
+    let ids = class_actives(class)
+        .iter()
+        .copied()
+        .chain(branch.talents.first().copied())
+        .take(MAX_ACTIVE_SKILLS);
+    for (slot, id) in ids.enumerate() {
+        loadout.slots[slot] = Some(id.to_string());
+    }
+    loadout
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 读 `data/talents/`：全部技能 id + 其中 `kind: reaction` 的 id。
+    fn talent_data() -> (Vec<String>, Vec<String>) {
+        let dir = crate::data_dir().join("talents");
+        let mut all = Vec::new();
+        let mut reactions = Vec::new();
+        for entry in std::fs::read_dir(&dir).expect("data/talents 应可读") {
+            let path = entry.expect("目录项应可读").path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+                continue;
+            }
+            let raw = std::fs::read_to_string(&path).expect("天赋文件应可读");
+            let json: serde_json::Value = serde_json::from_str(&raw).expect("天赋 JSON 应合法");
+            let id = json["meta"]["id"]
+                .as_str()
+                .expect("天赋 meta.id 应为字符串")
+                .to_string();
+            let reaction = json["scenes"].as_array().is_some_and(|scenes| {
+                scenes
+                    .iter()
+                    .any(|scene| scene["kind"].as_str() == Some("reaction"))
+            });
+            if reaction {
+                reactions.push(id.clone());
+            }
+            all.push(id);
+        }
+        (all, reactions)
+    }
+
+    /// 读 `data/npcs/player_*.npc.scn.json` 的技能书（技能池）。
+    fn talent_book(class: PlayerClass) -> Vec<String> {
+        let path = crate::data_dir()
+            .join("npcs")
+            .join(format!("{}.npc.scn.json", class.npc_id()));
+        let raw = std::fs::read_to_string(&path).expect("NPC 文件应可读");
+        let json: serde_json::Value = serde_json::from_str(&raw).expect("NPC JSON 应合法");
+        json["scenes"]
+            .as_array()
+            .expect("scenes 应为数组")
+            .iter()
+            .filter_map(|scene| scene.get("talent_book"))
+            .flat_map(|book| {
+                book["talents"]
+                    .as_array()
+                    .expect("talent_book.talents 应为数组")
+                    .iter()
+                    .map(|id| id.as_str().expect("技能 id 应为字符串").to_string())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn default_loadouts_are_valid_for_every_class_branch() {
+        let (all_ids, reactions) = talent_data();
+        assert!(
+            reactions.contains(&"intercept".to_string()),
+            "数据里应能识别出反应技"
+        );
+        for class in PlayerClass::ALL {
+            let book = talent_book(class);
+            for branch in 0..3 {
+                let info = class.branches()[branch];
+                let loadout = default_loadout(class, branch);
+                let ids: Vec<&str> = loadout.equipped().collect();
+                assert!(
+                    ids.len() <= MAX_ACTIVE_SKILLS,
+                    "{} / {} 默认 {} 条，超过上限",
+                    class.label(),
+                    info.id,
+                    ids.len()
+                );
+                for (index, &id) in ids.iter().enumerate() {
+                    assert!(
+                        !ids[..index].contains(&id),
+                        "{} / {} 默认重复装备 {id}",
+                        class.label(),
+                        info.id
+                    );
+                    assert!(
+                        !reactions.iter().any(|reaction| reaction.as_str() == id),
+                        "{} / {} 默认装了反应技 {id}",
+                        class.label(),
+                        info.id
+                    );
+                    assert!(
+                        all_ids.iter().any(|known| known.as_str() == id),
+                        "{} / {} 默认技能 {id} 没有 data/talents 资产",
+                        class.label(),
+                        info.id
+                    );
+                    assert!(
+                        book.iter().any(|pool| pool.as_str() == id) || info.talents.contains(&id),
+                        "{} / {} 默认技能 {id} 不在该职业技能表",
+                        class.label(),
+                        info.id
+                    );
+                }
+                assert!(
+                    loadout.contains(info.talents[0]),
+                    "{} / {} 默认缺分支签名 {}",
+                    class.label(),
+                    info.id,
+                    info.talents[0]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn pyromancer_ember_default_is_full_and_pool_skills_stay_out() {
+        let loadout = default_loadout(PlayerClass::Pyromancer, 0);
+        let ids: Vec<&str> = loadout.equipped().collect();
+        assert_eq!(
+            ids,
+            [
+                "spark",
+                "fireball",
+                "ignite",
+                "detonate",
+                "scorch",
+                "meteor",
+                "conflagration",
+                "warcry",
+                "magma_step",
+                "ember_burst",
+            ],
+            "法师 EMBER 默认应恰好 10 格且签名在最后一格"
+        );
+        assert!(!loadout.contains("oil_flask"), "oil_flask 进池不进槽");
+        assert!(!loadout.contains("intercept"), "反应技不占主动槽");
+        // 越界分支 clamp 到最后一个（与 BranchChoice::resolve 一致）。
+        assert_eq!(
+            default_loadout(PlayerClass::Pyromancer, 99),
+            default_loadout(PlayerClass::Pyromancer, 2)
+        );
+    }
+
+    #[test]
+    fn equip_rejects_duplicate_reaction_and_bad_slot() {
+        let mut loadout = SkillLoadout::new();
+        assert_eq!(loadout.equip(0, "spark", SkillKind::Active), Ok(()));
+        assert_eq!(
+            loadout.equip(1, "spark", SkillKind::Active),
+            Err(EquipError::Duplicate),
+            "同一技能不能占两个槽"
+        );
+        assert_eq!(
+            loadout.equip(0, "spark", SkillKind::Active),
+            Ok(()),
+            "同槽原位重放是幂等的"
+        );
+        assert_eq!(
+            loadout.equip(2, "intercept", SkillKind::Reaction),
+            Err(EquipError::Reaction),
+            "反应技不能进主动槽"
+        );
+        assert_eq!(
+            loadout.equip(MAX_ACTIVE_SKILLS, "spark", SkillKind::Active),
+            Err(EquipError::SlotOutOfRange)
+        );
+        // 空槽合法；清除后可再装。
+        assert_eq!(loadout.slot(3), None);
+        assert_eq!(loadout.clear(0), Some("spark".to_string()));
+        assert_eq!(loadout.slot(0), None);
+        assert_eq!(loadout.equip(1, "spark", SkillKind::Active), Ok(()));
+    }
+}
