@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "格子空间机制：坐标 / 形状 / 占位 / 距离 / 视线（不含游戏内容）"
+description = "格子空间机制：坐标 / 形状 / 占位 / 距离 / 视线 / 4 邻寻路（不含游戏内容）"
 
 [dependencies]
 bevy_ecs.workspace = true

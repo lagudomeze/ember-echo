@@ -22,7 +22,7 @@
 //!
 //! ## 意图 vs 结果
 //!
-//! [`Targeting`] 是**意图**（对单位 / 对格子 / 对自己），不是“最终会命中谁”。
+//! [`TargetIntent`] 是**意图**（对单位 / 对格子 / 对自己），不是“最终会命中谁”。
 //! [`ActionTriggered`] 表示“前摇结束、动作被触发”：真正解析成目标实体列表
 //! （或生成投射物）在 `ProduceTriggers` 阶段；解析后的 `Triggered` 才带 `targets`。
 //! 例如会爆炸的火球飞向指定格子：飞行途中不知道会波及谁，落地时才按
@@ -49,9 +49,9 @@ pub const MIN_WINDUP: Duration = Duration::from_millis(1);
 
 /// 一次激活的目标意图。
 ///
-/// 互斥三态由动作自身的 `TargetMode`（数据层）约束；这里让非法组合不可表示。
+/// 互斥三态由数据层 `talent::Targeting` 约束；这里让非法组合不可表示。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Targeting {
+pub enum TargetIntent {
     /// 对自己 / 无目标（战吼这类）。
     #[default]
     SelfOnly,
@@ -75,7 +75,7 @@ pub struct Action {
     /// “做什么”的数据实体：天赋实例 / 物品 / 移动指令 / 任务……
     pub payload: Entity,
     /// 这次动作的目标意图（不是解析后的目标列表）。
-    pub targeting: Targeting,
+    pub targeting: TargetIntent,
 }
 
 /// 动作触发：前摇结束、动作“打出去”的那一刻；交给 `ProduceTriggers` 阶段
@@ -90,7 +90,7 @@ pub struct Action {
 pub struct ActionTriggered {
     pub actor: Entity,
     pub payload: Entity,
-    pub targeting: Targeting,
+    pub targeting: TargetIntent,
 }
 
 /// 到点的行动者发 [`ActionTriggered`] 并清空动作槽。

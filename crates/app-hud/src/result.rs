@@ -30,7 +30,7 @@ pub(crate) struct HudResultStats;
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct HudResultDetail(usize);
 
-/// 结算页的史书文本（`--story` 时显示；默认隐藏）。
+/// 结算页的史书文本（默认显示；本局结束后才填充）。
 #[derive(Component)]
 pub(crate) struct HudStoryText;
 
@@ -325,9 +325,9 @@ pub fn result_death_text(death_blow: Option<&str>, damage_taken: u32) -> String 
     }
 }
 
-/// 结算页史书刷新：仅当 `--story` 开关打开且本局已结束，才把 `StoryLedger::chronicle()` 写进面板。
+/// 结算页史书刷新：本局已结束且史书开关打开（窗口版默认开启）时，把 `StoryLedger::chronicle_ascii()` 写进面板。
 ///
-/// 默认关闭的原因：故事层定位与首版范围仍在 #9 决策中；开关保证默认玩家体验不变。
+/// `StoryShowcase(false)` 或无账本时保持空白，保留测试按需关闭的路径（无头版不插该资源）。
 pub(crate) fn update_result_story(
     showcase: Option<Res<StoryShowcase>>,
     ledger: Option<Res<app_core::StoryLedger>>,
@@ -546,7 +546,7 @@ mod tests {
                 .get::<Text>(entity)
                 .map_or_else(String::new, |text| text.0.clone())
         }
-        assert_eq!(run(false, true, true), "", "默认关闭不显示");
+        assert_eq!(run(false, true, true), "", "开关关闭不显示");
         assert_eq!(run(true, false, true), "", "未结束不显示");
         let shown = run(true, true, true);
         assert!(shown.starts_with("THIS RUN"), "开启且结束应显示：{shown:?}");

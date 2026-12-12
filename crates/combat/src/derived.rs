@@ -353,31 +353,6 @@ pub struct DerivedView {
     pub mind_save: &'static Final<MindSave>,
 }
 
-/// 命中。
-pub fn accuracy(view: &DerivedViewItem<'_, '_>) -> Milli {
-    view.accuracy.value()
-}
-
-/// 闪避。
-pub fn evasion(view: &DerivedViewItem<'_, '_>) -> Milli {
-    view.evasion.value()
-}
-
-/// 护甲。
-pub fn armor(view: &DerivedViewItem<'_, '_>) -> Milli {
-    view.armor.value()
-}
-
-/// 物理强度。
-pub fn physical_power(view: &DerivedViewItem<'_, '_>) -> Milli {
-    view.physical_power.value()
-}
-
-/// 法术强度。
-pub fn spell_power(view: &DerivedViewItem<'_, '_>) -> Milli {
-    view.spell_power.value()
-}
-
 /// 九项二级属性的重算系统链，可直接交给 `App::add_systems`。
 ///
 /// 输入是基础属性的 `Final`，必须排在 [`crate::stats_systems`] 之后；

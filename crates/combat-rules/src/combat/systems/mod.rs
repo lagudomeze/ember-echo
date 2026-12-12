@@ -111,7 +111,7 @@ pub struct ApplyEffect {
 pub enum ContentSet {
     /// 装备同步：`Loadout` 变化 → 重建装备实体（必须在属性重算之前）。
     Equipment,
-    /// 收集本步到期的 `Deadline`（施法相位、效果 tick 都消费这张表）。
+    /// 收集本步到期的 `Deadline`（效果 tick / 到期；施法相位改由 `combat::Action` 调度）。
     Due,
     /// 属性派生链（必须在所有读取 `CombatStats` 的系统之前）。
     Recompute,

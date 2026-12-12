@@ -3,11 +3,12 @@
 //! | 输入 | 意图 |
 //! |---|---|
 //! | WASD 按住 | `MoveRequest`（每 0.15s 一格，首按立即） |
-//! | 数字键 1..9 / 0 / Q / E / R / T / Y / U / I | `PlayerCastIntent{slot}`（按 `TalentList` 顺序） |
-//! | 鼠标左键 / 右键 | `PlayerCastIntent{slot 1 / slot 0, at: 光标格}` |
+//! | 数字键 1..9 / 0 / Q / E / R / T / Y / U / I / O | `ArmSkill{slot}`（按 `TalentList` 顺序；瞄准态在 [`crate::aim`]） |
+//! | 鼠标左键 | 瞄准中确认施法（[`crate::aim`]）；Idle 无操作（点击移动见 UI-04） |
+//! | 鼠标右键 | 瞄准中取消；Idle 无操作 |
 //! | Tab | `SelectNearest` |
 //! | 空格（反应窗口内） | content `ReactChoice` + `PlayerReactIntent`（解除暂停） |
-//! | Esc | `TogglePause` |
+//! | Esc | 取消瞄准；没有瞄准时 `TogglePause` |
 //!
 //! 输入插件在**无头模式不会运行**（没有 `ButtonInput` 资源，系统参数用 `Option<Res<..>>`
 //! 守卫），headless 的按键脚本在 `headless::run` 里直接写同样的意图消息。
@@ -18,9 +19,10 @@ use bevy::window::PrimaryWindow;
 use combat_rules::combat::react::{ReactChoice, ReactWindow};
 use spatial::TilePos;
 
+use crate::aim::{AimState, aim_pointer_system, arm_skill_system};
 use crate::gameplay::{
-    AppSet, CycleColorVision, Dead, EventChoice, ExportResult, LoadRequest, MetaShopChoice,
-    MoveRequest, PlayerCastIntent, PlayerReactIntent, RestartRequest, RewardChoiceRequest,
+    AppSet, ArmSkill, CycleColorVision, Dead, EventChoice, ExportResult, LoadRequest,
+    MetaShopChoice, MoveRequest, PlayerReactIntent, RestartRequest, RewardChoiceRequest,
     SaveRequest, SelectNearest, ShopChoice, ToggleMute, TogglePause, UsePotion, VolumeDown,
     VolumeUp,
 };
@@ -56,7 +58,7 @@ pub struct MoveRepeat {
 #[derive(SystemParam)]
 struct IntentWriters<'w> {
     moves: MessageWriter<'w, MoveRequest>,
-    casts: MessageWriter<'w, PlayerCastIntent>,
+    arm_skills: MessageWriter<'w, ArmSkill>,
     reacts: MessageWriter<'w, PlayerReactIntent>,
     react_choices: MessageWriter<'w, ReactChoice>,
     select: MessageWriter<'w, SelectNearest>,
@@ -86,9 +88,17 @@ impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CursorTile>()
             .init_resource::<MoveRepeat>()
+            .init_resource::<AimState>()
             .add_systems(
                 Update,
-                (keyboard_intent_system, pointer_aim_system).in_set(AppSet::Input),
+                (
+                    keyboard_intent_system,
+                    pointer_aim_system,
+                    arm_skill_system,
+                    aim_pointer_system,
+                )
+                    .chain()
+                    .in_set(AppSet::Input),
             );
     }
 }
@@ -127,6 +137,7 @@ fn keyboard_intent_system(
     time: Res<Time>,
     players: PlayerWindows,
     cursor: Res<CursorTile>,
+    mut aim: ResMut<AimState>,
     mut repeat: ResMut<MoveRepeat>,
     reward: Res<RewardOffer>,
     shop: Res<ShopOffer>,
@@ -142,7 +153,10 @@ fn keyboard_intent_system(
     };
 
     if keys.just_pressed(KeyCode::Escape) {
-        out.toggle_pause.write(TogglePause);
+        // 瞄准中 Esc 只取消瞄准，不切换暂停。
+        if aim.0.take().is_none() {
+            out.toggle_pause.write(TogglePause);
+        }
     }
 
     // F5 存档 / F9 读档（奖励/商店期间由存档系统拒绝并提示）。
@@ -277,7 +291,7 @@ fn keyboard_intent_system(
 
     for (slot, key) in skill_keys().into_iter().enumerate() {
         if keys.just_pressed(key) {
-            out.casts.write(PlayerCastIntent { slot, at: cursor.0 });
+            out.arm_skills.write(ArmSkill { slot });
         }
     }
 
@@ -315,13 +329,11 @@ fn keyboard_intent_system(
     }
 }
 
-/// 鼠标：屏幕光标 → 世界格；左右键施法（左=2 号火球/地面，右=1 号火花/单位）。
+/// 鼠标：屏幕光标 → 世界格（施法判定在 [`crate::aim`]）。
 fn pointer_aim_system(
     windows: Query<&Window, With<PrimaryWindow>>,
     cameras: Query<(&Camera, &GlobalTransform)>,
-    mouse: Option<Res<ButtonInput<MouseButton>>>,
     mut cursor: ResMut<CursorTile>,
-    mut casts: MessageWriter<PlayerCastIntent>,
 ) {
     let mut tile = None;
     if let (Ok(window), Some((camera, camera_transform))) =
@@ -333,14 +345,125 @@ fn pointer_aim_system(
         tile = Some(world_to_tile(world_pos));
     }
     cursor.0 = tile;
+}
 
-    let Some(mouse) = mouse else {
-        return;
+#[cfg(test)]
+mod tests {
+    use bevy::prelude::*;
+    use combat::time::DecisionSlot;
+    use combat_rules::combat::react::ReactChoice;
+    use talent::{TalentTargeting, Targeting, TargetingSpec};
+
+    use super::{CursorTile, MoveRepeat, keyboard_intent_system};
+    use crate::aim::{Aim, AimState, arm_skill_system};
+    use crate::gameplay::{
+        ArmSkill, CycleColorVision, EventChoice, ExportResult, LoadRequest, MetaShopChoice,
+        MoveRequest, PlaceTrap, PlayerCastIntent, PlayerReactIntent, RestartRequest,
+        RewardChoiceRequest, SaveRequest, SelectNearest, ShopChoice, ThrowFireFlask, ToggleMute,
+        TogglePause, ToggleProfile, UsePotion, VolumeDown, VolumeUp,
     };
-    if mouse.just_pressed(MouseButton::Left) {
-        casts.write(PlayerCastIntent { slot: 1, at: tile });
+    use app_core::{EventOffer, MetaShopOffer, Player, RewardOffer, ShopOffer};
+
+    fn test_app(aim: Option<Aim>) -> App {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<Time>()
+            .init_resource::<CursorTile>()
+            .init_resource::<MoveRepeat>()
+            .init_resource::<RewardOffer>()
+            .init_resource::<ShopOffer>()
+            .init_resource::<MetaShopOffer>()
+            .init_resource::<EventOffer>()
+            .insert_resource(AimState(aim))
+            .add_message::<MoveRequest>()
+            .add_message::<PlayerCastIntent>()
+            .add_message::<ArmSkill>()
+            .add_message::<PlayerReactIntent>()
+            .add_message::<ReactChoice>()
+            .add_message::<SelectNearest>()
+            .add_message::<TogglePause>()
+            .add_message::<ToggleProfile>()
+            .add_message::<app_core::ToggleBestiary>()
+            .add_message::<RewardChoiceRequest>()
+            .add_message::<ShopChoice>()
+            .add_message::<EventChoice>()
+            .add_message::<MetaShopChoice>()
+            .add_message::<UsePotion>()
+            .add_message::<RestartRequest>()
+            .add_message::<ThrowFireFlask>()
+            .add_message::<PlaceTrap>()
+            .add_message::<SaveRequest>()
+            .add_message::<LoadRequest>()
+            .add_message::<ToggleMute>()
+            .add_message::<CycleColorVision>()
+            .add_message::<VolumeUp>()
+            .add_message::<VolumeDown>()
+            .add_message::<ExportResult>()
+            .add_systems(Update, (keyboard_intent_system, arm_skill_system).chain());
+        let player = app.world_mut().spawn((Player, DecisionSlot::empty())).id();
+        combat_rules::combat::spawn_talent_instance(
+            app.world_mut(),
+            player,
+            "test_skill",
+            TalentTargeting(TargetingSpec {
+                mode: Targeting::Unit,
+                range: 3,
+                ..Default::default()
+            }),
+        );
+        app
     }
-    if mouse.just_pressed(MouseButton::Right) {
-        casts.write(PlayerCastIntent { slot: 0, at: tile });
+
+    fn drain<M: Message>(app: &mut App) -> Vec<M> {
+        app.world_mut()
+            .resource_mut::<Messages<M>>()
+            .drain()
+            .collect()
+    }
+
+    #[test]
+    fn skill_key_enters_aim_state_without_cast() {
+        let mut app = test_app(None);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Digit1);
+        app.update();
+        assert_eq!(
+            app.world().resource::<AimState>().0,
+            Some(Aim { slot: 0 }),
+            "技能键应进入瞄准态"
+        );
+        assert!(
+            drain::<PlayerCastIntent>(&mut app).is_empty(),
+            "不应直接施法"
+        );
+    }
+
+    #[test]
+    fn escape_cancels_aim_without_pausing() {
+        let mut app = test_app(Some(Aim { slot: 0 }));
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Escape);
+        app.update();
+        assert_eq!(app.world().resource::<AimState>().0, None, "Esc 应取消瞄准");
+        assert!(
+            drain::<TogglePause>(&mut app).is_empty(),
+            "取消瞄准时 Esc 不应触发暂停"
+        );
+    }
+
+    #[test]
+    fn escape_pauses_when_not_aiming() {
+        let mut app = test_app(None);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Escape);
+        app.update();
+        assert_eq!(
+            drain::<TogglePause>(&mut app).len(),
+            1,
+            "Idle 时 Esc 仍切暂停"
+        );
     }
 }

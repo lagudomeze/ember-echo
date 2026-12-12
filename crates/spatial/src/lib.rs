@@ -7,11 +7,14 @@
 //! | 谁在里面 | [`Shape::contains`] + 遍历单位 |
 //! | 看得见吗 | [`line_of_sight`] |
 //! | 多远 | [`manhattan`] / [`chebyshev`] |
+//! | 怎么走 | [`path::find_path_4`] |
 //! | 占了吗 | 由游戏层规则决定（一格一单位） |
 //!
 //! 没有连续碰撞检测，没有 z 轴。高差是格的属性，不是空间维度。
 //!
 //! 只依赖 `bevy_ecs`（[`Footprint`] 是组件）；不 import 任何领域 crate。
+
+pub mod path;
 
 use bevy_ecs::component::Component;
 

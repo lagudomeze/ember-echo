@@ -6,7 +6,10 @@
 
 use bevy::prelude::*;
 
-use combat_rules::combat::projectile::{Projectile, ProjectileImpact};
+use combat_rules::combat::cast::CastActivated;
+use combat_rules::combat::projectile::{Projectile, ProjectileImpact, shape_impact_radius};
+use spatial::{Footprint, TilePos};
+use talent::TalentParts;
 
 use app_core::{TILE, tile_to_world};
 use app_visuals::{self, VisualAssets};
@@ -83,6 +86,55 @@ pub struct ImpactRing {
     pub external: bool,
 }
 
+/// 在 `pos` 生成一个扩散环（命中环与施法命中环共用同一素材/尺寸公式）。
+fn spawn_impact_ring(
+    commands: &mut Commands,
+    visuals: &VisualAssets,
+    images: &Assets<Image>,
+    pos: TilePos,
+    radius: u32,
+) {
+    let world = tile_to_world(pos);
+    let external = app_visuals::loaded_size(images, &visuals.art_impact_ring);
+    let (image, base_size, color) = match external {
+        Some(art_size) => {
+            // 真素材 79×66 → 基准约 72×60；AoE 半径越大环越大。
+            let scale = (72.0 / art_size.x).min(60.0 / art_size.y) * (1.0 + radius as f32 * 0.35);
+            (
+                visuals.art_impact_ring.clone(),
+                art_size * scale,
+                Color::WHITE,
+            )
+        }
+        None => {
+            let base = (radius as f32 * 2.0 + 1.0) * TILE * 0.75;
+            (
+                visuals.impact_ring.clone(),
+                Vec2::splat(base),
+                Color::srgb(1.0, 0.78, 0.28),
+            )
+        }
+    };
+    // 等距地面是 2:1 菱形：圆形命中环压扁成椭圆。
+    let base_size = Vec2::new(base_size.x, base_size.y * 0.5);
+    commands.spawn((
+        ImpactRing {
+            age: 0.0,
+            ttl: 0.25,
+            base_size,
+            external: external.is_some(),
+        },
+        Sprite {
+            image,
+            custom_size: Some(base_size * 0.35),
+            color,
+            ..default()
+        },
+        Transform::from_xyz(world.x, world.y, IMPACT_Z),
+        Name::new("impact_ring"),
+    ));
+}
+
 /// `ProjectileImpact` 消息 → 在命中格播一个扩散环。
 pub(super) fn spawn_impact_rings(
     mut commands: Commands,
@@ -91,46 +143,48 @@ pub(super) fn spawn_impact_rings(
     images: Res<Assets<Image>>,
 ) {
     for impact in impacts.read() {
-        let world = tile_to_world(impact.pos);
-        let external = app_visuals::loaded_size(&images, &visuals.art_impact_ring);
-        let (image, base_size, color) = match external {
-            Some(art_size) => {
-                // 真素材 79×66 → 基准约 72×60；AoE 半径越大环越大。
-                let scale = (72.0 / art_size.x).min(60.0 / art_size.y)
-                    * (1.0 + impact.radius as f32 * 0.35);
-                (
-                    visuals.art_impact_ring.clone(),
-                    art_size * scale,
-                    Color::WHITE,
-                )
-            }
-            None => {
-                let base = (impact.radius as f32 * 2.0 + 1.0) * TILE * 0.75;
-                (
-                    visuals.impact_ring.clone(),
-                    Vec2::splat(base),
-                    Color::srgb(1.0, 0.78, 0.28),
-                )
-            }
+        spawn_impact_ring(&mut commands, &visuals, &images, impact.pos, impact.radius);
+    }
+}
+
+/// `CastActivated` 消息 → 非投射物技能在生效格播命中环。
+///
+/// 投射物的命中环由 `ProjectileImpact` 在落地时生成，这里跳过；
+/// 天赋参数未就绪（`TalentId` 还没写）时也跳过——那是加载时序，不是错误。
+/// 投射物的命中环由 `ProjectileImpact` 在落地时生成，这里跳过；
+/// 天赋参数未就绪（`TalentId` 还没写）时也跳过——那是加载时序，不是错误。
+pub(super) fn spawn_cast_impact_rings(
+    mut commands: Commands,
+    mut activated: MessageReader<CastActivated>,
+    visuals: Res<VisualAssets>,
+    images: Res<Assets<Image>>,
+    talents: Query<TalentParts>,
+    footprints: Query<&Footprint>,
+) {
+    for activation in activated.read() {
+        let Ok(parts) = talents.get(activation.talent) else {
+            continue;
         };
-        // 等距地面是 2:1 菱形：圆形命中环压扁成椭圆。
-        let base_size = Vec2::new(base_size.x, base_size.y * 0.5);
-        commands.spawn((
-            ImpactRing {
-                age: 0.0,
-                ttl: 0.25,
-                base_size,
-                external: external.is_some(),
-            },
-            Sprite {
-                image,
-                custom_size: Some(base_size * 0.35),
-                color,
-                ..default()
-            },
-            Transform::from_xyz(world.x, world.y, IMPACT_Z),
-            Name::new("impact_ring"),
-        ));
+        if parts.projectile.is_some() {
+            continue;
+        }
+        // 落点：目标实体 → 目标格 → 施法者（自施法/无目标）。
+        let pos = activation
+            .target
+            .and_then(|target| footprints.get(target).ok())
+            .map(|footprint| footprint.origin)
+            .or(activation.target_pos)
+            .or_else(|| {
+                footprints
+                    .get(activation.actor)
+                    .ok()
+                    .map(|footprint| footprint.origin)
+            });
+        let Some(pos) = pos else {
+            continue;
+        };
+        let radius = shape_impact_radius(parts.targeting_spec());
+        spawn_impact_ring(&mut commands, &visuals, &images, pos, radius);
     }
 }
 

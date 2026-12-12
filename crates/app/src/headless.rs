@@ -239,7 +239,7 @@ pub fn run(
     for line in &report.lines {
         println!("{line}");
     }
-    // `--story`：打印本局因果账本的局末史书（诊断用；不进正常 UI，等 #9 决策再上结算页）。
+    // `--story`：无头诊断口，打印本局因果账本的局末史书（结算页已默认显示，见 #9）。
     if std::env::args().any(|arg| arg == "--story") {
         let ledger = app.world().resource::<app_sim::story::StoryLedger>();
         let lines = ledger.chronicle();
