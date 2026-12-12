@@ -103,6 +103,7 @@ fn displace(
     target: Entity,
     anchor: Entity,
     tiles: u8,
+    hit_damage: Option<Milli>,
 ) -> Effect {
     Effect::Displace(DisplaceEffect {
         actor,
@@ -113,6 +114,8 @@ fn displace(
         collision_damage: None,
         collision_damage_type: None,
         collision_effect: None,
+        hit_damage,
+        hit_damage_type: None,
     })
 }
 
@@ -125,6 +128,7 @@ fn charge_moves_actor_adjacent_to_target() {
         actor,
         target,
         4,
+        None,
     ));
     app.update();
     assert_eq!(
@@ -138,8 +142,14 @@ fn charge_moves_actor_adjacent_to_target() {
 #[test]
 fn knockback_pushes_target_away() {
     let (mut app, actor, target) = test_app(&[]);
-    app.world_mut()
-        .write_message(displace(DisplaceMode::PushAway, actor, target, actor, 2));
+    app.world_mut().write_message(displace(
+        DisplaceMode::PushAway,
+        actor,
+        target,
+        actor,
+        2,
+        None,
+    ));
     app.update();
     assert_eq!(
         pos(&app, target),
@@ -163,6 +173,8 @@ fn knockback_into_wall_stops_and_deals_collision_damage() {
             collision_damage: Some(Milli::from_int(8)),
             collision_damage_type: None,
             collision_effect: None,
+            hit_damage: None,
+            hit_damage_type: None,
         }));
     app.update();
     assert_eq!(pos(&app, target), TilePos::new(2, 0), "撞墙应停下");
@@ -189,9 +201,126 @@ fn charge_does_not_step_onto_target_tile() {
         actor,
         target,
         4,
+        None,
     ));
     app.update();
     assert_eq!(pos(&app, actor), TilePos::new(0, 0), "已相邻时不再前进");
+}
+
+#[test]
+fn charge_hit_lands_exactly_once_when_adjacent() {
+    let (mut app, actor, target) = test_app(&[]);
+    app.world_mut().write_message(displace(
+        DisplaceMode::ChargeToward,
+        actor,
+        actor,
+        target,
+        4,
+        Some(Milli::from_int(10)),
+    ));
+    app.update();
+    assert_eq!(
+        pos(&app, actor),
+        TilePos::new(1, 0),
+        "目标在 (2,0)，冲锋应停在相邻格"
+    );
+    let damage = drain::<DamageEvent>(&mut app);
+    assert_eq!(damage.len(), 1, "一次冲锋只结算一条伤害，实际 {damage:?}");
+    let hit = &damage[0];
+    assert_eq!(
+        hit.target, target,
+        "伤害应落在锚点（锁定目标），实际 {hit:?}"
+    );
+    assert_eq!(
+        hit.amount.to_int(),
+        10,
+        "伤害数量取 hit_damage，实际 {hit:?}"
+    );
+    assert_eq!(hit.source, None, "与旧 Damage 叶子对齐，实际 {hit:?}");
+    assert!(hit.is_attack, "冲锋是物理攻击（走命中/护甲），实际 {hit:?}");
+    assert!(!hit.ignores_cover, "不吃掩体忽略，实际 {hit:?}");
+}
+
+#[test]
+fn charge_short_of_max_tiles_deals_no_damage() {
+    // 目标在 6 格外：max_tiles 4 只够走到 (4,0)，停不到锚点相邻。
+    let (mut app, actor, target) = test_app(&[]);
+    app.world_mut()
+        .get_mut::<Footprint>(target)
+        .expect("Footprint")
+        .origin = TilePos::new(6, 0);
+    app.world_mut().write_message(displace(
+        DisplaceMode::ChargeToward,
+        actor,
+        actor,
+        target,
+        4,
+        Some(Milli::from_int(10)),
+    ));
+    app.update();
+    assert_eq!(
+        pos(&app, actor),
+        TilePos::new(4, 0),
+        "max_tiles 4 只走到 (4,0)"
+    );
+    let damage = drain::<DamageEvent>(&mut app);
+    assert!(
+        damage.is_empty(),
+        "未到达锚点相邻不应结算伤害，实际 {damage:?}"
+    );
+}
+
+#[test]
+fn charge_blocked_by_wall_deals_no_damage() {
+    // (2,0) 是墙，目标在 (4,0)：撞墙停在 (1,0)，与锚点不相邻。
+    let (mut app, actor, target) = test_app(&[("2,0", "wall")]);
+    app.world_mut()
+        .get_mut::<Footprint>(target)
+        .expect("Footprint")
+        .origin = TilePos::new(4, 0);
+    app.world_mut().write_message(displace(
+        DisplaceMode::ChargeToward,
+        actor,
+        actor,
+        target,
+        4,
+        Some(Milli::from_int(10)),
+    ));
+    app.update();
+    assert_eq!(pos(&app, actor), TilePos::new(1, 0), "墙前停下");
+    let damage = drain::<DamageEvent>(&mut app);
+    assert!(
+        damage.is_empty(),
+        "撞墙不是到达，不应结算伤害，实际 {damage:?}"
+    );
+}
+
+#[test]
+fn charge_blocked_by_unit_deals_no_damage() {
+    let (mut app, actor, target) = test_app(&[]);
+    app.world_mut()
+        .get_mut::<Footprint>(target)
+        .expect("Footprint")
+        .origin = TilePos::new(4, 0);
+    let _blocker = app
+        .world_mut()
+        .spawn(Footprint::single(TilePos::new(2, 0)))
+        .id();
+    app.world_mut().write_message(displace(
+        DisplaceMode::ChargeToward,
+        actor,
+        actor,
+        target,
+        4,
+        Some(Milli::from_int(10)),
+    ));
+    app.update();
+    assert_eq!(pos(&app, actor), TilePos::new(1, 0), "被单位挡住停下");
+    let damage = drain::<DamageEvent>(&mut app);
+    assert!(
+        damage.is_empty(),
+        "被单位挡住不是到达，不应结算伤害，实际 {damage:?}"
+    );
 }
 
 #[test]
@@ -211,8 +340,14 @@ fn displace_without_voxel_world_is_noop() {
         .spawn(Footprint::single(TilePos::new(2, 0)))
         .id();
     app.add_systems(Update, settle_effects);
-    app.world_mut()
-        .write_message(displace(DisplaceMode::PushAway, actor, target, actor, 3));
+    app.world_mut().write_message(displace(
+        DisplaceMode::PushAway,
+        actor,
+        target,
+        actor,
+        3,
+        None,
+    ));
     app.update();
     assert_eq!(pos(&app, target), TilePos::new(2, 0), "无体素世界时不搬迁");
 }
@@ -286,10 +421,7 @@ fn charge_talent_moves_caster_and_hits_via_full_pipeline() {
                 damage_curve: vec![1.0],
                 cooldown_curve: vec![1.0],
             }),
-            TalentExecution(ExecutionNode::Sequence(vec![
-                ExecutionNode::Charge { max_tiles: 4 },
-                ExecutionNode::Damage,
-            ])),
+            TalentExecution(ExecutionNode::Charge { max_tiles: 4 }),
         ),
     );
 

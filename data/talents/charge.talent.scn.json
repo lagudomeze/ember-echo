@@ -48,8 +48,7 @@
       "execution": {
         "kind": "sequence",
         "nodes": [
-          { "kind": "charge", "max_tiles": 4 },
-          { "kind": "damage" }
+          { "kind": "charge", "max_tiles": 4 }
         ]
       }
     },
