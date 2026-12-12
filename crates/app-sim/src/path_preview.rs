@@ -5,6 +5,7 @@
 //!
 //! 清空条件（宁可少画，不要画错）：瞄准态（左键要确认施法）、玩家缺失/死亡、
 //! 光标不在格上（无头 / 鼠标移出窗口）、任一面板激活（键盘已被面板接管）、不可达。
+//! 不可达时仍保留 `target`：渲染层要在光标格画红叉，而不是什么都不画。
 //!
 //! `can_enter` 与 `path_follow.rs` 的规划闭包暂时重复：`#50` 还没合入 main，
 //! 那边也没有可复用的公共 helper；`#50` 合入后把两处的 `can_enter` 抽成共用函数。
@@ -22,6 +23,13 @@ use app_core::{EventOffer, MetaShopOffer, PathPreview, Player, RewardOffer, Shop
 /// 预览最多画几步（与寻路上限一致）；超过按不可达处理，不画半截路径。
 const MAX_PREVIEW_STEPS: u32 = 64;
 
+/// 清空预览：既没有可画路径，也没有可画红叉的目标格。
+fn clear_preview(preview: &mut PathPreview) {
+    preview.tiles.clear();
+    preview.target = None;
+    preview.reachable = false;
+}
+
 /// 每帧更新 [`PathPreview`]：光标格变了就重算，任何"不该走"的状态直接写空。
 pub(crate) fn update_path_preview(
     aim: Res<AimState>,
@@ -37,11 +45,11 @@ pub(crate) fn update_path_preview(
     mut preview: ResMut<PathPreview>,
 ) {
     let Some(goal) = cursor.0 else {
-        preview.tiles.clear();
+        clear_preview(&mut preview);
         return;
     };
     let Ok((actor, footprint)) = players.single() else {
-        preview.tiles.clear();
+        clear_preview(&mut preview);
         return;
     };
     let modal = aim.0.is_some()
@@ -50,7 +58,7 @@ pub(crate) fn update_path_preview(
         || meta_shop.is_active()
         || event.is_active();
     if modal {
-        preview.tiles.clear();
+        clear_preview(&mut preview);
         return;
     }
 
@@ -66,8 +74,10 @@ pub(crate) fn update_path_preview(
             && world.as_deref().is_none_or(|world| world.is_walkable(pos))
             && !occupied.contains(&pos)
     };
-    // 失败 / 起点=终点（空路径）都写空：没有可画的格子。
+    // 失败与空路径（光标就在玩家脚下）同属"没有可走的路"：不画点，只保留目标格给红叉。
     preview.tiles = find_path_4(start, goal, MAX_PREVIEW_STEPS, can_enter).unwrap_or_default();
+    preview.target = Some(goal);
+    preview.reachable = !preview.tiles.is_empty();
 }
 
 #[cfg(test)]
@@ -110,6 +120,14 @@ mod tests {
         app.world().resource::<PathPreview>().tiles.clone()
     }
 
+    fn target(app: &App) -> Option<TilePos> {
+        app.world().resource::<PathPreview>().target
+    }
+
+    fn reachable(app: &App) -> bool {
+        app.world().resource::<PathPreview>().reachable
+    }
+
     #[test]
     fn reachable_goal_lists_path_ending_on_cursor() {
         let mut app = test_app();
@@ -124,6 +142,8 @@ mod tests {
             Some(&p(3, 0)),
             "路径末格应是光标格，实际 {tiles:?}"
         );
+        assert_eq!(target(&app), Some(p(3, 0)), "可达时目标格记录光标格");
+        assert!(reachable(&app), "有路径时 reachable 应为 true");
     }
 
     #[test]
@@ -137,10 +157,12 @@ mod tests {
         app.world_mut().resource_mut::<AimState>().0 = Some(Aim { slot: 0 });
         app.update();
         assert_eq!(preview(&app), Vec::new(), "瞄准态不应画移动路径");
+        assert_eq!(target(&app), None, "瞄准态不应留红叉目标格");
+        assert!(!reachable(&app), "瞄准态 reachable 应为 false");
     }
 
     #[test]
-    fn unreachable_goal_clears_preview() {
+    fn unreachable_goal_keeps_cursor_as_invalid_target() {
         let mut app = test_app();
         spawn_player(&mut app, p(0, 0));
         // 单行边界 + 中间被占：任何绕行都不在边界内，必无路。
@@ -153,6 +175,12 @@ mod tests {
         app.update();
 
         assert_eq!(preview(&app), Vec::new(), "不可达时不应画路径");
+        assert_eq!(
+            target(&app),
+            Some(p(2, 0)),
+            "不可达时应保留光标格供渲染层画红叉"
+        );
+        assert!(!reachable(&app), "不可达时 reachable 应为 false");
     }
 
     #[test]
@@ -166,6 +194,8 @@ mod tests {
         set_cursor(&mut app, None);
         app.update();
         assert_eq!(preview(&app), Vec::new(), "光标不在格上时不应画路径");
+        assert_eq!(target(&app), None, "无光标时不应留红叉目标格");
+        assert!(!reachable(&app), "无光标时 reachable 应为 false");
     }
 
     #[test]
@@ -179,5 +209,7 @@ mod tests {
         app.world_mut().entity_mut(player).insert(Dead);
         app.update();
         assert_eq!(preview(&app), Vec::new(), "玩家死亡后不应画路径");
+        assert_eq!(target(&app), None, "玩家死亡后不应留红叉目标格");
+        assert!(!reachable(&app), "玩家死亡后 reachable 应为 false");
     }
 }

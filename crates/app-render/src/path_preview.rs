@@ -1,4 +1,4 @@
-//! 点击移动的白色点路径预览：只读 `PathPreview`，变化时整批铺菱形点。
+//! 点击移动的路径预览：只读 `PathPreview`，变化时整批铺菱形点；不可达目标在光标格画红叉。
 //!
 //! 只负责表现：不判定可走、不改玩法状态；路径由 `app-sim` 的 `update_path_preview` 算。
 //! z 取 `DANGER_Z + 0.5`：在危险格之上、单位之下。
@@ -18,41 +18,78 @@ const PATH_DOT_SCALE: f32 = 0.35;
 const PATH_DOT_ALPHA: f32 = 0.6;
 /// 路径点 z：危险格之上、单位之下。
 const PATH_DOT_Z: f32 = DANGER_Z + 0.5;
+/// 不可达红叉边长（格比例）：比单个路径点大，读作"这格不行"。
+const PATH_INVALID_SCALE: f32 = 0.5;
+/// 红叉 z：比白点略高，两者万一同格时红叉在上（正常逻辑互斥，留作保险）。
+const PATH_INVALID_Z: f32 = PATH_DOT_Z + 0.01;
 
 /// 一个路径预览点（纯表现实体，`PathPreview.tiles` 变化时整批重建）。
 #[derive(Component, Debug, Clone, Copy)]
 pub struct PathPreviewDot;
 
-/// 每帧对比 `PathPreview.tiles`：变了就回收旧点、按新路径铺点；空路径 = 已走过/不可达。
+/// 不可达目标的红叉（纯表现实体，`PathPreview.target` 变化时重建）。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct PathTargetInvalid;
+
+/// 每帧对比 `PathPreview`：路径变了就回收旧点、按新路径铺点；
+/// `target` 变了就同步红叉（只在不可达时存在）。
 pub fn sync_path_preview(
     mut commands: Commands,
     preview: Res<PathPreview>,
     visuals: Res<VisualAssets>,
     mut last: Local<Vec<TilePos>>,
+    mut last_invalid: Local<Option<TilePos>>,
     dots: Query<Entity, With<PathPreviewDot>>,
+    invalid: Query<Entity, With<PathTargetInvalid>>,
 ) {
-    if last.as_slice() == preview.tiles.as_slice() {
-        return;
+    if last.as_slice() != preview.tiles.as_slice() {
+        for entity in &dots {
+            commands.entity(entity).despawn();
+        }
+        let side = TILE * PATH_DOT_SCALE;
+        for &pos in &preview.tiles {
+            let world = tile_to_world(pos);
+            commands.spawn((
+                PathPreviewDot,
+                Sprite {
+                    image: visuals.diamond.clone(),
+                    color: Color::srgba(1.0, 1.0, 1.0, PATH_DOT_ALPHA),
+                    custom_size: Some(Vec2::new(side * 2.0, side)),
+                    ..default()
+                },
+                Transform::from_xyz(world.x, world.y, PATH_DOT_Z),
+                Name::new("path_preview_dot"),
+            ));
+        }
+        last.clone_from(&preview.tiles);
     }
-    for entity in &dots {
-        commands.entity(entity).despawn();
+
+    // 有路径时目标格已经有白点，再叠红叉会自相矛盾；只有"有光标却没路"才画叉。
+    let invalid_target = if preview.reachable {
+        None
+    } else {
+        preview.target
+    };
+    if *last_invalid != invalid_target {
+        for entity in &invalid {
+            commands.entity(entity).despawn();
+        }
+        if let Some(pos) = invalid_target {
+            let world = tile_to_world(pos);
+            commands.spawn((
+                PathTargetInvalid,
+                Sprite {
+                    image: visuals.cross.clone(),
+                    color: Color::WHITE,
+                    custom_size: Some(Vec2::splat(TILE * PATH_INVALID_SCALE)),
+                    ..default()
+                },
+                Transform::from_xyz(world.x, world.y, PATH_INVALID_Z),
+                Name::new("path_target_invalid"),
+            ));
+        }
+        *last_invalid = invalid_target;
     }
-    let side = TILE * PATH_DOT_SCALE;
-    for &pos in &preview.tiles {
-        let world = tile_to_world(pos);
-        commands.spawn((
-            PathPreviewDot,
-            Sprite {
-                image: visuals.diamond.clone(),
-                color: Color::srgba(1.0, 1.0, 1.0, PATH_DOT_ALPHA),
-                custom_size: Some(Vec2::new(side * 2.0, side)),
-                ..default()
-            },
-            Transform::from_xyz(world.x, world.y, PATH_DOT_Z),
-            Name::new("path_preview_dot"),
-        ));
-    }
-    last.clone_from(&preview.tiles);
 }
 
 #[cfg(test)]
@@ -62,12 +99,13 @@ mod tests {
     use bevy::prelude::*;
     use spatial::TilePos;
 
-    use super::{PathPreviewDot, sync_path_preview};
+    use super::{PathPreviewDot, PathTargetInvalid, sync_path_preview};
+    use crate::tile_to_world;
 
     fn test_app(tiles: Vec<TilePos>) -> App {
         let mut app = App::new();
         app.init_resource::<VisualAssets>()
-            .insert_resource(PathPreview { tiles })
+            .insert_resource(PathPreview { tiles, ..default() })
             .add_systems(Update, sync_path_preview);
         app
     }
@@ -76,6 +114,16 @@ mod tests {
         let world = app.world_mut();
         let mut dots = world.query::<&PathPreviewDot>();
         dots.iter(world).count()
+    }
+
+    /// 红叉数量与位置（`(实体数, 所有 Transform 的 xy)`）。
+    fn invalid_markers(app: &mut App) -> Vec<Vec2> {
+        let world = app.world_mut();
+        let mut markers = world.query::<(&PathTargetInvalid, &Transform)>();
+        markers
+            .iter(world)
+            .map(|(_, transform)| transform.translation.truncate())
+            .collect()
     }
 
     #[test]
@@ -87,5 +135,58 @@ mod tests {
         app.world_mut().resource_mut::<PathPreview>().tiles.clear();
         app.update();
         assert_eq!(dot_count(&mut app), 0, "资源清空后点应全部回收");
+    }
+
+    #[test]
+    fn invalid_target_spawns_one_marker_at_cursor() {
+        let target = TilePos::new(3, -1);
+        let mut app = test_app(Vec::new());
+        {
+            let mut preview = app.world_mut().resource_mut::<PathPreview>();
+            preview.target = Some(target);
+            preview.reachable = false;
+        }
+        app.update();
+
+        let markers = invalid_markers(&mut app);
+        assert_eq!(markers.len(), 1, "不可达目标应恰好画一个红叉：{markers:?}");
+        assert_eq!(
+            markers[0],
+            tile_to_world(target),
+            "红叉应落在光标格，目标 {target:?}"
+        );
+    }
+
+    #[test]
+    fn reachable_target_does_not_draw_marker() {
+        let mut app = test_app(vec![TilePos::new(1, 0)]);
+        {
+            let mut preview = app.world_mut().resource_mut::<PathPreview>();
+            preview.target = Some(TilePos::new(1, 0));
+            preview.reachable = true;
+        }
+        app.update();
+
+        assert_eq!(
+            invalid_markers(&mut app).len(),
+            0,
+            "可达时只画白点，不应画红叉"
+        );
+    }
+
+    #[test]
+    fn clearing_target_removes_marker() {
+        let mut app = test_app(Vec::new());
+        {
+            let mut preview = app.world_mut().resource_mut::<PathPreview>();
+            preview.target = Some(TilePos::new(2, 2));
+            preview.reachable = false;
+        }
+        app.update();
+        assert_eq!(invalid_markers(&mut app).len(), 1, "先确认红叉已生成");
+
+        app.world_mut().resource_mut::<PathPreview>().target = None;
+        app.update();
+        assert_eq!(invalid_markers(&mut app).len(), 0, "清空目标后红叉应回收");
     }
 }
