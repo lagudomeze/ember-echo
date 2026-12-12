@@ -141,6 +141,8 @@ pub fn execute(node: &ExecutionNode, ctx: &ExecutionContext, out: &mut Vec<Effec
         }
         ExecutionNode::Charge { max_tiles } => {
             // 冲锋：移动的是施法者自己，方向朝目标；撞墙额外结算由数据决定（当前无）。
+            // 命中伤害随本次 `hit_damage`（等级曲线/形状衰减已在 ctx 里算好）走，
+            // 由 `settle_displace` 在“到达锚点相邻”时结算，不再另发 `Damage` 叶子。
             out.push(Effect::Displace(DisplaceEffect {
                 actor: ctx.actor,
                 target: ctx.actor,
@@ -150,6 +152,8 @@ pub fn execute(node: &ExecutionNode, ctx: &ExecutionContext, out: &mut Vec<Effec
                 collision_damage: None,
                 collision_damage_type: None,
                 collision_effect: None,
+                hit_damage: (ctx.hit_damage > Milli::ZERO).then_some(ctx.hit_damage),
+                hit_damage_type: ctx.damage_type.clone(),
             }));
         }
         ExecutionNode::Knockback {
@@ -171,6 +175,8 @@ pub fn execute(node: &ExecutionNode, ctx: &ExecutionContext, out: &mut Vec<Effec
                 collision_effect: collision_effect
                     .clone()
                     .map(|handle| (handle, (*collision_stacks).max(1))),
+                hit_damage: None,
+                hit_damage_type: None,
             }));
         }
     }
@@ -334,7 +340,11 @@ mod tests {
         let effects = execute_root(&charge, &ctx(1.0, 1.0));
         assert!(matches!(
             effects.first(),
-            Some(Effect::Displace(displace)) if displace.mode == DisplaceMode::ChargeToward && displace.max_tiles == 3
+            Some(Effect::Displace(displace))
+                if displace.mode == DisplaceMode::ChargeToward
+                    && displace.max_tiles == 3
+                    && displace.hit_damage == Some(Milli::from_int(10))
+                    && displace.hit_damage_type.is_none()
         ));
 
         let kick = ExecutionNode::Knockback {
@@ -352,6 +362,7 @@ mod tests {
                     && displace.max_tiles == 2
                     && displace.collision_damage == Some(Milli::from_int(5))
                     && displace.collision_effect.is_some()
+                    && displace.hit_damage.is_none()
         ));
     }
 

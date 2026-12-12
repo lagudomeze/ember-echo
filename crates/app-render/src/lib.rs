@@ -82,6 +82,7 @@ pub mod cast_fx;
 pub mod danger;
 pub mod feedback;
 mod iso_terrain;
+pub mod path_preview;
 pub mod skill_fx;
 pub mod status_glyphs;
 pub mod surface_fx;
@@ -104,6 +105,7 @@ impl Plugin for RenderPlugin {
             .add_message::<app_core::TriadApotheosis>()
             .init_resource::<VisualAssets>()
             .init_resource::<app_core::Selection>()
+            .init_resource::<app_core::PathPreview>()
             .init_resource::<TerrainState>()
             .init_resource::<app_core::MapChoice>()
             .add_systems(Startup, (setup_camera, app_visuals::setup_visuals).chain())
@@ -135,6 +137,7 @@ impl Plugin for RenderPlugin {
                     draw_cast_telegraphs,
                     cast_fx::draw_player_cast_charge,
                     danger::sync_danger_tiles,
+                    path_preview::sync_path_preview,
                     targeting::draw_target_ring,
                     windup::sync_cast_countdowns,
                 ),

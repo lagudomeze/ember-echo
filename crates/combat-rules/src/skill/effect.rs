@@ -82,6 +82,11 @@ pub struct DisplaceEffect {
     pub collision_damage_type: Option<Handle<DamageTypeAsset>>,
     /// 位移被挡住时给被移动者施加的状态。
     pub collision_effect: Option<(Handle<EffectAsset>, u8)>,
+    /// 冲锋命中伤害：**只用于 [`DisplaceMode::ChargeToward`]**，到达锚点相邻才结算；
+    /// 撞墙/超距不结算。随等级曲线走的数据由执行树填 `ExecutionContext::hit_damage`。
+    pub hit_damage: Option<Milli>,
+    /// 冲锋命中伤害的类型（同 [`Self::hit_damage`]）；`None` = 无属性伤害。
+    pub hit_damage_type: Option<Handle<DamageTypeAsset>>,
 }
 
 /// 一次位移已落地（表现层消费：拖尾/冲击/震动）。
@@ -287,6 +292,11 @@ fn settle_displace(
         }
         pos = next;
     }
+    // 到达判定：停下的格子沿冲锋方向再走一步就是锚点格。这同时覆盖
+    // “循环因 next == 锚点格 提前 break”与“max_tiles 恰好用尽、刚好停在锚点相邻”
+    // 两种情况；撞墙/单位/边界挡住时那一步不是锚点格，判为未到达。
+    let arrived = displace.mode == DisplaceMode::ChargeToward
+        && TilePos::new(pos.x + dx, pos.y + dy) == anchor_pos;
     if pos == from {
         if blocked {
             apply_collision(displace, from, damage, apply_effect);
@@ -299,24 +309,39 @@ fn settle_displace(
                 mode: displace.mode,
             });
         }
-        return;
+    } else {
+        if let Ok((_, mut moved)) = footprints.get_mut(displace.target) {
+            moved.origin = pos;
+        }
+        if let Ok(mut facing) = facings.get_mut(displace.target) {
+            *facing = Facing::towards(from, pos);
+        }
+        displaced.write(DisplacementApplied {
+            actor: displace.actor,
+            target: displace.target,
+            from,
+            to: pos,
+            blocked,
+            mode: displace.mode,
+        });
+        if blocked {
+            apply_collision(displace, pos, damage, apply_effect);
+        }
     }
-    if let Ok((_, mut moved)) = footprints.get_mut(displace.target) {
-        moved.origin = pos;
-    }
-    if let Ok(mut facing) = facings.get_mut(displace.target) {
-        *facing = Facing::towards(from, pos);
-    }
-    displaced.write(DisplacementApplied {
-        actor: displace.actor,
-        target: displace.target,
-        from,
-        to: pos,
-        blocked,
-        mode: displace.mode,
-    });
-    if blocked {
-        apply_collision(displace, pos, damage, apply_effect);
+    // 冲锋命中：只有真正到达锚点相邻才结算，撞墙/超距都不打。
+    // 与旧 `Damage` 叶子的行为对齐（冲锋是物理攻击：命中/暴击/护甲照走，不忽略掩体）。
+    if arrived
+        && let Some(amount) = displace.hit_damage
+        && amount > Milli::ZERO
+    {
+        damage.write(DamageEvent {
+            source: None,
+            target: displace.anchor,
+            amount,
+            damage_type: displace.hit_damage_type.clone(),
+            is_attack: true,
+            ignores_cover: false,
+        });
     }
 }
 
