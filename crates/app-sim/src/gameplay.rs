@@ -67,10 +67,17 @@ pub struct MoveRequest {
 ///
 /// 与 [`MoveRequest`] 的区别：这里只说"去哪"，路径由 `spatial::path::find_path_4` 算，
 /// 实际位移仍由 [`crate::move_action::spawn_move_actions`] 一格一格结算。
-#[derive(Message, Debug, Clone, Copy)]
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MoveToRequest {
     pub actor: Entity,
     pub target: TilePos,
+}
+
+/// 取消单位正在跟随的路径（手动 WASD / 进入瞄准）；消费方幂等移除
+/// [`crate::path_follow::PathFollow`]。新的 [`MoveToRequest`] 仍按覆盖旧路径处理。
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CancelPath {
+    pub actor: Entity,
 }
 
 /// 玩家按键/鼠标产生的施法意图（`slot` = `TalentList` 顺序下标）。
@@ -282,6 +289,7 @@ impl Plugin for GameplayPlugin {
             .add_message::<combat_rules::combat::plates::PlateBroken>()
             .add_message::<MoveRequest>()
             .add_message::<MoveToRequest>()
+            .add_message::<CancelPath>()
             .add_message::<PlayerCastIntent>()
             .add_message::<ArmSkill>()
             .add_message::<PlayerReactIntent>()

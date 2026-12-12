@@ -22,7 +22,9 @@ use spatial::path::find_path_4;
 use spatial::{Footprint, TilePos};
 use voxel::query::VoxelWorld;
 
-use crate::gameplay::{AppSet, ArenaBounds, Dead, MoveRequest, MoveToRequest, direction_toward};
+use crate::gameplay::{
+    AppSet, ArenaBounds, CancelPath, Dead, MoveRequest, MoveToRequest, direction_toward,
+};
 use crate::move_action::{MOVE_ACTION_SECS, spawn_move_actions};
 use app_core::{ArenaState, CombatLog, LogKind};
 
@@ -138,12 +140,14 @@ fn accept_move_to_requests(
 
 /// 沿 [`PathFollow`] 逐格推进：核对上一格 → 到点发下一格 `MoveRequest`。
 ///
+/// 收到 [`CancelPath`]（手动 WASD / 进入瞄准）的单位先被移除路径，本帧不再发步。
 /// 被挡（上一格没走到）时重算一次路径；重算也失败 → 移除组件并写 `PATH BLOCKED`。
 /// 死亡 / 本局结束直接放弃路径，不再发移动请求。
 fn advance_path_follow(
     time: Res<Time<Fixed>>,
     mut commands: Commands,
     arena: Option<Res<ArenaState>>,
+    mut cancels: MessageReader<CancelPath>,
     mut followers: Query<(Entity, &mut PathFollow, &Footprint, Option<&Dead>)>,
     units: Query<(Entity, &Footprint)>,
     world: Option<Res<VoxelWorld>>,
@@ -151,6 +155,8 @@ fn advance_path_follow(
     mut requests: MessageWriter<MoveRequest>,
     mut log: ResMut<CombatLog>,
 ) {
+    // 无条件读掉取消消息，避免旧消息在 2 帧生命周期内误伤后来开始的路径。
+    let cancelled: Vec<Entity> = cancels.read().map(|cancel| cancel.actor).collect();
     if followers.is_empty() {
         return;
     }
@@ -165,6 +171,10 @@ fn advance_path_follow(
         .collect();
 
     for (actor, mut follow, footprint, dead) in &mut followers {
+        if cancelled.contains(&actor) {
+            commands.entity(actor).remove::<PathFollow>();
+            continue;
+        }
         if dead.is_some() || finished {
             commands.entity(actor).remove::<PathFollow>();
             continue;
@@ -269,7 +279,7 @@ mod tests {
     use std::time::Duration;
 
     use super::{PathFollow, PathFollowPlugin, accept_move_to_requests, advance_path_follow};
-    use crate::gameplay::{MoveRequest, MoveToRequest};
+    use crate::gameplay::{CancelPath, MoveRequest, MoveToRequest};
     use crate::move_action::{expire_move_actions, spawn_move_actions};
     use app_core::CombatLog;
 
@@ -287,6 +297,7 @@ mod tests {
         )));
         app.add_message::<MoveRequest>();
         app.add_message::<MoveToRequest>();
+        app.add_message::<CancelPath>();
         app.add_message::<ProcessStarted>();
         app.add_message::<ProcessFinished>();
         app.init_resource::<CombatLog>();
@@ -495,11 +506,45 @@ mod tests {
     }
 
     #[test]
+    fn cancel_path_removes_follow_and_stops() {
+        let mut app = test_app();
+        let actor = spawn_actor(&mut app, (0, 0));
+        app.update();
+        app.world_mut().write_message(MoveToRequest {
+            actor,
+            target: p(4, 0),
+        });
+        app.update();
+        assert!(
+            app.world().get::<PathFollow>(actor).is_some(),
+            "应开始跟随 (4,0) 的路径"
+        );
+
+        app.world_mut().write_message(CancelPath { actor });
+        app.update();
+        assert!(
+            app.world().get::<PathFollow>(actor).is_none(),
+            "CancelPath 应移除 PathFollow"
+        );
+
+        let stopped_at = origin_of(&app, actor);
+        for _ in 0..10 {
+            app.update();
+        }
+        assert_eq!(
+            origin_of(&app, actor),
+            stopped_at,
+            "取消后不得再沿旧路径移动"
+        );
+    }
+
+    #[test]
     fn plugin_boots_and_updates_twice() {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
         app.init_resource::<CombatLog>();
         app.add_message::<MoveToRequest>();
+        app.add_message::<CancelPath>();
         app.add_plugins(PathFollowPlugin);
         // 首帧才会暴露缺资源 / 查询冲突（B0001/B0002）。
         for _ in 0..2 {
