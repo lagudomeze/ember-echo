@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use combat::Health;
 use combat_rules::combat::cast::CastActivated;
 use combat_rules::combat::cast::{CastInterrupted, CastRequest, CastStarted};
-use combat_rules::combat::react::{CounterEvent, ReactKind, ReactWindow};
+use combat_rules::combat::react::{CounterEvent, ReactWindow};
 use combat_rules::combat::systems::{ContentSet, DamageApplied};
 use combat_rules::combat::talent_instance::{CooldownRemaining, TalentList};
 use combat_rules::components::{Facing, Faction};
@@ -702,7 +702,7 @@ fn combat_log_system(
     for event in counters.read() {
         log.push(
             app_core::LogKind::Interrupt,
-            counter_log_text(&name_of(event.actor), event.kind),
+            counter_log_text(&name_of(event.actor), event.is_dodge()),
         );
     }
     for event in lethal.read() {
@@ -719,14 +719,14 @@ fn combat_log_system(
 
 /// 反应类消息的日志文案。
 ///
-/// 闪避的机制是位移（`react_choice_system` 也发一条 `CounterEvent` 只作表现层反馈），
-/// 文案必须写成「躲开」而不是「反击」；Reflect 仍沿用反制文案（表现层未单独区分）。
-fn counter_log_text(name: &str, kind: ReactKind) -> String {
-    match kind {
-        ReactKind::Dodge => format!("{name} dodged"),
-        ReactKind::Counter | ReactKind::Reflect | ReactKind::Interrupt => {
-            format!("{name} counterattacked")
-        }
+/// 用 `CounterEvent::is_dodge` 判别，生产代码不出现 `ReactKind`（xtask 分层规则）。
+/// 闪避的机制是位移（`CounterEvent` 只是既有表现层反馈），文案写成「躲开」；
+/// Reflect 仍沿用反制文案（表现层未单独区分）。
+fn counter_log_text(name: &str, is_dodge: bool) -> String {
+    if is_dodge {
+        format!("{name} dodged")
+    } else {
+        format!("{name} counterattacked")
     }
 }
 
@@ -1187,12 +1187,23 @@ mod shield_stat_tests {
 #[cfg(test)]
 mod counter_log_tests {
     use super::counter_log_text;
-    use combat_rules::combat::react::ReactKind;
+    use bevy::prelude::Entity;
+    use combat_rules::combat::react::{CounterEvent, ReactKind};
+
+    /// 用真实消息的判别方法取 `is_dodge`，避免测试复制被测逻辑。
+    fn is_dodge(kind: ReactKind) -> bool {
+        CounterEvent {
+            actor: Entity::PLACEHOLDER,
+            target: Entity::PLACEHOLDER,
+            kind,
+        }
+        .is_dodge()
+    }
 
     #[test]
     fn dodge_logs_dodged() {
         assert_eq!(
-            counter_log_text("WOLF", ReactKind::Dodge),
+            counter_log_text("WOLF", is_dodge(ReactKind::Dodge)),
             "WOLF dodged",
             "闪避是位移，不能显示成 counterattacked"
         );
@@ -1201,12 +1212,12 @@ mod counter_log_tests {
     #[test]
     fn counter_and_reflect_keep_counterattacked() {
         assert_eq!(
-            counter_log_text("WOLF", ReactKind::Counter),
+            counter_log_text("WOLF", is_dodge(ReactKind::Counter)),
             "WOLF counterattacked",
             "反制文案不变"
         );
         assert_eq!(
-            counter_log_text("WOLF", ReactKind::Reflect),
+            counter_log_text("WOLF", is_dodge(ReactKind::Reflect)),
             "WOLF counterattacked",
             "反射文案本次不扩范围"
         );

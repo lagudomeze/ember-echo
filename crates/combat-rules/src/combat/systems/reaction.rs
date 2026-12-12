@@ -18,6 +18,16 @@ use talent::TalentParts;
 
 use super::cast::close_react_window;
 
+impl CounterEvent {
+    /// 这次反制是不是「闪避」（机制是位移，表现层据此换文案/特效）。
+    ///
+    /// 领域私有的 `ReactKind` 只允许在本文件与定义处出现（xtask 分层规则），
+    /// 表现层通过这个方法判别，不直接 match 枚举。
+    pub fn is_dodge(&self) -> bool {
+        self.kind == ReactKind::Dodge
+    }
+}
+
 /// 消费反应选择：校验窗口 → 闪避先找落点 → 扣资源/冷却 → 位移或发打断/反制消息。
 ///
 /// 闪避是唯一有失败前置的反应：**没有可站的相邻格**（无体素世界 / 四周被墙或单位围住）
