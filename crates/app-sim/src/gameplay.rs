@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use combat::Health;
 use combat_rules::combat::cast::CastActivated;
 use combat_rules::combat::cast::{CastInterrupted, CastRequest, CastStarted};
-use combat_rules::combat::react::{CounterEvent, ReactWindow};
+use combat_rules::combat::react::{CounterEvent, ReactKind, ReactWindow};
 use combat_rules::combat::systems::{ContentSet, DamageApplied};
 use combat_rules::combat::talent_instance::{CooldownRemaining, TalentList};
 use combat_rules::components::{Facing, Faction};
@@ -695,7 +695,7 @@ fn combat_log_system(
     for event in counters.read() {
         log.push(
             app_core::LogKind::Interrupt,
-            format!("{} counterattacked", name_of(event.actor)),
+            counter_log_text(&name_of(event.actor), event.kind),
         );
     }
     for event in lethal.read() {
@@ -707,6 +707,19 @@ fn combat_log_system(
                 event.remaining_hp.to_int()
             ),
         );
+    }
+}
+
+/// 反应类消息的日志文案。
+///
+/// 闪避的机制是位移（`react_choice_system` 也发一条 `CounterEvent` 只作表现层反馈），
+/// 文案必须写成「躲开」而不是「反击」；Reflect 仍沿用反制文案（表现层未单独区分）。
+fn counter_log_text(name: &str, kind: ReactKind) -> String {
+    match kind {
+        ReactKind::Dodge => format!("{name} dodged"),
+        ReactKind::Counter | ReactKind::Reflect | ReactKind::Interrupt => {
+            format!("{name} counterattacked")
+        }
     }
 }
 
@@ -1160,6 +1173,35 @@ mod shield_stat_tests {
             app.world().resource::<BattleStats>().shields_broken,
             1,
             "只统计玩家护甲板"
+        );
+    }
+}
+
+#[cfg(test)]
+mod counter_log_tests {
+    use super::counter_log_text;
+    use combat_rules::combat::react::ReactKind;
+
+    #[test]
+    fn dodge_logs_dodged() {
+        assert_eq!(
+            counter_log_text("WOLF", ReactKind::Dodge),
+            "WOLF dodged",
+            "闪避是位移，不能显示成 counterattacked"
+        );
+    }
+
+    #[test]
+    fn counter_and_reflect_keep_counterattacked() {
+        assert_eq!(
+            counter_log_text("WOLF", ReactKind::Counter),
+            "WOLF counterattacked",
+            "反制文案不变"
+        );
+        assert_eq!(
+            counter_log_text("WOLF", ReactKind::Reflect),
+            "WOLF counterattacked",
+            "反射文案本次不扩范围"
         );
     }
 }
