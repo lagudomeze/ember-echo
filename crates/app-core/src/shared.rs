@@ -8,11 +8,13 @@
 mod class;
 mod combat;
 mod geometry;
+mod preview;
 mod ui;
 
 pub use class::*;
 pub use combat::*;
 pub use geometry::*;
+pub use preview::*;
 pub use ui::*;
 
 use std::path::{Path, PathBuf};

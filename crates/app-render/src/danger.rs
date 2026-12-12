@@ -27,7 +27,7 @@ use crate::cast_fx::windup_progress;
 use crate::{TILE, tile_to_world};
 
 /// 危险格 z：盖在地面之上、单位之下（地面 -10、单位约 0）。
-const DANGER_Z: f32 = -1.0;
+pub(crate) const DANGER_Z: f32 = -1.0;
 /// 危险格基础尺寸（格比例）：留一点缝，看得出格子边界。
 const DANGER_TILE_SCALE: f32 = 0.86;
 

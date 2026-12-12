@@ -19,6 +19,7 @@ pub mod gameplay;
 pub mod gauge;
 pub mod input;
 pub mod move_action;
+pub mod path_preview;
 pub mod scene;
 pub mod story;
 
@@ -29,15 +30,21 @@ pub struct LogicPlugin;
 
 impl Plugin for LogicPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((
-            scene::ArenaPlugin,
-            input::InputPlugin,
-            ai::AiPlugin,
-            gameplay::GameplayPlugin,
-            flow::SimFlowPlugin,
-            gauge::GaugePlugin,
-            feedback::FeedbackPlugin,
-            story::StoryPlugin,
-        ));
+        app.init_resource::<app_core::PathPreview>()
+            .add_plugins((
+                scene::ArenaPlugin,
+                input::InputPlugin,
+                ai::AiPlugin,
+                gameplay::GameplayPlugin,
+                flow::SimFlowPlugin,
+                gauge::GaugePlugin,
+                feedback::FeedbackPlugin,
+                story::StoryPlugin,
+            ))
+            // 预览读的是本帧输入（光标/瞄准），所以排在 Input 之后。
+            .add_systems(
+                Update,
+                path_preview::update_path_preview.after(gameplay::AppSet::Input),
+            );
     }
 }
