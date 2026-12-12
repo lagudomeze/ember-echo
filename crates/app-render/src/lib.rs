@@ -48,7 +48,8 @@ use app_visuals::VisualAssets;
 
 use camera::setup_camera;
 use projectiles::{
-    attach_projectile_visuals, spawn_impact_rings, update_impact_rings, update_projectiles,
+    attach_projectile_visuals, spawn_cast_impact_rings, spawn_impact_rings, update_impact_rings,
+    update_projectiles,
 };
 use telegraphs::draw_cast_telegraphs;
 use terrain::{TerrainState, capture_terrain_handle, render_terrain};
@@ -122,6 +123,7 @@ impl Plugin for RenderPlugin {
                         .chain(),
                     (attach_projectile_visuals, update_projectiles).chain(),
                     spawn_impact_rings,
+                    spawn_cast_impact_rings,
                     update_impact_rings,
                     update_death_ghosts,
                     update_familiar_orbs,

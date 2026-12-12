@@ -24,7 +24,7 @@ use combat_rules::combat::cast::CastRequest;
 use combat_rules::combat::projectile::{DEFAULT_RINGS, HitCandidate, resolve_target_hits};
 use combat_rules::combat::talent_instance::spawn_talent_instance;
 use combat_rules::combat::{build_schedule, build_world, step, step_n};
-use combat_rules::components::Faction;
+use combat_rules::components::{Facing, Faction};
 use combat_rules::vitals::{Health, fixed_health, fixed_mana, fixed_stamina};
 use resource::Current;
 use spatial::{Footprint, TilePos};
@@ -37,6 +37,10 @@ use talent::{
 // ---------------------------------------------------------------------------
 // 夹具
 // ---------------------------------------------------------------------------
+
+/// Point 形状与朝向无关，这里显式给一个朝向只为满足签名；
+/// 换成任意方向都不影响本文件的期望值（朝向只影响线/锥）。
+const POINT_FACING: Facing = Facing::new(1, 0);
 
 /// 目标规格：射程按用例给，其余默认（Chebyshev 距离）。
 fn spec(mode: Targeting, shape: TargetShape, range: u32) -> TargetingSpec {
@@ -135,6 +139,7 @@ fn unit_point_locked_alive_target_hits_once() {
         spec(Targeting::Unit, TargetShape::Point, 1),
         0,
         center,
+        POINT_FACING,
         Some(target),
         DEFAULT_RINGS,
         [
@@ -165,6 +170,7 @@ fn unit_point_dead_locked_target_misses() {
         spec(Targeting::Unit, TargetShape::Point, 1),
         0,
         center,
+        POINT_FACING,
         Some(target),
         DEFAULT_RINGS,
         [
@@ -195,6 +201,7 @@ fn unit_point_missing_locked_target_misses() {
         spec(Targeting::Unit, TargetShape::Point, 1),
         0,
         center,
+        POINT_FACING,
         Some(despawned),
         DEFAULT_RINGS,
         [candidate(
@@ -231,6 +238,7 @@ fn ground_point_hits_center_tile_only_and_skips_friendly_and_self() {
         spec(Targeting::Ground, TargetShape::Point, 3),
         0,
         center,
+        POINT_FACING,
         None,
         DEFAULT_RINGS,
         [
@@ -268,6 +276,7 @@ fn candidate_without_footprint_is_skipped_without_panic() {
         spec(Targeting::Ground, TargetShape::Point, 1),
         0,
         center,
+        POINT_FACING,
         None,
         DEFAULT_RINGS,
         [

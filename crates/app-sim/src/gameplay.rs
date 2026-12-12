@@ -64,11 +64,17 @@ pub struct MoveRequest {
 }
 
 /// 玩家按键/鼠标产生的施法意图（`slot` = `TalentList` 顺序下标）。
-#[derive(Message, Debug, Clone, Copy)]
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlayerCastIntent {
     pub slot: usize,
     /// 鼠标光标格（地面目标技能用；`None` = 用目标实体位置）。
     pub at: Option<TilePos>,
+}
+
+/// 玩家按技能键（`slot` = `TalentList` 顺序下标）：进入瞄准态或直接自施法。
+#[derive(Message, Debug, Clone, Copy)]
+pub struct ArmSkill {
+    pub slot: usize,
 }
 
 /// 玩家在清波奖励里选了第 `option` 项（`app-sim` 结算）。
@@ -266,6 +272,7 @@ impl Plugin for GameplayPlugin {
             .add_message::<combat_rules::combat::plates::PlateBroken>()
             .add_message::<MoveRequest>()
             .add_message::<PlayerCastIntent>()
+            .add_message::<ArmSkill>()
             .add_message::<PlayerReactIntent>()
             .add_message::<SelectNearest>()
             .add_message::<TogglePause>()
@@ -361,7 +368,7 @@ pub fn direction_toward(from: TilePos, to: TilePos) -> TilePos {
 // ---------------------------------------------------------------------------
 
 /// 敌人是否敌对且活着。
-fn hostile_alive(faction: &Faction, health: &PoolViewItem<'_, '_, Health>) -> bool {
+pub(crate) fn hostile_alive(faction: &Faction, health: &PoolViewItem<'_, '_, Health>) -> bool {
     faction.is_hostile_to(Faction::Player) && !health.is_empty()
 }
 
