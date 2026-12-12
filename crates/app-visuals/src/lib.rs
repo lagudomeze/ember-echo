@@ -459,6 +459,8 @@ pub struct VisualAssets {
     pub white: Handle<Image>,
     /// 纯白等距菱形（16×8 纹理；custom_size 拉伸成 64×32 世界菱形，危险格/地表用）。
     pub diamond: Handle<Image>,
+    /// 红色叉（16×16 程序化；不可达目标提示）。
+    pub cross: Handle<Image>,
     /// 等距地形图集（`data/spritesheet.png`）。
     pub iso_sheet: Handle<Image>,
     /// 等距图集布局（11×11、32px 格）。
@@ -582,6 +584,7 @@ pub fn setup_visuals(
     visuals.rock = images.add(rock_image());
     visuals.white = images.add(white_image());
     visuals.diamond = images.add(diamond_image());
+    visuals.cross = images.add(cross_image());
     // 等距地形图集：地图渲染只依赖它 + texture atlas，不引入 Tiled 运行时。
     visuals.iso_sheet = asset_server.load(ISO_TILESET_PATH);
     visuals.iso_layout = atlas_layouts.add(TextureAtlasLayout::from_grid(
@@ -751,6 +754,33 @@ pub fn diamond_image() -> Image {
             let ny = (y as f32 + 0.5 - cy) / ry;
             if nx.abs() + ny.abs() <= 1.0 {
                 canvas.set(x, y, Color::WHITE);
+            }
+        }
+    }
+    canvas.into_image()
+}
+
+/// 红叉（16×16 透明底；两条红色对角笔画交叉，不可达目标提示用）。
+///
+/// 笔画止于距中心 `CROSS_ARM` 像素处：四角保持透明，sprite 拉伸后不会被裁成方块。
+pub fn cross_image() -> Image {
+    /// 半臂长（像素）：X 宽 10 px，左右各留 3 px 边距。
+    const CROSS_ARM: f32 = 5.0;
+    /// 笔画半宽（像素，到对角线的法向距离）：约 2–3 px 粗。
+    const CROSS_HALF_STROKE: f32 = 1.0;
+    let mut canvas = Canvas::new(TEX, TEX);
+    let (cx, cy) = (8.0f32, 8.0f32);
+    for y in 0..TEX as i32 {
+        for x in 0..TEX as i32 {
+            let dx = x as f32 + 0.5 - cx;
+            let dy = y as f32 + 0.5 - cy;
+            if dx.abs() > CROSS_ARM || dy.abs() > CROSS_ARM {
+                continue;
+            }
+            // 到两条对角线 `dy = ±dx` 的法向距离取小者。
+            let normal = (dx - dy).abs().min((dx + dy).abs()) * std::f32::consts::FRAC_1_SQRT_2;
+            if normal <= CROSS_HALF_STROKE {
+                canvas.set(x, y, Color::srgb(0.92, 0.20, 0.18));
             }
         }
     }
@@ -1585,6 +1615,23 @@ mod tests {
         let image = diamond_image();
         assert!(pixel(&image, 8, 4)[3] > 0, "菱形中心应有像素");
         assert_eq!(pixel(&image, 0, 0)[3], 0, "菱形四角应透明");
+    }
+
+    #[test]
+    fn cross_is_red_stroke_with_transparent_corners() {
+        let image = cross_image();
+        let center = pixel(&image, 8, 8);
+        assert!(center[3] > 0, "叉中心应有像素：{center:?}");
+        assert!(
+            center[0] > center[1] && center[0] > center[2],
+            "叉应为红色：{center:?}"
+        );
+        assert!(pixel(&image, 3, 3)[3] > 0, "左上对角线笔画应有像素");
+        assert!(pixel(&image, 12, 3)[3] > 0, "右上对角线笔画应有像素");
+        assert_eq!(pixel(&image, 4, 8)[3], 0, "笔画之外应透明");
+        for (x, y) in [(0, 0), (15, 0), (0, 15), (15, 15)] {
+            assert_eq!(pixel(&image, x, y)[3], 0, "叉四角 ({x},{y}) 应透明");
+        }
     }
 
     #[test]
