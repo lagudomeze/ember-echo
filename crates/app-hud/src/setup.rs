@@ -6,7 +6,8 @@ use crate::HudAnim;
 use crate::boss_bar::spawn_boss_bar;
 use crate::cast_bar::spawn_cast_bar;
 use crate::combat_hints::{
-    spawn_chain, spawn_danger_overlay, spawn_enemy_casting, spawn_wave_banner, spawn_your_turn,
+    spawn_cast_list, spawn_chain, spawn_danger_overlay, spawn_enemy_casting, spawn_wave_banner,
+    spawn_your_turn,
 };
 use crate::combat_log::spawn_combat_log;
 use crate::counters::{
@@ -71,6 +72,7 @@ pub(crate) fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_defeat_toast(root);
             spawn_danger_overlay(root);
             spawn_enemy_casting(root);
+            spawn_cast_list(root);
             spawn_chain(root);
             spawn_perfect_toast(root);
             spawn_lethal_toast(root);

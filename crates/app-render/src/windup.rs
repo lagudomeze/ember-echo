@@ -2,7 +2,10 @@
 //!
 //! 半即时战斗里"敌人什么时候打出来"是玩家做决策的关键信息：
 //! 脚下的进度圈只能给个大概，数字才是精确的。本模块只画**敌人**的倒计时
-//! （玩家自己的前摇由 HUD 前摇条负责），并且**只读** `CastState`。
+//! （玩家自己的前摇由 HUD 前摇条负责），并且**只读** `CastState` / 天赋参数。
+//!
+//! 文案是 `剩余秒 + 技能名`（`0.8 FIREBALL`）：只给数字时玩家还得自己回忆
+//! 是谁在放什么；天赋参数缺失（实例还没 apply）时退回纯数字。
 //!
 //! 生命周期：
 //! - 进入 `CastPhase::Windup` → 生成一个 `Text2d` 倒计时实体；
@@ -17,6 +20,7 @@ use combat_rules::action::ActionOf;
 use combat_rules::combat::cast::{CastPhase, CastState};
 use combat_rules::components::Faction;
 use spatial::Footprint;
+use talent::TalentParts;
 
 use crate::{TILE, tile_to_world};
 
@@ -47,6 +51,17 @@ pub fn format_countdown(remaining: Duration) -> String {
     }
 }
 
+/// 头顶施法标签（纯函数）：有技能名时 `0.8 FIREBALL`，没有时只显示数字。
+///
+/// 技能名走 `display_talent` 的 ASCII 映射并转大写（默认字体只有 ASCII 子集）。
+pub fn cast_label(remaining: Duration, skill: Option<&str>) -> String {
+    let seconds = format_countdown(remaining);
+    match skill.map(str::trim).filter(|skill| !skill.is_empty()) {
+        Some(skill) => format!("{seconds} {}", skill.to_ascii_uppercase()),
+        None => seconds,
+    }
+}
+
 /// 倒计时颜色（纯函数）：平时暖黄，紧急变红。
 pub fn countdown_color(remaining_secs: f32) -> Color {
     if remaining_secs <= COUNTDOWN_URGENT_SECS {
@@ -63,6 +78,7 @@ pub fn sync_cast_countdowns(
     casts: Query<(&ActionOf, &CastState)>,
     factions: Query<&Faction>,
     footprints: Query<&Footprint>,
+    talents: Query<TalentParts>,
     mut countdowns: Query<(
         Entity,
         &mut CastCountdown,
@@ -73,8 +89,8 @@ pub fn sync_cast_countdowns(
 ) {
     let now = time.elapsed();
 
-    // ① 本帧需要显示倒计时的敌人：`(单位, 剩余时间)`。
-    let mut wanted: Vec<(Entity, Duration)> = Vec::new();
+    // ① 本帧需要显示倒计时的敌人：`(单位, 剩余时间, 技能名)`。
+    let mut wanted: Vec<(Entity, Duration, Option<String>)> = Vec::new();
     for (action_of, cast) in &casts {
         if cast.phase != CastPhase::Windup {
             continue;
@@ -86,16 +102,23 @@ pub fn sync_cast_countdowns(
         {
             continue;
         }
+        // 天赋实例参数是异步 apply 的：缺失时不显示技能名，只留数字。
+        let skill = cast
+            .talent
+            .and_then(|talent| talents.get(talent).ok())
+            .map(|parts| app_core::display::display_talent(parts.name(), parts.id()));
         wanted.push((
             action_of.0,
             windup_remaining(now, cast.started_at, cast.windup),
+            skill,
         ));
     }
 
     // ② 刷新已有实体，标记仍然需要的单位。
     let mut seen: Vec<Entity> = Vec::new();
     for (entity, marker, mut text, mut transform, mut color) in &mut countdowns {
-        let Some((_, remaining)) = wanted.iter().find(|(unit, _)| *unit == marker.unit) else {
+        let Some((_, remaining, skill)) = wanted.iter().find(|(unit, ..)| *unit == marker.unit)
+        else {
             commands.entity(entity).despawn();
             continue;
         };
@@ -104,7 +127,7 @@ pub fn sync_cast_countdowns(
             let world = tile_to_world(footprint.origin) + Vec2::new(0.0, COUNTDOWN_LIFT);
             transform.translation = Vec3::new(world.x, world.y, crate::IMPACT_Z + 1.0);
         }
-        let value = format_countdown(*remaining);
+        let value = cast_label(*remaining, skill.as_deref());
         if text.0 != value {
             text.0.clone_from(&value);
         }
@@ -115,7 +138,7 @@ pub fn sync_cast_countdowns(
     }
 
     // ③ 新进入前摇的敌人：生成倒计时。
-    for (unit, remaining) in wanted {
+    for (unit, remaining, skill) in wanted {
         if seen.contains(&unit) {
             continue;
         }
@@ -125,7 +148,7 @@ pub fn sync_cast_countdowns(
         let world = tile_to_world(footprint.origin) + Vec2::new(0.0, COUNTDOWN_LIFT);
         commands.spawn((
             CastCountdown { unit },
-            Text2d::new(format_countdown(remaining)),
+            Text2d::new(cast_label(remaining, skill.as_deref())),
             TextFont::from_font_size(18.0),
             TextColor(countdown_color(remaining.as_secs_f32())),
             Transform::from_xyz(world.x, world.y, crate::IMPACT_Z + 1.0),
@@ -138,7 +161,9 @@ pub fn sync_cast_countdowns(
 mod tests {
     use core::time::Duration;
 
-    use super::{COUNTDOWN_URGENT_SECS, countdown_color, format_countdown, windup_remaining};
+    use super::{
+        COUNTDOWN_URGENT_SECS, cast_label, countdown_color, format_countdown, windup_remaining,
+    };
 
     #[test]
     fn remaining_counts_down_and_saturates() {
@@ -161,6 +186,21 @@ mod tests {
         assert_eq!(text, "0.4");
         assert_eq!(format_countdown(Duration::from_millis(20)), "<0.1");
         assert_eq!(format_countdown(Duration::ZERO), "<0.1");
+    }
+
+    #[test]
+    fn cast_label_prefixes_skill_name() {
+        assert_eq!(
+            cast_label(Duration::from_millis(830), Some("Fireball")),
+            "0.8 FIREBALL"
+        );
+        assert_eq!(
+            cast_label(Duration::from_millis(1_200), Some("Scorch")),
+            "1.2 SCORCH"
+        );
+        // 天赋参数还没 apply / 没有名字：只显示数字，不留尾巴。
+        assert_eq!(cast_label(Duration::from_millis(830), None), "0.8");
+        assert_eq!(cast_label(Duration::from_millis(830), Some("  ")), "0.8");
     }
 
     #[test]
