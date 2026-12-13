@@ -6,9 +6,11 @@
 mod daily;
 mod profile;
 mod progress;
+mod save_migration;
 mod story;
 
 pub use daily::*;
 pub use profile::*;
 pub use progress::*;
+pub use save_migration::*;
 pub use story::*;

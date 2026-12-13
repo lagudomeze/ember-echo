@@ -11,12 +11,14 @@ use combat_rules::effects::Effects;
 use content_data::loaders::damage_loader;
 use content_data::loaders::effect_loader::EffectAsset;
 use resource::{Current, PoolView};
+use talent::TalentId;
 
 use crate::gameplay::{LoadRequest, SaveRequest};
 use app_core::{
-    ArenaState, AudioSettings, BattleStats, ChallengeChoice, ClassChoice, ColorMode,
-    ColorModeOverride, CombatLog, Difficulty, GearQuality, Gold, MetaProfile, MetaState, Player,
-    RewardOffer, RunPlan, RunSave, ShopOffer, UnitDefeated, meta_bonuses,
+    ArenaState, AudioSettings, BattleStats, BranchChoice, ChallengeChoice, ClassChoice, ColorMode,
+    ColorModeOverride, CombatLog, Difficulty, EquippedSkills, GearQuality, Gold, MetaProfile,
+    MetaState, Player, PlayerClass, RewardOffer, RunPlan, RunSave, ShopOffer, SkillLoadout,
+    UnitDefeated, meta_bonuses,
 };
 
 use super::{
@@ -245,7 +247,7 @@ pub(crate) fn track_meta_progress(
         chain_trinity: app_core::has_event_flag(&meta.profile, "covenant")
             && app_core::has_event_flag(&meta.profile, "reward")
             && app_core::has_event_flag(&meta.profile, "verdict"),
-        mastery_max: app_core::PlayerClass::ALL
+        mastery_max: PlayerClass::ALL
             .iter()
             .map(|class| app_core::class_mastery(&meta.profile, *class))
             .max()
@@ -389,8 +391,11 @@ pub(crate) fn handle_save_request(
     gold: Res<Gold>,
     reward: Res<RewardOffer>,
     shop: Res<ShopOffer>,
-    players: Query<(&Current<Health>, &TalentList), With<Player>>,
+    players: Query<(&Current<Health>, &TalentList, Option<&EquippedSkills>), With<Player>>,
     levels: Query<&TalentLevel>,
+    ids: Query<&TalentId>,
+    class: Option<Res<ClassChoice>>,
+    branch: Option<Res<BranchChoice>>,
     mut log: ResMut<CombatLog>,
 ) {
     for _ in requests.read() {
@@ -406,9 +411,14 @@ pub(crate) fn handle_save_request(
             );
             continue;
         }
-        let Ok((health, list)) = players.single() else {
+        let Ok((health, list, equipped)) = players.single() else {
             continue;
         };
+        // 职业/分支缺省与 `init_skill_loadout` 同口径（法师 / 分支 A）。
+        let class = class
+            .as_deref()
+            .map_or(PlayerClass::Pyromancer, |choice| choice.0);
+        let branch = branch.as_deref().map_or(BranchChoice(0), |choice| *choice);
         let save = RunSave {
             map_id: assets
                 .map_id
@@ -418,10 +428,26 @@ pub(crate) fn handle_save_request(
             wave: (tracker.spawned_waves as u32).max(1),
             gold: gold.0,
             player_hp: health.current().to_int(),
-            talent_levels: list
+            // 旧字段只读：新档用 `skill_levels`（按技能 id），不再按位置写。
+            talent_levels: Vec::new(),
+            class: class.id().to_string(),
+            branch: branch.resolve(class).id.to_string(),
+            // 配置组件还没挂上时退回默认 preset，保证新档一定带着可用的 10 格。
+            active_skills: equipped
+                .map_or_else(
+                    || app_core::default_loadout(class, branch.0),
+                    |equipped| equipped.loadout().clone(),
+                )
+                .slots()
+                .to_vec(),
+            skill_levels: list
                 .collection()
                 .iter()
-                .map(|instance| levels.get(*instance).map_or(1, |level| level.0))
+                .filter_map(|instance| {
+                    let id = ids.get(*instance).ok()?;
+                    let level = levels.get(*instance).map_or(1, |level| level.0);
+                    Some((id.0.clone(), level.max(1)))
+                })
                 .collect(),
         };
         let result = write_save(&path.0, &save);
@@ -440,11 +466,22 @@ pub(crate) fn handle_load_request(
     mut requests: MessageReader<LoadRequest>,
     path: Res<SavePath>,
     mut pending: ResMut<PendingLoad>,
+    class: Option<Res<ClassChoice>>,
+    branch: Option<Res<BranchChoice>>,
     mut log: ResMut<CombatLog>,
 ) {
     for _ in requests.read() {
         match read_save(&path.0) {
             Ok(save) => {
+                // 职业/分支不匹配直接拒绝：旧档（无 class/branch）放行走映射。
+                let class = class
+                    .as_deref()
+                    .map_or(PlayerClass::Pyromancer, |choice| choice.0);
+                let branch = branch.as_deref().map_or(BranchChoice(0), |choice| *choice);
+                if let Err(reject) = save.check_identity(class, branch.0) {
+                    log.push(app_core::LogKind::Info, format!("LOAD rejected: {reject}"));
+                    continue;
+                }
                 // 跨幕/跨图读档会在 apply_pending_load 里先切场景再应用数值。
                 pending.0 = Some(save);
                 log.push(app_core::LogKind::System, "LOAD: applying...".to_string());
@@ -503,9 +540,17 @@ pub(crate) fn apply_loaded_save(
     mut commands: Commands,
     mut players: ParamSet<(
         Query<PoolView<Health>, With<Player>>,
-        Query<(&TalentList, &mut Current<Health>), With<Player>>,
+        Query<
+            (
+                &TalentList,
+                &mut Current<Health>,
+                Option<&mut EquippedSkills>,
+            ),
+            With<Player>,
+        >,
     )>,
     mut levels: Query<&mut TalentLevel>,
+    ids: Query<&TalentId>,
     enemies: Query<Entity, With<Enemy>>,
     challenge: ChallengeCtx,
     mut log: ResMut<CombatLog>,
@@ -531,19 +576,37 @@ pub(crate) fn apply_loaded_save(
     arena.act = save.act.max(1);
     gold.0 = save.gold;
     let max_hp = players.p0().single().ok().map(|view| view.max());
-    if let Ok((list, mut health)) = players.p1().single_mut() {
+    if let Ok((list, mut health, equipped)) = players.p1().single_mut() {
         let hp = match max_hp {
             Some(max_hp) => value::Milli::from_int(save.player_hp).min(max_hp),
             None => value::Milli::from_int(save.player_hp),
         };
         *health.mut_current() = hp;
-        for (index, instance) in list.collection().iter().enumerate() {
-            let Some(level) = save.talent_levels.get(index).copied() else {
+        // 等级按技能 id 恢复；旧档没有 id，先按当前技能书顺序映射一次。
+        let learned_ids: Vec<String> = list
+            .collection()
+            .iter()
+            .filter_map(|instance| ids.get(*instance).ok().map(|id| id.0.clone()))
+            .collect();
+        let levels_by_id = save.resolved_skill_levels(&learned_ids);
+        for instance in list.collection() {
+            let Ok(id) = ids.get(*instance) else {
+                continue;
+            };
+            let Some(level) = levels_by_id.get(&id.0) else {
                 continue;
             };
             if let Ok(mut current) = levels.get_mut(*instance) {
-                current.0 = level.max(1);
+                current.0 = (*level).max(1);
             }
+        }
+        // 新档以存档的 10 格配置为准（含"全部清空"）；旧档保留默认 preset。
+        let saved_loadout = SkillLoadout::from_slots(save.active_skills.iter().cloned());
+        if let Some(mut equipped) = equipped
+            && !save.is_legacy()
+            && *equipped.loadout() != saved_loadout
+        {
+            *equipped = EquippedSkills::new(saved_loadout);
         }
     }
     let wave_index = save.wave.saturating_sub(1) as usize;

@@ -691,6 +691,12 @@ fn save_and_load_restores_progress() {
         .get::<TalentList>(player)
         .expect("TalentList")
         .collection()[0];
+    let first_id = app
+        .world()
+        .get::<talent::TalentId>(first_talent)
+        .expect("技能 id")
+        .0
+        .clone();
     {
         let mut level = app
             .world_mut()
@@ -713,7 +719,25 @@ fn save_and_load_restores_progress() {
     assert_eq!(saved.wave, 1);
     assert_eq!(saved.gold, 9);
     assert_eq!(saved.player_hp, 60);
-    assert_eq!(saved.talent_levels[0], 3);
+    assert_eq!(saved.class, "pyromancer", "存档应记录职业");
+    assert_eq!(saved.branch, "ember", "存档应记录分支");
+    assert_eq!(
+        saved.skill_levels.get(&first_id),
+        Some(&3),
+        "等级按技能 id 写入 skill_levels"
+    );
+    assert!(
+        saved.talent_levels.is_empty(),
+        "旧 talent_levels 只读，新档不再写入"
+    );
+    assert!(
+        saved
+            .active_skills
+            .first()
+            .and_then(|slot| slot.as_deref())
+            .is_some(),
+        "存档应带上 10 格主动配置"
+    );
 
     // 新实例读档：从第 1 波重开，恢复金币/血量/等级。
     let mut app2 = test_app();
@@ -750,6 +774,227 @@ fn save_and_load_restores_progress() {
         .0;
     assert_eq!(level2, 3);
     assert_eq!(enemy_entities(&mut app2).len(), 2, "读档应重开第 1 波");
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn legacy_save_loads_and_maps_talent_levels() {
+    use crate::gameplay::LoadRequest;
+    use app_core::{ClassChoice, EquippedSkills, PlayerClass, default_loadout};
+
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let path = std::env::temp_dir().join(format!("ember-echo-test-legacy-{unique}.json"));
+    // 迁移前的存档格式：没有 class / branch / active_skills / skill_levels。
+    std::fs::write(
+        &path,
+        r#"{
+            "map_id": "forest_clearing",
+            "act": 1,
+            "wave": 1,
+            "gold": 21,
+            "player_hp": 44,
+            "talent_levels": [2, 4]
+        }"#,
+    )
+    .expect("写旧档");
+
+    let mut app = test_app();
+    app.insert_resource(ClassChoice(PlayerClass::Pyromancer));
+    app.insert_resource(SavePath(path.clone()));
+    drive_until(&mut app, Duration::from_secs(10), |app| {
+        app.world().resource::<SceneReady>().ready
+    });
+    let player = {
+        let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+        query.iter(app.world()).next().expect("玩家")
+    };
+    let talents: Vec<Entity> = app
+        .world()
+        .get::<TalentList>(player)
+        .expect("TalentList")
+        .collection()
+        .to_vec();
+    let ids: Vec<String> = talents
+        .iter()
+        .filter_map(|instance| app.world().get::<talent::TalentId>(*instance))
+        .map(|id| id.0.clone())
+        .collect();
+
+    app.world_mut().write_message(LoadRequest);
+    drive_until(&mut app, Duration::from_secs(10), |app| {
+        app.world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .any(|line| line.text.contains("LOADED"))
+    });
+
+    assert_eq!(app.world().resource::<Gold>().0, 21, "金币按旧档恢复");
+    let levels: Vec<u8> = talents
+        .iter()
+        .map(|instance| app.world().get::<TalentLevel>(*instance).expect("Level").0)
+        .collect();
+    assert_eq!(levels[0], 2, "旧档第 1 位映射到当前第 1 个技能 {}", ids[0]);
+    assert_eq!(levels[1], 4, "旧档第 2 位映射到当前第 2 个技能 {}", ids[1]);
+    assert_eq!(levels[2], 1, "旧档没有的位次保持默认等级，不凭空加值");
+    let equipped = app
+        .world()
+        .get::<EquippedSkills>(player)
+        .expect("旧档没有配置时应保留默认 preset");
+    assert_eq!(
+        equipped.loadout(),
+        &default_loadout(PlayerClass::Pyromancer, 0),
+        "旧档不覆盖默认 10 格"
+    );
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn matching_save_restores_active_skills_and_skill_levels() {
+    use crate::gameplay::LoadRequest;
+    use app_core::{
+        BranchChoice, ClassChoice, EquippedSkills, PlayerClass, SkillKind, SkillLoadout,
+        default_loadout,
+    };
+
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let path = std::env::temp_dir().join(format!("ember-echo-test-match-{unique}.json"));
+    let mut loadout = SkillLoadout::new();
+    loadout
+        .equip(0, "warcry", SkillKind::Active)
+        .expect("warcry 可进槽");
+    loadout
+        .equip(4, "fireball", SkillKind::Active)
+        .expect("fireball 可进槽");
+    let save = RunSave {
+        map_id: "forest_clearing".to_string(),
+        act: 1,
+        wave: 1,
+        gold: 33,
+        player_hp: 40,
+        talent_levels: Vec::new(),
+        class: PlayerClass::Pyromancer.id().to_string(),
+        branch: PlayerClass::Pyromancer.branches()[0].id.to_string(),
+        active_skills: loadout.slots().to_vec(),
+        skill_levels: [("fireball".to_string(), 5_u8), ("warcry".to_string(), 2_u8)]
+            .into_iter()
+            .collect(),
+    };
+    write_save(&path, &save).expect("写新档");
+
+    let mut app = test_app();
+    app.insert_resource(ClassChoice(PlayerClass::Pyromancer));
+    app.insert_resource(BranchChoice(0));
+    app.insert_resource(SavePath(path.clone()));
+    drive_until(&mut app, Duration::from_secs(10), |app| {
+        app.world().resource::<SceneReady>().ready
+    });
+    let player = {
+        let mut query = app.world_mut().query_filtered::<Entity, With<Player>>();
+        query.iter(app.world()).next().expect("玩家")
+    };
+    app.world_mut().write_message(LoadRequest);
+    drive_until(&mut app, Duration::from_secs(10), |app| {
+        app.world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .any(|line| line.text.contains("LOADED"))
+    });
+
+    let equipped = app
+        .world()
+        .get::<EquippedSkills>(player)
+        .expect("EquippedSkills");
+    assert_eq!(
+        equipped.loadout(),
+        &loadout,
+        "读档应按存档恢复 10 格配置，而不是默认 preset"
+    );
+
+    let list = app.world().get::<TalentList>(player).expect("TalentList");
+    let level_of = |wanted: &str| -> Option<u8> {
+        list.collection().iter().find_map(|instance| {
+            let id = app.world().get::<talent::TalentId>(*instance)?;
+            (id.0 == wanted).then(|| app.world().get::<TalentLevel>(*instance).map(|l| l.0))?
+        })
+    };
+    assert_eq!(level_of("fireball"), Some(5), "等级应按技能 id 恢复");
+    assert_eq!(level_of("warcry"), Some(2));
+    assert_eq!(level_of("spark"), Some(1), "存档没给的技能保持默认等级");
+    // 默认 preset 与存档不同，确认没有把默认值套回去。
+    assert_ne!(
+        equipped.loadout(),
+        &default_loadout(PlayerClass::Pyromancer, 0)
+    );
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn mismatched_class_save_is_rejected_with_readable_message() {
+    use crate::gameplay::LoadRequest;
+    use app_core::{ClassChoice, PlayerClass};
+
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let path = std::env::temp_dir().join(format!("ember-echo-test-mismatch-{unique}.json"));
+    let save = RunSave {
+        map_id: "forest_clearing".to_string(),
+        act: 1,
+        wave: 1,
+        gold: 999,
+        player_hp: 40,
+        talent_levels: Vec::new(),
+        class: PlayerClass::Priest.id().to_string(),
+        branch: PlayerClass::Priest.branches()[0].id.to_string(),
+        active_skills: Default::default(),
+        skill_levels: Default::default(),
+    };
+    write_save(&path, &save).expect("写存档");
+
+    let mut app = test_app();
+    app.insert_resource(ClassChoice(PlayerClass::Pyromancer));
+    app.insert_resource(SavePath(path.clone()));
+    drive_until(&mut app, Duration::from_secs(10), |app| {
+        app.world().resource::<SceneReady>().ready
+    });
+    app.world_mut().write_message(LoadRequest);
+    drive_until(&mut app, Duration::from_secs(5), |app| {
+        app.world()
+            .resource::<CombatLog>()
+            .lines
+            .iter()
+            .any(|line| line.text.contains("LOAD rejected"))
+    });
+    let log_text = app
+        .world()
+        .resource::<CombatLog>()
+        .lines
+        .iter()
+        .map(|line| line.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" | ");
+    assert!(
+        log_text.contains("class mismatch") && log_text.contains("priest"),
+        "拒绝原因应可读：{log_text}"
+    );
+    assert!(
+        !log_text.contains("LOADED"),
+        "不匹配的存档不应被套用：{log_text}"
+    );
+    assert_ne!(
+        app.world().resource::<Gold>().0,
+        999,
+        "拒绝后金币保持当前局数值"
+    );
     let _ = std::fs::remove_file(&path);
 }
 
@@ -2076,7 +2321,12 @@ fn cross_act_load_switches_map_and_applies_save() {
         wave: 2,
         gold: 37,
         player_hp: 50,
+        // 迁移前的旧档：等级按位置映射，且职业/分支为空（不做校验）。
         talent_levels: vec![2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        class: String::new(),
+        branch: String::new(),
+        active_skills: Default::default(),
+        skill_levels: Default::default(),
     };
     std::fs::write(
         &save_path,
@@ -2219,6 +2469,10 @@ fn save_writes_are_atomic() {
         gold: 11,
         player_hp: 55,
         talent_levels: vec![1; 17],
+        class: "pyromancer".to_string(),
+        branch: "ember".to_string(),
+        active_skills: Default::default(),
+        skill_levels: Default::default(),
     };
     write_save(&path, &save).expect("首次写");
     // 覆盖写：内容替换成新值。
