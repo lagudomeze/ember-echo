@@ -34,6 +34,13 @@ const SELECTED_BORDER: Color = Color::srgb(1.0, 0.84, 0.36);
 #[derive(Component)]
 pub(crate) struct HudSkillBookRoot;
 
+/// 面板打开时的全屏指针遮挡（模态：面板外的点击也不落到世界）。
+///
+/// 铺满屏幕且带 [`crate::widgets::pointer_blocker`]，面板外悬停同样命中 UI；
+/// 它必须在 HUD 子节点里**最先**生成，保证其它面板仍画在它上面、不被吞掉交互。
+#[derive(Component)]
+pub(crate) struct HudSkillBookBackdrop;
+
 /// 左侧一个快捷栏格子（点击 → 选中/清空）。
 #[derive(Component)]
 pub(crate) struct HudSkillBookSlot(pub(crate) usize);
@@ -70,6 +77,26 @@ impl SkillBookPool {
     fn entry(&self, group: usize, row: usize) -> Option<&SkillBookEntry> {
         self.groups.get(group).and_then(|entries| entries.get(row))
     }
+}
+
+/// 全屏遮挡：与面板同步显隐，接住面板外的指针（UI-06 模态）。
+///
+/// 由 `setup_hud` 最先调用：层级最低，不遮挡奖励/商店等仍在使用的面板。
+pub(crate) fn spawn_skill_book_backdrop(root: &mut ChildSpawnerCommands<'_>) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(0.0),
+            top: Val::Px(0.0),
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            display: Display::None,
+            ..default()
+        },
+        HudSkillBookBackdrop,
+        crate::widgets::pointer_blocker(),
+        Name::new("hud_skill_book_backdrop"),
+    ));
 }
 
 pub(crate) fn spawn_skill_book(root: &mut ChildSpawnerCommands<'_>) {
@@ -215,7 +242,13 @@ pub(crate) fn update_skill_book(
     players: Query<(&TalentList, Option<&EquippedSkills>), With<Player>>,
     ids: Query<&TalentId>,
     kinds: Query<&TalentKindComp>,
-    mut roots: Query<&mut Node, (With<HudSkillBookRoot>, Without<HudSkillBookRow>)>,
+    mut roots: Query<
+        &mut Node,
+        (
+            Or<(With<HudSkillBookRoot>, With<HudSkillBookBackdrop>)>,
+            Without<HudSkillBookRow>,
+        ),
+    >,
     mut slot_names: Query<
         (&HudSkillBookSlotName, &mut Text),
         (Without<HudSkillBookRow>, Without<HudSkillBookHint>),
@@ -417,6 +450,47 @@ mod tests {
         assert!(world.get::<app_core::UiPointerBlocker>(root).is_some());
         let node = world.get::<Node>(root).expect("面板有 Node");
         assert_eq!(node.display, Display::None, "默认隐藏");
+    }
+
+    /// 遮挡随面板显隐，且本身带指针捕获（面板外的点击因此不落到世界）。
+    #[test]
+    fn backdrop_tracks_panel_visibility_and_captures_pointer() {
+        use crate::HudAnim;
+        use crate::setup::setup_hud;
+
+        fn backdrop(app: &mut App) -> (Display, bool) {
+            let world = app.world_mut();
+            let mut query = world.query_filtered::<Entity, With<HudSkillBookBackdrop>>();
+            let entity = query.iter(world).next().expect("遮挡应存在");
+            (
+                world.get::<Node>(entity).expect("遮挡有 Node").display,
+                world.get::<app_core::UiPointerBlocker>(entity).is_some(),
+            )
+        }
+
+        let mut app = App::new();
+        app.init_resource::<HudAnim>()
+            .init_resource::<SkillBookState>()
+            .init_resource::<SkillBookPool>()
+            .add_systems(Startup, setup_hud)
+            .add_systems(Update, update_skill_book);
+        app.update();
+
+        let (display, blocked) = backdrop(&mut app);
+        assert_eq!(display, Display::None, "面板关闭时遮挡隐藏");
+        assert!(blocked, "遮挡必须捕获指针（UI-06 模态）");
+
+        app.world_mut().resource_mut::<SkillBookState>().open = true;
+        app.update();
+        assert_eq!(
+            backdrop(&mut app).0,
+            Display::Flex,
+            "面板打开时遮挡铺满屏幕"
+        );
+
+        app.world_mut().resource_mut::<SkillBookState>().open = false;
+        app.update();
+        assert_eq!(backdrop(&mut app).0, Display::None, "关闭后遮挡收起");
     }
 
     #[test]

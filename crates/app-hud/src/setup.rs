@@ -24,7 +24,7 @@ use crate::reaction::spawn_reaction_prompt;
 use crate::result::spawn_result_banner;
 use crate::reward::spawn_reward_panel;
 use crate::skill_bar::spawn_skill_bar;
-use crate::skill_book::spawn_skill_book;
+use crate::skill_book::{spawn_skill_book, spawn_skill_book_backdrop};
 use crate::skill_tooltip::spawn_skill_tooltip;
 use crate::status::spawn_status_panel;
 use crate::toasts::{
@@ -43,6 +43,8 @@ pub(crate) fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             Name::new("hud_root"),
         ))
         .with_children(|root| {
+            // 最先铺技能书的模态遮挡：层级最低，其它面板画在它上面。
+            spawn_skill_book_backdrop(root);
             spawn_status_panel(root);
             spawn_skill_bar(root);
             spawn_skill_tooltip(root);
@@ -96,7 +98,7 @@ mod tests {
     use crate::profile::{HudBestiaryRoot, HudProfileRoot};
     use crate::result::HudResultRoot;
     use crate::reward::HudRewardRoot;
-    use crate::skill_book::HudSkillBookRoot;
+    use crate::skill_book::{HudSkillBookBackdrop, HudSkillBookRoot};
     use crate::skill_tooltip::HudTooltipRoot;
 
     /// UI-06：可交互/模态根节点必须带 `UiPointerBlocker`，否则世界指针输入会穿透。
@@ -120,6 +122,11 @@ mod tests {
             blocked::<HudSkillBookRoot>(&mut app),
             1,
             "技能书面板应捕获指针（UI-06）"
+        );
+        assert_eq!(
+            blocked::<HudSkillBookBackdrop>(&mut app),
+            1,
+            "技能书模态遮挡应捕获面板外的指针"
         );
         assert_eq!(blocked::<HudRewardRoot>(&mut app), 1, "奖励面板应捕获指针");
         assert_eq!(blocked::<HudShopRoot>(&mut app), 1, "商店面板应捕获指针");

@@ -405,7 +405,7 @@ pub fn bestiary_panel_lines(profile: &MetaProfile) -> Vec<String> {
     for (label, detail) in affix_reference() {
         lines.push(format!("{label:<14}{detail}"));
     }
-    lines.push("B CLOSE".to_string());
+    lines.push("N CLOSE".to_string());
     lines
 }
 
@@ -574,7 +574,7 @@ mod tests {
                 .iter()
                 .all(|line| line == "???")
         );
-        assert_eq!(locked.last().map(String::as_str), Some("B CLOSE"));
+        assert_eq!(locked.last().map(String::as_str), Some("N CLOSE"));
         profile.bestiary.push("wolf".to_string());
         let partial = bestiary_panel_lines(&profile);
         assert_eq!(partial[1], "WOLF [N] -", "没有幕次记录时显示 -");
