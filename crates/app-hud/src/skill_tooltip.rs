@@ -1,15 +1,14 @@
-//! 技能说明浮层与反应窗口高亮：悬停显示消耗/冷却/射程，反应窗口点亮反制技能格。
+//! 技能说明浮层：悬停 10 格快捷栏时显示消耗/冷却/射程。
 //!
-//! 只读天赋与反应窗口，不写玩法状态；面板本体在启动时构建。
+//! 只读 `ActiveSkills` 投影与天赋实例，不写玩法状态；面板本体在启动时构建。
 
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 
-use combat_rules::combat::react::ReactWindow;
-use combat_rules::combat::talent_instance::{CooldownRemaining, TalentLevel, TalentList};
+use combat_rules::combat::talent_instance::{CooldownRemaining, TalentLevel};
 use talent::TalentParts;
 
-use app_core::Player;
+use app_core::{ActiveSkills, Player};
 
 use crate::skill_bar::{HudSkillSlot, skill_key_label};
 use crate::widgets::{HUD_PANEL, SLOT_BORDER, WHITE, label, safe_label, set_text};
@@ -88,7 +87,7 @@ pub fn skill_tooltip_text(
 /// 只读玩法数据（天赋实例/冷却），不写任何状态；面板本身在 `spawn_skill_tooltip` 里建好。
 pub(crate) fn update_skill_tooltip(
     slots: Query<(&Hovered, &HudSkillSlot)>,
-    player: Query<&TalentList, With<Player>>,
+    player: Query<&ActiveSkills, With<Player>>,
     talents: Query<TalentParts>,
     levels: Query<&TalentLevel>,
     cooldowns: Query<&CooldownRemaining>,
@@ -101,8 +100,8 @@ pub(crate) fn update_skill_tooltip(
         .map(|(_, slot)| slot.0);
 
     let mut line: Option<String> = None;
-    if let (Some(slot), Ok(list)) = (hovered, player.single())
-        && let Some(&instance) = list.collection().get(slot)
+    if let (Some(slot), Ok(active)) = (hovered, player.single())
+        && let Some(instance) = active.slot(slot)
         && let Ok(parts) = talents.get(instance)
     {
         let level = levels.get(instance).map_or(1, |level| level.0);
@@ -137,53 +136,6 @@ pub(crate) fn update_skill_tooltip(
     }
 }
 
-/// 反应窗口时，反制技能格的脉冲边框颜色（纯函数）：金色呼吸。
-pub fn reaction_slot_glow(pulse: f32) -> Color {
-    let p = pulse.clamp(0.0, 1.0);
-    Color::srgba(1.0, 0.84, 0.36, 0.5 + 0.5 * p)
-}
-
-/// 反应窗口打开时，把"反制技能格"的边框点亮（脉冲），告诉玩家按哪个键。
-///
-/// 反制技能 = 实例上带 `ReactSpec` 的天赋；只读天赋/窗口数据，不写玩法状态。
-pub(crate) fn update_skill_reaction_highlight(
-    player: Query<(&TalentList, Option<&ReactWindow>), With<Player>>,
-    talents: Query<TalentParts>,
-    levels: Query<&TalentLevel>,
-    real: Res<Time<Real>>,
-    mut slots: Query<(&HudSkillSlot, &mut BorderColor)>,
-) {
-    let (reaction_slot, window_open) = match player.single() {
-        Ok((list, window)) => {
-            let slot = list.collection().iter().position(|&instance| {
-                let level = levels.get(instance).map_or(1, |level| level.0);
-                talents
-                    .get(instance)
-                    .ok()
-                    .and_then(|parts| parts.react_at(level).map(|_| ()))
-                    .is_some()
-            });
-            (slot, window.is_some())
-        }
-        Err(_) => (None, false),
-    };
-    let pulse = 0.5 + 0.5 * (real.elapsed_secs() * 6.0).sin();
-    let glow = reaction_slot_glow(pulse);
-    for (slot, mut border) in &mut slots {
-        let want = if window_open && Some(slot.0) == reaction_slot {
-            glow
-        } else {
-            SLOT_BORDER
-        };
-        if border.top != want {
-            border.top = want;
-            border.right = want;
-            border.bottom = want;
-            border.left = want;
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,17 +155,5 @@ mod tests {
         // 升级后的技能在说明里显示等级。
         let leveled = skill_tooltip_text("Spark", 3, 3, 6, "Mana", 5.0, 0.0, 6);
         assert!(leveled.contains("Spark Lv3"), "{leveled}");
-    }
-
-    #[test]
-    fn reaction_slot_glow_pulses_within_alpha_range() {
-        let dim = reaction_slot_glow(0.0);
-        let bright = reaction_slot_glow(1.0);
-        assert!(dim.to_srgba().alpha >= 0.5 && bright.to_srgba().alpha <= 1.0);
-        assert!(bright.to_srgba().alpha > dim.to_srgba().alpha);
-        assert_eq!(
-            reaction_slot_glow(-1.0).to_srgba().alpha,
-            dim.to_srgba().alpha
-        );
     }
 }

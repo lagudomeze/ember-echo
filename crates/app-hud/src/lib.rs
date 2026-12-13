@@ -5,7 +5,7 @@
 //! | 元素 | 位置 | 数据源 |
 //! |---|---|---|
 //! | HP/MP 条 + 数值 | 左上 | `Player` + `Health` + `Mana`（两个池） |
-//! | 技能栏（5 格：数字键/真图标/冷却） | 底部中央 | `TalentList` + 实例参数 + `data/visuals/icons/*.png` |
+//! | 快捷栏（固定 10 格：数字键/真图标/冷却；空槽暗格） | 底部中央 | `ActiveSkills` 投影 + 实例参数 + `data/visuals/icons/*.png` |
 //! | 行动槽 | 左上状态面板 | 玩家 `ActionGauge` 的 `current` / `remaining_seconds`（蓄满才能决策/出手） |
 //! | 前摇条 | 屏幕中上 | 玩家 `CastState` 的 `elapsed / windup` |
 //! | 战斗日志（最近 6 条） | 右侧 | `CombatLog` 资源 |
@@ -56,6 +56,7 @@ mod result;
 mod reward;
 mod setup;
 mod skill_bar;
+mod skill_book;
 mod skill_tooltip;
 mod status;
 mod targeting;
@@ -87,7 +88,8 @@ use crate::result::{update_result_banner, update_result_story};
 use crate::reward::update_reward_panel;
 use crate::setup::setup_hud;
 use crate::skill_bar::update_skill_bar;
-use crate::skill_tooltip::{update_skill_reaction_highlight, update_skill_tooltip};
+use crate::skill_book::{SkillBookPool, skill_book_click, update_skill_book};
+use crate::skill_tooltip::update_skill_tooltip;
 use crate::status::{update_action_gauge, update_status_effects, update_vitals};
 use crate::targeting::update_target_line;
 use crate::toasts::{
@@ -127,7 +129,7 @@ pub use skill_bar::{
     SkillSlotInput, SkillState, skill_key_label, skill_slot_state, skill_state_color,
     skill_state_dims, skill_state_label,
 };
-pub use skill_tooltip::{reaction_slot_glow, skill_tooltip_text};
+pub use skill_tooltip::skill_tooltip_text;
 pub use status::{
     GHOST_FALL_PER_SEC, GHOST_HOLD_SECS, READY_PULSE_DECAY, advance_ghost, format_status_line,
     gauge_fill_color, ready_pulse_after,
@@ -198,6 +200,8 @@ impl Plugin for HudPlugin {
         app.init_resource::<HudAnim>()
             .init_resource::<ProfilePanel>()
             .init_resource::<BestiaryPanel>()
+            .init_resource::<SkillBookPool>()
+            .add_message::<app_core::SkillBookAction>()
             .add_message::<app_core::ToggleProfile>()
             .add_message::<app_core::ToggleBestiary>()
             .add_message::<app_core::AchievementUnlocked>()
@@ -238,8 +242,9 @@ impl Plugin for HudPlugin {
             )
             .add_systems(Update, update_result_story)
             .add_systems(Update, update_cast_list)
-            .add_systems(Update, update_skill_reaction_highlight)
             .add_systems(Update, update_onboarding)
+            // 先刷新技能池快照，再翻译点击（同一帧点到的就是画面上的条目）。
+            .add_systems(Update, (update_skill_book, skill_book_click).chain())
             .add_systems(Update, update_reward_panel)
             .add_systems(Update, update_pause_overlay)
             .add_systems(Update, update_boss_bar)

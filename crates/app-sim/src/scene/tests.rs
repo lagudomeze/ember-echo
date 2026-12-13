@@ -30,8 +30,8 @@ use crate::gameplay::{
     SummonRequest, ToggleMute,
 };
 use app_core::{
-    Boss, BossPhase, ChallengeChoice, Elite, EventOffer, Gold, LootRarity, POTION_CAP, Player,
-    RewardOffer, RewardOption, ShopItem, ShopOffer, UnitDefeated,
+    ActiveSkills, Boss, BossPhase, ChallengeChoice, Elite, EventOffer, Gold, LootRarity,
+    POTION_CAP, Player, RewardOffer, RewardOption, ShopItem, ShopOffer, UnitDefeated,
 };
 use app_visuals::UnitLook;
 
@@ -859,21 +859,23 @@ fn magma_step_moves_player_toward_target_tile() {
         .get::<Footprint>(player)
         .expect("Footprint")
         .origin;
-    // 找技能书里的「熔岩步」槽位。
+    // 找 10 格快捷栏里的「熔岩步」槽位。
     let slot = {
-        let list = app.world().get::<TalentList>(player).expect("TalentList");
-        let mut slot = None;
-        for (index, instance) in list.collection().iter().enumerate() {
-            if app
-                .world()
-                .get::<talent::TalentId>(*instance)
-                .is_some_and(|id| id.0 == "magma_step")
-            {
-                slot = Some(index);
-                break;
-            }
-        }
-        slot.expect("玩家技能书应含 magma_step")
+        let active = app
+            .world()
+            .get::<ActiveSkills>(player)
+            .expect("玩家应有 ActiveSkills 投影");
+        active
+            .slots()
+            .iter()
+            .position(|instance| {
+                instance.is_some_and(|instance| {
+                    app.world()
+                        .get::<talent::TalentId>(instance)
+                        .is_some_and(|id| id.0 == "magma_step")
+                })
+            })
+            .expect("默认 preset 应含 magma_step")
     };
     // 选一个前方两格都可走的直线方向。
     let world = app.world().resource::<VoxelWorld>();
@@ -1156,6 +1158,7 @@ fn meta_profile_unlocks_starting_bonuses() {
         bestiary: Vec::new(),
         bestiary_acts: Default::default(),
         event_flags: Vec::new(),
+        loadouts: Default::default(),
     };
     std::fs::write(
         &profile_path,

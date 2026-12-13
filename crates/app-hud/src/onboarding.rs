@@ -53,7 +53,7 @@ pub(crate) fn spawn_onboarding(root: &mut ChildSpawnerCommands<'_>) {
             label(
                 14.0,
                 Color::srgba(0.90, 0.90, 0.86, 0.85),
-                "SPACE REACT   F POTION   G FLASK   V TRAP   P PROFILE   ESC PAUSE",
+                "SPACE REACT   B SKILL BOOK   F POTION   G FLASK   V TRAP   P PROFILE   N BESTIARY   ESC PAUSE",
             ),
             HudOnboardingText,
         ));

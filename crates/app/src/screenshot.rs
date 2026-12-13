@@ -197,6 +197,14 @@ fn inject_demo(
 ) -> Option<TilePos> {
     let mut forced_cursor = None;
     match demo {
+        // 技能书面板（#54 第 3 步）：打开并选中 1 号格，截出左右两栏与分区的完整形态。
+        Some("skillbook") => {
+            commands.insert_resource(app_core::SkillBookState {
+                open: true,
+                selected: Some(0),
+                message: "PICK A SLOT, THEN A SKILL".to_string(),
+            });
+        }
         Some("pause") => {
             if let Some(pause) = pause {
                 pause.user = true;

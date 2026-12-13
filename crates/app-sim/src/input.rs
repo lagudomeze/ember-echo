@@ -3,7 +3,9 @@
 //! | 输入 | 意图 |
 //! |---|---|
 //! | WASD 按住 | `MoveRequest`（每 0.15s 一格，首按立即） |
-//! | 数字键 1..9 / 0 / Q / E / R / T / Y / U / I / O | `ArmSkill{slot}`（按 `TalentList` 顺序；瞄准态在 [`crate::aim`]） |
+//! | 数字键 1..9 / 0 | `ArmSkill{slot}`（`slot` = 10 格快捷栏下标，见 [`crate::loadout`]；瞄准态在 [`crate::aim`]） |
+//! | B | `ToggleSkillBook`（技能书；只在决策点/波间生效，打开时接管键盘） |
+//! | N | `ToggleBestiary`（图鉴；B 已让给技能书） |
 //! | 鼠标左键 | 瞄准中确认施法（[`crate::aim`]）；Idle 点地面写 `MoveToRequest`（[`path_pointer_system`]） |
 //! | 鼠标右键 | 瞄准中取消；Idle 无操作 |
 //! | Tab | `SelectNearest` |
@@ -85,6 +87,7 @@ struct IntentWriters<'w> {
     toggle_pause: MessageWriter<'w, TogglePause>,
     toggle_profile: MessageWriter<'w, crate::gameplay::ToggleProfile>,
     toggle_bestiary: MessageWriter<'w, app_core::ToggleBestiary>,
+    toggle_skill_book: MessageWriter<'w, app_core::ToggleSkillBook>,
     reward_choices: MessageWriter<'w, RewardChoiceRequest>,
     shop_choices: MessageWriter<'w, ShopChoice>,
     saves: MessageWriter<'w, SaveRequest>,
@@ -112,15 +115,23 @@ impl Plugin for InputPlugin {
             .init_resource::<AimState>()
             // 双轨投影开关：默认 Iso；窗口版由 `--projection` 覆盖。
             .init_resource::<app_core::Projection>()
+            .init_resource::<app_core::SkillBookState>()
+            .add_message::<app_core::ToggleSkillBook>()
+            .add_message::<app_core::SkillBookAction>()
             .add_systems(
                 Update,
                 (
+                    // 先补默认 preset 再投影：同帧按键就能命中槽位。
+                    crate::loadout::init_skill_loadout,
+                    crate::loadout::sync_active_skills,
                     update_pointer_state,
                     keyboard_intent_system,
                     pointer_aim_system,
                     arm_skill_system,
                     path_pointer_system,
                     aim_pointer_system,
+                    // 技能书读同帧的 `B` / 点击消息，放在输入链末尾。
+                    crate::loadout::skill_book_system,
                 )
                     .chain()
                     .in_set(AppSet::Input),
@@ -128,8 +139,8 @@ impl Plugin for InputPlugin {
     }
 }
 
-/// 技能键顺序 → `TalentList` 下标（…/detonate/scorch/fire_seed/conflagration/fire_wall）。
-fn skill_keys() -> [KeyCode; 18] {
+/// 技能键顺序 → 10 格快捷栏下标（`1`..`9` / `0`；反应技走 `SPACE`，不占格）。
+fn skill_keys() -> [KeyCode; app_core::MAX_ACTIVE_SKILLS] {
     [
         KeyCode::Digit1,
         KeyCode::Digit2,
@@ -141,14 +152,6 @@ fn skill_keys() -> [KeyCode; 18] {
         KeyCode::Digit8,
         KeyCode::Digit9,
         KeyCode::Digit0,
-        KeyCode::KeyQ,
-        KeyCode::KeyE,
-        KeyCode::KeyR,
-        KeyCode::KeyT,
-        KeyCode::KeyY,
-        KeyCode::KeyU,
-        KeyCode::KeyI,
-        KeyCode::KeyO,
     ]
 }
 
@@ -168,6 +171,7 @@ fn keyboard_intent_system(
     shop: Res<ShopOffer>,
     meta_shop: Res<MetaShopOffer>,
     event: Res<EventOffer>,
+    book: Option<Res<app_core::SkillBookState>>,
     mut out: IntentWriters,
 ) {
     let Some(keys) = keys else {
@@ -176,6 +180,17 @@ fn keyboard_intent_system(
     let Ok((actor, react_window)) = players.single() else {
         return;
     };
+
+    // 技能书打开时接管全部键盘：只认关闭（B / Esc），其余输入不产生意图。
+    if book
+        .as_deref()
+        .is_some_and(app_core::SkillBookState::is_open)
+    {
+        if keys.just_pressed(KeyCode::KeyB) || keys.just_pressed(KeyCode::Escape) {
+            out.toggle_skill_book.write(app_core::ToggleSkillBook);
+        }
+        return;
+    }
 
     if keys.just_pressed(KeyCode::Escape) {
         // 瞄准中 Esc 只取消瞄准，不切换暂停。
@@ -190,6 +205,12 @@ fn keyboard_intent_system(
     }
     if keys.just_pressed(KeyCode::F9) {
         out.loads.write(LoadRequest);
+    }
+
+    // B：技能书（决策点/波间都可开；是否允许由 `app-sim` 判定）。
+    // 放在奖励/商店的提前 return 之前：波间正是换装的主要时机。
+    if keys.just_pressed(KeyCode::KeyB) {
+        out.toggle_skill_book.write(app_core::ToggleSkillBook);
     }
 
     // 清波奖励：数字键 1/2 选择；奖励期间不移动/施法（避免误触）。
@@ -290,8 +311,8 @@ fn keyboard_intent_system(
     if keys.just_pressed(KeyCode::KeyP) {
         out.toggle_profile.write(crate::gameplay::ToggleProfile);
     }
-    // B：敌人/Boss 图鉴面板（只读，不暂停）。
-    if keys.just_pressed(KeyCode::KeyB) {
+    // N：敌人/Boss 图鉴面板（只读，不暂停；B 已让给技能书）。
+    if keys.just_pressed(KeyCode::KeyN) {
         out.toggle_bestiary.write(app_core::ToggleBestiary);
     }
     // R：重开一局（结算后/任何时候）。
@@ -470,6 +491,7 @@ mod tests {
             .add_message::<TogglePause>()
             .add_message::<ToggleProfile>()
             .add_message::<app_core::ToggleBestiary>()
+            .add_message::<app_core::ToggleSkillBook>()
             .add_message::<RewardChoiceRequest>()
             .add_message::<ShopChoice>()
             .add_message::<EventChoice>()
@@ -487,7 +509,7 @@ mod tests {
             .add_message::<ExportResult>()
             .add_systems(Update, (keyboard_intent_system, arm_skill_system).chain());
         let player = app.world_mut().spawn((Player, DecisionSlot::empty())).id();
-        combat_rules::combat::spawn_talent_instance(
+        let instance = combat_rules::combat::spawn_talent_instance(
             app.world_mut(),
             player,
             "test_skill",
@@ -497,6 +519,23 @@ mod tests {
                 ..Default::default()
             }),
         );
+        // 10 格都要有实例：0 号测数字键，9 号测 `0` 键。
+        let tenth = combat_rules::combat::spawn_talent_instance(
+            app.world_mut(),
+            player,
+            "tenth_skill",
+            TalentTargeting(TargetingSpec {
+                mode: Targeting::Unit,
+                range: 3,
+                ..Default::default()
+            }),
+        );
+        let mut slots = [None; app_core::MAX_ACTIVE_SKILLS];
+        slots[0] = Some(instance);
+        slots[app_core::MAX_ACTIVE_SKILLS - 1] = Some(tenth);
+        app.world_mut()
+            .entity_mut(player)
+            .insert(app_core::ActiveSkills::new(slots));
         (app, player)
     }
 
@@ -522,6 +561,102 @@ mod tests {
         assert!(
             drain::<PlayerCastIntent>(&mut app).is_empty(),
             "不应直接施法"
+        );
+    }
+
+    #[test]
+    fn digit_keys_cover_ten_slots_and_letters_no_longer_arm() {
+        let keys = super::skill_keys();
+        assert_eq!(keys.len(), app_core::MAX_ACTIVE_SKILLS, "技能键固定 10 个");
+        assert_eq!(keys[0], KeyCode::Digit1);
+        assert_eq!(keys[8], KeyCode::Digit9);
+        assert_eq!(keys[9], KeyCode::Digit0, "0 键是第 10 格");
+
+        let (mut app, _) = test_app(None);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Digit0);
+        app.update();
+        assert_eq!(
+            app.world().resource::<AimState>().0,
+            Some(Aim { slot: 9 }),
+            "0 键应命中第 10 格"
+        );
+
+        // 旧 18 格方案的字母键已释放给其它功能，不再进瞄准。
+        for key in [KeyCode::KeyQ, KeyCode::KeyE] {
+            let (mut app, _) = test_app(None);
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(key);
+            app.update();
+            assert_eq!(
+                app.world().resource::<AimState>().0,
+                None,
+                "{key:?} 不应再触发技能格"
+            );
+        }
+    }
+
+    #[test]
+    fn b_opens_skill_book_and_n_opens_bestiary() {
+        let (mut app, _) = test_app(None);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyB);
+        app.update();
+        assert_eq!(
+            drain::<app_core::ToggleSkillBook>(&mut app).len(),
+            1,
+            "B 应打开技能书"
+        );
+        assert!(
+            drain::<app_core::ToggleBestiary>(&mut app).is_empty(),
+            "B 不再开图鉴"
+        );
+
+        let (mut app, _) = test_app(None);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyN);
+        app.update();
+        assert_eq!(
+            drain::<app_core::ToggleBestiary>(&mut app).len(),
+            1,
+            "N 应打开图鉴"
+        );
+    }
+
+    #[test]
+    fn open_skill_book_swallows_skill_keys_and_closes_on_escape() {
+        let (mut app, _) = test_app(None);
+        app.insert_resource(app_core::SkillBookState {
+            open: true,
+            selected: None,
+            message: String::new(),
+        });
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Digit1);
+        app.update();
+        assert!(
+            drain::<ArmSkill>(&mut app).is_empty(),
+            "面板打开时不吃技能键"
+        );
+        assert_eq!(app.world().resource::<AimState>().0, None);
+
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Escape);
+        app.update();
+        assert_eq!(
+            drain::<app_core::ToggleSkillBook>(&mut app).len(),
+            1,
+            "Esc 应关闭技能书"
+        );
+        assert!(
+            drain::<TogglePause>(&mut app).is_empty(),
+            "关闭技能书的 Esc 不应顺手暂停"
         );
     }
 
@@ -703,6 +838,7 @@ mod tests {
             .add_message::<TogglePause>()
             .add_message::<ToggleProfile>()
             .add_message::<app_core::ToggleBestiary>()
+            .add_message::<app_core::ToggleSkillBook>()
             .add_message::<RewardChoiceRequest>()
             .add_message::<ShopChoice>()
             .add_message::<EventChoice>()
