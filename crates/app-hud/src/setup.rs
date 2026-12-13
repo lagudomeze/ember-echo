@@ -80,3 +80,63 @@ pub(crate) fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_your_turn(root);
         });
 }
+
+#[cfg(test)]
+mod tests {
+    use bevy::prelude::*;
+
+    use app_core::UiPointerBlocker;
+
+    use super::setup_hud;
+    use crate::HudAnim;
+    use crate::panels::{HudEventRoot, HudMetaShopRoot, HudShopRoot};
+    use crate::pause::HudPauseRoot;
+    use crate::profile::{HudBestiaryRoot, HudProfileRoot};
+    use crate::result::HudResultRoot;
+    use crate::reward::HudRewardRoot;
+    use crate::skill_tooltip::HudTooltipRoot;
+
+    /// UI-06：可交互/模态根节点必须带 `UiPointerBlocker`，否则世界指针输入会穿透。
+    #[test]
+    fn interactive_and_modal_roots_capture_pointer() {
+        let mut app = App::new();
+        app.init_resource::<HudAnim>()
+            .add_systems(Startup, setup_hud);
+        // 插件冒烟约定：至少跑两帧，确认 Startup 产物稳定。
+        app.update();
+        app.update();
+
+        fn blocked<T: Component>(app: &mut App) -> usize {
+            let world = app.world_mut();
+            let mut query = world.query_filtered::<Entity, (With<T>, With<UiPointerBlocker>)>();
+            query.iter(world).count()
+        }
+
+        assert_eq!(blocked::<HudPauseRoot>(&mut app), 1, "暂停遮罩应捕获指针");
+        assert_eq!(blocked::<HudRewardRoot>(&mut app), 1, "奖励面板应捕获指针");
+        assert_eq!(blocked::<HudShopRoot>(&mut app), 1, "商店面板应捕获指针");
+        assert_eq!(blocked::<HudEventRoot>(&mut app), 1, "事件面板应捕获指针");
+        assert_eq!(
+            blocked::<HudMetaShopRoot>(&mut app),
+            1,
+            "meta 商店应捕获指针"
+        );
+        assert_eq!(blocked::<HudTooltipRoot>(&mut app), 1, "技能说明应捕获指针");
+        assert_eq!(blocked::<HudProfileRoot>(&mut app), 1, "档案面板应捕获指针");
+        assert_eq!(
+            blocked::<HudBestiaryRoot>(&mut app),
+            1,
+            "图鉴面板应捕获指针"
+        );
+        assert_eq!(blocked::<HudResultRoot>(&mut app), 1, "结算面板应捕获指针");
+
+        let skill_bar_blocked = {
+            let world = app.world_mut();
+            let mut query = world.query::<(&Name, Has<UiPointerBlocker>)>();
+            query
+                .iter(world)
+                .any(|(name, blocked)| name.as_str() == "hud_skill_bar" && blocked)
+        };
+        assert!(skill_bar_blocked, "技能栏应捕获指针，避免点技能格穿透");
+    }
+}

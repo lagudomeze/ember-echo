@@ -46,6 +46,7 @@ pub(crate) fn spawn_result_banner(root: &mut ChildSpawnerCommands<'_>) {
             ..default()
         },
         HudResultRoot,
+        crate::widgets::pointer_blocker(),
     ))
     .with_children(|wrap| {
         // A 档美术：结算时压暗战场（全屏半透明黑罩），让中央面板成为唯一焦点。

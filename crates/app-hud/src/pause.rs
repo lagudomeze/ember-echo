@@ -27,6 +27,7 @@ pub(crate) fn spawn_pause_overlay(root: &mut ChildSpawnerCommands<'_>) {
             ..default()
         },
         HudPauseRoot,
+        crate::widgets::pointer_blocker(),
     ))
     .with_children(|wrap| {
         wrap.spawn((

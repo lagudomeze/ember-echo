@@ -1,14 +1,12 @@
 //! 光标路径预览：把"鼠标指向哪一格、能不能走过去"算成一组格子，供渲染层画白色点。
 //!
 //! 负责什么：在 `AppSet::Input` 之后只读输入 / 位置 / 地图，写 [`PathPreview`]。
-//! 不负责：点击提交（UI-06）、路径执行（`#50`）、HUD 文案、渲染。
+//! 不负责：点击提交、路径执行、HUD 文案、渲染。
 //!
 //! 清空条件（宁可少画，不要画错）：瞄准态（左键要确认施法）、玩家缺失/死亡、
-//! 光标不在格上（无头 / 鼠标移出窗口）、任一面板激活（键盘已被面板接管）、不可达。
+//! 光标不在格上（无头 / 鼠标移出窗口）、任一面板激活（键盘/鼠标已被面板接管）、
+//! 指针在 HUD 上（UI-06，模态优先）、不可达。
 //! 不可达时仍保留 `target`：渲染层要在光标格画红叉，而不是什么都不画。
-//!
-//! `can_enter` 与 `path_follow.rs` 的规划闭包暂时重复：`#50` 还没合入 main，
-//! 那边也没有可复用的公共 helper；`#50` 合入后把两处的 `can_enter` 抽成共用函数。
 
 use bevy::prelude::*;
 use spatial::path::find_path_4;
@@ -17,7 +15,7 @@ use voxel::query::VoxelWorld;
 
 use crate::aim::AimState;
 use crate::gameplay::{ArenaBounds, Dead};
-use crate::input::CursorTile;
+use crate::input::{CursorTile, PointerState};
 use app_core::{EventOffer, MetaShopOffer, PathPreview, Player, RewardOffer, ShopOffer};
 
 /// 预览最多画几步（与寻路上限一致）；超过按不可达处理，不画半截路径。
@@ -34,6 +32,7 @@ fn clear_preview(preview: &mut PathPreview) {
 pub(crate) fn update_path_preview(
     aim: Res<AimState>,
     cursor: Res<CursorTile>,
+    pointer: Res<PointerState>,
     players: Query<(Entity, &Footprint), (With<Player>, Without<Dead>)>,
     units: Query<(Entity, &Footprint)>,
     world: Option<Res<VoxelWorld>>,
@@ -44,10 +43,6 @@ pub(crate) fn update_path_preview(
     event: Res<EventOffer>,
     mut preview: ResMut<PathPreview>,
 ) {
-    let Some(goal) = cursor.0 else {
-        clear_preview(&mut preview);
-        return;
-    };
     let Ok((actor, footprint)) = players.single() else {
         clear_preview(&mut preview);
         return;
@@ -61,6 +56,15 @@ pub(crate) fn update_path_preview(
         clear_preview(&mut preview);
         return;
     }
+    // 指针在 HUD 上：世界侧不画路径（CursorTile 已被清空，这里显式兜底）。
+    if pointer.over_ui {
+        clear_preview(&mut preview);
+        return;
+    }
+    let Some(goal) = cursor.0 else {
+        clear_preview(&mut preview);
+        return;
+    };
 
     let start = footprint.origin;
     // 占用格只扫一次；本系统不移动任何单位，也不要求排除玩家自己以外的实时状态。
@@ -96,7 +100,7 @@ mod tests {
     use super::update_path_preview;
     use crate::aim::{Aim, AimState};
     use crate::gameplay::{ArenaBounds, Dead};
-    use crate::input::CursorTile;
+    use crate::input::{CursorTile, PointerState};
     use app_core::{EventOffer, MetaShopOffer, PathPreview, Player, RewardOffer, ShopOffer};
 
     fn p(x: i32, y: i32) -> TilePos {
@@ -107,6 +111,7 @@ mod tests {
         let mut app = App::new();
         app.init_resource::<AimState>()
             .init_resource::<CursorTile>()
+            .init_resource::<PointerState>()
             .init_resource::<PathPreview>()
             .init_resource::<RewardOffer>()
             .init_resource::<ShopOffer>()
@@ -232,5 +237,20 @@ mod tests {
         assert_eq!(preview(&app), Vec::new(), "玩家死亡后不应画路径");
         assert_eq!(target(&app), None, "玩家死亡后不应留红叉目标格");
         assert!(!reachable(&app), "玩家死亡后 reachable 应为 false");
+    }
+
+    #[test]
+    fn pointer_over_ui_clears_cursor_preview() {
+        let mut app = test_app();
+        spawn_player(&mut app, p(0, 0));
+        set_cursor(&mut app, Some(p(3, 0)));
+        app.update();
+        assert!(!preview(&app).is_empty(), "先确认光标预览有路径");
+
+        app.world_mut().resource_mut::<PointerState>().over_ui = true;
+        app.update();
+        assert_eq!(preview(&app), Vec::new(), "指针在 HUD 上时不应画世界路径");
+        assert_eq!(target(&app), None, "指针在 HUD 上时不应画红叉");
+        assert!(!reachable(&app), "UI 预览态 reachable 应为 false");
     }
 }

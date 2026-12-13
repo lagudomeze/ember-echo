@@ -12,8 +12,13 @@
 //!
 //! 输入插件在**无头模式不会运行**（没有 `ButtonInput` 资源，系统参数用 `Option<Res<..>>`
 //! 守卫），headless 的按键脚本在 `headless::run` 里直接写同样的意图消息。
+//!
+//! **UI 捕获（UI-06）**：HUD 可交互/模态根节点带 `UiPointerBlocker`，picking 的 `Hovered`
+//! 被折叠成 [`PointerState::over_ui`]。指针在 UI 上时 [`CursorTile`] 恒为 `None`，
+//! 点击移动/瞄准确认/路径预览都先看它——点 UI 不会穿透到世界。
 
 use bevy::ecs::system::SystemParam;
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use combat_rules::combat::react::{ReactChoice, ReactWindow};
@@ -26,7 +31,7 @@ use crate::gameplay::{
     RewardChoiceRequest, SaveRequest, SelectNearest, ShopChoice, ToggleMute, TogglePause,
     UsePotion, VolumeDown, VolumeUp,
 };
-use app_core::{EventOffer, MetaShopOffer, Player, RewardOffer, ShopOffer};
+use app_core::{EventOffer, MetaShopOffer, Player, RewardOffer, ShopOffer, UiPointerBlocker};
 
 // 鼠标瞄准只在窗口模式下有意义；等距投影复用 app_core 的唯一实现。
 use app_core::world_to_tile;
@@ -44,8 +49,22 @@ const CHOICE_KEYS: [KeyCode; 5] = [
 pub const MOVE_REPEAT_INTERVAL: f32 = 0.15;
 
 /// 当前鼠标指向的格（窗口模式下才有值；HUD/施法桥接可读）。
+///
+/// 指针停在 HUD 上时恒为 `None`（UI-06 指针捕获）：世界侧的预览、点击移动、
+/// 施法确认都只认这个资源，因此 UI 命中天然优先。
 #[derive(Resource, Debug, Default)]
 pub struct CursorTile(pub Option<TilePos>);
+
+/// 指针是否被 UI 捕获（UI-06）。
+///
+/// `app-hud` 在可交互/模态 HUD 根节点上打 `UiPointerBlocker`，picking 维护 `Hovered`；
+/// 本系统把它们折叠成一个布尔值，供棋面输入判断"这一下是点 UI，不是点世界"。
+/// headless（没有 HUD / picking）时保持 `false`。
+#[derive(Resource, Debug, Default)]
+pub struct PointerState {
+    /// 指针悬停在任何可交互/模态 HUD 节点（含其后代）上。
+    pub over_ui: bool,
+}
 
 /// 按住移动的连发状态。
 #[derive(Resource, Debug, Default)]
@@ -89,10 +108,12 @@ impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CursorTile>()
             .init_resource::<MoveRepeat>()
+            .init_resource::<PointerState>()
             .init_resource::<AimState>()
             .add_systems(
                 Update,
                 (
+                    update_pointer_state,
                     keyboard_intent_system,
                     pointer_aim_system,
                     arm_skill_system,
@@ -333,12 +354,33 @@ fn keyboard_intent_system(
     }
 }
 
+/// 把 HUD 的 picking 悬停状态折叠成 [`PointerState`]。
+///
+/// 只认带 [`UiPointerBlocker`] 的节点：技能格/面板/模态遮罩由 `app-hud` 打标，
+/// 世界实体即使有 `Hovered` 也不会被当成 UI。
+fn update_pointer_state(
+    hovers: Query<&Hovered, With<UiPointerBlocker>>,
+    mut pointer: ResMut<PointerState>,
+) {
+    let over_ui = hovers.iter().any(|hovered| hovered.get());
+    if pointer.over_ui != over_ui {
+        pointer.over_ui = over_ui;
+    }
+}
+
 /// 鼠标：屏幕光标 → 世界格（施法判定在 [`crate::aim`]）。
+///
+/// 指针在 HUD 上时写 `None`：预览、点击移动、施法确认都因此自动让位给 UI（UI-06）。
 fn pointer_aim_system(
     windows: Query<&Window, With<PrimaryWindow>>,
     cameras: Query<(&Camera, &GlobalTransform)>,
+    pointer: Res<PointerState>,
     mut cursor: ResMut<CursorTile>,
 ) {
+    if pointer.over_ui {
+        cursor.0 = None;
+        return;
+    }
     let mut tile = None;
     if let (Ok(window), Some((camera, camera_transform))) =
         (windows.single(), cameras.iter().next())
@@ -359,13 +401,15 @@ fn path_pointer_system(
     mouse: Option<Res<ButtonInput<MouseButton>>>,
     aim: Res<AimState>,
     cursor: Res<CursorTile>,
+    pointer: Res<PointerState>,
     players: Query<Entity, (With<Player>, Without<Dead>)>,
     mut moves: MessageWriter<MoveToRequest>,
 ) {
     let Some(mouse) = mouse else {
         return;
     };
-    if aim.0.is_some() || !mouse.just_pressed(MouseButton::Left) {
+    // UI 命中优先：这一下是点面板/技能格，不产生移动意图（UI-06）。
+    if pointer.over_ui || aim.0.is_some() || !mouse.just_pressed(MouseButton::Left) {
         return;
     }
     let Some(target) = cursor.0 else {
@@ -385,7 +429,10 @@ mod tests {
     use spatial::TilePos;
     use talent::{TalentTargeting, Targeting, TargetingSpec};
 
-    use super::{CursorTile, MoveRepeat, keyboard_intent_system, path_pointer_system};
+    use super::{
+        CursorTile, InputPlugin, MoveRepeat, PointerState, keyboard_intent_system,
+        path_pointer_system, update_pointer_state,
+    };
     use crate::aim::{Aim, AimState, arm_skill_system};
     use crate::gameplay::{
         ArmSkill, CancelPath, CycleColorVision, EventChoice, ExportResult, LoadRequest,
@@ -393,13 +440,16 @@ mod tests {
         RestartRequest, RewardChoiceRequest, SaveRequest, SelectNearest, ShopChoice,
         ThrowFireFlask, ToggleMute, TogglePause, ToggleProfile, UsePotion, VolumeDown, VolumeUp,
     };
-    use app_core::{EventOffer, MetaShopOffer, Player, RewardOffer, ShopOffer};
+    use app_core::{
+        CombatLog, EventOffer, MetaShopOffer, Player, RewardOffer, Selection, ShopOffer,
+    };
 
     fn test_app(aim: Option<Aim>) -> (App, Entity) {
         let mut app = App::new();
         app.init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<Time>()
             .init_resource::<CursorTile>()
+            .init_resource::<PointerState>()
             .init_resource::<MoveRepeat>()
             .init_resource::<RewardOffer>()
             .init_resource::<ShopOffer>()
@@ -505,6 +555,7 @@ mod tests {
         let mut app = App::new();
         app.init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<CursorTile>()
+            .init_resource::<PointerState>()
             .insert_resource(AimState(aim))
             .add_message::<MoveToRequest>()
             .add_systems(Update, path_pointer_system);
@@ -581,5 +632,92 @@ mod tests {
             vec![CancelPath { actor }],
             "进入瞄准应取消路径"
         );
+    }
+
+    #[test]
+    fn click_over_ui_writes_no_move_to() {
+        let (mut app, _) = path_app(None);
+        set_cursor(&mut app, TilePos::new(3, -2));
+        app.world_mut().resource_mut::<PointerState>().over_ui = true;
+        left_click(&mut app);
+        app.update();
+        assert!(
+            drain::<MoveToRequest>(&mut app).is_empty(),
+            "点 HUD 不应穿透成点击移动"
+        );
+    }
+
+    #[test]
+    fn pointer_state_tracks_hud_hover_only() {
+        use bevy::picking::hover::Hovered;
+
+        let mut app = App::new();
+        app.init_resource::<PointerState>()
+            .add_systems(Update, update_pointer_state);
+        let hud = app
+            .world_mut()
+            .spawn((Hovered(true), app_core::UiPointerBlocker))
+            .id();
+        // 没有标记的 `Hovered`（未来世界实体）不算 UI。
+        let world_entity = app.world_mut().spawn(Hovered(true)).id();
+
+        app.update();
+        assert!(
+            app.world().resource::<PointerState>().over_ui,
+            "悬停 HUD 节点时应捕获指针"
+        );
+
+        app.world_mut().entity_mut(hud).insert(Hovered(false));
+        app.update();
+        assert!(
+            !app.world().resource::<PointerState>().over_ui,
+            "离开 HUD 后应释放指针（未标记的 Hovered 不参与）"
+        );
+        assert!(app.world().get::<Hovered>(world_entity).is_some());
+    }
+
+    /// 插件冒烟：完整 `InputPlugin` 在最小 App 上连跑两帧，验证系统参数/消息注册齐全。
+    #[test]
+    fn input_plugin_runs_two_updates_without_panicking() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<RewardOffer>()
+            .init_resource::<ShopOffer>()
+            .init_resource::<MetaShopOffer>()
+            .init_resource::<EventOffer>()
+            .init_resource::<CombatLog>()
+            .init_resource::<Selection>()
+            .add_message::<MoveRequest>()
+            .add_message::<MoveToRequest>()
+            .add_message::<CancelPath>()
+            .add_message::<PlayerCastIntent>()
+            .add_message::<ArmSkill>()
+            .add_message::<PlayerReactIntent>()
+            .add_message::<ReactChoice>()
+            .add_message::<SelectNearest>()
+            .add_message::<TogglePause>()
+            .add_message::<ToggleProfile>()
+            .add_message::<app_core::ToggleBestiary>()
+            .add_message::<RewardChoiceRequest>()
+            .add_message::<ShopChoice>()
+            .add_message::<EventChoice>()
+            .add_message::<MetaShopChoice>()
+            .add_message::<UsePotion>()
+            .add_message::<RestartRequest>()
+            .add_message::<ThrowFireFlask>()
+            .add_message::<PlaceTrap>()
+            .add_message::<SaveRequest>()
+            .add_message::<LoadRequest>()
+            .add_message::<ToggleMute>()
+            .add_message::<CycleColorVision>()
+            .add_message::<VolumeUp>()
+            .add_message::<VolumeDown>()
+            .add_message::<ExportResult>()
+            .add_plugins(InputPlugin);
+        app.world_mut().spawn((Player, DecisionSlot::empty()));
+        app.update();
+        app.update();
     }
 }

@@ -35,6 +35,7 @@ pub(crate) fn spawn_event_panel(root: &mut ChildSpawnerCommands<'_>) {
             ..default()
         },
         HudEventRoot,
+        crate::widgets::pointer_blocker(),
     ))
     .with_children(|wrap| {
         wrap.spawn((
@@ -165,6 +166,7 @@ pub(crate) fn spawn_meta_shop_panel(root: &mut ChildSpawnerCommands<'_>) {
             ..default()
         },
         HudMetaShopRoot,
+        crate::widgets::pointer_blocker(),
     ))
     .with_children(|wrap| {
         wrap.spawn((
@@ -340,6 +342,7 @@ pub(crate) fn spawn_shop_panel(root: &mut ChildSpawnerCommands<'_>) {
             ..default()
         },
         HudShopRoot,
+        crate::widgets::pointer_blocker(),
     ))
     .with_children(|wrap| {
         wrap.spawn((

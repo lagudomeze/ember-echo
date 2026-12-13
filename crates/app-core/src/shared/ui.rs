@@ -6,6 +6,14 @@ use bevy::prelude::*;
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct Player;
 
+/// HUD 指针捕获标记：指针悬停在该节点（或其后代）上时，世界指针输入必须被吞掉。
+///
+/// 由 `app-hud` 打在可交互/模态 HUD 根节点上，`app-sim` 的 `PointerState` 据此得出
+/// "指针在 UI 上"（Bevy 0.20 的 `Interaction` 已废弃，仓库统一走 picking 的 `Hovered`）。
+/// 单独放一个标记是为了让 `app-sim` 不必依赖 HUD crate，也不会把世界实体的悬停误判成 UI。
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct UiPointerBlocker;
+
 /// 游侠「捕网陷阱」：放置在地面的单次触发陷阱（伤害由 app-sim 结算，app-render 画标记）。
 #[derive(Component, Debug, Clone, Copy)]
 pub struct SnareTrap {

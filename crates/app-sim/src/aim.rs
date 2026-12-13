@@ -19,7 +19,7 @@ use spatial::{Footprint, chebyshev};
 use talent::{TalentParts, Targeting};
 
 use crate::gameplay::{ArmSkill, CancelPath, Dead, PlayerCastIntent, hostile_alive};
-use crate::input::CursorTile;
+use crate::input::{CursorTile, PointerState};
 use app_core::{CombatLog, LogKind, Player, Selection};
 
 /// 一次瞄准：锁定要施放的技能槽（`TalentList` 顺序下标）。
@@ -71,9 +71,12 @@ pub(crate) fn arm_skill_system(
 }
 
 /// 瞄准中的鼠标：左键确认（写施法意图），右键取消。
+///
+/// 指针在 HUD 上时整帧忽略鼠标：点技能格/面板既不能确认施法，也不顺手取消瞄准（UI-06）。
 pub(crate) fn aim_pointer_system(
     mouse: Option<Res<ButtonInput<MouseButton>>>,
     cursor: Res<CursorTile>,
+    pointer: Res<PointerState>,
     mut aim: ResMut<AimState>,
     mut selection: ResMut<Selection>,
     players: Query<(&TalentList, &Footprint), (With<Player>, Without<Dead>)>,
@@ -88,6 +91,9 @@ pub(crate) fn aim_pointer_system(
     let Some(mouse) = mouse else {
         return;
     };
+    if pointer.over_ui {
+        return;
+    }
     if mouse.just_pressed(MouseButton::Right) {
         aim.0 = None;
         return;
@@ -136,13 +142,14 @@ mod tests {
 
     use super::{AimState, aim_pointer_system, arm_skill_system};
     use crate::gameplay::{ArmSkill, CancelPath, PlayerCastIntent};
-    use crate::input::CursorTile;
+    use crate::input::{CursorTile, PointerState};
     use app_core::{CombatLog, Player, Selection};
 
     fn test_app(mode: Targeting, range: u32) -> App {
         let mut app = App::new();
         app.init_resource::<AimState>()
             .init_resource::<CursorTile>()
+            .init_resource::<PointerState>()
             .init_resource::<Selection>()
             .init_resource::<CombatLog>()
             .insert_resource(ButtonInput::<MouseButton>::default())
@@ -295,6 +302,26 @@ mod tests {
             vec![PlayerCastIntent { slot: 0, at: None }],
             "SelfCast 按键即施放"
         );
+    }
+
+    #[test]
+    fn click_on_ui_does_not_confirm_or_cancel_aim() {
+        let mut app = test_app(Targeting::Ground, 3);
+        app.world_mut().write_message(ArmSkill { slot: 0 });
+        app.update();
+        set_cursor(&mut app, TilePos::new(2, 0));
+        app.world_mut().resource_mut::<PointerState>().over_ui = true;
+        press(&mut app, MouseButton::Left);
+        app.update();
+        assert!(drain_casts(&mut app).is_empty(), "点 UI 不得产生施法意图");
+        assert_eq!(aim_slot(&app), Some(0), "点 UI 不应确认瞄准");
+
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .release(MouseButton::Left);
+        press(&mut app, MouseButton::Right);
+        app.update();
+        assert_eq!(aim_slot(&app), Some(0), "点 UI 也不应顺手取消瞄准");
     }
 
     #[test]
