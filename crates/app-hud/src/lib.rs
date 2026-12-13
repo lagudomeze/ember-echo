@@ -65,7 +65,8 @@ mod widgets;
 use crate::boss_bar::update_boss_bar;
 use crate::cast_bar::update_cast_bar;
 use crate::combat_hints::{
-    update_chain, update_danger_overlay, update_enemy_casting, update_wave_text, update_your_turn,
+    update_cast_list, update_chain, update_danger_overlay, update_enemy_casting, update_wave_text,
+    update_your_turn,
 };
 use crate::combat_log::update_combat_log;
 use crate::counters::{
@@ -95,8 +96,9 @@ use crate::toasts::{
 
 pub use boss_bar::boss_phase_color;
 pub use combat_hints::{
-    DANGER_HEARTBEAT_HZ, DANGER_THRESHOLD, WAVE_PULSE_DECAY, chain_color, chain_scale, chain_text,
-    danger_alpha, enemy_casting_color, enemy_casting_text, wave_text_color, your_turn_alpha,
+    CAST_LIST_ROWS, DANGER_HEARTBEAT_HZ, DANGER_THRESHOLD, EnemyCast, WAVE_PULSE_DECAY,
+    chain_color, chain_scale, chain_text, danger_alpha, enemy_cast_line, enemy_cast_list_text,
+    enemy_casting_color, enemy_casting_text, format_cast_secs, wave_text_color, your_turn_alpha,
     your_turn_visible,
 };
 pub use combat_log::{format_log_line, log_color, log_prefix};
@@ -235,6 +237,7 @@ impl Plugin for HudPlugin {
                 ),
             )
             .add_systems(Update, update_result_story)
+            .add_systems(Update, update_cast_list)
             .add_systems(Update, update_skill_reaction_highlight)
             .add_systems(Update, update_onboarding)
             .add_systems(Update, update_reward_panel)

@@ -670,6 +670,38 @@ fn render_and_hud_plugins_run_headless_without_panicking() {
         );
     }
 
+    // ---- 目标行：Tab 选中敌人 → 名字（中文内容名走 ASCII 映射）；清空 → NO TARGET ----
+    let target = app
+        .world_mut()
+        .spawn((Name::new("余烬侍僧"), Footprint::single(TilePos::new(9, 9))))
+        .id();
+    app.world_mut()
+        .resource_mut::<app_core::Selection>()
+        .selected = Some(target);
+    app.update();
+    {
+        let world = app.world_mut();
+        let mut texts = world.query::<&Text>();
+        let all: Vec<String> = texts.iter(world).map(|text| text.0.clone()).collect();
+        assert!(
+            all.iter()
+                .any(|line| line.starts_with("TARGET: EMBER ACOLYTE")),
+            "选中敌人后目标行应显示 ASCII 敌名：{all:?}"
+        );
+    }
+    app.world_mut()
+        .resource_mut::<app_core::Selection>()
+        .selected = None;
+    app.update();
+    {
+        let world = app.world_mut();
+        let mut texts = world.query::<&Text>();
+        assert!(
+            texts.iter(world).any(|text| text.0 == "NO TARGET"),
+            "取消选中后目标行应回到 NO TARGET"
+        );
+    }
+
     // ---- 回退阶梯：动画缺失 → 静态立绘；静态也缺失 → 程序化 token（不 panic） ----
     let wolf_anim_sheet = app
         .world()

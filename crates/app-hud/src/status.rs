@@ -16,6 +16,7 @@ use app_core::{MetaState, Player};
 
 use crate::HudAnim;
 use crate::counters::HudClassTitle;
+use crate::targeting::HudTargetText;
 use crate::widgets::{
     BAR_BG, DIM, GOLD, GREEN, HP_COLOR, HUD_PANEL, MP_COLOR, PANEL_BORDER, WHITE, label, set_text,
 };
@@ -143,6 +144,11 @@ pub(crate) fn spawn_status_panel(root: &mut ChildSpawnerCommands<'_>) {
             HudStatusText,
         ));
         panel.spawn((label(13.0, WHITE, "HP 60/60    MP 44/44"), HudVitalsText));
+        // 目标行：Tab 选中的敌人名字/射程/护甲（没有选中时 `NO TARGET`）。
+        panel.spawn((
+            label(12.0, Color::srgba(0.78, 0.86, 0.95, 0.55), "NO TARGET"),
+            HudTargetText,
+        ));
     });
 }
 

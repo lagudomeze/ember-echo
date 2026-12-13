@@ -12,6 +12,7 @@ use combat_rules::action::ActionOf;
 use combat_rules::combat::cast::{CastPhase, CastState};
 use combat_rules::components::{ActionGauge, Faction};
 use resource::PoolView;
+use talent::TalentParts;
 
 use app_core::{ArenaState, Player};
 
@@ -261,6 +262,194 @@ pub(crate) fn spawn_enemy_casting(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
+/// 一条施法的目标分类（决定行尾标签与排序优先级）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CastTargetKind {
+    /// 打玩家本人。
+    You,
+    /// 打友军（同阵营但不是玩家）。
+    Ally,
+    /// 空地或其它单位。
+    Tile,
+}
+
+impl CastTargetKind {
+    /// 排序优先级：越小越靠前（玩家 → 友军 → 空地）。
+    fn priority(self) -> u8 {
+        match self {
+            CastTargetKind::You => 0,
+            CastTargetKind::Ally => 1,
+            CastTargetKind::Tile => 2,
+        }
+    }
+}
+
+/// 一条敌方施法：顶栏列表里一行的输入（纯数据，便于纯函数排序/测试）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct EnemyCast {
+    /// 敌人显示名（ASCII）。
+    pub name: String,
+    /// 技能显示名（ASCII）。
+    pub skill: String,
+    /// 前摇剩余秒数。
+    pub remaining: f32,
+    /// 这次施法打谁（`YOU` / `ALLY` / `TILE`）。
+    pub target: CastTargetKind,
+}
+
+/// 顶栏施法列表最多显示几行（再多就折成 `+N MORE`）。
+pub const CAST_LIST_ROWS: usize = 3;
+
+/// 剩余秒数文案（纯函数）：保留 1 位小数；不足 0.1s 显示 `<0.1s`。
+pub fn format_cast_secs(remaining: f32) -> String {
+    if !remaining.is_finite() || remaining < 0.1 {
+        "<0.1s".to_string()
+    } else {
+        format!("{remaining:.1}s")
+    }
+}
+
+/// 单行施法文案（纯函数）：`EMBER ACOLYTE  FIREBALL  1.2s  -> YOU`。
+///
+/// 目标分三类：`YOU`（打玩家本人）、`ALLY`（打友军）、`TILE`（空地/其它）。
+/// 箭头用 ASCII `->`，默认字体没有 `→` 字形。
+pub fn enemy_cast_line(cast: &EnemyCast) -> String {
+    let target = match cast.target {
+        CastTargetKind::You => "YOU",
+        CastTargetKind::Ally => "ALLY",
+        CastTargetKind::Tile => "TILE",
+    };
+    format!(
+        "{}  {}  {}  -> {target}",
+        cast.name,
+        cast.skill,
+        format_cast_secs(cast.remaining)
+    )
+}
+
+/// 顶栏施法列表文案（纯函数）：瞄准玩家的优先 → 友军次之 → 剩余时间升序 → 最多
+/// [`CAST_LIST_ROWS`] 行，超出部分折成 `+N MORE`；空列表返回空串（调用方据此隐藏节点）。
+pub fn enemy_cast_list_text(casts: &mut [EnemyCast]) -> String {
+    // 稳定排序：同样的优先级/剩余秒保持查询顺序，文本不来回跳。
+    casts.sort_by(|a, b| {
+        a.target
+            .priority()
+            .cmp(&b.target.priority())
+            .then_with(|| a.remaining.total_cmp(&b.remaining))
+    });
+    let mut lines: Vec<String> = casts
+        .iter()
+        .take(CAST_LIST_ROWS)
+        .map(enemy_cast_line)
+        .collect();
+    let extra = casts.len().saturating_sub(CAST_LIST_ROWS);
+    if extra > 0 {
+        lines.push(format!("+{extra} MORE"));
+    }
+    lines.join("\n")
+}
+
+/// 顶部中央施法列表（最多 3 行 + `+N MORE`，无施法时隐藏）。
+#[derive(Component)]
+pub(crate) struct HudCastListRoot;
+
+#[derive(Component)]
+pub(crate) struct HudCastListText;
+
+/// 顶部施法列表：换行的一整块文本，比逐行节点少一半装配代码。
+pub(crate) fn spawn_cast_list(root: &mut ChildSpawnerCommands<'_>) {
+    // 位置：波次（14px）→ 蓄力计数（40px）→ Boss 条（38px 起，名字 16px + 血条 14px
+    // 约到 73px）。列表放 78px 起，三者都不压；无施法时 display:none 不占位。
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Px(78.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            display: Display::None,
+            ..default()
+        },
+        HudCastListRoot,
+    ))
+    .with_children(|wrap| {
+        wrap.spawn((label(13.0, ORANGE, ""), HudCastListText));
+    });
+}
+
+/// 顶栏施法列表刷新：谁在放什么、还有多久、打谁（最多 3 行）。
+pub(crate) fn update_cast_list(
+    time: Res<Time<Fixed>>,
+    casts: Query<(&ActionOf, &CastState)>,
+    factions: Query<&Faction>,
+    names: Query<&Name>,
+    talents: Query<TalentParts>,
+    players: Query<Entity, With<Player>>,
+    mut roots: Query<&mut Node, With<HudCastListRoot>>,
+    mut texts: Query<&mut Text, With<HudCastListText>>,
+) {
+    let now = time.elapsed();
+    let player = players.single().ok();
+    let mut rows: Vec<EnemyCast> = Vec::new();
+    for (action_of, cast) in &casts {
+        if cast.phase != CastPhase::Windup {
+            continue;
+        }
+        if !factions
+            .get(action_of.0)
+            .is_ok_and(|faction| *faction == Faction::Hostile)
+        {
+            continue;
+        }
+        // 没有名字就无法回答"谁"，这一行没有价值。
+        let Ok(name) = names.get(action_of.0) else {
+            continue;
+        };
+        let skill = cast
+            .talent
+            .and_then(|talent| talents.get(talent).ok())
+            .map_or_else(
+                || "?".to_string(),
+                |parts| app_core::display::display_talent(parts.name(), parts.id()),
+            );
+        let target = cast.target.map_or(CastTargetKind::Tile, |target| {
+            if player == Some(target) {
+                CastTargetKind::You
+            } else if factions
+                .get(target)
+                .is_ok_and(|faction| *faction == Faction::Player)
+            {
+                CastTargetKind::Ally
+            } else {
+                CastTargetKind::Tile
+            }
+        });
+        rows.push(EnemyCast {
+            name: app_core::display::display_name(name.as_str()),
+            skill,
+            remaining: cast
+                .started_at
+                .saturating_add(cast.windup)
+                .saturating_sub(now)
+                .as_secs_f32(),
+            target,
+        });
+    }
+    let value = enemy_cast_list_text(&mut rows);
+    for mut root in &mut roots {
+        let display = if value.is_empty() {
+            Display::None
+        } else {
+            Display::Flex
+        };
+        if root.display != display {
+            root.display = display;
+        }
+    }
+    for mut text in &mut texts {
+        set_text(&mut text, &value);
+    }
+}
+
 /// 低血量危险边框（全屏覆盖，红边脉动）。
 #[derive(Component)]
 pub(crate) struct HudDangerOverlay;
@@ -443,6 +632,64 @@ mod tests {
         let urgent_b = enemy_casting_color(true, 0.1);
         assert_ne!(urgent_a, urgent_b, "紧急时应闪烁");
         assert!(urgent_a.to_srgba().red >= 0.99, "紧急色应偏红");
+    }
+
+    #[test]
+    fn cast_line_names_skill_target_and_remaining() {
+        let cast = EnemyCast {
+            name: "EMBER ACOLYTE".to_string(),
+            skill: "FIREBALL".to_string(),
+            remaining: 1.24,
+            target: CastTargetKind::You,
+        };
+        assert_eq!(
+            enemy_cast_line(&cast),
+            "EMBER ACOLYTE  FIREBALL  1.2s  -> YOU"
+        );
+        // 打友军：ALLY；打空地/敌对单位：TILE；不足 0.1s 也不显示 0.0s。
+        let ally = EnemyCast {
+            target: CastTargetKind::Ally,
+            ..cast.clone()
+        };
+        assert_eq!(
+            enemy_cast_line(&ally),
+            "EMBER ACOLYTE  FIREBALL  1.2s  -> ALLY"
+        );
+        let ground = EnemyCast {
+            target: CastTargetKind::Tile,
+            remaining: 0.04,
+            ..cast
+        };
+        assert_eq!(
+            enemy_cast_line(&ground),
+            "EMBER ACOLYTE  FIREBALL  <0.1s  -> TILE"
+        );
+    }
+
+    #[test]
+    fn cast_list_targets_player_first_then_soonest_and_truncates() {
+        let make = |name: &str, remaining: f32, target: CastTargetKind| EnemyCast {
+            name: name.to_string(),
+            skill: "SHOT".to_string(),
+            remaining,
+            target,
+        };
+        let mut casts = vec![
+            make("A", 0.4, CastTargetKind::Tile),
+            make("B", 2.0, CastTargetKind::You),
+            make("C", 0.9, CastTargetKind::You),
+            make("D", 0.2, CastTargetKind::Ally),
+            make("E", 3.0, CastTargetKind::Tile),
+        ];
+        let text = enemy_cast_list_text(&mut casts);
+        assert_eq!(
+            text, "C  SHOT  0.9s  -> YOU\nB  SHOT  2.0s  -> YOU\nD  SHOT  0.2s  -> ALLY\n+2 MORE",
+            "玩家优先 → 友军次之 → 剩余升序 → 3 行截断 + MORE"
+        );
+        assert!(
+            enemy_cast_list_text(&mut []).is_empty(),
+            "没有施法时列表应为空（隐藏节点）"
+        );
     }
 
     #[test]

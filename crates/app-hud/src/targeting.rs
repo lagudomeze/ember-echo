@@ -1,6 +1,7 @@
 //! 状态面板里的目标行：Tab 选中目标的名字、射程与护甲提示。
 //!
-//! 只读选中实体、天赋射程与护甲板。
+//! 只读选中实体、天赋射程与护甲板。目标行常驻状态面板（没选中时显示 `NO TARGET`），
+//! 敌人名走 `app_core::display` 的中文 → ASCII 映射。
 
 use bevy::prelude::*;
 
@@ -10,33 +11,34 @@ use talent::TalentParts;
 
 use app_core::Player;
 
-use crate::widgets::{safe_label, set_text};
+use crate::widgets::set_text;
 
 /// 当前锁定目标（Tab）。
 #[derive(Component)]
 pub(crate) struct HudTargetText;
 
 /// 目标行的射程+护甲提示文案（纯函数）：
-/// `TARGET  WOLF  IN RANGE` / `TARGET  SHIELD GUARD  IN RANGE  ARMOR Tower Shield 20/20`。
+/// `TARGET: WOLF  IN RANGE` / `TARGET: SHIELD GUARD  IN RANGE  ARMOR [F] Tower Shield 20/20`；
+/// 没有选中时 `NO TARGET`。
 pub fn target_line_text(
     name: Option<&str>,
     in_range: bool,
     armor: Option<(&str, i32, i32)>,
 ) -> String {
     let Some(name) = name else {
-        return "TARGET  -".to_string();
+        return "NO TARGET".to_string();
     };
     let name = name.to_ascii_uppercase();
     let range = if in_range { "IN RANGE" } else { "OUT OF RANGE" };
     match armor {
         Some((part, current, max)) => {
-            format!("TARGET  {name}  {range}  ARMOR {part} {current}/{max}")
+            format!("TARGET: {name}  {range}  ARMOR {part} {current}/{max}")
         }
-        None => format!("TARGET  {name}  {range}"),
+        None => format!("TARGET: {name}  {range}"),
     }
 }
 
-/// 状态面板里的"当前锁定目标"：Tab 选中谁、够不够得到（失效则显示 -）。
+/// 状态面板里的"当前锁定目标"：Tab 选中谁、够不够得到（目标已消失则显示 `NO TARGET`）。
 pub(crate) fn update_target_line(
     selection: Res<app_core::Selection>,
     names: Query<&Name>,
@@ -49,11 +51,11 @@ pub(crate) fn update_target_line(
 ) {
     let mut name: Option<String> = None;
     let mut in_range = false;
-    if let Some(selected) = selection.selected {
-        name = names
-            .get(selected)
-            .ok()
-            .map(|name| safe_label(name.as_str(), "enemy"));
+    if let Some(selected) = selection.selected
+        && let Ok(display) = names.get(selected)
+    {
+        // 中文内容名 → ASCII 显示名（默认字体没有 CJK 字形）。
+        name = Some(app_core::display::display_name(display.as_str()));
         if let (Ok((player, player_footprint)), Ok(target_footprint)) =
             (players.single(), footprints.get(selected))
             && let Ok(list) = lists.get(player)
@@ -118,13 +120,13 @@ mod tests {
     fn target_line_reports_range_status() {
         assert_eq!(
             target_line_text(Some("wolf"), true, None),
-            "TARGET  WOLF  IN RANGE"
+            "TARGET: WOLF  IN RANGE"
         );
         assert_eq!(
             target_line_text(Some("goblin"), false, None),
-            "TARGET  GOBLIN  OUT OF RANGE"
+            "TARGET: GOBLIN  OUT OF RANGE"
         );
-        assert_eq!(target_line_text(None, false, None), "TARGET  -");
+        assert_eq!(target_line_text(None, false, None), "NO TARGET");
         // 护甲板目标：附带部位名与耐久（正面盾带 [F] 标记）。
         assert_eq!(
             target_line_text(
@@ -132,7 +134,7 @@ mod tests {
                 true,
                 Some(("[F] Tower Shield", 12, 20))
             ),
-            "TARGET  SHIELD GUARD  IN RANGE  ARMOR [F] Tower Shield 12/20"
+            "TARGET: SHIELD GUARD  IN RANGE  ARMOR [F] Tower Shield 12/20"
         );
     }
 }

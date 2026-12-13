@@ -67,6 +67,16 @@ pub fn display_name(raw: &str) -> String {
         "废墟石像" => "Ruin Sentinel",
         "深渊使者" => "Abyss Herald",
         "深渊爬行者" => "Abyss Spawn",
+        "深渊猎手" => "Abyss Stalker",
+        "灰烬祭司" => "Ash Priest",
+        "余烬猎犬" => "Ember Hound",
+        "霜刃潜行者" => "Frost Stalker",
+        "霜灵" => "Frost Wisp",
+        "哥布林萨满" => "Goblin Shaman",
+        "废墟守卫" => "Ruin Guard",
+        "虚空织法者" => "Void Weaver",
+        "虚空怨灵" => "Void Wraith",
+        "焦土" => "Scorch",
         "碎冰风暴" => "Shatter Storm",
         "绝对零度" => "Absolute Zero",
         "疫病绽放" => "Plague Bloom",
@@ -132,6 +142,16 @@ mod tests {
         assert_eq!(display_name("废墟石像"), "Ruin Sentinel");
         assert_eq!(display_name("深渊使者"), "Abyss Herald");
         assert_eq!(display_name("深渊爬行者"), "Abyss Spawn");
+        assert_eq!(display_name("深渊猎手"), "Abyss Stalker");
+        assert_eq!(display_name("灰烬祭司"), "Ash Priest");
+        assert_eq!(display_name("余烬猎犬"), "Ember Hound");
+        assert_eq!(display_name("霜刃潜行者"), "Frost Stalker");
+        assert_eq!(display_name("霜灵"), "Frost Wisp");
+        assert_eq!(display_name("哥布林萨满"), "Goblin Shaman");
+        assert_eq!(display_name("废墟守卫"), "Ruin Guard");
+        assert_eq!(display_name("虚空织法者"), "Void Weaver");
+        assert_eq!(display_name("虚空怨灵"), "Void Wraith");
+        assert_eq!(display_name("焦土"), "Scorch");
         assert_eq!(display_name("木盾"), "Wooden Buckler");
         assert_eq!(display_name("冰甲"), "Ice Plate");
         assert_eq!(display_name("碎冰风暴"), "Shatter Storm");
