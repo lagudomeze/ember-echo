@@ -40,12 +40,14 @@ pub struct PauseReasons {
     pub threat: bool,
     /// 命中顿帧（打击感：击中瞬间冻结几十毫秒，见 [`crate::feedback`]）。
     pub hit_stop: bool,
+    /// 技能书面板打开（换装时要冻结逻辑时间）。
+    pub skill_book: bool,
 }
 
 impl PauseReasons {
     /// 是否有任一暂停理由。
     pub fn any(&self) -> bool {
-        self.user || self.pc_slot_empty || self.threat || self.hit_stop
+        self.user || self.pc_slot_empty || self.threat || self.hit_stop || self.skill_book
     }
 }
 
@@ -60,7 +62,7 @@ impl Plugin for SimFlowPlugin {
         // 排在 gameplay 的原因采集之后：同帧先写理由，再统一应用。
         app.add_systems(
             Update,
-            (collect_slot_pause, apply_pause)
+            (collect_slot_pause, collect_skill_book_pause, apply_pause)
                 .chain()
                 .in_set(AppSet::Pause)
                 .after(crate::gameplay::collect_pause_reasons),
@@ -73,6 +75,16 @@ impl Plugin for SimFlowPlugin {
 /// 没有 `DecisionSlot` 实体时（headless/纯逻辑测试）恒为 `false`。
 pub(crate) fn collect_slot_pause(mut reasons: ResMut<PauseReasons>, slots: Query<&DecisionSlot>) {
     reasons.pc_slot_empty = slots.iter().any(|slot| slot.is_empty());
+}
+
+/// 采集"技能书打开"理由：换装面板冻结逻辑时间，避免边打边改配置。
+fn collect_skill_book_pause(
+    book: Option<Res<app_core::SkillBookState>>,
+    mut reasons: ResMut<PauseReasons>,
+) {
+    reasons.skill_book = book
+        .as_deref()
+        .is_some_and(app_core::SkillBookState::is_open);
 }
 
 /// 唯一允许改虚拟时间/`SimFlow` 的系统：按汇总结果暂停或继续。

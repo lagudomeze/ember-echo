@@ -10,8 +10,9 @@
 //! `meta.id` 一一对应，loader 按同一 id 解析成 `ScenePatch`。
 
 use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
 
-use super::PlayerClass;
+use super::{BranchInfo, PlayerClass};
 
 /// 主动技能槽位数（键位 `1-9/0`；反应技走 `SPACE`，不占槽）。
 pub const MAX_ACTIVE_SKILLS: usize = 10;
@@ -44,7 +45,7 @@ pub enum EquipError {
 ///
 /// 字段私有：只能通过 [`SkillLoadout::equip`] / [`SkillLoadout::clear`] 修改，
 /// 保证"无重复、无反应技"的不变量（重复 id 会让等级/冷却错配到两个槽）。
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct SkillLoadout {
     slots: [Option<String>; MAX_ACTIVE_SKILLS],
 }
@@ -169,6 +170,82 @@ impl ActiveSkills {
 impl Default for ActiveSkills {
     fn default() -> Self {
         Self([None; MAX_ACTIVE_SKILLS])
+    }
+}
+
+/// 技能书右侧技能池的分区（顺序即 UI 从左到右）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkillPoolGroup {
+    /// 职业核心主动技。
+    Core,
+    /// 跨职业通用主动技（战吼/猛踹/熔岩步）。
+    Common,
+    /// 当前分支的签名天赋。
+    Branch,
+    /// 反应技（只能走 `SPACE`，不进主动槽）。
+    Reaction,
+}
+
+/// 全部技能池分区（UI 渲染顺序）。
+pub const SKILL_POOL_GROUPS: [SkillPoolGroup; 4] = [
+    SkillPoolGroup::Core,
+    SkillPoolGroup::Common,
+    SkillPoolGroup::Branch,
+    SkillPoolGroup::Reaction,
+];
+
+impl SkillPoolGroup {
+    /// 分区标题（HUD 文案，英文）。
+    pub fn label(self) -> &'static str {
+        match self {
+            SkillPoolGroup::Core => "CORE",
+            SkillPoolGroup::Common => "COMMON",
+            SkillPoolGroup::Branch => "BRANCH",
+            SkillPoolGroup::Reaction => "REACTION",
+        }
+    }
+
+    /// 分区下标（`SKILL_POOL_GROUPS` 里的位置）。
+    pub fn index(self) -> usize {
+        match self {
+            SkillPoolGroup::Core => 0,
+            SkillPoolGroup::Common => 1,
+            SkillPoolGroup::Branch => 2,
+            SkillPoolGroup::Reaction => 3,
+        }
+    }
+}
+
+/// 跨职业通用主动技（各职业默认 preset 都带，归入 [`SkillPoolGroup::Common`]）。
+pub const COMMON_SKILL_IDS: [&str; 3] = ["warcry", "trample", "magma_step"];
+
+/// 技能池分区：反应技 > 当前分支签名 > 通用 > 核心。
+///
+/// 分支签名用 [`BranchInfo::talents`] 判定（EMBER 有 `ember_burst` + `oil_flask`），
+/// 比 `meta.branch` 更精确——核心技能的数据分支字段也写着默认分支。
+pub fn skill_pool_group(id: &str, kind: SkillKind, branch: &BranchInfo) -> SkillPoolGroup {
+    if kind == SkillKind::Reaction {
+        SkillPoolGroup::Reaction
+    } else if branch.talents.contains(&id) {
+        SkillPoolGroup::Branch
+    } else if COMMON_SKILL_IDS.contains(&id) {
+        SkillPoolGroup::Common
+    } else {
+        SkillPoolGroup::Core
+    }
+}
+
+/// 档案里技能配置的键：`{class}:{branch}`（`branch` 用 0 起的稳定序号）。
+pub fn loadout_key(class: PlayerClass, branch: usize) -> String {
+    format!("{}:{branch}", class.id())
+}
+
+/// 槽位 → 按键标签：`0..=8` → `1`..`9`，`9` → `0`，越界 `-`。
+pub fn skill_slot_key(index: usize) -> String {
+    match index {
+        0..=8 => (index + 1).to_string(),
+        9 => "0".to_string(),
+        _ => "-".to_string(),
     }
 }
 

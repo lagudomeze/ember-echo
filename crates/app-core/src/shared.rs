@@ -10,6 +10,7 @@ mod combat;
 mod geometry;
 mod loadout;
 mod preview;
+mod skill_book;
 mod ui;
 
 pub use class::*;
@@ -17,6 +18,7 @@ pub use combat::*;
 pub use geometry::*;
 pub use loadout::*;
 pub use preview::*;
+pub use skill_book::*;
 pub use ui::*;
 
 use std::path::{Path, PathBuf};

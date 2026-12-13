@@ -54,6 +54,13 @@ pub enum TalentKind {
     Reaction,
 }
 
+impl TalentKind {
+    /// 是否反应技（表现层判断"能不能进主动槽"用，避免直接 match 领域 enum）。
+    pub fn is_reaction(self) -> bool {
+        matches!(self, TalentKind::Reaction)
+    }
+}
+
 /// 伤害成长曲线来源（资产只写曲线名，数值公式在 loader 里）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -302,6 +309,13 @@ pub struct TalentName(pub String);
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TalentKindComp(pub TalentKind);
 
+impl TalentKindComp {
+    /// 是否反应技；参数组件缺失时调用方按"主动技"处理（见 [`TalentParts::kind`]）。
+    pub fn is_reaction(&self) -> bool {
+        self.0.is_reaction()
+    }
+}
+
 /// 伤害：没有这个组件 = 0 伤害（反应技/纯位移）。
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct TalentDamage {
@@ -448,6 +462,13 @@ impl TalentPartsItem<'_, '_> {
 
     pub fn kind(&self) -> TalentKind {
         self.kind.map_or_else(TalentKind::default, |kind| kind.0)
+    }
+
+    /// 是否反应技（只走反应窗口，不进主动槽）。
+    ///
+    /// 参数组件缺失时按主动技处理，与 [`TalentKind::default`] 一致。
+    pub fn is_reaction(&self) -> bool {
+        self.kind().is_reaction()
     }
 
     pub fn timing(&self) -> TalentTiming {

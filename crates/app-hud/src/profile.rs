@@ -17,7 +17,7 @@ pub(crate) struct HudProfileRoot;
 #[derive(Component)]
 pub(crate) struct HudProfileText;
 
-/// 图鉴面板根（B 开关，默认隐藏）。
+/// 图鉴面板根（N 开关，默认隐藏；B 已让给技能书）。
 #[derive(Component)]
 pub(crate) struct HudBestiaryRoot;
 

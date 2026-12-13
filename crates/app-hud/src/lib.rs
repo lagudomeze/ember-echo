@@ -56,6 +56,7 @@ mod result;
 mod reward;
 mod setup;
 mod skill_bar;
+mod skill_book;
 mod skill_tooltip;
 mod status;
 mod targeting;
@@ -87,6 +88,7 @@ use crate::result::{update_result_banner, update_result_story};
 use crate::reward::update_reward_panel;
 use crate::setup::setup_hud;
 use crate::skill_bar::update_skill_bar;
+use crate::skill_book::{SkillBookPool, skill_book_click, update_skill_book};
 use crate::skill_tooltip::update_skill_tooltip;
 use crate::status::{update_action_gauge, update_status_effects, update_vitals};
 use crate::targeting::update_target_line;
@@ -198,6 +200,8 @@ impl Plugin for HudPlugin {
         app.init_resource::<HudAnim>()
             .init_resource::<ProfilePanel>()
             .init_resource::<BestiaryPanel>()
+            .init_resource::<SkillBookPool>()
+            .add_message::<app_core::SkillBookAction>()
             .add_message::<app_core::ToggleProfile>()
             .add_message::<app_core::ToggleBestiary>()
             .add_message::<app_core::AchievementUnlocked>()
@@ -239,6 +243,8 @@ impl Plugin for HudPlugin {
             .add_systems(Update, update_result_story)
             .add_systems(Update, update_cast_list)
             .add_systems(Update, update_onboarding)
+            // 先刷新技能池快照，再翻译点击（同一帧点到的就是画面上的条目）。
+            .add_systems(Update, (update_skill_book, skill_book_click).chain())
             .add_systems(Update, update_reward_panel)
             .add_systems(Update, update_pause_overlay)
             .add_systems(Update, update_boss_bar)
