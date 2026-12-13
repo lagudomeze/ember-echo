@@ -14,13 +14,14 @@
 | `critters/` | 狼/鹿/野猪/獾的 4 方向待机/移动帧 | [scrabling · Pixel Isometric Tiles](https://scrabling.itch.io/pixel-isometric-tiles)（同页 `critters.zip`） | **CC BY 4.0** |
 | `spell_of_mastery/` | 19 个怪物 sprite sheet（128px 网格为主） | [NancyGold · Spell of Mastery](https://nancygold.itch.io/) | **CC BY 4.0**，署名 “NancyGold / Spell of Mastery” |
 | `low_poly_blocks/` | 231 个 50×50 等距方块 | [Ajay Karat · Devil's Work.shop](https://devilsworkshop.itch.io/big-pixel-isometric-block-pack-free-2d-sprites) | 随包许可允许商用/修改（见 `low_poly_blocks/LICENSE.txt`） |
-| `visuals/` | PixelForge 生成的程序化/像素素材 | 本仓库生成 | 同项目代码许可；生成参数见 `visuals/manifest.json` |
+| `visuals/` | AI 生成的像素素材（13 张 `legacy`、`iso45` 视角；新批次按 `spec_v2`） | 本仓库生成（ComfyUI + Qwen-Image） | AI 生成物随项目代码许可（MIT OR Apache-2.0）；模型与去背许可见 `visuals/manifest.json` 的 `spec` 块（Qwen-Image / u2net 均 Apache-2.0） |
 | `ui/kenney/adventure/` | UI Pack - Adventure：横幅、边框、滚动条（5 张 PNG） | [Kenney · UI Pack - Adventure](https://kenney.nl/assets/ui-pack-adventure) | **CC0 1.0**，见 `ui/kenney/adventure/LICENSE.txt` |
 | `ui/kenney/rpg-expansion/` | UI Pack: RPG Expansion：面板、按钮、条、小图标、光标（31 张 PNG） | [Kenney · UI Pack: RPG Expansion](https://kenney.nl/assets/ui-pack-rpg-expansion) | **CC0 1.0**，见 `ui/kenney/rpg-expansion/LICENSE.txt` |
 
 ## 使用范围
 
-> **主游戏使用 voxel 权威 + 等距渲染**：`spritesheet.png` / `tiled/` 是地图渲染与作者工具；
+> **主游戏使用 voxel 权威 + 正交俯视渲染**（P2 起地形走 64×64 方格，P6 切默认）：
+> `spritesheet.png` / `tiled/` 是旧等距地图与作者工具，新画面不再使用等距图块；
 > `critters/`、`low_poly_blocks/` 在 `test_tiled` 删除后暂存，后续统一树/装饰或切正交时再用。
 > 角色/怪物使用 `data/characters/` 与 `data/spell_of_mastery/`。
 
@@ -34,6 +35,16 @@
   代码侧带 `adventure/` / `rpg-expansion/` 前缀。只提交 UI 皮肤实际用到的 36 张：
   Adventure 取横幅/边框/滚动条，RPG 取面板/按钮/条/小图标/光标；spritesheet、SVG、二倍图未入库。
   文件映射、九宫格参数、采样与回退见 `ui/README.md`。
+
+## AI 生成内容
+
+- `visuals/` 下所有图片都是本地文生图模型（Qwen-Image）+ u2net 去背生成，**不是人工绘制**；
+  seed 与提示词逐项记录在 `visuals/manifest.json`，`spec.ai_generated = true`。
+- **Steam 披露**：商店页需勾选"预生成 AI 内容"（`spec.steam_disclosure`）。
+- **禁止的模型**：RMBG-2.0 等 CC BY-NC 权重不得用于正式素材；当前只允许
+  u2net / BiRefNet / isnet（Apache-2.0 / MIT），由 `tools/check_visual_assets.ps1` 强制。
+- 规格与复现流程：[美术规格 v2](../docs/design/美术规格-v2.md)、
+  [P5-素材管线复现记录](../docs/design/P5-素材管线复现记录.md)。
 
 ## 署名
 

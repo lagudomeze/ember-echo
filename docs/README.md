@@ -70,7 +70,9 @@
 | [工程约束-v1.md](design/工程约束-v1.md) | 分层规则 / 唯一运行时 / 配置字段必须有消费者 | CI 强制，`layering.rs` 检查 |
 | [战斗数值契约-v1.md](design/战斗数值契约-v1.md) | 不许悄悄改的公式与上限（六属性 / 九派生 / 伤害管线） | 改它必须在 PR 说明 |
 | [M1-可玩切片-v1.md](design/M1-可玩切片-v1.md) | M1 的实现契约、验收结果、遗留清单 | 已封板 |
-| [美术资产-v1.md](design/美术资产-v1.md) | PixelForge 生成流程、素材清单、prompt/seed 复现 | — |
+| [美术资产-v1.md](design/美术资产-v1.md) | PixelForge 生成流程、素材清单、prompt/seed 复现（13 张为 v2 前 `iso45` legacy 批次） | — |
+| [美术规格-v2.md](design/美术规格-v2.md) | **出图与入库的唯一数值口径**：64×64 画布、40–48 美术像素站立、2× 单密度、shared32、1px 描边、去背白名单 | 校验脚本 + `content-data` 测试 |
+| [P5-素材管线复现记录.md](design/P5-素材管线复现记录.md) | `tools/pixelgen` 两条命令做到「提示词 → 入库」，含 seed/耗时/显存记录 | — |
 
 ### D. 决策与讨论记录（按时间倒序）
 

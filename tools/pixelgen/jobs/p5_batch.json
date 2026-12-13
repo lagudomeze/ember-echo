@@ -1,0 +1,38 @@
+{
+  "spec": "docs/design/美术规格-v2.md",
+  "comfy": {
+    "base_url": "http://127.0.0.1:8300",
+    "width": 1328,
+    "height": 1328,
+    "steps": 20,
+    "cfg": 4.0,
+    "sampler": "euler",
+    "scheduler": "simple",
+    "shift": 3.1,
+    "unet": "qwen-image-Q4_K_M.gguf",
+    "clip": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+    "vae": "qwen_image_vae.safetensors"
+  },
+  "jobs": [
+    {
+      "name": "floor_ash_slate_ortho",
+      "kind": "tile",
+      "seed": 20261214,
+      "prompt": "seamless square floor texture map, dark blue-grey slate flagstones, small irregular stone blocks, thin mortar lines, medium contrast, top-down orthographic view, covers the entire image edge to edge, flat even lighting, no single object, no perspective, no vignette",
+      "negative": "isometric diamond, diamond grid, perspective, single object, border, frame, vignette, text, watermark, character",
+      "debackground": false,
+      "target": { "canvas": [32, 32], "seamless": true, "wrap_px": 2 },
+      "output": "tiles/floor_ash_slate_ortho.png"
+    },
+    {
+      "name": "ember_acolyte_ortho",
+      "kind": "unit",
+      "seed": 20261215,
+      "prompt": "full body pixel art character, ember acolyte in a hooded ash-grey robe holding a small glowing ember lantern, front three-quarter top-down view, standing straight, arms relaxed, facing the viewer, neutral pose, centered, clean silhouette, muted palette, transparent background, no ground, no shadow, no pedestal",
+      "negative": "isometric, side view, back view, ground, floor, shadow, base, pedestal, multiple characters, text, watermark, blurry",
+      "debackground": true,
+      "target": { "canvas": [64, 64], "pixel_target_h": 46, "pixel_target_h_range": [40, 48], "anchor": [32, 56] },
+      "output": "units/ember_acolyte_ortho.png"
+    }
+  ]
+}

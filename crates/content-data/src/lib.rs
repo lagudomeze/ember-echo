@@ -10,3 +10,4 @@
 //! 它们要写入运行时组件，必须依赖 `content` 的领域类型，因此不放在本层。
 
 pub mod loaders;
+pub mod visual_manifest;
