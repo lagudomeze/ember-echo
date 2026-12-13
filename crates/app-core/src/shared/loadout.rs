@@ -182,9 +182,16 @@ pub fn default_loadout(class: PlayerClass, branch: usize) -> SkillLoadout {
         .iter()
         .copied()
         .chain(branch.talents.first().copied())
-        .take(MAX_ACTIVE_SKILLS);
-    for (slot, id) in ids.enumerate() {
-        loadout.slots[slot] = Some(id.to_string());
+        .collect::<Vec<_>>();
+    // 数据表若超过 10 条，`.take()` 会静默截断分支签名；debug 构建直接暴露。
+    debug_assert!(
+        ids.len() <= MAX_ACTIVE_SKILLS,
+        "{} 的默认 preset {} 条，超过 {MAX_ACTIVE_SKILLS} 格",
+        class.label(),
+        ids.len()
+    );
+    for (slot, id) in ids.iter().take(MAX_ACTIVE_SKILLS).enumerate() {
+        loadout.slots[slot] = Some((*id).to_string());
     }
     loadout
 }
@@ -257,12 +264,22 @@ mod tests {
                 let info = class.branches()[branch];
                 let loadout = default_loadout(class, branch);
                 let ids: Vec<&str> = loadout.equipped().collect();
+                let expected = class_actives(class).len() + 1;
                 assert!(
-                    ids.len() <= MAX_ACTIVE_SKILLS,
-                    "{} / {} 默认 {} 条，超过上限",
+                    expected <= MAX_ACTIVE_SKILLS,
+                    "{} 的默认 preset {} 条，超过上限 {MAX_ACTIVE_SKILLS}",
+                    class.label(),
+                    expected
+                );
+                assert_eq!(
+                    ids.len(),
+                    expected,
+                    "{} / {} 默认 {} 条，期望 {}（基础 {} + 分支签名）",
                     class.label(),
                     info.id,
-                    ids.len()
+                    ids.len(),
+                    expected,
+                    class_actives(class).len()
                 );
                 for (index, &id) in ids.iter().enumerate() {
                     assert!(
