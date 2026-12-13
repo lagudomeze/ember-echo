@@ -43,7 +43,8 @@
 //!
 //! `camera`（相机/层 z/椭圆）、`terrain`（体素 → 地形渲染，等距/正交双轨）、
 //! `terrain_kind`（材质分类与 4 邻域岸线，投影无关）、`terrain_ortho`（正交方格计划）、
-//! `units`（单位 sprite 与动画）、`unit_fx`（残影/词缀光环/审判/陷阱/魔宠）、
+//! `walls_ortho`（正交立面墙与遮挡淡出，P3）、`units`（单位 sprite 与动画）、
+//! `unit_fx`（残影/词缀光环/审判/陷阱/魔宠）、
 //! `projectiles`（火球与命中环）、`telegraphs`（施法预警）；其余 `*_fx` 子模块各自独立。
 
 use bevy::prelude::*;
@@ -94,6 +95,7 @@ pub mod surface_fx;
 pub mod targeting;
 mod terrain_kind;
 mod terrain_ortho;
+mod walls_ortho;
 pub mod windup;
 
 /// 渲染插件（只挂窗口版 App；headless 不加载）。
@@ -135,6 +137,8 @@ impl Plugin for RenderPlugin {
                         spawn_death_ghosts,
                     )
                         .chain(),
+                    // 墙的遮挡淡出（P3）必须在单位摆位之后，读的是本帧最终 sprite 矩形。
+                    walls_ortho::fade_occluding_walls,
                     (attach_projectile_visuals, update_projectiles).chain(),
                     spawn_impact_rings,
                     spawn_cast_impact_rings,

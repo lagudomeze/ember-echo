@@ -65,6 +65,18 @@ impl VoxelMaterialClass {
     pub const fn is_solid(self) -> bool {
         matches!(self, Self::Solid)
     }
+
+    /// 缺省墙高（单位：格）。`height` 未显式给出时按分类推导。
+    ///
+    /// 与 `docs/design/正交俯视迁移实施方案-v1.md` §3.3 一致：
+    /// `solid → 1.0`、`cover → 0.5`、`passable`/`liquid → 0.0`。
+    pub const fn default_height(self) -> f32 {
+        match self {
+            Self::Solid => 1.0,
+            Self::Cover => 0.5,
+            Self::Passable | Self::Liquid => 0.0,
+        }
+    }
 }
 
 /// 单个体素材质定义（在 `.voxel.scn.json` 的 `materials` 里内联）。
@@ -83,6 +95,17 @@ pub struct VoxelMaterial {
     /// 结构值；`<= 0` 表示不可破坏（水/空气）。
     #[serde(default)]
     pub structure_hp: i32,
+    /// 墙高（单位：格；`0` = 不画立面墙）。缺省按 `class` 推导，
+    /// 旧数据不写这个字段时行为与 P2 完全一致（serde default）。
+    #[serde(default)]
+    pub height: Option<f32>,
+}
+
+impl VoxelMaterial {
+    /// 生效墙高（单位：格）：显式 `height` 优先，否则按 [`VoxelMaterialClass::default_height`]。
+    pub fn wall_height(&self) -> f32 {
+        self.height.unwrap_or_else(|| self.class.default_height())
+    }
 }
 
 /// 显式格子（`pos` 相对资产的 `origin`）。
@@ -201,6 +224,14 @@ fn validate(asset: &VoxelAsset) -> io::Result<()> {
                 asset.id, material.structure_hp
             ));
         }
+        if let Some(height) = material.height
+            && (!height.is_finite() || height < 0.0)
+        {
+            return invalid(format!(
+                "{}: 材质 {name} 的 height 必须是有限非负数（得到 {height}）",
+                asset.id
+            ));
+        }
     }
     for (index, cell) in asset.cells.iter().enumerate() {
         if !asset.materials.contains_key(&cell.material) {
@@ -268,4 +299,108 @@ fn is_hex_color(color: &str) -> bool {
 /// 统一的加载期错误构造。
 fn invalid(message: impl Into<String>) -> io::Result<()> {
     Err(io::Error::new(io::ErrorKind::InvalidData, message.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn material(class: VoxelMaterialClass, height: Option<f32>) -> VoxelMaterial {
+        VoxelMaterial {
+            class,
+            color: "#aabbcc".to_string(),
+            occluder: class.is_solid(),
+            cover: 0.0,
+            structure_hp: 10,
+            height,
+        }
+    }
+
+    /// 只含一种材质、一格 cell 的最小资产（用于跑 `validate`）。
+    fn asset_with(material: VoxelMaterial) -> VoxelAsset {
+        let mut materials = BTreeMap::new();
+        materials.insert("wall".to_string(), material);
+        VoxelAsset {
+            id: "height_probe".to_string(),
+            shape: VoxelShape::Chunk,
+            origin: [0, 0],
+            size: [1, 1],
+            materials,
+            cells: vec![VoxelCellSpec {
+                pos: [0, 0],
+                material: "wall".to_string(),
+            }],
+            volumes: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn height_defaults_follow_material_class() {
+        assert_eq!(VoxelMaterialClass::Solid.default_height(), 1.0);
+        assert_eq!(VoxelMaterialClass::Cover.default_height(), 0.5);
+        assert_eq!(VoxelMaterialClass::Passable.default_height(), 0.0);
+        assert_eq!(VoxelMaterialClass::Liquid.default_height(), 0.0);
+
+        assert_eq!(material(VoxelMaterialClass::Solid, None).wall_height(), 1.0);
+        assert_eq!(material(VoxelMaterialClass::Cover, None).wall_height(), 0.5);
+        assert_eq!(
+            material(VoxelMaterialClass::Passable, None).wall_height(),
+            0.0
+        );
+        assert_eq!(
+            material(VoxelMaterialClass::Liquid, None).wall_height(),
+            0.0
+        );
+    }
+
+    #[test]
+    fn explicit_height_overrides_class_default() {
+        assert_eq!(
+            material(VoxelMaterialClass::Solid, Some(2.0)).wall_height(),
+            2.0
+        );
+        // 数据可以把树/装饰用的 solid 材质压成 0：不画墙，继续走 prop 美术。
+        assert_eq!(
+            material(VoxelMaterialClass::Solid, Some(0.0)).wall_height(),
+            0.0
+        );
+    }
+
+    #[test]
+    fn old_materials_without_height_still_deserialize() {
+        let old = r##"{
+            "class": "solid",
+            "color": "#aabbcc",
+            "occluder": true,
+            "cover": 0.5,
+            "structure_hp": 60
+        }"##;
+        let parsed: VoxelMaterial = serde_json::from_str(old).expect("旧数据应能反序列化");
+        assert_eq!(parsed.height, None, "缺省不从旧数据里凭空造字段");
+        assert_eq!(parsed.wall_height(), 1.0, "solid 旧数据按 1.0 缺省");
+
+        let with_height: VoxelMaterial = serde_json::from_str(&old.replace(
+            "\"structure_hp\": 60",
+            "\"structure_hp\": 60, \"height\": 2.0",
+        ))
+        .expect("显式 height 应能反序列化");
+        assert_eq!(with_height.height, Some(2.0));
+        assert_eq!(with_height.wall_height(), 2.0);
+    }
+
+    #[test]
+    fn invalid_height_is_rejected_at_load_time() {
+        for bad in [-0.1, f32::NAN, f32::INFINITY] {
+            let asset = asset_with(material(VoxelMaterialClass::Solid, Some(bad)));
+            assert!(
+                validate(&asset).is_err(),
+                "height={bad} 应在加载期报错，而不是运行时静默跳过"
+            );
+        }
+        // 0 与正数合法。
+        for good in [0.0, 0.5, 1.0, 2.0] {
+            let asset = asset_with(material(VoxelMaterialClass::Solid, Some(good)));
+            assert!(validate(&asset).is_ok(), "height={good} 应通过校验");
+        }
+    }
 }

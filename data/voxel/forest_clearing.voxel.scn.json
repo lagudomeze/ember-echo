@@ -53,14 +53,16 @@
           "color": "#2f5d2f",
           "occluder": true,
           "cover": 0.5,
-          "structure_hp": 120
+          "structure_hp": 120,
+          "height": 0.0
         },
         "rock": {
           "class": "solid",
           "color": "#7a7a7a",
           "occluder": true,
           "cover": 0.6,
-          "structure_hp": 90
+          "structure_hp": 90,
+          "height": 2.0
         }
       }
     },

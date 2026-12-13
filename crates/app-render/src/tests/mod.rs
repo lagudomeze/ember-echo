@@ -32,6 +32,10 @@ use crate::units::{
     HD_DEFAULT_ROW, HdVisualState, SmoothPos, UnitArtLevel, UnitVisual, UnitVisualKind,
     select_hd_kind,
 };
+use crate::walls_ortho::{
+    OCCLUDED_WALL_ALPHA, OrthoWall, WALL_Z_OFFSET, north_overhang, occluded_alpha, plan_walls,
+    rects_overlap, sprite_rect, wall_sprite_rect, wall_sprite_z,
+};
 
 #[test]
 fn familiar_orb_orbits_below_player() {
@@ -63,6 +67,15 @@ fn material(class: VoxelMaterialClass, color: &str) -> VoxelMaterial {
         occluder: matches!(class, VoxelMaterialClass::Solid),
         cover: 0.0,
         structure_hp: 10,
+        height: None,
+    }
+}
+
+/// 显式给高度的材质（P3 立面墙用；`None` = 按 class 推导）。
+fn material_with_height(class: VoxelMaterialClass, color: &str, height: f32) -> VoxelMaterial {
+    VoxelMaterial {
+        height: Some(height),
+        ..material(class, color)
     }
 }
 
@@ -1614,4 +1627,297 @@ fn cast_activated_spawns_impact_ring_for_non_projectile_only() {
             "投射物不应由 CastActivated 出环"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// 正交立面墙与遮挡（P3）
+// ---------------------------------------------------------------------------
+
+/// 造一个 4×4 的墙测试资产：`cells` 给出每格材质名，材质表统一内联。
+///
+/// - `rock`：solid，显式 `height: 2.0`（标定高度的立面墙）；
+/// - `plain_wall`：solid，未写 `height` → 按 class 缺省 1.0；
+/// - `tree`：solid，显式 `height: 0.0` → 保留 P2 的 prop 美术，不进墙计划；
+/// - `cover`：半高掩体，`height: 0.5` 但 `is_solid()` 是 false → 不是墙；
+/// - `grass`：可通行。
+fn wall_asset(cells: &[(i32, i32, &str)]) -> VoxelAsset {
+    let mut materials = BTreeMap::new();
+    materials.insert(
+        "grass".to_string(),
+        material(VoxelMaterialClass::Passable, "#4a7c3f"),
+    );
+    materials.insert(
+        "rock".to_string(),
+        material_with_height(VoxelMaterialClass::Solid, "#7a7a7a", 2.0),
+    );
+    materials.insert(
+        "plain_wall".to_string(),
+        material(VoxelMaterialClass::Solid, "#9a9a9a"),
+    );
+    materials.insert(
+        "tree".to_string(),
+        material_with_height(VoxelMaterialClass::Solid, "#2f5d2f", 0.0),
+    );
+    materials.insert(
+        "cover".to_string(),
+        material_with_height(VoxelMaterialClass::Cover, "#8a7a4a", 0.5),
+    );
+    VoxelAsset {
+        id: "wall_probe".into(),
+        shape: VoxelShape::Chunk,
+        origin: [0, 0],
+        size: [4, 4],
+        materials,
+        cells: cells
+            .iter()
+            .map(|&(x, y, name)| VoxelCellSpec {
+                pos: [x, y],
+                material: name.into(),
+            })
+            .collect(),
+        volumes: Vec::new(),
+    }
+}
+
+/// 墙计划只收 `solid && height > 0`：树（0）、掩体（非 solid）、草地都不算。
+#[test]
+fn wall_plan_requires_solid_material_with_positive_height() {
+    let asset = wall_asset(&[
+        (0, 0, "rock"),
+        (1, 0, "plain_wall"),
+        (2, 0, "tree"),
+        (3, 0, "cover"),
+        (0, 1, "grass"),
+    ]);
+    let walls = plan_walls(&asset);
+
+    assert_eq!(walls.len(), 2, "只有 rock / plain_wall 是墙：{walls:?}");
+    let rock = walls.get(&(0, 0)).expect("rock 应是墙");
+    assert_eq!(rock.height, 2.0);
+    assert_eq!(rock.art_height(), 64, "2 格 = 64 美术像素");
+    assert_eq!(
+        rock.world_size(),
+        Vec2::new(64.0, 128.0),
+        "整数 2× 世界像素"
+    );
+    assert_eq!(rock.material, "rock");
+
+    let plain = walls.get(&(1, 0)).expect("未写 height 的 solid 也是墙");
+    assert_eq!(plain.height, 1.0, "solid 缺省墙高 1 格");
+    assert_eq!(plain.world_size(), Vec2::new(64.0, 64.0));
+
+    assert!(!walls.contains_key(&(2, 0)), "height 0 的树不进墙计划");
+    assert!(!walls.contains_key(&(3, 0)), "半高掩体不是整格墙");
+}
+
+/// 南邻也是墙 → 只画墙身；南邻可通行/是树/越界 → 画朝南立面。
+#[test]
+fn wall_facade_only_when_south_neighbour_is_open() {
+    let asset = wall_asset(&[
+        (1, 1, "rock"),
+        (2, 1, "rock"),
+        (1, 2, "rock"),
+        (2, 2, "tree"),
+    ]);
+    let walls = plan_walls(&asset);
+
+    assert!(!walls[&(1, 1)].facade, "南邻 (1,2) 也是墙 → 内墙/侧墙");
+    assert!(walls[&(1, 2)].facade, "南侧越界 → 朝南立面可见");
+    assert!(
+        walls[&(2, 1)].facade,
+        "南邻是树（不走墙计划）→ 立面仍然可见"
+    );
+}
+
+/// 顶面只画在南北向连续墙的最北一格：北邻是墙 → 不画，避免每格一条亮带。
+#[test]
+fn wall_cap_only_on_northmost_cell_of_a_run() {
+    let asset = wall_asset(&[
+        (1, 1, "rock"),
+        (1, 2, "rock"),
+        (1, 3, "rock"),
+        (2, 1, "tree"),
+    ]);
+    let walls = plan_walls(&asset);
+
+    assert!(walls[&(1, 1)].capped, "北侧越界 → 这是最北一格，画顶面");
+    assert!(!walls[&(1, 2)].capped, "北邻 (1,1) 是墙 → 不重复画顶面");
+    assert!(!walls[&(1, 3)].capped, "北邻 (1,2) 是墙 → 不重复画顶面");
+}
+
+/// 墙 z 夹在"本格"和"南邻格"之间：压住北侧单位，又被南侧单位压住。
+///
+/// 回归点：`WALL_Z_OFFSET` 必须小于一格的正交 z 步长（0.064）。方案文档的 `+0.1`
+/// 会跨过 1.5 格，把站在墙南边的角色压到墙后面。
+#[test]
+fn wall_z_sits_between_own_cell_and_south_neighbour() {
+    use app_core::{Projection, tile_to_world_in};
+
+    let tile = TilePos::new(3, 5);
+    let own = layer_z(tile_to_world_in(tile, Projection::Ortho).y);
+    let north = layer_z(tile_to_world_in(TilePos::new(3, 4), Projection::Ortho).y);
+    let south = layer_z(tile_to_world_in(TilePos::new(3, 6), Projection::Ortho).y);
+    let z = wall_sprite_z(tile);
+    assert!(z > north, "墙应压住北侧单位：{z} vs {north}");
+    assert!(z > own, "墙应压住本格地面：{z} vs {own}");
+    assert!(z < south, "南侧单位应压住墙：{z} vs {south}");
+    assert!(
+        WALL_Z_OFFSET > 0.0 && WALL_Z_OFFSET < (south - own),
+        "偏移必须在半开区间 (0, 一格步长) 内：{WALL_Z_OFFSET} vs {}",
+        south - own
+    );
+}
+
+/// 墙 sprite 底边贴格南边：正好盖住北侧一格单位的脚部，不盖南侧单位。
+#[test]
+fn wall_rect_covers_north_cell_feet() {
+    use app_core::{Projection, tile_to_world_in};
+
+    let tile = TilePos::new(4, 6);
+    let rect = wall_sprite_rect(tile, 2.0);
+    let north = tile_to_world_in(TilePos::new(4, 5), Projection::Ortho);
+    let south = tile_to_world_in(TilePos::new(4, 7), Projection::Ortho);
+    assert!(
+        rect.contains(north),
+        "北侧单位脚部应在墙 sprite 内：{rect:?}"
+    );
+    assert!(!rect.contains(south), "南侧单位不应被墙盖住：{rect:?}");
+    assert_eq!(rect.width(), 64.0);
+    assert_eq!(rect.height(), 128.0, "2 格墙 = 128 世界像素高");
+}
+
+/// 屏幕矩形与 Bevy 的锚点数学一致（`BOTTOM_CENTER` = 底边中点）。
+#[test]
+fn sprite_rect_matches_anchor_math() {
+    use bevy::sprite::Anchor;
+
+    let bottom = sprite_rect(
+        Vec2::new(100.0, -50.0),
+        Vec2::new(64.0, 128.0),
+        Anchor::BOTTOM_CENTER,
+    );
+    assert_eq!(bottom.min, Vec2::new(68.0, -50.0));
+    assert_eq!(bottom.max, Vec2::new(132.0, 78.0));
+
+    let centered = sprite_rect(Vec2::ZERO, Vec2::splat(32.0), Anchor::CENTER);
+    assert_eq!(centered.min, Vec2::splat(-16.0));
+    assert_eq!(centered.max, Vec2::splat(16.0));
+}
+
+/// 遮挡淡出：只有"墙在单位前面且屏幕矩形相交"才淡到 0.66（验收要求 0.55~0.7）。
+#[test]
+fn occlusion_alpha_fades_overlapping_walls_only() {
+    use bevy::sprite::Anchor;
+
+    assert!(
+        (0.55..=0.7).contains(&OCCLUDED_WALL_ALPHA),
+        "验收区间 0.55~0.7，实际 {OCCLUDED_WALL_ALPHA}"
+    );
+    assert_eq!(occluded_alpha(true), OCCLUDED_WALL_ALPHA);
+    assert_eq!(occluded_alpha(false), 1.0);
+
+    let wall = sprite_rect(
+        Vec2::new(0.0, 0.0),
+        Vec2::new(64.0, 128.0),
+        Anchor::BOTTOM_CENTER,
+    );
+    // 站在墙北侧一格的单位：脚部在墙内 → 相交。
+    let behind = sprite_rect(
+        Vec2::new(0.0, 64.0),
+        Vec2::new(48.0, 64.0),
+        Anchor::BOTTOM_CENTER,
+    );
+    assert!(rects_overlap(wall, behind), "北侧单位应与墙相交");
+    // 站在墙南侧一格的单位：完全在墙下方 → 不相交。
+    let in_front = sprite_rect(
+        Vec2::new(0.0, -64.0),
+        Vec2::new(48.0, 64.0),
+        Anchor::BOTTOM_CENTER,
+    );
+    assert!(!rects_overlap(wall, in_front), "南侧单位不应触发淡出");
+    // 边缘相接不算相交（避免贴边闪烁）。
+    let touching = Rect::from_corners(Vec2::new(32.0, 0.0), Vec2::new(96.0, 64.0));
+    assert!(!rects_overlap(wall, touching), "仅边缘相接不淡出");
+}
+
+/// 取景要往上让出最高墙顶：2 格墙伸出包围盒 64px，1 格墙不伸出。
+#[test]
+fn north_overhang_follows_tallest_wall() {
+    let asset = wall_asset(&[(0, 0, "rock"), (3, 3, "plain_wall")]);
+    let walls = plan_walls(&asset);
+    assert_eq!(north_overhang(&walls), 64.0);
+    assert_eq!(north_overhang(&BTreeMap::new()), 0.0, "没有墙就不让位");
+}
+
+/// 淡出系统：只淡"挡在单位 body 前面"的墙，不碰阴影、不碰身后的墙。
+#[test]
+fn wall_fade_system_only_fades_walls_in_front_of_units() {
+    use bevy::sprite::Anchor;
+
+    let mut app = App::new();
+    app.add_systems(Update, crate::walls_ortho::fade_occluding_walls);
+
+    let placeholder = Entity::PLACEHOLDER;
+    let body = |x: f32, z: f32, kind: UnitVisualKind| {
+        (
+            Transform::from_xyz(x, 0.0, z),
+            Sprite {
+                custom_size: Some(Vec2::new(48.0, 64.0)),
+                ..default()
+            },
+            Anchor::BOTTOM_CENTER,
+            UnitVisual {
+                unit: placeholder,
+                kind,
+                level: UnitArtLevel::Hd,
+            },
+        )
+    };
+    app.world_mut().spawn(body(0.0, 0.2, UnitVisualKind::Body));
+    // 阴影与 body 同格同 trait 但不是 Body：即便墙在它前面也不该淡。
+    app.world_mut()
+        .spawn(body(400.0, 0.2, UnitVisualKind::Shadow));
+
+    let wall = |x: f32, z: f32| {
+        (
+            Transform::from_xyz(x, 0.0, z),
+            Sprite {
+                custom_size: Some(Vec2::new(64.0, 128.0)),
+                ..default()
+            },
+            Anchor::BOTTOM_CENTER,
+            OrthoWall,
+        )
+    };
+    // 在单位前面（z 更大）且相交 → 淡出。
+    let front = app.world_mut().spawn(wall(0.0, 0.5)).id();
+    // 在单位身后（z 更小）即使相交也不淡。
+    let behind = app.world_mut().spawn(wall(0.0, 0.1)).id();
+    // 与任何单位都不相交 → 不淡。
+    let far = app.world_mut().spawn(wall(800.0, 0.5)).id();
+    // 只与阴影相交 → 不淡。
+    let shadow_only = app.world_mut().spawn(wall(400.0, 0.5)).id();
+
+    app.update();
+
+    let alpha = |app: &App, entity: Entity| {
+        app.world()
+            .get::<Sprite>(entity)
+            .expect("墙有 Sprite")
+            .color
+            .to_srgba()
+            .alpha
+    };
+    assert_eq!(
+        alpha(&app, front),
+        OCCLUDED_WALL_ALPHA,
+        "挡在单位前的墙应淡出"
+    );
+    assert_eq!(alpha(&app, behind), 1.0, "单位身后的墙保持不透明");
+    assert_eq!(alpha(&app, far), 1.0, "没挡住任何东西的墙保持不透明");
+    assert_eq!(
+        alpha(&app, shadow_only),
+        1.0,
+        "阴影不触发遮挡淡出（只有 body 算）"
+    );
 }

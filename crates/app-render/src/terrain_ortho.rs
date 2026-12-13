@@ -26,6 +26,7 @@ use crate::terrain::{TerrainEntity, apply_theme, material_color, theme_tint};
 use crate::terrain_kind::{
     Shore, TerrainKind, collect_materials, expand, ground_material, material_kind, shore_kind,
 };
+use crate::walls_ortho::{north_overhang, plan_walls, spawn_wall};
 
 /// 一个待绘制的正交地形元素。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,7 +105,7 @@ fn variant_coarse(ids: &[u32], tile: TilePos, block: i32) -> u32 {
 }
 
 /// 树/岩石脚下垫层图块（草地优先，其次泥土）。
-fn ground_tile_id(name: &str, tile: TilePos) -> u32 {
+pub(super) fn ground_tile_id(name: &str, tile: TilePos) -> u32 {
     match material_kind(name) {
         TerrainKind::Dirt | TerrainKind::Block => variant(&ortho_tiles::DIRT, tile),
         _ => variant_coarse(&ortho_tiles::GRASS, tile, 2),
@@ -138,9 +139,9 @@ pub(crate) fn map_world_size(asset: &VoxelAsset) -> Vec2 {
 /// 返回 `(地面格数, 装饰格数)` 供日志。
 pub(super) fn render_terrain_ortho(
     commands: &mut Commands,
-    images: &Assets<Image>,
+    images: &mut Assets<Image>,
     asset: &VoxelAsset,
-    visuals: &VisualAssets,
+    visuals: &mut VisualAssets,
     cameras: &mut Query<(&mut Transform, &mut Projection, &Camera), With<Camera2d>>,
     camera_base: &mut CameraBase,
     clear: &mut ClearColor,
@@ -149,7 +150,13 @@ pub(super) fn render_terrain_ortho(
     let mut ground_tiles = 0usize;
     let mut decorations = 0usize;
 
+    // 墙格（P3）：地面垫层 + 墙 sprite 由 `walls_ortho` 负责，这里跳过 P2 的平面绘制。
+    let walls = plan_walls(asset);
+
     for piece in plan_terrain(asset) {
+        if walls.contains_key(&(piece.tile.x, piece.tile.y)) {
+            continue;
+        }
         let world = tile_to_world_in(piece.tile, ProjectionMode::Ortho);
         match piece.kind {
             TerrainKind::Tree => {
@@ -248,28 +255,45 @@ pub(super) fn render_terrain_ortho(
         }
     }
 
+    // 墙在平面地形之后生成：同格墙靠 z（`layer_z + 0.1`）压住地面，不依赖 spawn 顺序。
+    for wall in walls.values() {
+        spawn_wall(
+            commands,
+            images,
+            visuals,
+            asset,
+            wall,
+            ground_name.as_deref(),
+        );
+        ground_tiles += 1;
+    }
+
     // 相机：轴对齐包围盒中心 + 固定 scale 1.0（D34 禁止非整数缩放）。
+    // 北侧墙顶会伸出包围盒 `north_overhang`，取景往上让出半格高，避免北墙被裁。
     let (min, max) = map_bounds(asset);
     let center = (min + max) * 0.5;
     let size = map_world_size(asset);
+    let overhang = north_overhang(&walls);
+    let framed_center = Vec2::new(center.x, center.y + overhang * 0.5);
+    let framed_size = Vec2::new(size.x, size.y + overhang);
     for (mut transform, mut projection, camera) in cameras.iter_mut() {
         let viewport = camera
             .logical_viewport_size()
             .unwrap_or(Vec2::new(VIEWPORT_WIDTH, VIEWPORT_HEIGHT));
-        if size.x > viewport.x || size.y > viewport.y {
+        if framed_size.x > viewport.x || framed_size.y > viewport.y {
             // 地图大于视口时只记录，不缩放：P2 约束是"64px 格宽、取景按格数"。
             debug!(
-                "render: 正交地图 {:.0}×{:.0} 大于视口 {:.0}×{:.0}，按 scale 1.0 居中",
-                size.x, size.y, viewport.x, viewport.y
+                "render: 正交地图 {:.0}×{:.0}（含墙顶 {:.0}）大于视口 {:.0}×{:.0}，按 scale 1.0 居中",
+                size.x, size.y, overhang, viewport.x, viewport.y
             );
         }
-        transform.translation.x = center.x;
-        transform.translation.y = center.y;
+        transform.translation.x = framed_center.x;
+        transform.translation.y = framed_center.y;
         if let Projection::Orthographic(ortho) = &mut *projection {
             ortho.scale = 1.0;
         }
     }
-    camera_base.0 = center;
+    camera_base.0 = framed_center;
 
     // 主题色罩 + 背景色：与等距路径共用同一套颜色规则，只是矩形换成轴对齐。
     clear.0 = apply_theme(commands, asset, center, size);
@@ -278,7 +302,7 @@ pub(super) fn render_terrain_ortho(
 }
 
 /// 单个正交图块：32×32 美术单元，整数 2× → 64×64 世界像素。
-fn spawn_ortho_tile(
+pub(super) fn spawn_ortho_tile(
     commands: &mut Commands,
     visuals: &VisualAssets,
     tile: TilePos,
