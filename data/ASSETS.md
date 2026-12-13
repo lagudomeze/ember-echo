@@ -12,6 +12,8 @@
 | `spell_of_mastery/` | 19 个怪物 sprite sheet（128px 网格为主） | [NancyGold · Spell of Mastery](https://nancygold.itch.io/) | **CC BY 4.0**，署名 “NancyGold / Spell of Mastery” |
 | `low_poly_blocks/` | 231 个 50×50 等距方块 | [Ajay Karat · Devil's Work.shop](https://devilsworkshop.itch.io/big-pixel-isometric-block-pack-free-2d-sprites) | 随包许可允许商用/修改（见 `low_poly_blocks/LICENSE.txt`） |
 | `visuals/` | PixelForge 生成的程序化/像素素材 | 本仓库生成 | 同项目代码许可；生成参数见 `visuals/manifest.json` |
+| `ui/kenney/adventure/` | UI Pack - Adventure：横幅、边框、滚动条（5 张 PNG） | [Kenney · UI Pack - Adventure](https://kenney.nl/assets/ui-pack-adventure) | **CC0 1.0**，见 `ui/kenney/adventure/LICENSE.txt` |
+| `ui/kenney/rpg-expansion/` | UI Pack: RPG Expansion：面板、按钮、条、小图标、光标（31 张 PNG） | [Kenney · UI Pack: RPG Expansion](https://kenney.nl/assets/ui-pack-rpg-expansion) | **CC0 1.0**，见 `ui/kenney/rpg-expansion/LICENSE.txt` |
 
 ## 使用范围
 
@@ -25,6 +27,10 @@
   angled 36×50 全套仍在外部素材包中，未提交（体积与当前 32px 瓦片管线不匹配）。
 - `critters/` 只提交演示需要的待机/移动帧，未提交 Aseprite 源文件与 burrow/tunnel 动作。
 - `characters/knight/` 只提交游戏用三态；完整 29 个动作仍在外部素材包中。
+- `ui/kenney/` 两套包**按包分目录**（两套都有 `panel_brown.png`，视觉不同，同目录会覆盖），
+  代码侧带 `adventure/` / `rpg-expansion/` 前缀。只提交 UI 皮肤实际用到的 36 张：
+  Adventure 取横幅/边框/滚动条，RPG 取面板/按钮/条/小图标/光标；spritesheet、SVG、二倍图未入库。
+  文件映射、九宫格参数、采样与回退见 `ui/README.md`。
 
 ## 署名
 
@@ -32,6 +38,7 @@
 - 法师/骑士：smallscaleint（已购买）。
 - 怪物：NancyGold / Spell of Mastery（CC BY 4.0）。
 - 低多边形方块：Ajay Karat / Devil's Work.shop。
+- UI 皮肤：Kenney（CC0 1.0，署名非强制）。
 
 ## 更新方式
 
@@ -39,6 +46,7 @@
 
 1. 把文件放到上表对应目录，保持“文件名 = id / 语义名”；
 2. 更新 `crates/app-render/src/iso_terrain.rs` 的材质→图块映射，或
-   `crates/app-visuals/src/lib.rs` 的 `UNIT_ART_PATHS` / `idle_anim()`（单位）；
-3. 更新本文件与对应目录的 README；
+   `crates/app-visuals/src/lib.rs` 的 `UNIT_ART_PATHS` / `idle_anim()`（单位），
+   或 `data/ui/kenney/` 的 UI 皮肤路径（映射见 `ui/README.md`）；
+3. 更新本文件与对应目录的 README；UI 素材还要同步 `tools/check_ui_assets.ps1` 的期望表并跑一次；
 4. 跑 `cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`。
