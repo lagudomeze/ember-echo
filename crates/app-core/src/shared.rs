@@ -8,12 +8,14 @@
 mod class;
 mod combat;
 mod geometry;
+mod loadout;
 mod preview;
 mod ui;
 
 pub use class::*;
 pub use combat::*;
 pub use geometry::*;
+pub use loadout::*;
 pub use preview::*;
 pub use ui::*;
 
