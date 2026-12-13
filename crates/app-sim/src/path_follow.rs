@@ -58,6 +58,31 @@ pub struct PathFollow {
     retried: bool,
 }
 
+impl PathFollow {
+    /// 从一条 4 邻路径开始跟随（`next = 0`，当前时刻即可发第一格）。
+    pub fn new(path: Vec<TilePos>, now: Duration) -> Self {
+        Self {
+            path,
+            next: 0,
+            next_step_at: now,
+            expected: None,
+            retried: false,
+        }
+    }
+
+    /// 相对当前站位还没走到的剩余格，供渲染层画"随走随减"的白点。
+    ///
+    /// 位移在 `spawn_move_actions` 里同帧结算，`next` 要到下一逻辑帧才确认，
+    /// 所以这里额外跳过"已经站上去但 `next` 还没跟上"的那一格，避免白点压在脚下。
+    pub fn remaining_from(&self, origin: TilePos) -> &[TilePos] {
+        let mut start = self.next.min(self.path.len());
+        if self.path.get(start) == Some(&origin) {
+            start += 1;
+        }
+        &self.path[start..]
+    }
+}
+
 /// 路径执行器插件。
 ///
 /// 系统顺序是硬要求：`accept → advance → spawn_move_actions`，且都在 `AppSet::Move`。
@@ -120,13 +145,7 @@ fn accept_move_to_requests(
             |pos: TilePos| tile_open(actor, pos, bounds.as_deref(), world.as_deref(), &occupied);
         match find_path_4(start, request.target, MAX_PATH_STEPS, can_enter) {
             Some(path) if !path.is_empty() => {
-                commands.entity(actor).insert(PathFollow {
-                    path,
-                    next: 0,
-                    next_step_at: now,
-                    expected: None,
-                    retried: false,
-                });
+                commands.entity(actor).insert(PathFollow::new(path, now));
             }
             // 起点 = 目标：已经在目的地，不需要跟随。
             Some(_) => {}
@@ -535,6 +554,41 @@ mod tests {
             origin_of(&app, actor),
             stopped_at,
             "取消后不得再沿旧路径移动"
+        );
+    }
+
+    /// UI-06/A2：真实逐格移动时，剩余白点数每走一格减一，到达后不再有剩余。
+    #[test]
+    fn remaining_shrinks_by_one_per_real_step() {
+        let mut app = test_app();
+        let actor = spawn_actor(&mut app, (0, 0));
+        app.world_mut().write_message(MoveToRequest {
+            actor,
+            target: p(3, 0),
+        });
+
+        let mut counts = Vec::new();
+        for _ in 0..240 {
+            app.update();
+            let origin = origin_of(&app, actor);
+            let remaining = app
+                .world()
+                .get::<PathFollow>(actor)
+                .map(|follow| follow.remaining_from(origin).len());
+            counts.push(remaining);
+            if remaining.is_none() && origin == p(3, 0) {
+                break;
+            }
+        }
+
+        // 每格要等 `PATH_STEP_SECS`（0.15s ≈ 9 个 60Hz 帧），先把同值帧折叠掉。
+        let mut drawn: Vec<usize> = counts.into_iter().flatten().collect();
+        drawn.dedup();
+        assert_eq!(drawn, vec![2, 1, 0], "剩余白点应逐格减一，实际 {drawn:?}");
+        assert_eq!(origin_of(&app, actor), p(3, 0), "应到达终点");
+        assert!(
+            app.world().get::<PathFollow>(actor).is_none(),
+            "到达后应清理 PathFollow"
         );
     }
 
