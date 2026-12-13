@@ -15,7 +15,7 @@ use combat_rules::combat::cast::CastActivated;
 use combat_rules::combat::cast::{CastInterrupted, CastRequest, CastStarted};
 use combat_rules::combat::react::{CounterEvent, ReactWindow};
 use combat_rules::combat::systems::{ContentSet, DamageApplied};
-use combat_rules::combat::talent_instance::{CooldownRemaining, TalentList};
+use combat_rules::combat::talent_instance::CooldownRemaining;
 use combat_rules::components::{Facing, Faction};
 use resource::{Current, PoolView, PoolViewItem};
 use spatial::{Footprint, TilePos, chebyshev};
@@ -26,8 +26,8 @@ use crate::flow::PauseReasons;
 use crate::move_action::{expire_move_actions, spawn_move_actions};
 use app_core::display::{display_name, display_talent};
 use app_core::{
-    ArenaState, BattleStats, CombatLog, ComboState, Gold, MetaState, PerfectTiming, Player,
-    Potions, ShopOffer, UnitDefeated, UserPaused,
+    ActiveSkills, ArenaState, BattleStats, CombatLog, ComboState, Gold, MetaState, PerfectTiming,
+    Player, Potions, ShopOffer, UnitDefeated, UserPaused,
 };
 
 // ---------------------------------------------------------------------------
@@ -80,7 +80,7 @@ pub struct CancelPath {
     pub actor: Entity,
 }
 
-/// 玩家按键/鼠标产生的施法意图（`slot` = `TalentList` 顺序下标）。
+/// 玩家按键/鼠标产生的施法意图（`slot` = 10 格快捷栏下标，见 [`crate::loadout`]）。
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlayerCastIntent {
     pub slot: usize,
@@ -88,7 +88,7 @@ pub struct PlayerCastIntent {
     pub at: Option<TilePos>,
 }
 
-/// 玩家按技能键（`slot` = `TalentList` 顺序下标）：进入瞄准态或直接自施法。
+/// 玩家按技能键（`slot` = 10 格快捷栏下标）：进入瞄准态或直接自施法。
 #[derive(Message, Debug, Clone, Copy)]
 pub struct ArmSkill {
     pub slot: usize,
@@ -491,7 +491,7 @@ fn player_cast_intent_system(
     mut intents: MessageReader<PlayerCastIntent>,
     mut requests: MessageWriter<CastRequest>,
     mut selection: ResMut<Selection>,
-    players: Query<(Entity, &TalentList, &Footprint), With<Player>>,
+    players: Query<(Entity, &ActiveSkills, &Footprint), With<Player>>,
     facings: Query<&Facing>,
     hostiles: Query<(Entity, &Faction, &Footprint, PoolView<Health>)>,
     instances: Query<(TalentParts, &CooldownRemaining)>,
@@ -499,10 +499,11 @@ fn player_cast_intent_system(
     mut log: ResMut<CombatLog>,
 ) {
     for intent in intents.read() {
-        let Ok((actor, list, footprint)) = players.single() else {
+        let Ok((actor, active, footprint)) = players.single() else {
             continue;
         };
-        let Some(&instance) = list.collection().get(intent.slot) else {
+        // `slot` 是快捷栏下标；空槽没有实例，直接忽略。
+        let Some(instance) = active.slot(intent.slot) else {
             continue;
         };
         // 实例参数还没 apply 完时 `TalentParts` 不成立：静默跳过，下一帧可重试。

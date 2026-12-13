@@ -12,7 +12,6 @@
 
 use bevy::prelude::*;
 use combat::time::DecisionSlot;
-use combat_rules::combat::talent_instance::TalentList;
 use combat_rules::components::Faction;
 use resource::PoolView;
 use spatial::{Footprint, chebyshev};
@@ -20,9 +19,9 @@ use talent::{TalentParts, Targeting};
 
 use crate::gameplay::{ArmSkill, CancelPath, Dead, PlayerCastIntent, hostile_alive};
 use crate::input::{CursorTile, PointerState};
-use app_core::{CombatLog, LogKind, Player, Selection};
+use app_core::{ActiveSkills, CombatLog, LogKind, Player, Selection};
 
-/// 一次瞄准：锁定要施放的技能槽（`TalentList` 顺序下标）。
+/// 一次瞄准：锁定要施放的技能槽（10 格快捷栏下标，见 [`crate::loadout`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Aim {
     pub slot: usize,
@@ -37,20 +36,21 @@ pub struct AimState(pub Option<Aim>);
 /// 只在玩家存活且 `DecisionSlot` 为空（决策点）时生效；行动执行中或技能参数未就绪则忽略。
 pub(crate) fn arm_skill_system(
     mut armed: MessageReader<ArmSkill>,
-    players: Query<(Entity, &TalentList, &DecisionSlot), (With<Player>, Without<Dead>)>,
+    players: Query<(Entity, &ActiveSkills, &DecisionSlot), (With<Player>, Without<Dead>)>,
     instances: Query<TalentParts>,
     mut aim: ResMut<AimState>,
     mut casts: MessageWriter<PlayerCastIntent>,
     mut cancels: MessageWriter<CancelPath>,
 ) {
     for request in armed.read() {
-        let Ok((actor, list, slot)) = players.single() else {
+        let Ok((actor, active, slot)) = players.single() else {
             continue;
         };
         if !slot.is_empty() {
             continue;
         }
-        let Some(&instance) = list.collection().get(request.slot) else {
+        // 空槽没有实例：按下不产生任何意图（HUD 显示为暗格）。
+        let Some(instance) = active.slot(request.slot) else {
             continue;
         };
         // 实例参数还没 apply 完时 `TalentParts` 不成立：忽略，下一帧可重试。
@@ -79,7 +79,7 @@ pub(crate) fn aim_pointer_system(
     pointer: Res<PointerState>,
     mut aim: ResMut<AimState>,
     mut selection: ResMut<Selection>,
-    players: Query<(&TalentList, &Footprint), (With<Player>, Without<Dead>)>,
+    players: Query<(&ActiveSkills, &Footprint), (With<Player>, Without<Dead>)>,
     instances: Query<TalentParts>,
     hostiles: Query<(Entity, &Faction, &Footprint, PoolView<combat::Health>)>,
     mut casts: MessageWriter<PlayerCastIntent>,
@@ -101,13 +101,13 @@ pub(crate) fn aim_pointer_system(
     if !mouse.just_pressed(MouseButton::Left) {
         return;
     }
-    let Ok((list, footprint)) = players.single() else {
+    let Ok((active, footprint)) = players.single() else {
         return;
     };
     let Some(cursor_pos) = cursor.0 else {
         return;
     };
-    let Some(&instance) = list.collection().get(aimed.slot) else {
+    let Some(instance) = active.slot(aimed.slot) else {
         return;
     };
     let Ok(parts) = instances.get(instance) else {
@@ -143,7 +143,7 @@ mod tests {
     use super::{AimState, aim_pointer_system, arm_skill_system};
     use crate::gameplay::{ArmSkill, CancelPath, PlayerCastIntent};
     use crate::input::{CursorTile, PointerState};
-    use app_core::{CombatLog, Player, Selection};
+    use app_core::{ActiveSkills, CombatLog, Player, Selection};
 
     fn test_app(mode: Targeting, range: u32) -> App {
         let mut app = App::new();
@@ -165,7 +165,7 @@ mod tests {
                 Footprint::single(TilePos::new(0, 0)),
             ))
             .id();
-        combat_rules::combat::spawn_talent_instance(
+        let first = combat_rules::combat::spawn_talent_instance(
             app.world_mut(),
             player,
             "test_skill",
@@ -175,7 +175,7 @@ mod tests {
                 ..Default::default()
             }),
         );
-        combat_rules::combat::spawn_talent_instance(
+        let second = combat_rules::combat::spawn_talent_instance(
             app.world_mut(),
             player,
             "second_skill",
@@ -185,6 +185,12 @@ mod tests {
                 ..Default::default()
             }),
         );
+        let mut slots = [None; app_core::MAX_ACTIVE_SKILLS];
+        slots[0] = Some(first);
+        slots[1] = Some(second);
+        app.world_mut()
+            .entity_mut(player)
+            .insert(ActiveSkills::new(slots));
         app
     }
 
@@ -333,5 +339,15 @@ mod tests {
         app.update();
         assert_eq!(aim_slot(&app), Some(1), "瞄准中按另一个技能键应切换槽位");
         assert!(drain_casts(&mut app).is_empty(), "切换瞄准不施法");
+    }
+
+    #[test]
+    fn empty_slot_arms_nothing() {
+        let mut app = test_app(Targeting::Unit, 3);
+        // 2 号格以后是空槽（默认投影不足 10 条时也合法）。
+        app.world_mut().write_message(ArmSkill { slot: 5 });
+        app.update();
+        assert_eq!(aim_slot(&app), None, "空槽按键不应进入瞄准");
+        assert!(drain_casts(&mut app).is_empty(), "空槽按键不应施法");
     }
 }
