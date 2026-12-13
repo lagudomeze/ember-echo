@@ -4,7 +4,7 @@
 //! |---|---|
 //! | WASD 按住 | `MoveRequest`（每 0.15s 一格，首按立即） |
 //! | 数字键 1..9 / 0 / Q / E / R / T / Y / U / I / O | `ArmSkill{slot}`（按 `TalentList` 顺序；瞄准态在 [`crate::aim`]） |
-//! | 鼠标左键 | 瞄准中确认施法（[`crate::aim`]）；Idle 无操作（点击移动见 UI-04） |
+//! | 鼠标左键 | 瞄准中确认施法（[`crate::aim`]）；Idle 点地面写 `MoveToRequest`（[`path_pointer_system`]） |
 //! | 鼠标右键 | 瞄准中取消；Idle 无操作 |
 //! | Tab | `SelectNearest` |
 //! | 空格（反应窗口内） | content `ReactChoice` + `PlayerReactIntent`（解除暂停） |
@@ -21,10 +21,10 @@ use spatial::TilePos;
 
 use crate::aim::{AimState, aim_pointer_system, arm_skill_system};
 use crate::gameplay::{
-    AppSet, ArmSkill, CycleColorVision, Dead, EventChoice, ExportResult, LoadRequest,
-    MetaShopChoice, MoveRequest, PlayerReactIntent, RestartRequest, RewardChoiceRequest,
-    SaveRequest, SelectNearest, ShopChoice, ToggleMute, TogglePause, UsePotion, VolumeDown,
-    VolumeUp,
+    AppSet, ArmSkill, CancelPath, CycleColorVision, Dead, EventChoice, ExportResult, LoadRequest,
+    MetaShopChoice, MoveRequest, MoveToRequest, PlayerReactIntent, RestartRequest,
+    RewardChoiceRequest, SaveRequest, SelectNearest, ShopChoice, ToggleMute, TogglePause,
+    UsePotion, VolumeDown, VolumeUp,
 };
 use app_core::{EventOffer, MetaShopOffer, Player, RewardOffer, ShopOffer};
 
@@ -58,6 +58,7 @@ pub struct MoveRepeat {
 #[derive(SystemParam)]
 struct IntentWriters<'w> {
     moves: MessageWriter<'w, MoveRequest>,
+    cancels: MessageWriter<'w, CancelPath>,
     arm_skills: MessageWriter<'w, ArmSkill>,
     reacts: MessageWriter<'w, PlayerReactIntent>,
     react_choices: MessageWriter<'w, ReactChoice>,
@@ -95,6 +96,7 @@ impl Plugin for InputPlugin {
                     keyboard_intent_system,
                     pointer_aim_system,
                     arm_skill_system,
+                    path_pointer_system,
                     aim_pointer_system,
                 )
                     .chain()
@@ -312,6 +314,8 @@ fn keyboard_intent_system(
         repeat.timer = 0.0;
         return;
     }
+    // 手动移动接管：取消正在跟随的路径。每帧重复写，消费方幂等移除。
+    out.cancels.write(CancelPath { actor });
     let pressed_now = keys.just_pressed(KeyCode::KeyW)
         || keys.just_pressed(KeyCode::KeyS)
         || keys.just_pressed(KeyCode::KeyA)
@@ -347,24 +351,51 @@ fn pointer_aim_system(
     cursor.0 = tile;
 }
 
+/// 自由态左键点地面：写 [`MoveToRequest`] 走向光标格（瞄准态的左键由 [`crate::aim`] 确认施法）。
+///
+/// 顺序是硬要求：排在 `arm_skill_system` 之后（同帧按技能键进入瞄准时不能再触发移动），
+/// 排在 `aim_pointer_system` 之前（确认施法会清空 [`AimState`]，排在后面会被误判成自由态）。
+fn path_pointer_system(
+    mouse: Option<Res<ButtonInput<MouseButton>>>,
+    aim: Res<AimState>,
+    cursor: Res<CursorTile>,
+    players: Query<Entity, (With<Player>, Without<Dead>)>,
+    mut moves: MessageWriter<MoveToRequest>,
+) {
+    let Some(mouse) = mouse else {
+        return;
+    };
+    if aim.0.is_some() || !mouse.just_pressed(MouseButton::Left) {
+        return;
+    }
+    let Some(target) = cursor.0 else {
+        return;
+    };
+    let Ok(actor) = players.single() else {
+        return;
+    };
+    moves.write(MoveToRequest { actor, target });
+}
+
 #[cfg(test)]
 mod tests {
     use bevy::prelude::*;
     use combat::time::DecisionSlot;
     use combat_rules::combat::react::ReactChoice;
+    use spatial::TilePos;
     use talent::{TalentTargeting, Targeting, TargetingSpec};
 
-    use super::{CursorTile, MoveRepeat, keyboard_intent_system};
+    use super::{CursorTile, MoveRepeat, keyboard_intent_system, path_pointer_system};
     use crate::aim::{Aim, AimState, arm_skill_system};
     use crate::gameplay::{
-        ArmSkill, CycleColorVision, EventChoice, ExportResult, LoadRequest, MetaShopChoice,
-        MoveRequest, PlaceTrap, PlayerCastIntent, PlayerReactIntent, RestartRequest,
-        RewardChoiceRequest, SaveRequest, SelectNearest, ShopChoice, ThrowFireFlask, ToggleMute,
-        TogglePause, ToggleProfile, UsePotion, VolumeDown, VolumeUp,
+        ArmSkill, CancelPath, CycleColorVision, EventChoice, ExportResult, LoadRequest,
+        MetaShopChoice, MoveRequest, MoveToRequest, PlaceTrap, PlayerCastIntent, PlayerReactIntent,
+        RestartRequest, RewardChoiceRequest, SaveRequest, SelectNearest, ShopChoice,
+        ThrowFireFlask, ToggleMute, TogglePause, ToggleProfile, UsePotion, VolumeDown, VolumeUp,
     };
     use app_core::{EventOffer, MetaShopOffer, Player, RewardOffer, ShopOffer};
 
-    fn test_app(aim: Option<Aim>) -> App {
+    fn test_app(aim: Option<Aim>) -> (App, Entity) {
         let mut app = App::new();
         app.init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<Time>()
@@ -376,6 +407,8 @@ mod tests {
             .init_resource::<EventOffer>()
             .insert_resource(AimState(aim))
             .add_message::<MoveRequest>()
+            .add_message::<MoveToRequest>()
+            .add_message::<CancelPath>()
             .add_message::<PlayerCastIntent>()
             .add_message::<ArmSkill>()
             .add_message::<PlayerReactIntent>()
@@ -411,7 +444,7 @@ mod tests {
                 ..Default::default()
             }),
         );
-        app
+        (app, player)
     }
 
     fn drain<M: Message>(app: &mut App) -> Vec<M> {
@@ -423,7 +456,7 @@ mod tests {
 
     #[test]
     fn skill_key_enters_aim_state_without_cast() {
-        let mut app = test_app(None);
+        let (mut app, _) = test_app(None);
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .press(KeyCode::Digit1);
@@ -441,7 +474,7 @@ mod tests {
 
     #[test]
     fn escape_cancels_aim_without_pausing() {
-        let mut app = test_app(Some(Aim { slot: 0 }));
+        let (mut app, _) = test_app(Some(Aim { slot: 0 }));
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .press(KeyCode::Escape);
@@ -455,7 +488,7 @@ mod tests {
 
     #[test]
     fn escape_pauses_when_not_aiming() {
-        let mut app = test_app(None);
+        let (mut app, _) = test_app(None);
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .press(KeyCode::Escape);
@@ -464,6 +497,89 @@ mod tests {
             drain::<TogglePause>(&mut app).len(),
             1,
             "Idle 时 Esc 仍切暂停"
+        );
+    }
+
+    /// 点击移动的最小 App：只有鼠标、光标、瞄准态与玩家。
+    fn path_app(aim: Option<Aim>) -> (App, Entity) {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<CursorTile>()
+            .insert_resource(AimState(aim))
+            .add_message::<MoveToRequest>()
+            .add_systems(Update, path_pointer_system);
+        let player = app.world_mut().spawn(Player).id();
+        (app, player)
+    }
+
+    fn set_cursor(app: &mut App, at: TilePos) {
+        app.world_mut().resource_mut::<CursorTile>().0 = Some(at);
+    }
+
+    fn left_click(app: &mut App) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+    }
+
+    #[test]
+    fn free_left_click_writes_move_to_cursor_tile() {
+        let (mut app, actor) = path_app(None);
+        set_cursor(&mut app, TilePos::new(3, -2));
+        left_click(&mut app);
+        app.update();
+        assert_eq!(
+            drain::<MoveToRequest>(&mut app),
+            vec![MoveToRequest {
+                actor,
+                target: TilePos::new(3, -2),
+            }],
+            "自由态左键应写 MoveToRequest，目标 = 光标格"
+        );
+    }
+
+    #[test]
+    fn aiming_left_click_does_not_write_move_to() {
+        let (mut app, _) = path_app(Some(Aim { slot: 0 }));
+        set_cursor(&mut app, TilePos::new(3, -2));
+        left_click(&mut app);
+        app.update();
+        assert!(
+            drain::<MoveToRequest>(&mut app).is_empty(),
+            "瞄准态左键由 aim 系统确认施法，不得触发点击移动"
+        );
+    }
+
+    #[test]
+    fn wasd_writes_cancel_path() {
+        let (mut app, actor) = test_app(None);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyW);
+        app.update();
+        assert_eq!(
+            drain::<CancelPath>(&mut app),
+            vec![CancelPath { actor }],
+            "WASD 手动移动应取消路径"
+        );
+    }
+
+    #[test]
+    fn entering_aim_writes_cancel_path() {
+        let (mut app, actor) = test_app(None);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Digit1);
+        app.update();
+        assert_eq!(
+            app.world().resource::<AimState>().0,
+            Some(Aim { slot: 0 }),
+            "技能键应进入瞄准态"
+        );
+        assert_eq!(
+            drain::<CancelPath>(&mut app),
+            vec![CancelPath { actor }],
+            "进入瞄准应取消路径"
         );
     }
 }
