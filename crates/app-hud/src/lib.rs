@@ -186,7 +186,7 @@ pub struct ProfilePanel {
     pub open: bool,
 }
 
-/// 图鉴面板状态（`B` 开关；纯 HUD 本地状态）。
+/// 图鉴面板状态（`N` 开关；纯 HUD 本地状态）。
 #[derive(Resource, Debug, Default)]
 pub struct BestiaryPanel {
     pub open: bool,

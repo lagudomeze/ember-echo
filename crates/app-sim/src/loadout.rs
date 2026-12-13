@@ -63,6 +63,7 @@ pub(crate) fn init_skill_loadout(
 pub(crate) fn sync_active_skills(
     mut players: Query<(&EquippedSkills, &TalentList, &mut ActiveSkills), With<Player>>,
     ids: Query<&TalentId>,
+    parts: Query<TalentParts>,
 ) {
     for (equipped, learned, mut active) in &mut players {
         let mut slots: [Option<Entity>; MAX_ACTIVE_SKILLS] = [None; MAX_ACTIVE_SKILLS];
@@ -70,11 +71,11 @@ pub(crate) fn sync_active_skills(
             let Some(id) = id.as_deref() else {
                 continue;
             };
-            slots[slot] = learned
-                .collection()
-                .iter()
-                .copied()
-                .find(|instance| ids.get(*instance).is_ok_and(|talent| talent.0 == id));
+            // 反应技永远不占主动槽：档案/存档里混进来的 reaction id 在这里被挡掉。
+            slots[slot] = learned.collection().iter().copied().find(|instance| {
+                ids.get(*instance).is_ok_and(|talent| talent.0 == id)
+                    && parts.get(*instance).is_ok_and(|parts| !parts.is_reaction())
+            });
         }
         if active.slots() != &slots {
             active.set_slots(slots);
@@ -364,6 +365,32 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// 档案/存档里混进来的 reaction id（绕过 `equip`）不得投影到主动槽。
+    #[test]
+    fn reaction_id_in_loadout_never_projects() {
+        let mut app = test_app(PlayerClass::Pyromancer, 0);
+        let player = app.world_mut().spawn(Player).id();
+        combat_rules::combat::spawn_talent_instance(app.world_mut(), player, "spark", ());
+        combat_rules::combat::spawn_talent_instance(
+            app.world_mut(),
+            player,
+            "intercept",
+            talent::TalentKindComp(talent::TalentKind::Reaction),
+        );
+        // 用 unchecked 版本构造脏配置，模拟 derive 反序列化绕过 `equip` 的旧档。
+        let dirty = SkillLoadout::from_slots([Some("intercept".to_string())]);
+        assert_eq!(dirty.slot(0), Some("intercept"), "构造出脏配置");
+        app.world_mut()
+            .entity_mut(player)
+            .insert(EquippedSkills::new(dirty));
+
+        app.update();
+        app.update();
+
+        let projected = active_ids(&app, player);
+        assert_eq!(projected[0], None, "反应技不投影进主动槽：{projected:?}");
     }
 
     #[test]

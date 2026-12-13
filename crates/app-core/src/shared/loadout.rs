@@ -10,7 +10,7 @@
 //! `meta.id` 一一对应，loader 按同一 id 解析成 `ScenePatch`。
 
 use bevy::prelude::*;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::{BranchInfo, PlayerClass};
 
@@ -45,9 +45,29 @@ pub enum EquipError {
 ///
 /// 字段私有：只能通过 [`SkillLoadout::equip`] / [`SkillLoadout::clear`] 修改，
 /// 保证"无重复、无反应技"的不变量（重复 id 会让等级/冷却错配到两个槽）。
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct SkillLoadout {
     slots: [Option<String>; MAX_ACTIVE_SKILLS],
+}
+
+/// 反序列化也走归一：手改或旧档里的重复 id / 空串 / 超长表在读入时就清掉，
+/// 不能靠 `derive` 绕过 [`SkillLoadout::equip`] 的不变量。
+///
+/// 反应技与未知 id 需要技能目录才能判定，由读档侧用
+/// [`SkillLoadout::from_slots_checked`] 过滤；这里只做与数据无关的结构归一。
+impl<'de> Deserialize<'de> for SkillLoadout {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        struct Raw {
+            #[serde(default)]
+            slots: Vec<Option<String>>,
+        }
+        let raw = Raw::deserialize(deserializer)?;
+        Ok(Self::from_slots(raw.slots))
+    }
 }
 
 impl SkillLoadout {
@@ -69,12 +89,24 @@ impl SkillLoadout {
     /// 从外部槽位表重建配置（存档迁移用；槽位顺序与 [`Self::slots`] 一致）。
     ///
     /// 保证不变量：最多 `MAX_ACTIVE_SKILLS` 格，跳过空串与重复 id（重复会让
-    /// 等级/冷却错配到两个槽）。反应技的判定属于保存侧——新档只会写入主动技。
+    /// 等级/冷却错配到两个槽）。反应技与未知 id 的判定需要技能目录：读档侧用
+    /// [`Self::from_slots_checked`] 传目录判据，不要在这里猜。
     pub fn from_slots(slots: impl IntoIterator<Item = Option<String>>) -> Self {
+        Self::from_slots_checked(slots, |_| true)
+    }
+
+    /// 从外部槽位表重建配置，并只保留 `is_active` 认可的 id。
+    ///
+    /// 读档校验用：`is_active` 由调用方按技能目录给出（存在且不是反应技），
+    /// 因此 reaction 与未知 id 都会被丢弃，重复 id 只保留先出现的那一格。
+    pub fn from_slots_checked(
+        slots: impl IntoIterator<Item = Option<String>>,
+        is_active: impl Fn(&str) -> bool,
+    ) -> Self {
         let mut loadout = Self::new();
         for (index, slot) in slots.into_iter().take(MAX_ACTIVE_SKILLS).enumerate() {
             let Some(id) = slot else { continue };
-            if id.is_empty() || loadout.contains(&id) {
+            if id.is_empty() || !is_active(&id) || loadout.contains(&id) {
                 continue;
             }
             loadout.slots[index] = Some(id);
@@ -560,6 +592,51 @@ mod tests {
             SkillLoadout::from_slots(many).equipped().count(),
             MAX_ACTIVE_SKILLS
         );
+    }
+
+    /// 反序列化不再绕过不变量：手改存档里的重复 id / 空串在读入时就清掉。
+    #[test]
+    fn deserialized_loadout_drops_duplicates_and_empty() {
+        let json = r#"{"slots":["spark","spark","",null,"fireball"]}"#;
+        let loadout: SkillLoadout = serde_json::from_str(json).expect("槽位表应可解析");
+        assert_eq!(loadout.slot(0), Some("spark"));
+        assert_eq!(loadout.slot(1), None, "重复 id 只保留先出现的一格");
+        assert_eq!(loadout.slot(2), None, "空串视为空槽");
+        assert_eq!(loadout.slot(3), None, "null 是合法空槽");
+        assert_eq!(loadout.slot(4), Some("fireball"), "清洗不移动槽位顺序");
+    }
+
+    /// 读档侧按技能目录判据过滤：反应技不能进主动槽。
+    #[test]
+    fn checked_from_slots_drops_reaction_ids() {
+        let (all, reactions) = talent_data();
+        let is_active = |id: &str| {
+            all.iter().any(|known| known.as_str() == id)
+                && !reactions.iter().any(|reaction| reaction.as_str() == id)
+        };
+        assert!(
+            reactions.iter().any(|reaction| reaction == "intercept"),
+            "数据里应能识别出反应技"
+        );
+        let loadout = SkillLoadout::from_slots_checked(
+            [Some("spark".to_string()), Some("intercept".to_string())],
+            is_active,
+        );
+        assert_eq!(loadout.slot(0), Some("spark"));
+        assert_eq!(loadout.slot(1), None, "反应技不能占主动槽");
+    }
+
+    /// 读档侧按技能目录判据过滤：目录里没有的 id 直接丢弃。
+    #[test]
+    fn checked_from_slots_drops_unknown_ids() {
+        let (all, _) = talent_data();
+        let is_active = |id: &str| all.iter().any(|known| known.as_str() == id);
+        let loadout = SkillLoadout::from_slots_checked(
+            [Some("no_such_skill".to_string()), Some("spark".to_string())],
+            is_active,
+        );
+        assert_eq!(loadout.slot(0), None, "未知 id 不写入");
+        assert_eq!(loadout.slot(1), Some("spark"));
     }
 
     #[test]

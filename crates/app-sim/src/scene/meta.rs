@@ -11,7 +11,7 @@ use combat_rules::effects::Effects;
 use content_data::loaders::damage_loader;
 use content_data::loaders::effect_loader::EffectAsset;
 use resource::{Current, PoolView};
-use talent::TalentId;
+use talent::{TalentId, TalentKindComp};
 
 use crate::gameplay::{LoadRequest, SaveRequest};
 use app_core::{
@@ -550,7 +550,7 @@ pub(crate) fn apply_loaded_save(
         >,
     )>,
     mut levels: Query<&mut TalentLevel>,
-    ids: Query<&TalentId>,
+    ids: Query<(&TalentId, Option<&TalentKindComp>)>,
     enemies: Query<Entity, With<Enemy>>,
     challenge: ChallengeCtx,
     mut log: ResMut<CombatLog>,
@@ -586,11 +586,11 @@ pub(crate) fn apply_loaded_save(
         let learned_ids: Vec<String> = list
             .collection()
             .iter()
-            .filter_map(|instance| ids.get(*instance).ok().map(|id| id.0.clone()))
+            .filter_map(|instance| ids.get(*instance).ok().map(|(id, _)| id.0.clone()))
             .collect();
         let levels_by_id = save.resolved_skill_levels(&learned_ids);
         for instance in list.collection() {
-            let Ok(id) = ids.get(*instance) else {
+            let Ok((id, _)) = ids.get(*instance) else {
                 continue;
             };
             let Some(level) = levels_by_id.get(&id.0) else {
@@ -601,7 +601,20 @@ pub(crate) fn apply_loaded_save(
             }
         }
         // 新档以存档的 10 格配置为准（含"全部清空"）；旧档保留默认 preset。
-        let saved_loadout = SkillLoadout::from_slots(save.active_skills.iter().cloned());
+        // 读档校验：只保留玩家技能书里存在且不是反应技的 id——未知 id 与 reaction 不进主动槽。
+        let catalog: Vec<&str> = list
+            .collection()
+            .iter()
+            .filter_map(|instance| {
+                let (id, kind) = ids.get(*instance).ok()?;
+                let reaction = kind.is_some_and(TalentKindComp::is_reaction);
+                (!reaction).then_some(id.0.as_str())
+            })
+            .collect();
+        let saved_loadout =
+            SkillLoadout::from_slots_checked(save.active_skills.iter().cloned(), |id| {
+                catalog.contains(&id)
+            });
         if let Some(mut equipped) = equipped
             && !save.is_legacy()
             && *equipped.loadout() != saved_loadout
