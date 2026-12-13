@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::ColorVision;
+use crate::{ColorVision, SkillLoadout};
 
 use super::daily::{DailyBest, SeasonBest};
 use super::progress::RunRecord;
@@ -115,6 +115,9 @@ pub struct MetaProfile {
     /// 累计 Boss 击杀数（成就 `boss_hunter` 用）。
     #[serde(default)]
     pub boss_kills: u32,
+    /// 按 `{class}:{branch}` 键保存的 10 格快捷栏配置（技能书关闭时写入；旧档为空）。
+    #[serde(default)]
+    pub loadouts: std::collections::BTreeMap<String, SkillLoadout>,
 }
 
 /// 由 meta 档案换算出的"本局起始加成"（纯函数，见 [`meta_bonuses`]）。

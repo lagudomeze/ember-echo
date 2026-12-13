@@ -1158,6 +1158,7 @@ fn meta_profile_unlocks_starting_bonuses() {
         bestiary: Vec::new(),
         bestiary_acts: Default::default(),
         event_flags: Vec::new(),
+        loadouts: Default::default(),
     };
     std::fs::write(
         &profile_path,

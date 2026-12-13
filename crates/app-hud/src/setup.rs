@@ -24,6 +24,7 @@ use crate::reaction::spawn_reaction_prompt;
 use crate::result::spawn_result_banner;
 use crate::reward::spawn_reward_panel;
 use crate::skill_bar::spawn_skill_bar;
+use crate::skill_book::spawn_skill_book;
 use crate::skill_tooltip::spawn_skill_tooltip;
 use crate::status::spawn_status_panel;
 use crate::toasts::{
@@ -69,6 +70,7 @@ pub(crate) fn setup_hud(mut commands: Commands, mut anim: ResMut<HudAnim>) {
             spawn_result_banner(root);
             spawn_profile_panel(root);
             spawn_bestiary_panel(root);
+            spawn_skill_book(root);
             spawn_defeat_toast(root);
             spawn_danger_overlay(root);
             spawn_enemy_casting(root);
@@ -94,6 +96,7 @@ mod tests {
     use crate::profile::{HudBestiaryRoot, HudProfileRoot};
     use crate::result::HudResultRoot;
     use crate::reward::HudRewardRoot;
+    use crate::skill_book::HudSkillBookRoot;
     use crate::skill_tooltip::HudTooltipRoot;
 
     /// UI-06：可交互/模态根节点必须带 `UiPointerBlocker`，否则世界指针输入会穿透。
@@ -113,6 +116,11 @@ mod tests {
         }
 
         assert_eq!(blocked::<HudPauseRoot>(&mut app), 1, "暂停遮罩应捕获指针");
+        assert_eq!(
+            blocked::<HudSkillBookRoot>(&mut app),
+            1,
+            "技能书面板应捕获指针（UI-06）"
+        );
         assert_eq!(blocked::<HudRewardRoot>(&mut app), 1, "奖励面板应捕获指针");
         assert_eq!(blocked::<HudShopRoot>(&mut app), 1, "商店面板应捕获指针");
         assert_eq!(blocked::<HudEventRoot>(&mut app), 1, "事件面板应捕获指针");

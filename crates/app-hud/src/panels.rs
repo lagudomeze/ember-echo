@@ -545,6 +545,7 @@ mod tests {
             event_flags: Vec::new(),
             color_vision: app_core::ColorVision::Default,
             boss_kills: 0,
+            loadouts: Default::default(),
         };
         assert_eq!(
             meta_line(&profile),
