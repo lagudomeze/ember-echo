@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use app_core::{ArenaState, EventOffer, MetaShopOffer, RewardOffer, ShopOffer, UserPaused};
 
 use crate::HudAnim;
+use crate::skill_bar::skill_keys_line;
 use crate::widgets::label;
 
 /// 开局操作引导总时长（秒）。
@@ -44,7 +45,7 @@ pub(crate) fn spawn_onboarding(root: &mut ChildSpawnerCommands<'_>) {
             label(
                 18.0,
                 Color::srgba(1.0, 0.90, 0.55, 0.95),
-                "WASD MOVE   1-9/0 Q E R T Y U I SKILLS   TAB LOCK",
+                format!("WASD MOVE   {} SKILLS   TAB LOCK", skill_keys_line()),
             ),
             HudOnboardingText,
         ));

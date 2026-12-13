@@ -6,6 +6,7 @@ use bevy::prelude::*;
 
 use app_core::UserPaused;
 
+use crate::skill_bar::skill_keys_line;
 use crate::widgets::{GOLD, HUD_PANEL, WHITE, label};
 
 /// 玩家手动暂停覆盖层（Esc，默认隐藏）。
@@ -46,7 +47,10 @@ pub(crate) fn spawn_pause_overlay(root: &mut ChildSpawnerCommands<'_>) {
             panel.spawn(label(
                 13.0,
                 Color::srgba(0.82, 0.82, 0.78, 0.85),
-                "WASD MOVE  1-9/0/Q/E/R/T/Y/U/I SKILLS  TAB LOCK  SPACE REACT",
+                format!(
+                    "WASD MOVE  {} SKILLS  TAB LOCK  SPACE REACT",
+                    skill_keys_line()
+                ),
             ));
             panel.spawn(label(
                 13.0,
