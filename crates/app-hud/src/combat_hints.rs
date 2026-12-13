@@ -262,6 +262,28 @@ pub(crate) fn spawn_enemy_casting(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
+/// 一条施法的目标分类（决定行尾标签与排序优先级）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CastTargetKind {
+    /// 打玩家本人。
+    You,
+    /// 打友军（同阵营但不是玩家）。
+    Ally,
+    /// 空地或其它单位。
+    Tile,
+}
+
+impl CastTargetKind {
+    /// 排序优先级：越小越靠前（玩家 → 友军 → 空地）。
+    fn priority(self) -> u8 {
+        match self {
+            CastTargetKind::You => 0,
+            CastTargetKind::Ally => 1,
+            CastTargetKind::Tile => 2,
+        }
+    }
+}
+
 /// 一条敌方施法：顶栏列表里一行的输入（纯数据，便于纯函数排序/测试）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnemyCast {
@@ -271,8 +293,8 @@ pub struct EnemyCast {
     pub skill: String,
     /// 前摇剩余秒数。
     pub remaining: f32,
-    /// 这次施法是不是瞄准玩家（是 → `YOU`，否 → `TILE`）。
-    pub targets_player: bool,
+    /// 这次施法打谁（`YOU` / `ALLY` / `TILE`）。
+    pub target: CastTargetKind,
 }
 
 /// 顶栏施法列表最多显示几行（再多就折成 `+N MORE`）。
@@ -289,10 +311,14 @@ pub fn format_cast_secs(remaining: f32) -> String {
 
 /// 单行施法文案（纯函数）：`EMBER ACOLYTE  FIREBALL  1.2s  -> YOU`。
 ///
-/// 目标只分"打玩家 / 打别处"：`YOU` 才需要马上反应，其余（空地或别的单位）统一
-/// `TILE`。箭头用 ASCII `->`，默认字体没有 `→` 字形。
+/// 目标分三类：`YOU`（打玩家本人）、`ALLY`（打友军）、`TILE`（空地/其它）。
+/// 箭头用 ASCII `->`，默认字体没有 `→` 字形。
 pub fn enemy_cast_line(cast: &EnemyCast) -> String {
-    let target = if cast.targets_player { "YOU" } else { "TILE" };
+    let target = match cast.target {
+        CastTargetKind::You => "YOU",
+        CastTargetKind::Ally => "ALLY",
+        CastTargetKind::Tile => "TILE",
+    };
     format!(
         "{}  {}  {}  -> {target}",
         cast.name,
@@ -301,13 +327,14 @@ pub fn enemy_cast_line(cast: &EnemyCast) -> String {
     )
 }
 
-/// 顶栏施法列表文案（纯函数）：瞄准玩家的优先 → 剩余时间升序 → 最多 [`CAST_LIST_ROWS`]
-/// 行，超出部分折成 `+N MORE`；空列表返回空串（调用方据此隐藏节点）。
+/// 顶栏施法列表文案（纯函数）：瞄准玩家的优先 → 友军次之 → 剩余时间升序 → 最多
+/// [`CAST_LIST_ROWS`] 行，超出部分折成 `+N MORE`；空列表返回空串（调用方据此隐藏节点）。
 pub fn enemy_cast_list_text(casts: &mut [EnemyCast]) -> String {
     // 稳定排序：同样的优先级/剩余秒保持查询顺序，文本不来回跳。
     casts.sort_by(|a, b| {
-        b.targets_player
-            .cmp(&a.targets_player)
+        a.target
+            .priority()
+            .cmp(&b.target.priority())
             .then_with(|| a.remaining.total_cmp(&b.remaining))
     });
     let mut lines: Vec<String> = casts
@@ -384,6 +411,18 @@ pub(crate) fn update_cast_list(
                 || "?".to_string(),
                 |parts| app_core::display::display_talent(parts.name(), parts.id()),
             );
+        let target = cast.target.map_or(CastTargetKind::Tile, |target| {
+            if player == Some(target) {
+                CastTargetKind::You
+            } else if factions
+                .get(target)
+                .is_ok_and(|faction| *faction == Faction::Player)
+            {
+                CastTargetKind::Ally
+            } else {
+                CastTargetKind::Tile
+            }
+        });
         rows.push(EnemyCast {
             name: app_core::display::display_name(name.as_str()),
             skill,
@@ -392,7 +431,7 @@ pub(crate) fn update_cast_list(
                 .saturating_add(cast.windup)
                 .saturating_sub(now)
                 .as_secs_f32(),
-            targets_player: player.is_some_and(|player| cast.target == Some(player)),
+            target,
         });
     }
     let value = enemy_cast_list_text(&mut rows);
@@ -601,15 +640,23 @@ mod tests {
             name: "EMBER ACOLYTE".to_string(),
             skill: "FIREBALL".to_string(),
             remaining: 1.24,
-            targets_player: true,
+            target: CastTargetKind::You,
         };
         assert_eq!(
             enemy_cast_line(&cast),
             "EMBER ACOLYTE  FIREBALL  1.2s  -> YOU"
         );
-        // 打空地/别的单位：TILE；不足 0.1s 也不显示 0.0s。
+        // 打友军：ALLY；打空地/敌对单位：TILE；不足 0.1s 也不显示 0.0s。
+        let ally = EnemyCast {
+            target: CastTargetKind::Ally,
+            ..cast.clone()
+        };
+        assert_eq!(
+            enemy_cast_line(&ally),
+            "EMBER ACOLYTE  FIREBALL  1.2s  -> ALLY"
+        );
         let ground = EnemyCast {
-            targets_player: false,
+            target: CastTargetKind::Tile,
             remaining: 0.04,
             ..cast
         };
@@ -621,23 +668,23 @@ mod tests {
 
     #[test]
     fn cast_list_targets_player_first_then_soonest_and_truncates() {
-        let make = |name: &str, remaining: f32, targets_player: bool| EnemyCast {
+        let make = |name: &str, remaining: f32, target: CastTargetKind| EnemyCast {
             name: name.to_string(),
             skill: "SHOT".to_string(),
             remaining,
-            targets_player,
+            target,
         };
         let mut casts = vec![
-            make("A", 0.4, false),
-            make("B", 2.0, true),
-            make("C", 0.9, true),
-            make("D", 0.2, false),
-            make("E", 3.0, false),
+            make("A", 0.4, CastTargetKind::Tile),
+            make("B", 2.0, CastTargetKind::You),
+            make("C", 0.9, CastTargetKind::You),
+            make("D", 0.2, CastTargetKind::Ally),
+            make("E", 3.0, CastTargetKind::Tile),
         ];
         let text = enemy_cast_list_text(&mut casts);
         assert_eq!(
-            text, "C  SHOT  0.9s  -> YOU\nB  SHOT  2.0s  -> YOU\nD  SHOT  0.2s  -> TILE\n+2 MORE",
-            "玩家优先 → 剩余升序 → 3 行截断 + MORE"
+            text, "C  SHOT  0.9s  -> YOU\nB  SHOT  2.0s  -> YOU\nD  SHOT  0.2s  -> ALLY\n+2 MORE",
+            "玩家优先 → 友军次之 → 剩余升序 → 3 行截断 + MORE"
         );
         assert!(
             enemy_cast_list_text(&mut []).is_empty(),
