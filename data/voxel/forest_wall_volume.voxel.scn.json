@@ -25,7 +25,8 @@
           "color": "#8A5A2B",
           "occluder": true,
           "cover": 0.5,
-          "structure_hp": 60
+          "structure_hp": 60,
+          "height": 2.0
         }
       }
     },

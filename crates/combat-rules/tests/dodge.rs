@@ -38,6 +38,7 @@ fn arena(walls: &[[i32; 2]]) -> VoxelWorld {
             occluder: true,
             cover: 0.0,
             structure_hp: 100,
+            height: None,
         },
     );
     let cells = walls

@@ -28,6 +28,7 @@ fn arena(walls: &[(&str, &str)]) -> VoxelWorld {
             occluder: false,
             cover: 0.0,
             structure_hp: 10,
+            height: None,
         },
     );
     materials.insert(
@@ -38,6 +39,7 @@ fn arena(walls: &[(&str, &str)]) -> VoxelWorld {
             occluder: true,
             cover: 0.0,
             structure_hp: 100,
+            height: None,
         },
     );
     let mut cells = Vec::new();

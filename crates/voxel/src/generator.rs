@@ -532,6 +532,11 @@ fn open_fallback(
 }
 
 /// 主题材质表（材质名与调色板一致；颜色只影响渲染）。
+/// 石墙类材质的高度（格）：2 格是立面墙的标定高度（1 格挡不住身后单位）。
+const WALL_HEIGHT: f32 = 2.0;
+/// 树/装饰的高度（格）：`0` = 不画立面墙，继续走 P2 的 prop 美术。
+const PROP_HEIGHT: f32 = 0.0;
+
 fn theme_materials(theme: ArenaTheme) -> BTreeMap<String, VoxelMaterial> {
     let mut materials = BTreeMap::new();
     let passable = |color: &str, hp: i32| VoxelMaterial {
@@ -540,6 +545,7 @@ fn theme_materials(theme: ArenaTheme) -> BTreeMap<String, VoxelMaterial> {
         occluder: false,
         cover: 0.0,
         structure_hp: hp,
+        height: None,
     };
     let liquid = |color: &str| VoxelMaterial {
         class: VoxelMaterialClass::Liquid,
@@ -547,49 +553,73 @@ fn theme_materials(theme: ArenaTheme) -> BTreeMap<String, VoxelMaterial> {
         occluder: false,
         cover: 0.0,
         structure_hp: 0,
+        height: None,
     };
-    let solid = |color: &str, cover: f32, hp: i32| VoxelMaterial {
+    let solid = |color: &str, cover: f32, hp: i32, height: f32| VoxelMaterial {
         class: VoxelMaterialClass::Solid,
         color: color.to_string(),
         occluder: true,
         cover,
         structure_hp: hp,
+        height: Some(height),
     };
     match theme {
         ArenaTheme::Verdant => {
             materials.insert("grass".to_string(), passable("#4a7c3f", 10));
             materials.insert("dirt".to_string(), passable("#6b4f2a", 20));
             materials.insert("water".to_string(), liquid("#2f6f8f"));
-            materials.insert("rock".to_string(), solid("#7a7a7a", 0.6, 90));
-            materials.insert("tree".to_string(), solid("#2f5d2f", 0.5, 120));
+            materials.insert("rock".to_string(), solid("#7a7a7a", 0.6, 90, WALL_HEIGHT));
+            // 树是 prop（P2 美术），不参与立面墙。
+            materials.insert("tree".to_string(), solid("#2f5d2f", 0.5, 120, PROP_HEIGHT));
         }
         ArenaTheme::Ember => {
             materials.insert("ash".to_string(), passable("#8a7058", 12));
             materials.insert("basalt".to_string(), passable("#5f5048", 22));
             materials.insert("lava".to_string(), liquid("#c2571f"));
-            materials.insert("obsidian".to_string(), solid("#6e5f58", 0.7, 110));
-            materials.insert("pillar".to_string(), solid("#8a4a38", 0.6, 140));
+            materials.insert(
+                "obsidian".to_string(),
+                solid("#6e5f58", 0.7, 110, WALL_HEIGHT),
+            );
+            materials.insert(
+                "pillar".to_string(),
+                solid("#8a4a38", 0.6, 140, WALL_HEIGHT),
+            );
         }
         ArenaTheme::Frost => {
             materials.insert("snow".to_string(), passable("#a8ccd8", 8));
             materials.insert("ice".to_string(), passable("#8fb8c8", 14));
             materials.insert("brine".to_string(), liquid("#3f6f8f"));
-            materials.insert("ice_rock".to_string(), solid("#7e98a8", 0.65, 100));
-            materials.insert("ice_shard".to_string(), solid("#4a6f7a", 0.55, 130));
+            materials.insert(
+                "ice_rock".to_string(),
+                solid("#7e98a8", 0.65, 100, WALL_HEIGHT),
+            );
+            materials.insert(
+                "ice_shard".to_string(),
+                solid("#4a6f7a", 0.55, 130, WALL_HEIGHT),
+            );
         }
         ArenaTheme::Ruin => {
             materials.insert("sand".to_string(), passable("#c9a86a", 9));
             materials.insert("sandstone".to_string(), passable("#a8825a", 16));
             materials.insert("acid_pool".to_string(), liquid("#7fae3f"));
-            materials.insert("rubble".to_string(), solid("#7d7064", 0.6, 95));
-            materials.insert("broken_pillar".to_string(), solid("#8a7452", 0.55, 135));
+            materials.insert("rubble".to_string(), solid("#7d7064", 0.6, 95, WALL_HEIGHT));
+            materials.insert(
+                "broken_pillar".to_string(),
+                solid("#8a7452", 0.55, 135, WALL_HEIGHT),
+            );
         }
         ArenaTheme::Void => {
             materials.insert("void_dust".to_string(), passable("#3a2f4a", 12));
             materials.insert("void_stone".to_string(), passable("#2c2440", 20));
             materials.insert("void_pool".to_string(), liquid("#6a2fbf"));
-            materials.insert("void_rock".to_string(), solid("#241c33", 0.7, 110));
-            materials.insert("void_spire".to_string(), solid("#4a2f6a", 0.6, 140));
+            materials.insert(
+                "void_rock".to_string(),
+                solid("#241c33", 0.7, 110, WALL_HEIGHT),
+            );
+            materials.insert(
+                "void_spire".to_string(),
+                solid("#4a2f6a", 0.6, 140, WALL_HEIGHT),
+            );
         }
     }
     materials

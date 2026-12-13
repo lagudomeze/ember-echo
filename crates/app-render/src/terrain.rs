@@ -66,10 +66,10 @@ pub(super) fn capture_terrain_handle(
 pub(super) fn render_terrain(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
-    images: Res<Assets<Image>>,
+    mut images: ResMut<Assets<Image>>,
     voxel_assets: Res<Assets<VoxelAsset>>,
     voxel_source: Option<Res<VoxelSource>>,
-    visuals: Res<VisualAssets>,
+    mut visuals: ResMut<VisualAssets>,
     mut state: ResMut<TerrainState>,
     choice: Res<app_core::MapChoice>,
     scenarios: Res<Assets<ScenarioAsset>>,
@@ -129,9 +129,9 @@ pub(super) fn render_terrain(
     if *projection == app_core::Projection::Ortho {
         let (ground_tiles, decorations) = terrain_ortho::render_terrain_ortho(
             &mut commands,
-            &images,
+            &mut images,
             asset,
-            &visuals,
+            &mut visuals,
             &mut cameras,
             &mut camera_base,
             &mut clear,
