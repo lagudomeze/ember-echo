@@ -13,6 +13,8 @@
 //! - 死亡：玩法实体消失后不立刻 despawn，而是挂 [`DeathFade`] 淡出/下沉/缩小，
 //!   播完 [`app_visuals::DEATH_FADE_SECS`] 再回收（`unit_fx` 的残影照旧叠加）。
 
+use std::collections::HashMap;
+
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
@@ -245,8 +247,14 @@ const SHADOW_HEIGHT_RATIO: f32 = 0.16;
 const SHADOW_HEIGHT_RANGE: (f32, f32) = (9.0, 12.0);
 
 /// 攻击前冲（表现层本地状态，挂在 body 上）：沿朝向冲出一小段再收回。
+///
+/// `cast` 记录来源 action 实体（每次施法新建、`finish_cast` 时销毁）：
+/// 同一次施法里无论 `CastState` 存活多久都只冲一次；下一次施法拿到新的
+/// action 实体才重新触发。
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct AttackLunge {
+    /// 来源施法 action 实体（`ActionOf + CastState` 的那个实体）。
+    pub(crate) cast: Entity,
     pub(crate) elapsed: f32,
     /// 世界单位方向（由 `Facing` 投影到等距世界）。
     pub(crate) dir: Vec2,
@@ -256,6 +264,12 @@ impl AttackLunge {
     fn progress(self) -> f32 {
         (self.elapsed / ATTACK_LUNGE_SECS).clamp(0.0, 1.0)
     }
+}
+
+/// 上一帧的上下浮动量（像素）：死亡首帧从这里平滑归零，避免 ≤2px 的突跳。
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub(crate) struct BobPhase {
+    pub(crate) current: f32,
 }
 
 /// 死亡过渡（表现层本地状态）：body/阴影在玩法实体消失后继续淡出、下沉、缩小。
@@ -309,10 +323,10 @@ pub(crate) fn select_hd_kind(casting: bool, moving: bool) -> HdAnimKind {
 
 /// 待机动画播放状态（挂在 body 表现实体上，只影响显示）。
 #[derive(Component, Debug, Clone, Copy)]
-pub(super) struct IdleAnimState {
-    frames: u32,
-    frame_ms: u32,
-    elapsed: f32,
+pub(crate) struct IdleAnimState {
+    pub(crate) frames: u32,
+    pub(crate) frame_ms: u32,
+    pub(crate) elapsed: f32,
 }
 
 /// 外部单位立绘的阴影尺寸（按立绘宽度缩放；真素材没有地台阴影，需要补一个）。
@@ -374,6 +388,7 @@ pub(super) fn spawn_unit_visuals(
             },
             parts.anchor,
             Transform::from_xyz(feet.x, feet.y, z),
+            BobPhase::default(),
             Name::new("unit_body"),
         ));
         if let Some(state) = parts.anim_state {
@@ -431,9 +446,10 @@ pub(super) fn upgrade_unit_art(
 /// 推进待机动画：按本地累计时间循环取帧，只改图集下标（位置/尺寸/z-sort 不变）。
 ///
 /// 用 `Time`（虚拟时间）：游戏暂停（反应窗口）时动画也暂停，M1 够用。
+/// 死亡过渡中的实体冻结动画（与 HD 路径一致），否则尸体会在淡出时继续踏步。
 pub(super) fn animate_idle_units(
     time: Res<Time>,
-    mut query: Query<(&mut IdleAnimState, &mut Sprite)>,
+    mut query: Query<(&mut IdleAnimState, &mut Sprite), Without<DeathFade>>,
 ) {
     let dt = time.delta_secs().max(0.0);
     for (mut state, mut sprite) in &mut query {
@@ -503,26 +519,43 @@ pub(super) fn animate_hd_units(
     }
 }
 
-/// 施法开始（有 `CastState` 的 action）→ 给它的 body 挂一次攻击前冲。
+/// 每次施法只触发一次攻击前冲：按 body 上记录的来源 action 实体去重。
 ///
-/// 只在"从没前冲过"时挂：施法期间 `CastState` 一直在，播完由
-/// [`advance_attack_lunge`] 移除，下一次施法自然重新触发。
+/// 每次施法都会新建一个 `ActionOf + CastState` 实体（`finish_cast` 时销毁），
+/// 所以"来源 action 实体相同"就等于"同一次施法"，与 windup+active+recovery
+/// 持续多久无关；下一次施法拿到新实体才重新冲。
+///
+/// 先建 `actor → cast` 索引（施法数很少），再扫一遍表现实体，避免双重循环。
 pub(super) fn trigger_attack_lunge(
     mut commands: Commands,
-    casting: Query<&ActionOf, With<CastState>>,
+    casting: Query<(Entity, &ActionOf), With<CastState>>,
     units: Query<&Facing>,
     bodies: Query<(Entity, &UnitVisual, Option<&AttackLunge>)>,
 ) {
-    for action in &casting {
-        let dir = lunge_direction(units.get(action.0).ok());
-        for (entity, visual, lunge) in &bodies {
-            if visual.unit != action.0 || visual.kind != UnitVisualKind::Body || lunge.is_some() {
-                continue;
-            }
-            commands
-                .entity(entity)
-                .insert(AttackLunge { elapsed: 0.0, dir });
+    let by_actor: HashMap<Entity, Entity> = casting
+        .iter()
+        .map(|(cast, action)| (action.0, cast))
+        .collect();
+    if by_actor.is_empty() {
+        return;
+    }
+    for (entity, visual, lunge) in &bodies {
+        if visual.kind != UnitVisualKind::Body {
+            continue;
         }
+        let Some(&cast) = by_actor.get(&visual.unit) else {
+            continue;
+        };
+        // 同一次施法已经冲过（无论前冲动画是否播完）→ 不重复挂。
+        if lunge.is_some_and(|lunge| lunge.cast == cast) {
+            continue;
+        }
+        let dir = lunge_direction(units.get(visual.unit).ok());
+        commands.entity(entity).try_insert(AttackLunge {
+            cast,
+            elapsed: 0.0,
+            dir,
+        });
     }
 }
 
@@ -540,18 +573,14 @@ fn lunge_direction(facing: Option<&Facing>) -> Vec2 {
     }
 }
 
-/// 推进攻击前冲计时；播完移除组件，避免一次施法反复触发。
-pub(super) fn advance_attack_lunge(
-    mut commands: Commands,
-    time: Res<Time>,
-    mut lunges: Query<(Entity, &mut AttackLunge)>,
-) {
+/// 推进攻击前冲计时；到 `ATTACK_LUNGE_SECS` 停在结尾（`attack_lunge_amount(1.0) == 0`）。
+///
+/// 组件保留在 body 上：它同时是"本次施法已冲过"的去重标记，
+/// 下一次施法由 [`trigger_attack_lunge`] 覆写来源 action 实体。
+pub(super) fn advance_attack_lunge(time: Res<Time>, mut lunges: Query<&mut AttackLunge>) {
     let dt = time.delta_secs().max(0.0);
-    for (entity, mut lunge) in &mut lunges {
-        lunge.elapsed += dt;
-        if lunge.elapsed >= ATTACK_LUNGE_SECS {
-            commands.entity(entity).try_remove::<AttackLunge>();
-        }
+    for mut lunge in &mut lunges {
+        lunge.elapsed = (lunge.elapsed + dt).min(ATTACK_LUNGE_SECS);
     }
 }
 
@@ -605,12 +634,15 @@ pub(super) fn update_unit_visuals(
         Option<&AttackLunge>,
         Option<&HitRecoil>,
         Option<&DeathFade>,
+        Option<&mut BobPhase>,
     )>,
 ) {
     let dt = time.delta_secs();
     let alpha = move_ease_alpha(dt);
     let elapsed = time.elapsed_secs();
-    for (visual, mut smooth, mut transform, mut sprite, hd, lunge, recoil, death) in &mut visuals {
+    for (visual, mut smooth, mut transform, mut sprite, hd, lunge, recoil, death, bob_phase) in
+        &mut visuals
+    {
         // 玩法实体还在才追目标；已消失则由死亡过渡接管（位置停在最后一帧）。
         let alive = units.get(visual.unit).ok();
         let mut walk = 0.0;
@@ -636,11 +668,16 @@ pub(super) fn update_unit_visuals(
                     offset +=
                         recoil.dir * HIT_RECOIL_DISTANCE_PX * hit_recoil_amount(recoil.progress());
                 }
-                // 待机呼吸/行走弹跳：活着才有；死了只剩下沉。
+                // 待机呼吸/行走弹跳：活着时正常算；死亡首帧从上一次的 bob 连续衰减，
+                // 避免"非零 → 0"的 ≤2px 突跳（与下沉曲线一起收束）。
                 let bob = if alive.is_some() {
-                    locomotion_bob(elapsed, smooth.current.x, walk)
+                    let bob = locomotion_bob(elapsed, smooth.current.x, walk);
+                    if let Some(mut state) = bob_phase {
+                        state.current = bob;
+                    }
+                    bob
                 } else {
-                    0.0
+                    bob_phase.as_deref().map_or(0.0, |state| state.current) * fade_alpha
                 };
                 let (sink, scale) = death_progress.map_or((0.0, 1.0), |progress| {
                     (death_sink_offset(progress), death_scale(progress))
