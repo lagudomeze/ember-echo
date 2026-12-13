@@ -263,8 +263,27 @@ pub struct RunSave {
     pub gold: u32,
     /// 玩家当前生命。
     pub player_hp: i32,
-    /// 天赋等级（按技能书顺序；可能短于 16）。
+    /// 旧档天赋等级（按技能书顺序；可能短于 16）。
+    ///
+    /// 迁移前（#54 第 4 步）的唯一等级来源；现在**只读**：仅用于旧档
+    /// best-effort 映射到 [`RunSave::skill_levels`]，新档不再写入。
+    #[serde(default)]
     pub talent_levels: Vec<u8>,
+    /// 存档时的职业 id（`PlayerClass::id()`；旧档为空 = 迁移前）。
+    #[serde(default)]
+    pub class: String,
+    /// 存档时的分支 id（`BranchInfo::id`；旧档为空 = 迁移前）。
+    #[serde(default)]
+    pub branch: String,
+    /// 存档时的 10 格主动技能配置（按槽位顺序；`None` = 空槽；旧档为空 = 用默认 preset）。
+    ///
+    /// 存成 id 表而不是内部结构：存档格式不随 `SkillLoadout` 的表示变化，
+    /// 读回时由 `SkillLoadout::from_slots` 重建不变量（去重/截断/跳过空串）。
+    #[serde(default)]
+    pub active_skills: Vec<Option<String>>,
+    /// 技能 id → 等级（新档；旧档为空，由 `talent_levels` 映射）。
+    #[serde(default)]
+    pub skill_levels: std::collections::BTreeMap<String, u8>,
 }
 
 fn default_act() -> u32 {

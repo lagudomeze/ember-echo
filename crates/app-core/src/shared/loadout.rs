@@ -65,6 +65,22 @@ impl SkillLoadout {
         &self.slots
     }
 
+    /// 从外部槽位表重建配置（存档迁移用；槽位顺序与 [`Self::slots`] 一致）。
+    ///
+    /// 保证不变量：最多 `MAX_ACTIVE_SKILLS` 格，跳过空串与重复 id（重复会让
+    /// 等级/冷却错配到两个槽）。反应技的判定属于保存侧——新档只会写入主动技。
+    pub fn from_slots(slots: impl IntoIterator<Item = Option<String>>) -> Self {
+        let mut loadout = Self::new();
+        for (index, slot) in slots.into_iter().take(MAX_ACTIVE_SKILLS).enumerate() {
+            let Some(id) = slot else { continue };
+            if id.is_empty() || loadout.contains(&id) {
+                continue;
+            }
+            loadout.slots[index] = Some(id);
+        }
+        loadout
+    }
+
     /// 已装备的技能 id（跳过空槽）。
     pub fn equipped(&self) -> impl Iterator<Item = &str> {
         self.slots.iter().filter_map(Option::as_deref)
@@ -443,6 +459,30 @@ mod tests {
         assert_eq!(loadout.clear(0), Some("spark".to_string()));
         assert_eq!(loadout.slot(0), None);
         assert_eq!(loadout.equip(1, "spark", SkillKind::Active), Ok(()));
+    }
+
+    #[test]
+    fn from_slots_rebuilds_invariants() {
+        let slots = [
+            Some("spark".to_string()),
+            None,
+            Some("spark".to_string()),
+            Some(String::new()),
+            Some("intercept".to_string()),
+        ];
+        let loadout = SkillLoadout::from_slots(slots);
+        assert_eq!(loadout.slot(0), Some("spark"));
+        assert_eq!(loadout.slot(1), None, "空槽保持为空");
+        assert_eq!(loadout.slot(2), None, "重复 id 不应占第二个槽");
+        assert_eq!(loadout.slot(3), None, "空串不写入");
+        assert_eq!(loadout.slot(4), Some("intercept"), "id 原样保留");
+
+        // 超过 10 格直接截断，不 panic。
+        let many = (0..12).map(|index| Some(format!("skill_{index}")));
+        assert_eq!(
+            SkillLoadout::from_slots(many).equipped().count(),
+            MAX_ACTIVE_SKILLS
+        );
     }
 
     #[test]
