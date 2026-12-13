@@ -14,8 +14,8 @@ use voxel::loader::{
     VoxelAsset, VoxelCellSpec, VoxelMaterial, VoxelMaterialClass, VoxelShape, VoxelVolumeSpec,
 };
 
-use app_core::{TILE, tile_to_world};
-use app_visuals::{self, HD_FRAME, HD_SCALE, HdAnimKind, RenderUnit, UnitLook, VisualAssets};
+use app_core::{Projection, TILE, tile_to_world};
+use app_visuals::{self, HD_FRAME_WORLD, HdAnimKind, RenderUnit, UnitLook, VisualAssets};
 
 use crate::RenderPlugin;
 use crate::camera::{GROUND_Z, layer_z};
@@ -41,16 +41,25 @@ use crate::walls_ortho::{
 fn familiar_orb_orbits_below_player() {
     // 光点绕玩家脚底下方 20px 左右画扁椭圆，保证不遮挡角色本体。
     for step in 0..12 {
-        let offset = familiar_offset(step as f32 * 0.37);
+        let offset = familiar_offset(step as f32 * 0.37, Projection::Iso);
         assert!(offset.x.abs() <= 16.0, "水平半径受限: {offset:?}");
         assert!(
             offset.y <= -12.0 && offset.y >= -28.0,
             "始终在脚下方: {offset:?}"
         );
     }
-    let a = familiar_offset(0.0);
-    let b = familiar_offset(std::f32::consts::PI / 2.1);
+    let a = familiar_offset(0.0, Projection::Iso);
+    let b = familiar_offset(std::f32::consts::PI / 2.1, Projection::Iso);
     assert!((a - b).length() > 4.0, "随时间移动，形成环绕感");
+    // 正交下不再压扁：y 振幅恰好是等距的两倍（正圆 vs 2:1 椭圆）。
+    let ortho_a = familiar_offset(0.0, Projection::Ortho);
+    let ortho_b = familiar_offset(std::f32::consts::PI / 2.1, Projection::Ortho);
+    let iso_rise = (b.y - a.y).abs();
+    let ortho_rise = (ortho_b.y - ortho_a.y).abs();
+    assert!(
+        (ortho_rise - iso_rise * 2.0).abs() < 0.01,
+        "正交轨道 y 振幅应为等距的 2 倍：等距 {iso_rise} / 正交 {ortho_rise}"
+    );
 }
 
 #[test]
@@ -482,6 +491,7 @@ fn transition_app() -> App {
     app.init_resource::<Assets<Image>>();
     app.init_resource::<Assets<TextureAtlasLayout>>();
     app.init_resource::<VisualAssets>();
+    app.init_resource::<Projection>();
     app.add_systems(
         Update,
         (
@@ -771,6 +781,7 @@ fn damage_applied_wires_hit_recoil_away_from_source() {
     app.init_resource::<Assets<Image>>();
     app.init_resource::<Assets<TextureAtlasLayout>>();
     app.init_resource::<VisualAssets>();
+    app.init_resource::<Projection>();
     // `update_camera_shake` 要基准中心；无相机时只写资源。
     app.insert_resource(CameraBase(Vec2::ZERO));
     app.add_message::<DamageApplied>();
@@ -1128,12 +1139,13 @@ fn render_and_hud_plugins_run_headless_without_panicking() {
     }
 
     // ---- 单位表现：占位 token → 待机动画 → HD 8 方向角色（玩家） ----
+    // 先推一帧：`prepare_hd_sheets` 把 128 源帧重采样成 64 帧后才算最终句柄。
+    app.update();
     let player_sheet = app
         .world()
         .resource::<VisualAssets>()
         .hd_sheet(UnitLook::Player, HdAnimKind::Idle)
         .clone();
-    app.update();
     let expected_feet = tile_to_world(TilePos::new(3, 12));
     {
         let world = app.world_mut();
@@ -1159,8 +1171,8 @@ fn render_and_hud_plugins_run_headless_without_panicking() {
         assert_eq!(image, player_sheet, "玩家 body 应升级为 HD 待机 sheet");
         assert_eq!(
             size,
-            Some(Vec2::splat(HD_FRAME as f32 * HD_SCALE)),
-            "HD 帧 128px × HD_SCALE"
+            Some(Vec2::splat(HD_FRAME_WORLD)),
+            "HD 帧 64 美术像素 × 2 = 128 世界像素（HD_SCALE 已删除）"
         );
         let atlas = atlas.expect("HD body 应带 TextureAtlas");
         let expected_layout = world
@@ -1559,6 +1571,7 @@ fn cast_activated_spawns_impact_ring_for_non_projectile_only() {
     // 只验证组件生成，不需要 AssetServer：直接初始化空 `Assets<Image>`。
     app.init_resource::<Assets<Image>>();
     app.init_resource::<VisualAssets>();
+    app.init_resource::<Projection>();
     app.add_message::<CastActivated>();
     app.add_systems(Update, crate::projectiles::spawn_cast_impact_rings);
 

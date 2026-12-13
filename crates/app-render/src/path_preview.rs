@@ -12,9 +12,10 @@ use app_visuals::VisualAssets;
 use spatial::TilePos;
 
 use crate::danger::DANGER_Z;
-use crate::{TILE, tile_to_world};
+use crate::ground_shape_image;
+use app_core::{Projection, tile_screen_step, tile_to_world_in, tile_world_size};
 
-/// 路径点边长（格比例，菱形高；宽是它的两倍）。
+/// 路径点尺寸占一格的比例（等距是菱形高，正交是正方形边长）。
 const PATH_DOT_SCALE: f32 = 0.35;
 /// 路径点透明度：半透明白，压在单位/树上也不刺眼。
 const PATH_DOT_ALPHA: f32 = 0.6;
@@ -39,6 +40,7 @@ pub fn sync_path_preview(
     mut commands: Commands,
     preview: Res<PathPreview>,
     visuals: Res<VisualAssets>,
+    projection: Res<Projection>,
     mut last: Local<Vec<TilePos>>,
     mut last_invalid: Local<Option<TilePos>>,
     dots: Query<Entity, With<PathPreviewDot>>,
@@ -48,15 +50,16 @@ pub fn sync_path_preview(
         for entity in &dots {
             commands.entity(entity).despawn();
         }
-        let side = TILE * PATH_DOT_SCALE;
+        // 白点按投影取形状：等距菱形（宽=2×高）/ 正交正方形，比例一致。
+        let dot_size = tile_world_size(*projection) * PATH_DOT_SCALE;
         for &pos in &preview.tiles {
-            let world = tile_to_world(pos);
+            let world = tile_to_world_in(pos, *projection);
             commands.spawn((
                 PathPreviewDot,
                 Sprite {
-                    image: visuals.diamond.clone(),
+                    image: ground_shape_image(&visuals, *projection),
                     color: Color::srgba(1.0, 1.0, 1.0, PATH_DOT_ALPHA),
-                    custom_size: Some(Vec2::new(side * 2.0, side)),
+                    custom_size: Some(dot_size),
                     ..default()
                 },
                 Transform::from_xyz(world.x, world.y, PATH_DOT_Z),
@@ -77,13 +80,15 @@ pub fn sync_path_preview(
             commands.entity(entity).despawn();
         }
         if let Some(pos) = invalid_target {
-            let world = tile_to_world(pos);
+            let world = tile_to_world_in(pos, *projection);
             commands.spawn((
                 PathTargetInvalid,
                 Sprite {
                     image: visuals.cross.clone(),
                     color: Color::WHITE,
-                    custom_size: Some(Vec2::splat(TILE * PATH_INVALID_SCALE)),
+                    custom_size: Some(Vec2::splat(
+                        tile_screen_step(*projection) * PATH_INVALID_SCALE,
+                    )),
                     ..default()
                 },
                 Transform::from_xyz(world.x, world.y, PATH_INVALID_Z),
@@ -107,6 +112,7 @@ mod tests {
     fn test_app(tiles: Vec<TilePos>) -> App {
         let mut app = App::new();
         app.init_resource::<VisualAssets>()
+            .init_resource::<app_core::Projection>()
             .insert_resource(PathPreview { tiles, ..default() })
             .add_systems(Update, sync_path_preview);
         app

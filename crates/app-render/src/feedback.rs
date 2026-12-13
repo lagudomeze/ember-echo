@@ -118,6 +118,7 @@ fn recoil_direction(
     source: Option<Entity>,
     target: Entity,
     footprints: &Query<&Footprint>,
+    projection: app_core::Projection,
 ) -> Vec2 {
     let Some(source) = source.filter(|source| *source != target) else {
         return Vec2::Y;
@@ -125,7 +126,8 @@ fn recoil_direction(
     let (Ok(target_fp), Ok(source_fp)) = (footprints.get(target), footprints.get(source)) else {
         return Vec2::Y;
     };
-    let delta = crate::tile_to_world(target_fp.origin) - crate::tile_to_world(source_fp.origin);
+    let delta = app_core::tile_to_world_in(target_fp.origin, projection)
+        - app_core::tile_to_world_in(source_fp.origin, projection);
     if delta.length_squared() > f32::EPSILON {
         delta.normalize()
     } else {
@@ -284,11 +286,12 @@ pub fn death_fragment_velocity(index: usize, seed: u32, count: usize) -> Vec2 {
 fn feed_death_burst(
     mut commands: Commands,
     mut defeated: MessageReader<app_core::UnitDefeated>,
+    projection: Res<app_core::Projection>,
     mut shake: ResMut<ScreenShake>,
     mut seed: Local<u32>,
 ) {
     for event in defeated.read() {
-        let origin = crate::tile_to_world(event.pos) + Vec2::new(0.0, 6.0);
+        let origin = app_core::tile_to_world_in(event.pos, *projection) + Vec2::new(0.0, 6.0);
         let color = if event.hostile {
             Color::srgb(0.95, 0.42, 0.28)
         } else {
@@ -370,6 +373,7 @@ impl Plugin for FeedbackPlugin {
 fn feed_lethal_saved(
     mut commands: Commands,
     mut saved: MessageReader<LethalSaved>,
+    projection: Res<app_core::Projection>,
     mut shake: ResMut<ScreenShake>,
     units: Query<&Footprint>,
     mut seed: Local<u32>,
@@ -380,7 +384,8 @@ fn feed_lethal_saved(
         let Some(footprint) = units.get(event.unit).ok() else {
             continue;
         };
-        let origin = crate::tile_to_world(footprint.origin) + Vec2::new(0.0, 6.0);
+        let origin =
+            app_core::tile_to_world_in(footprint.origin, *projection) + Vec2::new(0.0, 6.0);
         // 金色火花环：NINE LIVES 的"擦身而过"演出。
         for index in 0..14 {
             let velocity = death_fragment_velocity(index, *seed, 14) * 0.7;
@@ -436,6 +441,7 @@ fn update_camera_shake(
 fn feed_hit_flash(
     mut commands: Commands,
     mut applied: MessageReader<DamageApplied>,
+    projection: Res<app_core::Projection>,
     mut visuals: Query<(Entity, &UnitVisual, &mut Sprite), Without<crate::units::DeathFade>>,
     footprints: Query<&Footprint>,
 ) {
@@ -453,7 +459,7 @@ fn feed_hit_flash(
         } else {
             HIT_FLASH_SECS
         };
-        let dir = recoil_direction(event.source, event.target, &footprints);
+        let dir = recoil_direction(event.source, event.target, &footprints, *projection);
         for (entity, visual, mut sprite) in &mut visuals {
             if visual.unit != event.target || visual.kind != UnitVisualKind::Body {
                 continue;

@@ -23,9 +23,9 @@ use combat_rules::combat::cast::CastState;
 use combat_rules::components::Facing;
 use spatial::{Footprint, TilePos};
 
-use app_core::{TILE, tile_to_world};
+use app_core::{Projection, TILE, tile_to_world_in};
 use app_visuals::{
-    self, ATTACK_LUNGE_DISTANCE_PX, ATTACK_LUNGE_SECS, DEATH_FADE_SECS, HD_FRAME, HD_SCALE,
+    self, ATTACK_LUNGE_DISTANCE_PX, ATTACK_LUNGE_SECS, DEATH_FADE_SECS, HD_FRAME_WORLD,
     HIT_RECOIL_DISTANCE_PX, HdAnimKind, IdleAnim, RenderUnit, UnitLook, VisualAssets,
     WALK_MOVE_EPSILON_PX, attack_lunge_amount, death_fade_alpha, death_scale, death_sink_offset,
     direction_row, hd_frame_index, hd_loop_column, hd_once_column, hit_recoil_amount,
@@ -88,7 +88,7 @@ impl UnitArtTarget {
             UnitArtTarget::Procedural => None,
             UnitArtTarget::Static { size, .. } => Some(*size),
             UnitArtTarget::Animated { anim, .. } => Some(anim.cell.as_vec2()),
-            UnitArtTarget::Hd { .. } => Some(Vec2::splat(HD_FRAME as f32 * HD_SCALE)),
+            UnitArtTarget::Hd { .. } => Some(Vec2::splat(HD_FRAME_WORLD)),
         }
     }
 }
@@ -189,7 +189,7 @@ fn body_parts(target: &UnitArtTarget, procedural: Handle<Image>) -> BodyParts {
                 layout: layout.clone(),
                 index: hd_frame_index(HD_DEFAULT_ROW, 0),
             }),
-            custom_size: Vec2::splat(HD_FRAME as f32 * HD_SCALE),
+            custom_size: Vec2::splat(HD_FRAME_WORLD),
             anim_state: None,
             anchor: HD_ANCHOR,
             hd: Some(HdVisualState::new()),
@@ -286,8 +286,13 @@ impl DeathFade {
     }
 }
 
-/// HD 帧内脚底点：帧坐标 (64, 80)，相对帧中心向下 16px → 归一化 -16/128。
-const HD_ANCHOR: Anchor = Anchor(Vec2::new(0.0, -0.125));
+/// HD 帧内脚底点：64 美术帧里的 `(32, 54)`（原 128 帧实测脚底均值 ≈104，折半 52；
+/// 南向行是 108 → 54，取 54 与默认朝向行完全对齐）。
+///
+/// 帧中心在 `(32, 32)`，脚底在中心下方 22 美术像素（= 44 世界像素），
+/// 帧世界边长 [`HD_FRAME_WORLD`] = 128，故归一化 `-44 / 128 = -0.34375`。
+/// 旧值 `-0.125`（128 帧的 `(64, 80)`）是按 1.35 倍缩放估的，P4 一并校正。
+const HD_ANCHOR: Anchor = Anchor(Vec2::new(0.0, -0.34375));
 /// HD 默认朝向：图集第 2 行 = 南。
 pub(crate) const HD_DEFAULT_ROW: usize = 2;
 
@@ -347,10 +352,11 @@ pub(super) fn spawn_unit_visuals(
     visuals: Res<VisualAssets>,
     images: Res<Assets<Image>>,
     layouts: Res<Assets<TextureAtlasLayout>>,
+    projection: Res<Projection>,
 ) {
     for (unit, look, footprint) in &units {
-        let world = tile_to_world(footprint.origin);
-        // 等距格的中心就是角色脚底；HD 帧的脚底锚点/普通 sprite 的底边都对齐这里。
+        let world = tile_to_world_in(footprint.origin, *projection);
+        // 格中心就是角色脚底；HD 帧的脚底锚点/普通 sprite 的底边都对齐这里。
         let feet = world;
         let z = layer_z(feet.y);
         let target = resolve_unit_art(&visuals, &images, &layouts, look.0);
@@ -471,6 +477,7 @@ pub(super) fn animate_idle_units(
 pub(super) fn animate_hd_units(
     time: Res<Time>,
     visuals: Res<VisualAssets>,
+    projection: Res<Projection>,
     mut bodies: Query<(
         &UnitVisual,
         &mut HdVisualState,
@@ -490,13 +497,13 @@ pub(super) fn animate_hd_units(
             continue;
         }
         let is_casting = casting.iter().any(|action| action.0 == visual.unit);
-        let target = tile_to_world(footprint.origin);
+        let target = tile_to_world_in(footprint.origin, *projection);
         let moving = smooth.is_some_and(|smooth| {
             smooth.current.distance_squared(target) > WALK_MOVE_EPSILON_PX * WALK_MOVE_EPSILON_PX
         });
         if let Some(facing) = facing {
-            // 逻辑朝向是 tile-space；先投影到等距屏幕方向，再选 8 方向图集行。
-            let heading = tile_to_world(TilePos::new(facing.dx, facing.dy));
+            // 逻辑朝向是 tile-space；先投影到当前投影的屏幕方向，再选 8 方向图集行。
+            let heading = tile_to_world_in(TilePos::new(facing.dx, facing.dy), *projection);
             state.row = direction_row(heading.x.signum() as i32, (-heading.y).signum() as i32);
         }
         let want = select_hd_kind(is_casting, moving);
@@ -528,6 +535,7 @@ pub(super) fn animate_hd_units(
 /// 先建 `actor → cast` 索引（施法数很少），再扫一遍表现实体，避免双重循环。
 pub(super) fn trigger_attack_lunge(
     mut commands: Commands,
+    projection: Res<Projection>,
     casting: Query<(Entity, &ActionOf), With<CastState>>,
     units: Query<&Facing>,
     bodies: Query<(Entity, &UnitVisual, Option<&AttackLunge>)>,
@@ -550,7 +558,7 @@ pub(super) fn trigger_attack_lunge(
         if lunge.is_some_and(|lunge| lunge.cast == cast) {
             continue;
         }
-        let dir = lunge_direction(units.get(visual.unit).ok());
+        let dir = lunge_direction(units.get(visual.unit).ok(), *projection);
         commands.entity(entity).try_insert(AttackLunge {
             cast,
             elapsed: 0.0,
@@ -559,17 +567,17 @@ pub(super) fn trigger_attack_lunge(
     }
 }
 
-/// 朝向（格子空间）→ 等距世界单位方向；没有朝向/原地时朝南冲。
-fn lunge_direction(facing: Option<&Facing>) -> Vec2 {
+/// 朝向（格子空间）→ 当前投影下的世界单位方向；没有朝向/原地时朝南冲。
+fn lunge_direction(facing: Option<&Facing>, projection: Projection) -> Vec2 {
     const FALLBACK: TilePos = TilePos::new(0, 1);
     let heading = facing.map_or_else(
-        || tile_to_world(FALLBACK),
-        |facing| tile_to_world(TilePos::new(facing.dx, facing.dy)),
+        || tile_to_world_in(FALLBACK, projection),
+        |facing| tile_to_world_in(TilePos::new(facing.dx, facing.dy), projection),
     );
     if heading.length_squared() > f32::EPSILON {
         heading.normalize()
     } else {
-        tile_to_world(FALLBACK).normalize()
+        tile_to_world_in(FALLBACK, projection).normalize()
     }
 }
 
@@ -624,6 +632,7 @@ pub(super) fn update_death_fades(
 /// 再叠加攻击前冲 / 受击后仰 / 死亡淡出下沉缩小（全部只改显示）。
 pub(super) fn update_unit_visuals(
     time: Res<Time>,
+    projection: Res<Projection>,
     units: Query<(&Footprint, Option<&Facing>)>,
     mut visuals: Query<(
         &UnitVisual,
@@ -647,7 +656,7 @@ pub(super) fn update_unit_visuals(
         let alive = units.get(visual.unit).ok();
         let mut walk = 0.0;
         if let Some((footprint, _)) = alive {
-            let target = tile_to_world(footprint.origin);
+            let target = tile_to_world_in(footprint.origin, *projection);
             // 先按本帧剩余距离决定行走混合，再插值（速度感更跟手）。
             walk = walk_blend(smooth.current.distance(target));
             smooth.current = smooth.current.lerp(target, alpha);

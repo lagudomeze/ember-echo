@@ -17,13 +17,19 @@ use content_data::loaders::effect_loader::EffectAsset;
 use content_data::loaders::surface_loader::SurfaceAsset;
 use spatial::Footprint;
 
+use crate::IMPACT_Z;
 use crate::feedback::HitSpark;
-use crate::{IMPACT_Z, TILE, tile_to_world};
+use app_core::{Projection, tile_to_world_in};
 
 /// 环境粒子刷新间隔（秒）。
 pub const AMBIENT_INTERVAL: f32 = 0.22;
 /// 每批最多生成多少粒子（防止大场面刷爆）。
 pub const AMBIENT_BUDGET: usize = 24;
+/// 带电地表电弧在格中心之上的抬升（世界像素，贴地薄薄一层）。
+const SURFACE_ARC_LIFT: f32 = 6.0;
+/// 单位状态粒子的横向抖动半宽与抬升（世界像素，相对脚底）。
+const UNIT_FX_SPREAD: f32 = 10.0;
+const UNIT_FX_LIFT: f32 = 18.0;
 
 /// 环境粒子计时器。
 #[derive(Resource, Default)]
@@ -90,6 +96,7 @@ fn tick_ambient_fx(
     time: Res<Time>,
     mut clock: ResMut<AmbientClock>,
     mut commands: Commands,
+    projection: Res<Projection>,
     surfaces: Query<&Surface>,
     surface_assets: Res<Assets<SurfaceAsset>>,
     units: Query<(&Footprint, &Effects)>,
@@ -119,11 +126,11 @@ fn tick_ambient_fx(
             "fire" => (AmbientKind::Ember, Color::srgba(1.0, 0.55, 0.20, 0.9)),
             _ => continue,
         };
-        let world = tile_to_world(surface.pos);
+        let world = tile_to_world_in(surface.pos, *projection);
         spawn_ambient(
             &mut commands,
             kind,
-            world + Vec2::new(0.0, TILE * 0.2),
+            world + Vec2::new(0.0, SURFACE_ARC_LIFT),
             ambient_velocity(kind, tick, index),
             color,
         );
@@ -136,7 +143,7 @@ fn tick_ambient_fx(
         if budget == 0 {
             return;
         }
-        let world = tile_to_world(footprint.origin);
+        let world = tile_to_world_in(footprint.origin, *projection);
         for effect in effects.collection() {
             let Ok(instance) = instances.get(*effect) else {
                 continue;
@@ -154,7 +161,7 @@ fn tick_ambient_fx(
                 _ => continue,
             };
             let jitter = ((tick.wrapping_add(index as u32) * 29) % 17) as f32 / 17.0;
-            let offset = Vec2::new((jitter - 0.5) * TILE * 0.6, TILE * 0.55);
+            let offset = Vec2::new((jitter - 0.5) * UNIT_FX_SPREAD * 2.0, UNIT_FX_LIFT);
             spawn_ambient(
                 &mut commands,
                 kind,

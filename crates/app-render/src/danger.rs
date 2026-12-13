@@ -24,7 +24,8 @@ use spatial::{Footprint, TilePos};
 use talent::TalentParts;
 
 use crate::cast_fx::windup_progress;
-use crate::{TILE, tile_to_world};
+use crate::ground_shape_image;
+use app_core::{Projection, tile_to_world_in, tile_world_size};
 
 /// 危险格 z：盖在地面之上、单位之下（地面 -10、单位约 0）。
 pub(crate) const DANGER_Z: f32 = -1.0;
@@ -55,14 +56,22 @@ pub fn danger_color(progress: f32, targets_player: bool) -> Color {
     }
 }
 
-/// 危险格边长（纯函数）：随前摇进度略微放大（0.86 → 0.94 格）。
-pub fn danger_tile_side(progress: f32) -> f32 {
+/// 危险格占一格的比例（纯函数）：随前摇进度略微放大（0.86 → 0.94 格）。
+pub fn danger_tile_scale(progress: f32) -> f32 {
     let t = if progress.is_finite() {
         progress.clamp(0.0, 1.0)
     } else {
         0.0
     };
-    TILE * (DANGER_TILE_SCALE + 0.08 * t)
+    DANGER_TILE_SCALE + 0.08 * t
+}
+
+/// 危险格世界尺寸（纯函数）：按投影取整格尺寸再乘比例。
+///
+/// 等距 = 64×32 菱形（画 [`VisualAssets::diamond`]），正交 = 64×64 正方形
+/// （画 [`VisualAssets::white`]）；"覆盖一格"的规则语义不变，只换画法。
+pub fn danger_tile_size(progress: f32, projection: Projection) -> Vec2 {
+    tile_world_size(projection) * danger_tile_scale(progress)
 }
 
 /// 每帧同步危险格：新出现的生成、已有的刷新颜色/大小、消失的回收。
@@ -76,6 +85,7 @@ pub fn sync_danger_tiles(
     variants: Res<Assets<VariantAsset>>,
     players: Query<&Footprint, With<app_core::Player>>,
     visuals: Res<VisualAssets>,
+    projection: Res<Projection>,
     mut existing: Query<(Entity, &DangerTile, &mut Sprite, &mut Transform)>,
 ) {
     let now = time.elapsed();
@@ -145,10 +155,9 @@ pub fn sync_danger_tiles(
             continue;
         };
         seen.insert(key);
-        let side = danger_tile_side(progress);
-        sprite.custom_size = Some(Vec2::new(side * 2.0, side));
+        sprite.custom_size = Some(danger_tile_size(progress, *projection));
         sprite.color = danger_color(progress, hits_player);
-        let world = tile_to_world(tile.pos);
+        let world = tile_to_world_in(tile.pos, *projection);
         transform.translation = Vec3::new(world.x, world.y, DANGER_Z);
     }
 
@@ -157,14 +166,13 @@ pub fn sync_danger_tiles(
         if seen.contains(&(action, pos)) {
             continue;
         }
-        let world = tile_to_world(pos);
-        let side = danger_tile_side(progress);
+        let world = tile_to_world_in(pos, *projection);
         commands.spawn((
             DangerTile { action, pos },
             Sprite {
-                image: visuals.diamond.clone(),
+                image: ground_shape_image(&visuals, *projection),
                 color: danger_color(progress, hits_player),
-                custom_size: Some(Vec2::new(side * 2.0, side)),
+                custom_size: Some(danger_tile_size(progress, *projection)),
                 ..default()
             },
             Transform::from_xyz(world.x, world.y, DANGER_Z),
@@ -175,8 +183,8 @@ pub fn sync_danger_tiles(
 
 #[cfg(test)]
 mod tests {
-    use super::{danger_color, danger_tile_side};
-    use crate::TILE;
+    use super::{danger_color, danger_tile_scale, danger_tile_size};
+    use app_core::{ISO_TILE_H, ISO_TILE_W, ORTHO_TILE, Projection};
 
     #[test]
     fn danger_gets_solid_as_cast_completes() {
@@ -203,9 +211,23 @@ mod tests {
     }
 
     #[test]
-    fn tile_side_grows_with_progress() {
-        assert!(danger_tile_side(0.0) < danger_tile_side(1.0));
-        assert!(danger_tile_side(0.0) > TILE * 0.8);
-        assert!(danger_tile_side(1.0) <= TILE);
+    fn tile_size_grows_with_progress_and_matches_grid() {
+        assert!(danger_tile_scale(0.0) < danger_tile_scale(1.0));
+        assert!(danger_tile_scale(0.0) > 0.8);
+        assert!(danger_tile_scale(1.0) <= 1.0);
+        // Iso 仍是 2:1 菱形，Ortho 是正方形（P4：规则不变、画法跟投影走）。
+        let scale = danger_tile_scale(1.0);
+        let iso = danger_tile_size(1.0, Projection::Iso);
+        assert!(
+            (iso.x - ISO_TILE_W * scale).abs() < 1e-3 && (iso.y - ISO_TILE_H * scale).abs() < 1e-3,
+            "等距危险格 = 格宽高 × 收缩比例：{iso:?}"
+        );
+        assert!((iso.x / iso.y - 2.0).abs() < 1e-3, "等距危险格是 2:1 菱形");
+        let ortho = danger_tile_size(1.0, Projection::Ortho);
+        assert!(
+            (ortho.x - ORTHO_TILE * scale).abs() < 1e-3
+                && (ortho.y - ORTHO_TILE * scale).abs() < 1e-3,
+            "正交危险格 = 正方形 × 收缩比例：{ortho:?}"
+        );
     }
 }

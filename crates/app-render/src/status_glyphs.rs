@@ -13,7 +13,9 @@ use combat_rules::effects::{EffectInstance, Effects};
 use content_data::loaders::effect_loader::EffectAsset;
 use spatial::Footprint;
 
-use crate::{TILE, layer_z, tile_to_world};
+use app_core::{LIFT_STATUS_ICON, Projection, tile_to_world_in};
+
+use crate::layer_z;
 
 /// 头顶最多显示几个状态；超过的只在 HUD 状态行里看。
 pub const MAX_GLYPHS: usize = 4;
@@ -49,6 +51,7 @@ pub fn status_glyph_color(effect_id: &str) -> Color {
 /// 每帧同步：按单位当前状态列表重建/更新头顶标记。
 fn sync_status_glyphs(
     mut commands: Commands,
+    projection: Res<Projection>,
     units: Query<(Entity, &Footprint, &Effects)>,
     instances: Query<(&EffectInstance, Option<&Expired>)>,
     assets: Res<Assets<EffectAsset>>,
@@ -57,7 +60,9 @@ fn sync_status_glyphs(
     // 期望出现的标记：(unit, slot) → (位置, 颜色)。
     let mut desired: HashMap<(Entity, usize), (Vec2, Color)> = HashMap::new();
     for (unit, footprint, effects) in &units {
-        let head = tile_to_world(footprint.origin) + Vec2::new(0.0, TILE * 0.62);
+        // 抬升按"格高"而不是 sprite 单元（P4）：图标落在头顶上沿，不压脸。
+        let head =
+            tile_to_world_in(footprint.origin, *projection) + Vec2::new(0.0, LIFT_STATUS_ICON);
         let active = effects
             .collection()
             .iter()

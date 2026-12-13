@@ -25,6 +25,25 @@ pub const ISO_TILE_H: f32 = 32.0;
 /// 正交格子的世界边长（正方形，1 格 = 64 世界像素）。
 pub const ORTHO_TILE: f32 = 64.0;
 
+/// 世界空间"抬升 / 飘字 / 头顶图标"高度的基准（世界像素）。
+///
+/// 取一格正交格宽（64）而不是美术单元 [`TILE`]（32）：`TILE` 只表示 sprite 的
+/// 美术单元尺寸，**不再承担格宽或抬升语义**。角色站立高度约 60~80 世界像素，
+/// 状态图标/飘字按这个基准抬升才不会压住角色（P4）。
+pub const LIFT_UNIT: f32 = 64.0;
+
+/// 头顶状态图标（眩晕/中毒等）的抬升高度（世界像素）。
+///
+/// HD 单位脚底到头顶约 40~48 美术像素 = 80~96 世界像素，图标中心放在
+/// 1.3 格高（≈83）刚好压在头顶上沿，不再盖住脸。
+pub const LIFT_STATUS_ICON: f32 = LIFT_UNIT * 1.3;
+
+/// 飘字 / 倒计时 / 技能名的抬升高度（世界像素）。
+///
+/// 文字是**中心**锚点，比状态图标再高一档（1.5 格 ≈ 96），
+/// 保证 18~20px 的字号整块落在头顶之上。
+pub const LIFT_FLOATING_TEXT: f32 = LIFT_UNIT * 1.5;
+
 // ---------------------------------------------------------------------------
 // 投影开关
 // ---------------------------------------------------------------------------
@@ -103,10 +122,41 @@ pub fn world_to_tile_in(world: Vec2, projection: Projection) -> TilePos {
 pub fn tile_to_world(tile: TilePos) -> Vec2 {
     tile_to_world_in(tile, Projection::Iso)
 }
-
 /// 等距世界坐标 → 最近的格坐标（[`world_to_tile_in`] 的 Iso 薄封装）。
 pub fn world_to_tile(world: Vec2) -> TilePos {
     world_to_tile_in(world, Projection::Iso)
+}
+
+/// 一格在屏幕上的世界宽高：等距菱形 64×32，正交正方形 64×64。
+///
+/// 危险格 / 地表覆盖层按它取尺寸——"覆盖一格"的语义不变，只是等距画菱形、
+/// 正交画正方形（P4）。
+pub fn tile_world_size(projection: Projection) -> Vec2 {
+    match projection {
+        Projection::Iso => Vec2::new(ISO_TILE_W, ISO_TILE_H),
+        Projection::Ortho => Vec2::splat(ORTHO_TILE),
+    }
+}
+
+/// 相邻格中心在屏幕 x 轴上的世界距离：等距 32，正交 64。
+///
+/// 射程圈/格数换算用它（半径 = 格数 × 该步长）；不要再用美术单元 [`TILE`]
+/// 当"格宽"。
+pub fn tile_screen_step(projection: Projection) -> f32 {
+    match projection {
+        Projection::Iso => ISO_TILE_W * 0.5,
+        Projection::Ortho => ORTHO_TILE,
+    }
+}
+
+/// 地面圆的 y 半径系数：等距把圆压成 2:1 椭圆，正交保持正圆。
+///
+/// 只影响**画法**：AoE / 射程 / 锁定环的规则半径不变。
+pub fn ground_circle_y_scale(projection: Projection) -> f32 {
+    match projection {
+        Projection::Iso => 0.5,
+        Projection::Ortho => 1.0,
+    }
 }
 
 #[cfg(test)]
@@ -209,6 +259,44 @@ mod tests {
                 "tile {tile:?}"
             );
         }
+    }
+
+    /// 双轨画法常量：格尺寸、屏幕步长、地面圆 y 系数在两套投影下各取各的，
+    /// 且都不再借用美术单元 `TILE`。
+    #[test]
+    #[expect(
+        clippy::assertions_on_constants,
+        reason = "这几条断言正是要锁死常量之间的关系，常量比较就是测试本身"
+    )]
+    fn projection_shape_helpers_match_each_grid() {
+        use crate::{
+            ISO_TILE_H, ISO_TILE_W, LIFT_FLOATING_TEXT, LIFT_STATUS_ICON, LIFT_UNIT, ORTHO_TILE,
+            Projection, ground_circle_y_scale, tile_screen_step, tile_world_size,
+        };
+
+        assert_eq!(
+            tile_world_size(Projection::Iso),
+            Vec2::new(ISO_TILE_W, ISO_TILE_H)
+        );
+        assert_eq!(tile_world_size(Projection::Ortho), Vec2::splat(ORTHO_TILE));
+        assert_eq!(tile_screen_step(Projection::Iso), ISO_TILE_W * 0.5);
+        assert_eq!(tile_screen_step(Projection::Ortho), ORTHO_TILE);
+        assert_eq!(ground_circle_y_scale(Projection::Iso), 0.5);
+        assert_eq!(ground_circle_y_scale(Projection::Ortho), 1.0);
+        assert!(
+            (LIFT_UNIT - ORTHO_TILE).abs() < f32::EPSILON,
+            "抬升基准应取一格正交格宽"
+        );
+        // 头顶信息分层：单位抬升 < 状态图标 < 飘字/倒计时，避免压住角色脸。
+        assert!(LIFT_STATUS_ICON > LIFT_UNIT, "状态图标要抬到单位头顶之上");
+        assert!(
+            LIFT_FLOATING_TEXT > LIFT_STATUS_ICON,
+            "飘字应比状态图标再高一档"
+        );
+        assert!(
+            (LIFT_FLOATING_TEXT - 1.5 * ORTHO_TILE).abs() < f32::EPSILON,
+            "飘字抬升 = 1.5 格（64 基准），不再沿用 TILE=32 的旧值"
+        );
     }
 
     #[test]

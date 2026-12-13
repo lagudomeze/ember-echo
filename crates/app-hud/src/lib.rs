@@ -198,6 +198,8 @@ pub struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HudAnim>()
+            // 世界空间飘字要按投影摆位（默认 Iso；`--projection ortho` 覆盖同一资源）。
+            .init_resource::<app_core::Projection>()
             .init_resource::<ProfilePanel>()
             .init_resource::<BestiaryPanel>()
             .init_resource::<SkillBookPool>()

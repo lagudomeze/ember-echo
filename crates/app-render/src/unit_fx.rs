@@ -10,7 +10,7 @@ use combat_rules::effects::{EffectInstance, Effects};
 use content_data::loaders::effect_loader::EffectAsset;
 use spatial::Footprint;
 
-use app_core::tile_to_world;
+use app_core::{Projection, ground_circle_y_scale, tile_to_world_in};
 
 use crate::units::{UnitVisual, UnitVisualKind};
 
@@ -18,10 +18,15 @@ use crate::units::{UnitVisual, UnitVisualKind};
 #[derive(Component, Debug)]
 pub(crate) struct FamiliarOrb;
 
-/// 精灵环绕玩家脚底的偏移（等距压扁 + 轻微上下浮动）。
-pub(crate) fn familiar_offset(time: f32) -> Vec2 {
+/// 精灵环绕玩家脚底的偏移（按投影压扁 + 轻微上下浮动）。
+///
+/// 轨道是一个地面圆：等距压成 2:1，正交保持正圆。
+pub(crate) fn familiar_offset(time: f32, projection: Projection) -> Vec2 {
     let angle = time * 2.1;
-    Vec2::new(angle.cos() * 15.0, angle.sin() * 7.5 - 20.0)
+    Vec2::new(
+        angle.cos() * 15.0,
+        angle.sin() * 7.5 * ground_circle_y_scale(projection) - 20.0,
+    )
 }
 
 /// 是否拥有"余烬契约"效果（按 effect 资产 id 判定，不依赖资源路径）。
@@ -46,6 +51,7 @@ fn has_familiar_bond(
 pub(super) fn update_familiar_orbs(
     mut commands: Commands,
     time: Res<Time>,
+    projection: Res<Projection>,
     players: Query<(&Footprint, Option<&Effects>), With<app_core::Player>>,
     instances: Query<&EffectInstance>,
     assets: Res<Assets<EffectAsset>>,
@@ -55,9 +61,9 @@ pub(super) fn update_familiar_orbs(
         return;
     };
     let active = has_familiar_bond(effects, &instances, assets.as_ref());
-    let base = tile_to_world(footprint.origin);
+    let base = tile_to_world_in(footprint.origin, *projection);
     let elapsed = time.elapsed_secs();
-    let offset = familiar_offset(elapsed);
+    let offset = familiar_offset(elapsed, *projection);
     let alpha = 0.65 + (elapsed * 6.0).sin() * 0.2;
     if !active {
         for (entity, _, _) in &mut orbs {
@@ -152,6 +158,7 @@ pub(super) fn update_death_ghosts(
 /// 捕网陷阱标记：每个 `SnareTrap` 画一个小金色菱形（无状态，每帧重建，数量 ≤3）。
 pub(super) fn sync_snare_trap_glyphs(
     mut commands: Commands,
+    projection: Res<Projection>,
     traps: Query<&Footprint, With<app_core::SnareTrap>>,
     glyphs: Query<Entity, With<app_core::SnareTrapGlyph>>,
 ) {
@@ -159,7 +166,7 @@ pub(super) fn sync_snare_trap_glyphs(
         commands.entity(entity).try_despawn();
     }
     for footprint in &traps {
-        let base = tile_to_world(footprint.origin);
+        let base = tile_to_world_in(footprint.origin, *projection);
         let mut sprite = Sprite::from_color(Color::srgba(1.0, 0.86, 0.32, 0.85), Vec2::splat(9.0));
         sprite.custom_size = Some(Vec2::splat(9.0));
         commands.spawn((
@@ -299,6 +306,7 @@ pub(crate) fn apotheosis_flash_alpha(age: f32) -> f32 {
 pub(super) fn spawn_apotheosis_fx(
     mut commands: Commands,
     mut events: MessageReader<app_core::TriadApotheosis>,
+    projection: Res<Projection>,
     players: Query<&Footprint, With<app_core::Player>>,
     camera: Query<&Transform, With<Camera>>,
 ) {
@@ -306,7 +314,7 @@ pub(super) fn spawn_apotheosis_fx(
         let origin = players
             .iter()
             .next()
-            .map(|footprint| tile_to_world(footprint.origin))
+            .map(|footprint| tile_to_world_in(footprint.origin, *projection))
             .unwrap_or(Vec2::ZERO);
         commands.spawn((
             ApotheosisRing { age: 0.0 },

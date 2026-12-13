@@ -19,8 +19,10 @@ use combat_rules::skill::{DisplaceMode, DisplacementApplied};
 use spatial::Footprint;
 use talent::TalentName;
 
+use app_core::{LIFT_FLOATING_TEXT, Projection, tile_screen_step, tile_to_world_in};
+
 use crate::feedback::ScreenShake;
-use crate::{IMPACT_Z, TILE, VisualAssets, layer_z, tile_to_world};
+use crate::{IMPACT_Z, VisualAssets, layer_z};
 
 /// 技能名弹出总时长（秒）。
 pub const SKILL_POP_SECS: f32 = 0.75;
@@ -65,10 +67,17 @@ pub fn ring_size(base: Vec2, age: f32, ttl: f32) -> Vec2 {
 }
 
 /// 残影路径点（纯函数）：从起点格到终点格之间的世界坐标采样。
-pub fn trail_points(from: spatial::TilePos, to: spatial::TilePos) -> Vec<Vec2> {
-    let a = tile_to_world(from);
-    let b = tile_to_world(to);
-    let steps = ((a - b).length() / (TILE * 0.35)).ceil() as usize;
+///
+/// 采样间距 = 0.35 格屏幕步长（等距 11.2 / 正交 22.4 世界像素），
+/// 两套投影下的残影密度一致。
+pub fn trail_points(
+    from: spatial::TilePos,
+    to: spatial::TilePos,
+    projection: Projection,
+) -> Vec<Vec2> {
+    let a = tile_to_world_in(from, projection);
+    let b = tile_to_world_in(to, projection);
+    let steps = ((a - b).length() / (tile_screen_step(projection) * 0.35)).ceil() as usize;
     let steps = steps.clamp(1, 8);
     (0..=steps)
         .map(|index| a.lerp(b, index as f32 / steps as f32))
@@ -79,6 +88,7 @@ pub fn trail_points(from: spatial::TilePos, to: spatial::TilePos) -> Vec<Vec2> {
 fn feed_skill_name_pop(
     mut commands: Commands,
     mut started: MessageReader<CastStarted>,
+    projection: Res<Projection>,
     factions: Query<&Faction>,
     footprints: Query<&Footprint>,
     talents: Query<&TalentName>,
@@ -97,7 +107,8 @@ fn feed_skill_name_pop(
             .get(event.talent)
             .map(|name| app_core::display::display_name(&name.0))
             .unwrap_or_else(|_| "skill".to_string());
-        let world = tile_to_world(footprint.origin) + Vec2::new(0.0, TILE * 0.9);
+        let world =
+            tile_to_world_in(footprint.origin, *projection) + Vec2::new(0.0, LIFT_FLOATING_TEXT);
         commands.spawn((
             Text2d::new(label),
             TextFont::from_font_size(16.0),
@@ -120,26 +131,28 @@ fn feed_displacement_fx(
     mut commands: Commands,
     mut events: MessageReader<DisplacementApplied>,
     visuals: Res<VisualAssets>,
+    projection: Res<Projection>,
     mut shake: ResMut<ScreenShake>,
 ) {
+    let trail_size = Vec2::splat(tile_screen_step(*projection) * 0.75);
     for event in events.read() {
         let color = match event.mode {
             DisplaceMode::ChargeToward => Color::srgba(1.0, 0.82, 0.35, 0.55),
             DisplaceMode::PushAway => Color::srgba(0.65, 0.85, 1.0, 0.5),
         };
-        for point in trail_points(event.from, event.to) {
+        for point in trail_points(event.from, event.to, *projection) {
             let z = layer_z(point.y) - 0.001;
             commands.spawn((
                 Sprite {
                     color,
-                    custom_size: Some(Vec2::splat(TILE * 0.75)),
+                    custom_size: Some(trail_size),
                     ..default()
                 },
                 Transform::from_xyz(point.x, point.y, z),
                 SkillFx {
                     age: 0.0,
                     ttl: TRAIL_SECS,
-                    base_size: Vec2::splat(TILE * 0.75),
+                    base_size: trail_size,
                     rise: 0.0,
                 },
                 Name::new("displace_trail"),
@@ -147,19 +160,21 @@ fn feed_displacement_fx(
         }
         if event.blocked {
             shake.add(1.4);
-            let world = tile_to_world(event.to) + Vec2::new(0.0, TILE * 0.4);
+            let world = tile_to_world_in(event.to, *projection)
+                + Vec2::new(0.0, tile_screen_step(*projection) * 0.4);
+            let ring_base = Vec2::splat(tile_screen_step(*projection) * 2.2);
             commands.spawn((
                 Sprite {
                     image: visuals.impact_ring.clone(),
                     color: Color::srgba(1.0, 0.72, 0.3, 0.9),
-                    custom_size: Some(Vec2::splat(TILE)),
+                    custom_size: Some(ring_base * 0.45),
                     ..default()
                 },
                 Transform::from_xyz(world.x, world.y, IMPACT_Z),
                 SkillFx {
                     age: 0.0,
                     ttl: REACTION_SECS,
-                    base_size: Vec2::splat(TILE * 2.2),
+                    base_size: ring_base,
                     rise: 0.0,
                 },
                 Name::new("collision_impact"),
@@ -173,23 +188,26 @@ fn feed_surface_reaction_fx(
     mut commands: Commands,
     mut events: MessageReader<SurfaceReacted>,
     visuals: Res<VisualAssets>,
+    projection: Res<Projection>,
     mut shake: ResMut<ScreenShake>,
 ) {
+    let step = tile_screen_step(*projection);
     for event in events.read() {
         shake.add(0.8);
-        let world = tile_to_world(event.pos);
+        let world = tile_to_world_in(event.pos, *projection);
+        let flash_base = Vec2::splat(step * 2.4);
         commands.spawn((
             Sprite {
                 image: visuals.impact_ring.clone(),
                 color: Color::srgba(0.55, 0.9, 1.0, 0.95),
-                custom_size: Some(Vec2::splat(TILE)),
+                custom_size: Some(Vec2::splat(step)),
                 ..default()
             },
             Transform::from_xyz(world.x, world.y, IMPACT_Z + 0.2),
             SkillFx {
                 age: 0.0,
                 ttl: REACTION_SECS,
-                base_size: Vec2::splat(TILE * 2.4),
+                base_size: flash_base,
                 rise: 0.0,
             },
             Name::new("surface_reaction_flash"),
@@ -224,6 +242,7 @@ fn feed_surface_reaction_fx(
 fn feed_counter_fx(
     mut commands: Commands,
     mut events: MessageReader<CounterEvent>,
+    projection: Res<Projection>,
     footprints: Query<&Footprint>,
     mut shake: ResMut<ScreenShake>,
 ) {
@@ -232,7 +251,8 @@ fn feed_counter_fx(
             continue;
         };
         shake.add(0.6);
-        let world = tile_to_world(footprint.origin) + Vec2::new(0.0, TILE * 0.85);
+        let world = tile_to_world_in(footprint.origin, *projection)
+            + Vec2::new(0.0, LIFT_FLOATING_TEXT * 0.95);
         commands.spawn((
             Text2d::new("COUNTER!"),
             TextFont::from_font_size(18.0),
@@ -341,8 +361,18 @@ mod tests {
 
     #[test]
     fn trail_points_span_the_displacement() {
-        let points = trail_points(TilePos::new(0, 0), TilePos::new(3, 0));
+        use app_core::Projection;
+        use bevy::prelude::Vec2;
+
+        let points = trail_points(TilePos::new(0, 0), TilePos::new(3, 0), Projection::Iso);
         assert!(points.len() >= 2, "至少起点+终点");
         assert_ne!(points.first(), points.last());
+        // 正交下起点/终点按方格投影，间隔按 64 步长采样。
+        let ortho = trail_points(TilePos::new(0, 0), TilePos::new(3, 0), Projection::Ortho);
+        assert_eq!(ortho.first().copied(), Some(Vec2::ZERO));
+        assert_eq!(
+            ortho.last().copied(),
+            Some(Vec2::new(3.0 * app_core::ORTHO_TILE, 0.0))
+        );
     }
 }

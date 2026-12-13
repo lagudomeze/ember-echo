@@ -16,7 +16,8 @@
 //! 样张里刻意放了四组对照：
 //! 1. 完整墙圈：顶面 + 朝南立面，验证立面高度与接缝；
 //! 2. 房间中部一段半透明矮墙：验证"遮挡变暗"规则（角色脚部被墙盖住仍能看见）；
-//! 3. HD 骑士（`HD_SCALE = 1.35`）与 PixelForge 法师（native 1:1）同屏：验证密度差；
+//! 3. HD 骑士（128 源帧 → 128 世界像素，运行时 64 美术帧的同一比例）与 PixelForge
+//!    法师（native 1:1）同屏：验证密度差；
 //! 4. 一格红色危险方格：验证正交网格下 AoE/危险格是轴对齐方块。
 
 use std::path::PathBuf;
@@ -28,7 +29,9 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::sprite::Anchor;
 
-use app_visuals::{HD_COLUMNS, HD_FRAME, HD_ROWS, HD_SCALE, direction_row, hd_frame_index};
+use app_visuals::{
+    HD_COLUMNS, HD_FRAME_WORLD, HD_ROWS, HD_SOURCE_FRAME, direction_row, hd_frame_index,
+};
 use spatial::TilePos;
 
 /// 一格 = 64 世界像素（32 美术像素 × 2，见 D34 §5）。
@@ -149,7 +152,7 @@ fn setup_sample(
         barrel: images.add(barrel_image()),
         knight: asset_server.load("characters/knight/Idle.png"),
         knight_layout: layouts.add(TextureAtlasLayout::from_grid(
-            UVec2::new(HD_FRAME, HD_FRAME),
+            UVec2::new(HD_SOURCE_FRAME, HD_SOURCE_FRAME),
             HD_COLUMNS,
             HD_ROWS,
             None,
@@ -318,7 +321,7 @@ fn spawn_props(commands: &mut Commands, art: &SampleArt) {
 }
 
 /// 两个单位对照：
-/// - HD 骑士（128 帧 × `HD_SCALE 1.35` ≈ 173 世界像素）——现有已购素材；
+/// - HD 骑士（源 128 帧，画成 128 世界像素 = 2 格）——现有已购素材的运行比例；
 /// - PixelForge 法师（41×66 native）——现有生成素材。
 ///
 /// 骑士站在中部矮墙北侧，脚部被墙盖住一部分；矮墙是半透明的，用来展示遮挡规则。
@@ -333,10 +336,11 @@ fn spawn_units(commands: &mut Commands, art: &SampleArt) {
                 layout: art.knight_layout.clone(),
                 index: hd_frame_index(direction_row(0, 1), 0),
             }),
-            custom_size: Some(Vec2::splat(HD_FRAME as f32 * HD_SCALE)),
+            custom_size: Some(Vec2::splat(HD_FRAME_WORLD)),
             ..default()
         },
-        Anchor(Vec2::new(0.0, -0.125)),
+        // 与运行时 `HD_ANCHOR` 一致：脚底在帧高的 0.84375 处。
+        Anchor(Vec2::new(0.0, -0.34375)),
         Transform::from_xyz(knight_feet.x, knight_feet.y, depth_z(3) + 0.1),
         Name::new("ortho_unit_hd_knight"),
     ));

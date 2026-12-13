@@ -218,14 +218,21 @@ pub const ICON_TALENT_IDS: [&str; 4] = ["spark", "fireball", "ignite", "intercep
 // 一个角色三张 sheet：Idle / Walk / CastSpell；帧序一致，按方向选行、按时间选列。
 // ---------------------------------------------------------------------------
 
-/// HD 角色单帧边长（像素，图集原始分辨率）。
-pub const HD_FRAME: u32 = 128;
+/// HD 角色单帧边长（美术像素，**入库/渲染尺寸**）。
+///
+/// P4 起统一到 64 美术帧：源素材是 128px 帧的购买包，加载时按 2×2 盒式重采样
+/// 到 64（见 [`prepare_hd_sheets`]），保证"1 美术像素 = 2 世界像素"。
+pub const HD_FRAME: u32 = 64;
+/// HD 源素材单帧边长（购买包原始分辨率）。
+pub const HD_SOURCE_FRAME: u32 = 128;
 /// HD 角色图集列数（= 每个动作的帧数）。
 pub const HD_COLUMNS: u32 = 15;
 /// HD 角色图集行数（= 8 个方向）。
 pub const HD_ROWS: u32 = 8;
-/// HD 角色渲染缩放：128px 帧 × 1.35 ≈ 172px 世界像素（角色本体约 2 格高，成为画面里最清晰的可动对象）。
-pub const HD_SCALE: f32 = 1.35;
+/// HD 帧在世界里的显示边长：64 美术 × [`PIXELS_PER_ART`] = 128 世界像素。
+///
+/// 删除旧的 `HD_SCALE = 1.35`（128 帧 × 1.35 ≈ 173 世界像素，角色比格子还高）。
+pub const HD_FRAME_WORLD: f32 = HD_FRAME as f32 * PIXELS_PER_ART;
 
 /// HD 角色的动作种类（对应三张 sheet）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -707,10 +714,14 @@ pub struct VisualAssets {
     idle_layouts: [Handle<TextureAtlasLayout>; UnitLook::COUNT],
 
     // --- HD 8 方向角色（`data/characters/3wizard`；未就绪 → 回退待机动画/静态立绘） ---
-    /// Idle / Walk / CastSpell 三张 sheet，按 [`UnitLook::index`] 索引。
+    /// 源 sheet（128px 帧；只用于重采样，不直接渲染），按 `UnitLook` 索引。
+    hd_sources: [[Handle<Image>; 3]; UnitLook::COUNT],
+    /// Idle / Walk / CastSpell 三张重采样后的 sheet（64px 帧），按 `UnitLook` 索引。
     hd_sheets: [[Handle<Image>; 3]; UnitLook::COUNT],
-    /// HD 角色图集布局（128px 格，15×8），按 [`UnitLook::index`] 索引。
+    /// HD 角色图集布局（64px 格，15×8），按 `UnitLook` 索引。
     hd_layouts: [Handle<TextureAtlasLayout>; UnitLook::COUNT],
+    /// 该单位的 HD 源 sheet 是否已重采样（每张只处理一次）。
+    hd_prepared: [bool; UnitLook::COUNT],
 }
 
 impl VisualAssets {
@@ -740,10 +751,15 @@ impl VisualAssets {
     }
 
     /// 三张 HD sheet 是否全部就绪（缺一张就不进 HD 模式，避免切动作时显示错图）。
+    ///
+    /// 必须等 [`prepare_hd_sheets`] 真正重采样完成：未准备时槽位是默认句柄，
+    /// 而默认句柄在 `Assets<Image>` 里会解析成 1×1 占位图，单看 `images.get` 会误判为就绪。
     pub fn hd_ready(&self, images: &Assets<Image>, look: UnitLook) -> bool {
-        self.hd_sheets[look.index()]
-            .iter()
-            .all(|handle| images.get(handle.id()).is_some())
+        let index = look.index();
+        self.hd_prepared[index]
+            && self.hd_sheets[index]
+                .iter()
+                .all(|handle| images.get(handle.id()).is_some())
     }
 
     /// HD 角色图集布局。调用方需自行确认 `Assets<TextureAtlasLayout>` 里已存在。
@@ -876,13 +892,13 @@ pub fn setup_visuals(
         visuals.idle_layouts[look.index()] = atlas_layouts.add(layout);
     }
 
-    // HD 8 方向角色：三张 sheet + 一个 128px 图集布局（15×8）。
+    // HD 8 方向角色：三张源 sheet 只发起加载；重采样与图集装配在 `prepare_hd_sheets`。
     for look in UnitLook::ALL {
         let Some(character) = look.hd_character() else {
             continue;
         };
         for kind in [HdAnimKind::Idle, HdAnimKind::Walk, HdAnimKind::Cast] {
-            visuals.hd_sheets[look.index()][HdCharacter::kind_index(kind)] =
+            visuals.hd_sources[look.index()][HdCharacter::kind_index(kind)] =
                 asset_server.load(character.sheet_path(kind));
         }
         let layout = TextureAtlasLayout::from_grid(
@@ -897,6 +913,110 @@ pub fn setup_visuals(
 
     // `init_resource` 已插入默认值；这里整体覆盖成真正生成的句柄。
     commands.insert_resource(visuals);
+}
+
+/// `Update`：把 HD 源 sheet（128px 帧）按 2×2 盒式重采样成 64px 帧再交给渲染。
+///
+/// 为什么运行时做而不是入库 64px 文件：
+/// - 源素材是购买包，仓库只保留一份原件，避免同时维护两套二进制；
+/// - 只在每张 sheet 首次加载完成时处理一次，代价可忽略；
+/// - 重采样后密度统一为"1 美术像素 = 2 世界像素"（[`PIXELS_PER_ART`]），
+///   HD 角色与 64px 格子/32px 图块处在同一像素密度上。P5 的正式 64 原生素材
+///   到位后，把路径换掉即可，渲染侧不用再动。
+///
+/// 源格式不是 RGBA8 或尺寸为奇数时**保持未就绪**（渲染回退待机动画），不 panic。
+pub fn prepare_hd_sheets(mut visuals: ResMut<VisualAssets>, mut images: ResMut<Assets<Image>>) {
+    for look in UnitLook::ALL {
+        let index = look.index();
+        if visuals.hd_prepared[index] || look.hd_character().is_none() {
+            continue;
+        }
+        if !visuals.hd_sources[index]
+            .iter()
+            .all(|handle| images.get(handle.id()).is_some())
+        {
+            continue;
+        }
+        let mut prepared = Vec::with_capacity(3);
+        for handle in &visuals.hd_sources[index] {
+            let Some(source) = images.get(handle.id()) else {
+                break;
+            };
+            let Some(image) = downsample_half(source) else {
+                break;
+            };
+            prepared.push(image);
+        }
+        if prepared.len() != visuals.hd_sheets[index].len() {
+            continue;
+        }
+        for (slot, image) in visuals.hd_sheets[index].iter_mut().zip(prepared) {
+            *slot = images.add(image);
+        }
+        visuals.hd_prepared[index] = true;
+    }
+}
+
+/// 2×2 盒式重采样：整张 sheet 长宽减半（alpha 加权，避免透明边缘发黑）。
+///
+/// 只在源格式是 RGBA8、长宽均为偶数且数据长度足够时返回 `Some`。
+fn downsample_half(image: &Image) -> Option<Image> {
+    let size = image.size();
+    if size.x == 0 || size.y == 0 || !size.x.is_multiple_of(2) || !size.y.is_multiple_of(2) {
+        return None;
+    }
+    let format = image.texture_descriptor.format;
+    if format != TextureFormat::Rgba8UnormSrgb && format != TextureFormat::Rgba8Unorm {
+        return None;
+    }
+    let data = image.data.as_ref()?;
+    let width = size.x as usize;
+    let height = size.y as usize;
+    let expected = width.checked_mul(height)?.checked_mul(4)?;
+    if data.len() < expected {
+        return None;
+    }
+    let out_width = width / 2;
+    let out_height = height / 2;
+    let mut pixels = vec![0u8; out_width * out_height * 4];
+    for y in 0..out_height {
+        for x in 0..out_width {
+            let mut weight = 0u32;
+            let mut channels = [0u32; 3];
+            let mut alpha = 0u32;
+            for dy in 0..2 {
+                for dx in 0..2 {
+                    let offset = ((y * 2 + dy) * width + (x * 2 + dx)) * 4;
+                    let a = u32::from(data[offset + 3]);
+                    alpha += a;
+                    weight += a;
+                    for (channel, acc) in channels.iter_mut().enumerate() {
+                        *acc += u32::from(data[offset + channel]) * a;
+                    }
+                }
+            }
+            let offset = (y * out_width + x) * 4;
+            for (channel, acc) in channels.iter().enumerate() {
+                // 四舍五入；权重为 0（2×2 全透明）时归零，不触发除法。
+                pixels[offset + channel] = acc
+                    .checked_add(weight / 2)
+                    .and_then(|sum| sum.checked_div(weight))
+                    .map_or(0, |value| value as u8);
+            }
+            pixels[offset + 3] = ((alpha + 2) / 4) as u8;
+        }
+    }
+    Some(Image::new(
+        Extent3d {
+            width: out_width as u32,
+            height: out_height as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    ))
 }
 
 /// 外部图片已加载时返回它的像素尺寸（world 单位 = 像素 1:1 时可直接当 `custom_size`）。
@@ -2855,5 +2975,64 @@ mod tests {
         // 未知 id 有兜底图形，不 panic。
         let unknown = skill_icon_image("unknown_skill");
         assert!(unknown.data.is_some());
+    }
+
+    #[test]
+    fn downsample_halves_frames_and_keeps_alpha_weighted_colors() {
+        // 4×2：左 2×2 不透明红，右 2×2 全透明 → 2×1。
+        let image = Image::new(
+            Extent3d {
+                width: 4,
+                height: 2,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            vec![
+                // y=0：x0/x1 不透明红，x2/x3 全透明。
+                255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, //
+                // y=1：同上。
+                255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0,
+            ],
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::default(),
+        );
+        let out = downsample_half(&image).expect("RGBA8 偶数尺寸应可重采样");
+        assert_eq!(out.size(), UVec2::new(2, 1), "长宽各减半");
+        let data = out.data.as_ref().expect("重采样结果应带 CPU 数据");
+        assert_eq!(&data[0..4], &[255, 0, 0, 255], "红块平均后仍是红");
+        assert_eq!(&data[4..8], &[0, 0, 0, 0], "全透明块保持透明");
+
+        // 奇数尺寸不猜像素边界，直接放弃（渲染回退待机动画）。
+        let odd = Image::new(
+            Extent3d {
+                width: 3,
+                height: 2,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            vec![0; 3 * 2 * 4],
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::default(),
+        );
+        assert!(downsample_half(&odd).is_none(), "奇数宽不做重采样");
+    }
+
+    #[test]
+    fn hd_ready_requires_prepared_sheets_not_default_placeholders() {
+        // 默认句柄在真实 App 的 `Assets<Image>` 里会解析成 1×1 占位图；
+        // 只看 `images.get` 会把"还没重采样"误判成就绪（P4 回归）。
+        let mut images = Assets::<Image>::default();
+        images
+            .insert(AssetId::<Image>::default(), Image::default())
+            .expect("空资产库里先插占位图");
+        assert!(
+            images.get(Handle::<Image>::default().id()).is_some(),
+            "默认句柄应能解析到占位图"
+        );
+        let visuals = VisualAssets::default();
+        assert!(
+            !visuals.hd_ready(&images, UnitLook::Player),
+            "未重采样的 HD 槽位不算就绪"
+        );
     }
 }
