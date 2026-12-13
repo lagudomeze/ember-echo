@@ -1,0 +1,79 @@
+# ============================================================
+# 熔铁守卫 / Ember Warden · 余烬回响原创单位
+# 硬表面重装构装体：整块板甲 + 余烬符文 + 鸢盾 + 战锤
+# 坐标系：+Y 为角色正面，Z 向上，单位 mm，总高约 2.2 m
+# 约定：
+#   1. 每个部件独立命名（不做跨色布尔），GLB 一个节点一种材质；
+#   2. rot/scale 作用于原点，顺序必须是 造型 -> rot/scale -> move；
+#   3. 发光件用 mat(..., emissive=...)，普通件用 color(...)——
+#      color() 会替换材质，写在 mat() 之后会丢掉自发光；
+#   4. 面向 66px 立绘设计：只保留能在 1 像素以上读出来的大形，
+#      细节（铆钉、纹样）不上模型，交给像素阶段的色块与描边。
+# ============================================================
+units("mm")
+
+steel  = (0.46, 0.43, 0.39)
+iron   = (0.27, 0.25, 0.23)
+dark   = (0.13, 0.12, 0.13)
+bronze = (0.55, 0.34, 0.14)
+rust   = (0.32, 0.16, 0.09)
+
+# ---------- 腿 ----------
+boot_l = box(250, 380, 160) | bevel(all, 28) | move(-215, 60, 80) | color(dark)
+boot_r = box(250, 380, 160) | bevel(all, 28) | move( 215, 60, 80) | color(dark)
+greave_l = box(225, 250, 460) | bevel(vertical, 34) | move(-215, 0, 390) | color(steel)
+greave_r = box(225, 250, 460) | bevel(vertical, 34) | move( 215, 0, 390) | color(steel)
+knee_l = box(250, 280, 130) | bevel(all, 22) | move(-215, 10, 675) | color(bronze)
+knee_r = box(250, 280, 130) | bevel(all, 22) | move( 215, 10, 675) | color(bronze)
+thigh_l = box(235, 275, 330) | bevel(vertical, 32) | move(-215, 0, 905) | color(dark)
+thigh_r = box(235, 275, 330) | bevel(vertical, 32) | move( 215, 0, 905) | color(dark)
+
+# ---------- 腰胯 ----------
+hips = box(520, 350, 250) | bevel(vertical, 38) | move(0, 0, 1120) | color(dark)
+belt = box(560, 370, 86) | bevel(vertical, 26) | move(0, 0, 1265) | color(bronze)
+buckle = box(170, 50, 130) | move(0, 215, 1265) | mat("ember", color=(1.0, 0.45, 0.08), emissive=(1.0, 0.40, 0.10), roughness=0.4)
+skirt = box(290, 50, 380) | bevel(all, 16) | move(0, 305, 1020) | radial(6, r=0) | color(steel)
+
+# ---------- 躯干 ----------
+torso = box(560, 360, 460) | bevel(vertical, 54) | move(0, 0, 1490) | color(iron)
+chest_plate = box(360, 50, 290) | bevel(all, 20) | move(0, 208, 1510) | color(bronze)
+chest_core = box(135, 40, 135) | move(0, 232, 1520) | mat("ember", color=(1.0, 0.45, 0.08), emissive=(1.0, 0.40, 0.10), roughness=0.4)
+collar = box(580, 380, 66) | bevel(vertical, 28) | move(0, 0, 1720) | color(dark)
+
+# ---------- 头 ----------
+# 以下划线开头的部件是布尔工具，不进入 scene 导出
+_visor_cut = box(330, 250, 84) | move(0, 235, 1950)
+helm = box(370, 390, 370) | bevel(all, 40) | cut(_visor_cut) | move(0, 0, 1950) | color(steel)
+visor_glow = box(270, 34, 54) | move(0, 246, 1948) | mat("ember", color=(1.0, 0.45, 0.08), emissive=(1.0, 0.40, 0.10), roughness=0.4)
+crest = box(46, 340, 150) | bevel(all, 12) | move(0, 0, 2180) | color(bronze)
+horn_l = cone(90, 12, 380, segs=8) | rot(0, -38, 0) | move(-190, 0, 2160) | color(bronze)
+horn_r = cone(90, 12, 380, segs=8) | rot(0, 38, 0) | move( 190, 0, 2160) | color(bronze)
+
+# ---------- 肩甲：两层球形穹顶 ----------
+shoulder_l = sphere(225) | cut(box(760, 760, 300), at=(0, 0, -150)) | scale(1.10, 1.0, 1.02) | move(-440, 0, 1640) | color(steel)
+shoulder_r = sphere(225) | cut(box(760, 760, 300), at=(0, 0, -150)) | scale(1.10, 1.0, 1.02) | move( 440, 0, 1640) | color(steel)
+shoulder_under_l = sphere(205) | cut(box(760, 760, 300), at=(0, 0, -150)) | scale(1.05, 1.0, 0.80) | move(-455, 0, 1555) | color(dark)
+shoulder_under_r = sphere(205) | cut(box(760, 760, 300), at=(0, 0, -150)) | scale(1.05, 1.0, 0.80) | move( 455, 0, 1555) | color(dark)
+
+# ---------- 手臂 ----------
+upperarm_l = cyl(110, 330, segs=10) | move(-450, 0, 1380) | color(dark)
+upperarm_r = cyl(110, 330, segs=10) | move( 450, 0, 1380) | color(dark)
+vambrace_l = box(215, 235, 330) | bevel(vertical, 30) | move(-470, 0, 1110) | color(steel)
+vambrace_r = box(215, 235, 330) | bevel(vertical, 30) | move( 470, 0, 1110) | color(steel)
+fist_l = box(205, 245, 190) | bevel(all, 28) | move(-480, 25, 900) | color(dark)
+fist_r = box(205, 245, 190) | bevel(all, 28) | move( 480, 25, 900) | color(dark)
+
+# ---------- 鸢盾（角色右手，朝等距相机）----------
+shield_outline = [(0, 430), (300, 260), (325, -20), (175, -325), (0, -450), (-175, -325), (-325, -20), (-300, 260)]
+# 注意：extrude2d 的 z0 决定盾牌"正面"所在的平面（rot 后 z -> -y），
+# 边框 z0 比面板大 12mm，边框就自然退到面板后面，不会和面板共面 z-fighting。
+shield_rim = extrude2d(shield_outline, 12, 76) | scale(0.86, 0.86, 1) | rot(90, 0, 0) | rot(0, 0, -38) | move(565, 155, 985) | color(bronze)
+shield_face = extrude2d(shield_outline, 0, 96) | scale(0.80, 0.80, 1) | rot(90, 0, 0) | rot(0, 0, -38) | move(565, 155, 985) | color(steel)
+shield_rune_v = box(54, 150, 250) | rot(0, 0, -38) | move(565, 155, 985) | mat("ember", color=(1.0, 0.45, 0.08), emissive=(1.0, 0.40, 0.10), roughness=0.4)
+shield_rune_h = box(190, 150, 54) | rot(0, 0, -38) | move(565, 155, 985) | mat("ember", color=(1.0, 0.45, 0.08), emissive=(1.0, 0.40, 0.10), roughness=0.4)
+
+# ---------- 战锤（角色左手，远端）----------
+shaft = cyl(44, 900, segs=8) | rot(9, 0, 0) | move(-560, 20, 950) | color(rust)
+hammer_head = box(300, 450, 300) | bevel(all, 30) | move(-600, 40, 1400) | color(dark)
+hammer_face = box(255, 48, 255) | move(-600, 265, 1400) | color(bronze)
+hammer_core = box(78, 500, 78) | move(-600, 40, 1400) | mat("ember", color=(1.0, 0.45, 0.08), emissive=(1.0, 0.40, 0.10), roughness=0.4)
