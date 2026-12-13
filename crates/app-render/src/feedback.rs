@@ -96,6 +96,58 @@ impl HitFlash {
     }
 }
 
+/// 受击后仰（挂在 body 上，只影响显示）：沿"攻击者 → 目标"方向晃一下再归位。
+///
+/// 位置由 `units::update_unit_visuals` 叠加；本模块只负责挂/计时/移除。
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct HitRecoil {
+    /// 已经过时间（真实秒）。
+    pub(crate) elapsed: f32,
+    /// 世界单位方向（背离攻击者；无来源时朝上）。
+    pub(crate) dir: Vec2,
+}
+
+impl HitRecoil {
+    pub(crate) fn progress(self) -> f32 {
+        (self.elapsed / app_visuals::HIT_RECOIL_SECS).clamp(0.0, 1.0)
+    }
+}
+
+/// 后仰方向：攻击者 → 目标的世界方向；自我伤害/缺来源时朝上。
+fn recoil_direction(
+    source: Option<Entity>,
+    target: Entity,
+    footprints: &Query<&Footprint>,
+) -> Vec2 {
+    let Some(source) = source.filter(|source| *source != target) else {
+        return Vec2::Y;
+    };
+    let (Ok(target_fp), Ok(source_fp)) = (footprints.get(target), footprints.get(source)) else {
+        return Vec2::Y;
+    };
+    let delta = crate::tile_to_world(target_fp.origin) - crate::tile_to_world(source_fp.origin);
+    if delta.length_squared() > f32::EPSILON {
+        delta.normalize()
+    } else {
+        Vec2::Y
+    }
+}
+
+/// 受击后仰计时；播完移除组件（重复命中会刷新，不会叠加）。
+fn update_hit_recoil(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    mut recoils: Query<(Entity, &mut HitRecoil)>,
+) {
+    let dt = real.delta_secs();
+    for (entity, mut recoil) in &mut recoils {
+        recoil.elapsed += dt;
+        if recoil.elapsed >= app_visuals::HIT_RECOIL_SECS {
+            commands.entity(entity).try_remove::<HitRecoil>();
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 命中火花
 // ---------------------------------------------------------------------------
@@ -303,6 +355,7 @@ impl Plugin for FeedbackPlugin {
                     update_camera_shake,
                     feed_hit_flash,
                     update_hit_flash,
+                    update_hit_recoil,
                     spawn_hit_sparks,
                     update_hit_sparks,
                     feed_death_burst,
@@ -379,11 +432,12 @@ fn update_camera_shake(
     }
 }
 
-/// `DamageApplied` → 给目标的身体表现实体挂/刷新 `HitFlash`。
+/// `DamageApplied` → 给目标的身体表现实体挂/刷新 `HitFlash` + `HitRecoil`。
 fn feed_hit_flash(
     mut commands: Commands,
     mut applied: MessageReader<DamageApplied>,
-    mut visuals: Query<(Entity, &UnitVisual, &mut Sprite)>,
+    mut visuals: Query<(Entity, &UnitVisual, &mut Sprite), Without<crate::units::DeathFade>>,
+    footprints: Query<&Footprint>,
 ) {
     for event in applied.read() {
         if !event.hit {
@@ -399,6 +453,7 @@ fn feed_hit_flash(
         } else {
             HIT_FLASH_SECS
         };
+        let dir = recoil_direction(event.source, event.target, &footprints);
         for (entity, visual, mut sprite) in &mut visuals {
             if visual.unit != event.target || visual.kind != UnitVisualKind::Body {
                 continue;
@@ -409,6 +464,10 @@ fn feed_hit_flash(
                 total,
                 color,
             });
+            // 重复命中刷新计时（不是再叠一层后仰）。
+            commands
+                .entity(entity)
+                .try_insert(HitRecoil { elapsed: 0.0, dir });
         }
     }
 }
@@ -417,7 +476,7 @@ fn feed_hit_flash(
 fn update_hit_flash(
     mut commands: Commands,
     real: Res<Time<Real>>,
-    mut flashes: Query<(Entity, &mut HitFlash, &mut Sprite)>,
+    mut flashes: Query<(Entity, &mut HitFlash, &mut Sprite), Without<crate::units::DeathFade>>,
 ) {
     let dt = real.delta_secs();
     for (entity, mut flash, mut sprite) in &mut flashes {

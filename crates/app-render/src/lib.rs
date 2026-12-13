@@ -58,8 +58,9 @@ use unit_fx::{
     update_apotheosis_fx, update_death_ghosts, update_elite_affix_auras, update_familiar_orbs,
 };
 use units::{
-    animate_hd_units, animate_idle_units, cleanup_orphan_unit_visuals, spawn_unit_visuals,
-    update_unit_visuals, upgrade_unit_art,
+    advance_attack_lunge, animate_hd_units, animate_idle_units, begin_death_fades,
+    spawn_unit_visuals, trigger_attack_lunge, update_death_fades, update_unit_visuals,
+    upgrade_unit_art,
 };
 
 pub use app_core::{TILE, tile_to_world};
@@ -116,11 +117,14 @@ impl Plugin for RenderPlugin {
                     (
                         spawn_unit_visuals,
                         upgrade_unit_art,
+                        trigger_attack_lunge,
+                        advance_attack_lunge,
+                        begin_death_fades,
+                        update_death_fades,
                         update_unit_visuals,
                         animate_idle_units,
                         animate_hd_units,
                         spawn_death_ghosts,
-                        cleanup_orphan_unit_visuals,
                     )
                         .chain(),
                     (attach_projectile_visuals, update_projectiles).chain(),
