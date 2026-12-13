@@ -7,6 +7,7 @@
 //!   `ImpactRing`）**只影响显示**。
 //! - 层排序（等距）：`z = -world_y * 0.001`，`world_y = -(x+y)*16`，即 `x+y` 越大越靠前；
 //!   地面固定 `GROUND_Z`；树冠/道具/单位用 `layer_z`；投射物/命中环/飘字用高 z。
+//!   正交地面改为 `GROUND_Z + y*0.0005`（**只按 `y`**，不再用 `x+y`）。
 //! - 坐标：默认等距 `world = ((x-y)*32, -(x+y)*16)`（`app_core::tile_to_world`）；
 //!   正交迁移走 `app_core::tile_to_world_in(_, Projection::Ortho)` = `(x*64, -y*64)`，
 //!   由 `app_core::Projection` 资源切换（`--projection iso|ortho`，默认 iso）。
@@ -40,9 +41,10 @@
 //!
 //! ## 模块
 //!
-//! `camera`（相机/层 z/椭圆）、`terrain`（体素 → 等距图块）、`units`（单位 sprite 与动画）、
-//! `unit_fx`（残影/词缀光环/审判/陷阱/魔宠）、`projectiles`（火球与命中环）、
-//! `telegraphs`（施法预警）；其余 `*_fx` 子模块各自独立。
+//! `camera`（相机/层 z/椭圆）、`terrain`（体素 → 地形渲染，等距/正交双轨）、
+//! `terrain_kind`（材质分类与 4 邻域岸线，投影无关）、`terrain_ortho`（正交方格计划）、
+//! `units`（单位 sprite 与动画）、`unit_fx`（残影/词缀光环/审判/陷阱/魔宠）、
+//! `projectiles`（火球与命中环）、`telegraphs`（施法预警）；其余 `*_fx` 子模块各自独立。
 
 use bevy::prelude::*;
 
@@ -90,6 +92,8 @@ pub mod skill_fx;
 pub mod status_glyphs;
 pub mod surface_fx;
 pub mod targeting;
+mod terrain_kind;
+mod terrain_ortho;
 pub mod windup;
 
 /// 渲染插件（只挂窗口版 App；headless 不加载）。
