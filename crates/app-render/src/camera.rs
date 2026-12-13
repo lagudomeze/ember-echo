@@ -1,14 +1,14 @@
-//! 相机取景、层 z 排序与等距地面 helper。
+//! 相机取景、层 z 排序与地面 helper。
 //!
-//! 负责什么：启动时建相机、按地图等距包围盒取景，提供画家排序用的 `layer_z`
-//! 和压扁成 2:1 的椭圆绘制。
+//! 负责什么：启动时建相机、按地图包围盒取景（等距菱形 / 正交方格两种），提供画家
+//! 排序用的 `layer_z` 和压扁成 2:1 的椭圆绘制。
 //! 不负责什么：不读玩法状态，不生成地形/单位实体。
 
 use bevy::prelude::*;
 
 use spatial::TilePos;
 
-use app_core::tile_to_world;
+use app_core::tile_to_world_in;
 
 /// 窗口逻辑尺寸：iso 取景用 `viewport * scale` 覆盖地图包围盒。
 pub(crate) const VIEWPORT_WIDTH: f32 = 1280.0;
@@ -42,19 +42,21 @@ pub(crate) fn ellipse_2d(gizmos: &mut Gizmos, center: Vec2, radius: f32, color: 
 }
 
 /// 初始相机中心（场景加载前；之后由 `render_terrain` 按体素尺寸重新取景）。
-pub(crate) fn camera_center() -> Vec2 {
-    // 24×16 地图的等距包围盒中心：x 取 (max_x - max_y)/2，y 取 -(max_x + max_y)/2。
+///
+/// 取默认占位场景的包围盒中心：等距是四角菱形包围盒，正交是轴对齐方格包围盒
+/// （`tile_to_world_in` 已按投影给出角点，两种投影共用同一段取中心逻辑）。
+pub(crate) fn camera_center(projection: app_core::Projection) -> Vec2 {
     let max = TilePos::new(
         DEFAULT_ARENA_TILES.0 as i32 - 1,
         DEFAULT_ARENA_TILES.1 as i32 - 1,
     );
-    let min_world = tile_to_world(TilePos::new(0, max.y));
-    let max_world = tile_to_world(TilePos::new(max.x, 0));
+    let min_world = tile_to_world_in(TilePos::new(0, max.y), projection);
+    let max_world = tile_to_world_in(TilePos::new(max.x, 0), projection);
     (min_world + max_world) * 0.5
 }
 
-pub(super) fn setup_camera(mut commands: Commands) {
-    let center = camera_center();
+pub(super) fn setup_camera(mut commands: Commands, projection: Res<app_core::Projection>) {
+    let center = camera_center(*projection);
     commands.insert_resource(CameraBase(center));
     commands.spawn((
         Camera2d,

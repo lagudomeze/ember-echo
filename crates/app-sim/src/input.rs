@@ -33,8 +33,8 @@ use crate::gameplay::{
 };
 use app_core::{EventOffer, MetaShopOffer, Player, RewardOffer, ShopOffer, UiPointerBlocker};
 
-// 鼠标瞄准只在窗口模式下有意义；等距投影复用 app_core 的唯一实现。
-use app_core::world_to_tile;
+// 鼠标瞄准只在窗口模式下有意义；逆投影复用 app_core 的唯一实现。
+use app_core::world_to_tile_in;
 
 /// 面板选择键（商店/事件最多 5 项）。
 const CHOICE_KEYS: [KeyCode; 5] = [
@@ -110,6 +110,8 @@ impl Plugin for InputPlugin {
             .init_resource::<MoveRepeat>()
             .init_resource::<PointerState>()
             .init_resource::<AimState>()
+            // 双轨投影开关：默认 Iso；窗口版由 `--projection` 覆盖。
+            .init_resource::<app_core::Projection>()
             .add_systems(
                 Update,
                 (
@@ -375,6 +377,7 @@ fn pointer_aim_system(
     windows: Query<&Window, With<PrimaryWindow>>,
     cameras: Query<(&Camera, &GlobalTransform)>,
     pointer: Res<PointerState>,
+    projection: Res<app_core::Projection>,
     mut cursor: ResMut<CursorTile>,
 ) {
     if pointer.over_ui {
@@ -387,8 +390,8 @@ fn pointer_aim_system(
         && let Some(screen_pos) = window.cursor_position()
         && let Ok(world_pos) = camera.viewport_to_world_2d(camera_transform, screen_pos)
     {
-        // 等距逆投影：与 `app_core::tile_to_world` 共用同一套 2:1 菱形公式。
-        tile = Some(world_to_tile(world_pos));
+        // 逆投影跟随 `Projection` 资源：与 `app_core::tile_to_world_in` 共用同一套公式。
+        tile = Some(world_to_tile_in(world_pos, *projection));
     }
     cursor.0 = tile;
 }

@@ -166,6 +166,41 @@ fn painter_order_sorts_larger_x_plus_y_on_top() {
     assert!(GROUND_Z < back && GROUND_Z < front);
 }
 
+/// `layer_z` 只认屏幕 y：两套投影下，越靠南（世界 y 越小）的格 z 越大。
+#[test]
+fn painter_order_follows_projection_depth() {
+    use app_core::{Projection, tile_to_world_in};
+
+    assert!(layer_z(-640.0) > layer_z(0.0), "世界 y 越小 z 越大");
+    assert!(layer_z(0.0) > layer_z(640.0));
+
+    for projection in [Projection::Iso, Projection::Ortho] {
+        let north = tile_to_world_in(TilePos::new(3, 1), projection).y;
+        let south = tile_to_world_in(TilePos::new(3, 2), projection).y;
+        assert!(
+            layer_z(south) > layer_z(north),
+            "{projection:?}: 南侧格应盖住北侧格（north y={north}, south y={south}）"
+        );
+    }
+}
+
+/// 初始取景按投影取包围盒中心；默认占位场景 24×16。
+#[test]
+fn camera_center_matches_projection_bounds() {
+    use app_core::Projection;
+
+    // 等距菱形包围盒中心（与改造前完全一致，保证 --projection iso 画面零变化）。
+    assert_eq!(
+        crate::camera::camera_center(Projection::Iso),
+        Vec2::new(128.0, -304.0)
+    );
+    // 正交方格包围盒中心：(24-1)*64/2, -(16-1)*64/2。
+    assert_eq!(
+        crate::camera::camera_center(Projection::Ortho),
+        Vec2::new(736.0, -480.0)
+    );
+}
+
 #[test]
 fn plan_iso_terrain_expands_cells_and_volumes_to_world_tiles() {
     let plan = iso_terrain::plan_iso_terrain(&probe_asset());

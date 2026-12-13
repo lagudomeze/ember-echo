@@ -5,6 +5,7 @@
 //! - 无头半即时（决策槽暂停）：`cargo run -p app -- --headless --frames 600 --stg`
 //! - 指定地图：`cargo run -p app -- --headless --frames 600 --map island_shallow`
 //! - 截图基线：`cargo run -p app -- --screenshot docs/screenshots/combat.png --window-size 1280x720`
+//! - 投影双轨：`--projection iso|ortho`（只写 `app_core::Projection` 资源；默认 iso）
 
 mod screenshot;
 
@@ -170,17 +171,24 @@ use app::{build_windowed_app_with_plan_and_size, headless};
 use screenshot::ScreenshotPlugin;
 
 /// 窗口版 App 构建：`--map` 指定单幕，否则默认五幕；分辨率来自 `--window-size`。
+///
+/// `projection` 来自 `--projection`，只覆盖 `app_core::Projection` 这一个资源；
+/// 初始相机取景按它在 Startup 读取（之后 `render_terrain` 仍按等距包围盒重算）。
 fn windowed_app(
     map_id: &str,
     explicit_map: bool,
     resolution: Option<(u32, u32)>,
+    projection: app_core::Projection,
 ) -> bevy::prelude::App {
     let plan = if explicit_map {
         app_core::RunPlan::single(map_id)
     } else {
         app_core::RunPlan::default_acts()
     };
-    build_windowed_app_with_plan_and_size(map_id, plan, resolution.unwrap_or((1280, 720)))
+    let mut app =
+        build_windowed_app_with_plan_and_size(map_id, plan, resolution.unwrap_or((1280, 720)));
+    app.insert_resource(projection);
+    app
 }
 
 /// `--window-size 1280x720`：截图基线固定分辨率用；缺省/非法值回落 1280×720。
@@ -208,6 +216,10 @@ fn main() {
         .unwrap_or_default();
     let challenges = parse_arg(&args, "--challenge")
         .map(|raw| app_core::ChallengeChoice::parse(&raw))
+        .unwrap_or_default();
+    // `--projection iso|ortho`：只写投影资源；非法值回落到默认（Iso）。
+    let projection = parse_arg(&args, "--projection")
+        .and_then(|raw| app_core::Projection::parse(&raw))
         .unwrap_or_default();
     let endless = app_core::EndlessMode(args.iter().any(|arg| arg == "--endless"));
     // `--daily`：按 UTC 日期派生地图种子 + 当日挑战词条（跨机可复现的每日挑战）。
@@ -367,7 +379,12 @@ fn main() {
             .get(index + 1)
             .and_then(|raw| raw.parse::<u32>().ok())
             .unwrap_or(100);
-        let mut app = windowed_app(map_id.id(), explicit_map, parse_window_size(&args));
+        let mut app = windowed_app(
+            map_id.id(),
+            explicit_map,
+            parse_window_size(&args),
+            projection,
+        );
         app.insert_resource(difficulty);
         app.insert_resource(app_core::ClassChoice(class));
         app.insert_resource(app_core::BranchChoice(branch));
@@ -378,7 +395,12 @@ fn main() {
         app.run();
     } else {
         let path = parse_screenshot_path(&args);
-        let mut app = windowed_app(map_id.id(), explicit_map, parse_window_size(&args));
+        let mut app = windowed_app(
+            map_id.id(),
+            explicit_map,
+            parse_window_size(&args),
+            projection,
+        );
         app.insert_resource(difficulty);
         app.insert_resource(app_core::ClassChoice(class));
         app.insert_resource(app_core::BranchChoice(branch));
