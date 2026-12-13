@@ -41,7 +41,7 @@ struct ScreenshotRig {
 ///
 /// `demo` 可在截图前注入一个 UI 状态（`pause`/`reward`/`shop`/`metashop`/
 /// `result`/`defeat`/`event`/`profile`/`trials`/`shield`/`bestiary`/`familiar`/
-/// `horde`/`enemy_casts`/`aim_ground`/`aim_unit`/`aim_invalid`），
+/// `horde`/`enemy_casts`/`aim_ground`/`aim_unit`/`aim_invalid`/`wall_fade`），
 /// 用于无人值守地核对各面板与指针反馈布局。未知值保持正常战斗画面。
 pub struct ScreenshotPlugin {
     path: PathBuf,
@@ -79,6 +79,9 @@ impl Plugin for ScreenshotPlugin {
             // 「盾牌」演示要先等 Loadout 引用的装备资产加载完、装备系统挂上护甲板。
             capture_delay: if self.demo.as_deref() == Some("shield") {
                 180
+            } else if self.demo.as_deref() == Some("wall_fade") {
+                // 等玩家沿寻路走到墙后一格，角色才会真正被墙压住。
+                90
             } else {
                 30
             },
@@ -111,6 +114,7 @@ fn force_demo_cursor(rig: Res<ScreenshotRig>, cursor: Option<ResMut<CursorTile>>
 fn drive_screenshot(
     mut rig: ResMut<ScreenshotRig>,
     mut commands: Commands,
+    mut move_tos: MessageWriter<app_sim::gameplay::MoveToRequest>,
     mut arena: Option<ResMut<ArenaState>>,
     mut pause: Option<ResMut<app_sim::flow::PauseReasons>>,
     players: Query<(Entity, &Footprint), With<app_core::Player>>,
@@ -136,6 +140,7 @@ fn drive_screenshot(
             .collect();
         rig.forced_cursor = inject_demo(
             &mut commands,
+            &mut move_tos,
             arena.as_deref_mut(),
             pause.as_deref_mut(),
             &players,
@@ -181,6 +186,7 @@ fn drive_screenshot(
 )]
 fn inject_demo(
     commands: &mut Commands,
+    move_tos: &mut MessageWriter<app_sim::gameplay::MoveToRequest>,
     arena: Option<&mut ArenaState>,
     pause: Option<&mut app_sim::flow::PauseReasons>,
     players: &[(Entity, Footprint)],
@@ -463,6 +469,17 @@ fn inject_demo(
                     variant: None,
                 };
                 commands.spawn((ActionOf(row.entity), state));
+            }
+        }
+        Some("wall_fade") => {
+            // P3 遮挡确认：森林空地 (14,6) 是 2 格高的岩石墙，等玩家走到它正北一格，
+            // 墙的屏幕矩形压住角色身体 → `fade_occluding_walls` 应把整墙淡到 0.66。
+            // 走的是真实寻路：施法/移动意图会填满决策槽、解除暂停，表现层才能插值到位。
+            if let Some((entity, _)) = players.first() {
+                move_tos.write(app_sim::gameplay::MoveToRequest {
+                    actor: *entity,
+                    target: TilePos::new(14, 5),
+                });
             }
         }
         Some("aim_ground") => {

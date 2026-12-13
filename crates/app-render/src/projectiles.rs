@@ -11,7 +11,7 @@ use combat_rules::combat::projectile::{Projectile, ProjectileImpact, shape_impac
 use spatial::{Footprint, TilePos};
 use talent::TalentParts;
 
-use app_core::{TILE, tile_to_world};
+use app_core::{Projection, ground_circle_y_scale, tile_screen_step, tile_to_world_in};
 use app_visuals::{self, VisualAssets};
 
 use crate::camera::{IMPACT_Z, PROJECTILE_Z};
@@ -31,9 +31,10 @@ pub(super) fn attach_projectile_visuals(
     added: Query<(Entity, &Projectile), Added<Projectile>>,
     visuals: Res<VisualAssets>,
     images: Res<Assets<Image>>,
+    projection: Res<Projection>,
 ) {
     for (entity, projectile) in &added {
-        let world = tile_to_world(projectile.from);
+        let world = tile_to_world_in(projectile.from, *projection);
         let (image, base_size) = match app_visuals::loaded_size(&images, &visuals.art_fireball) {
             Some(art_size) => {
                 // 等比缩小到最高 21px / 最宽 30px（小投射物；nearest 采样保持像素质感）。
@@ -58,13 +59,14 @@ pub(super) fn attach_projectile_visuals(
 /// 每帧按 `progress` 在 `from → to` 之间插值画火球（带一点抛物线弧度 + 呼吸缩放）。
 pub(super) fn update_projectiles(
     time: Res<Time>,
+    projection: Res<Projection>,
     mut projectiles: Query<(&Projectile, &ProjectileVisual, &mut Transform, &mut Sprite)>,
 ) {
     let pulse = (time.elapsed_secs() * 18.0).sin() * 0.12 + 1.0;
     for (projectile, visual, mut transform, mut sprite) in &mut projectiles {
         let t = projectile.progress.clamp(0.0, 1.0);
-        let from = tile_to_world(projectile.from);
-        let to = tile_to_world(projectile.to);
+        let from = tile_to_world_in(projectile.from, *projection);
+        let to = tile_to_world_in(projectile.to, *projection);
         let mut world = from.lerp(to, t);
         // 抛物线：飞行中段抬高，落地为 0（纯表现；命中点仍是 to）。
         world.y += (t * std::f32::consts::PI).sin() * 10.0;
@@ -93,8 +95,9 @@ fn spawn_impact_ring(
     images: &Assets<Image>,
     pos: TilePos,
     radius: u32,
+    projection: Projection,
 ) {
-    let world = tile_to_world(pos);
+    let world = tile_to_world_in(pos, projection);
     let external = app_visuals::loaded_size(images, &visuals.art_impact_ring);
     let (image, base_size, color) = match external {
         Some(art_size) => {
@@ -107,7 +110,7 @@ fn spawn_impact_ring(
             )
         }
         None => {
-            let base = (radius as f32 * 2.0 + 1.0) * TILE * 0.75;
+            let base = (radius as f32 * 2.0 + 1.0) * tile_screen_step(projection) * 0.75;
             (
                 visuals.impact_ring.clone(),
                 Vec2::splat(base),
@@ -115,8 +118,8 @@ fn spawn_impact_ring(
             )
         }
     };
-    // 等距地面是 2:1 菱形：圆形命中环压扁成椭圆。
-    let base_size = Vec2::new(base_size.x, base_size.y * 0.5);
+    // 地面圆按投影压扁：等距 2:1 椭圆，正交正圆。
+    let base_size = Vec2::new(base_size.x, base_size.y * ground_circle_y_scale(projection));
     commands.spawn((
         ImpactRing {
             age: 0.0,
@@ -141,9 +144,17 @@ pub(super) fn spawn_impact_rings(
     mut impacts: MessageReader<ProjectileImpact>,
     visuals: Res<VisualAssets>,
     images: Res<Assets<Image>>,
+    projection: Res<Projection>,
 ) {
     for impact in impacts.read() {
-        spawn_impact_ring(&mut commands, &visuals, &images, impact.pos, impact.radius);
+        spawn_impact_ring(
+            &mut commands,
+            &visuals,
+            &images,
+            impact.pos,
+            impact.radius,
+            *projection,
+        );
     }
 }
 
@@ -160,6 +171,7 @@ pub(super) fn spawn_cast_impact_rings(
     images: Res<Assets<Image>>,
     talents: Query<TalentParts>,
     footprints: Query<&Footprint>,
+    projection: Res<Projection>,
 ) {
     for activation in activated.read() {
         let Ok(parts) = talents.get(activation.talent) else {
@@ -184,7 +196,7 @@ pub(super) fn spawn_cast_impact_rings(
             continue;
         };
         let radius = shape_impact_radius(parts.targeting_spec());
-        spawn_impact_ring(&mut commands, &visuals, &images, pos, radius);
+        spawn_impact_ring(&mut commands, &visuals, &images, pos, radius, *projection);
     }
 }
 

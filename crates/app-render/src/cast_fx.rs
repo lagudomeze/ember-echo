@@ -15,7 +15,7 @@ use combat_rules::action::ActionOf;
 use combat_rules::combat::cast::{CastPhase, CastState};
 use spatial::Footprint;
 
-use crate::{TILE, tile_to_world};
+use app_core::{Projection, tile_screen_step, tile_to_world_in};
 
 /// 临界闪光的起始进度（0.75 = 前摇最后 25%）。
 pub const CRITICAL_PROGRESS: f32 = 0.75;
@@ -38,9 +38,12 @@ pub fn windup_progress(
 }
 
 /// 收束环半径（纯函数，格比例）：随进度线性收束。
-pub fn charge_radius(progress: f32) -> f32 {
+///
+/// 以"格屏幕步长"为基准（等距 32 / 正交 64），相对格子比例在两套投影下一致。
+pub fn charge_radius(progress: f32, projection: Projection) -> f32 {
     let t = progress.clamp(0.0, 1.0);
-    TILE * (CHARGE_BASE_RADIUS - (CHARGE_BASE_RADIUS - CHARGE_MIN_RADIUS) * t)
+    tile_screen_step(projection)
+        * (CHARGE_BASE_RADIUS - (CHARGE_BASE_RADIUS - CHARGE_MIN_RADIUS) * t)
 }
 
 /// 收束环颜色（纯函数）：金 → 白，临界阶段闪白。
@@ -58,9 +61,9 @@ pub fn charge_color(progress: f32, clock: f32) -> Color {
 }
 
 /// 内圈半径（纯函数）：与外环反相，制造"聚拢"层次。
-pub fn charge_inner_radius(progress: f32) -> f32 {
+pub fn charge_inner_radius(progress: f32, projection: Projection) -> f32 {
     let t = progress.clamp(0.0, 1.0);
-    TILE * (0.55 - 0.38 * t) * (1.0 - 0.35 * t)
+    tile_screen_step(projection) * (0.55 - 0.38 * t) * (1.0 - 0.35 * t)
 }
 
 /// 玩家前摇时在脚下画聚能环（敌人不画：敌人用头顶倒计时 + 脚下进度圈）。
@@ -68,6 +71,7 @@ pub fn draw_player_cast_charge(
     mut gizmos: Gizmos,
     time: Res<Time<Fixed>>,
     real: Res<Time<Real>>,
+    projection: Res<Projection>,
     casts: Query<(&ActionOf, &CastState)>,
     players: Query<(), With<app_core::Player>>,
     footprints: Query<&Footprint>,
@@ -80,20 +84,21 @@ pub fn draw_player_cast_charge(
         let Ok(footprint) = footprints.get(action_of.0) else {
             continue;
         };
-        let center = tile_to_world(footprint.origin);
+        let center = tile_to_world_in(footprint.origin, *projection);
         let progress = windup_progress(now, cast.started_at, cast.windup);
         let color = charge_color(progress, real.elapsed_secs());
-        let radius = charge_radius(progress);
-        crate::ellipse_2d(&mut gizmos, center, radius, color);
+        let radius = charge_radius(progress, *projection);
+        crate::ellipse_2d(&mut gizmos, *projection, center, radius, color);
         crate::ellipse_2d(
             &mut gizmos,
+            *projection,
             center,
-            charge_inner_radius(progress),
+            charge_inner_radius(progress, *projection),
             Color::srgba(1.0, 0.95, 0.72, 0.30 + 0.35 * progress),
         );
         // 临界阶段：四个方向向外"迸"一下的短刻线。
         if progress >= CRITICAL_PROGRESS {
-            let tick = radius + TILE * 0.10;
+            let tick = radius + tile_screen_step(*projection) * 0.10;
             for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
                 let dir = Vec2::new(dx, dy);
                 gizmos.line_2d(center + dir * radius, center + dir * tick, color);
@@ -107,7 +112,7 @@ mod tests {
     use core::time::Duration;
 
     use super::{charge_color, charge_inner_radius, charge_radius, windup_progress};
-    use crate::TILE;
+    use app_core::{ISO_TILE_W, Projection};
 
     #[test]
     fn progress_is_clamped_and_handles_zero_windup() {
@@ -137,12 +142,20 @@ mod tests {
 
     #[test]
     fn ring_converges_toward_center() {
-        let start = charge_radius(0.0);
-        let end = charge_radius(1.0);
+        let step = ISO_TILE_W * 0.5;
+        let start = charge_radius(0.0, Projection::Iso);
+        let end = charge_radius(1.0, Projection::Iso);
         assert!(start > end, "半径应随进度收缩");
-        assert_eq!(start, TILE * 0.85);
-        assert!(end < TILE * 0.3, "结束时贴近脚下");
-        assert!(charge_inner_radius(1.0) < charge_inner_radius(0.0));
+        assert_eq!(start, step * 0.85);
+        assert!(end < step * 0.3, "结束时贴近脚下");
+        assert!(
+            charge_inner_radius(1.0, Projection::Iso) < charge_inner_radius(0.0, Projection::Iso)
+        );
+        // 正交下等比放大，相对格子比例不变。
+        assert!(
+            (charge_radius(0.0, Projection::Ortho) - step * 2.0 * 0.85).abs() < 1e-4,
+            "正交聚能环 = 0.85 格步长"
+        );
     }
 
     #[test]

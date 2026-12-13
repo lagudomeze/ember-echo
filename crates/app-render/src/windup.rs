@@ -22,10 +22,10 @@ use combat_rules::components::Faction;
 use spatial::Footprint;
 use talent::TalentParts;
 
-use crate::{TILE, tile_to_world};
+use app_core::{LIFT_FLOATING_TEXT, Projection, tile_to_world_in};
 
-/// 倒计时数字离地面高度（世界单位）。
-pub const COUNTDOWN_LIFT: f32 = TILE * 0.62;
+/// 倒计时数字离地面高度（世界单位）：比状态图标再高一档，整行字落在头顶之上。
+pub const COUNTDOWN_LIFT: f32 = LIFT_FLOATING_TEXT;
 /// 前摇剩余不足这么多秒时变红（"快了"）。
 pub const COUNTDOWN_URGENT_SECS: f32 = 0.35;
 
@@ -75,6 +75,7 @@ pub fn countdown_color(remaining_secs: f32) -> Color {
 pub fn sync_cast_countdowns(
     mut commands: Commands,
     time: Res<Time<Fixed>>,
+    projection: Res<Projection>,
     casts: Query<(&ActionOf, &CastState)>,
     factions: Query<&Faction>,
     footprints: Query<&Footprint>,
@@ -124,7 +125,8 @@ pub fn sync_cast_countdowns(
         };
         seen.push(marker.unit);
         if let Ok(footprint) = footprints.get(marker.unit) {
-            let world = tile_to_world(footprint.origin) + Vec2::new(0.0, COUNTDOWN_LIFT);
+            let world =
+                tile_to_world_in(footprint.origin, *projection) + Vec2::new(0.0, COUNTDOWN_LIFT);
             transform.translation = Vec3::new(world.x, world.y, crate::IMPACT_Z + 1.0);
         }
         let value = cast_label(*remaining, skill.as_deref());
@@ -145,7 +147,8 @@ pub fn sync_cast_countdowns(
         let Ok(footprint) = footprints.get(unit) else {
             continue;
         };
-        let world = tile_to_world(footprint.origin) + Vec2::new(0.0, COUNTDOWN_LIFT);
+        let world =
+            tile_to_world_in(footprint.origin, *projection) + Vec2::new(0.0, COUNTDOWN_LIFT);
         commands.spawn((
             CastCountdown { unit },
             Text2d::new(cast_label(remaining, skill.as_deref())),

@@ -68,13 +68,27 @@ use units::{
     upgrade_unit_art,
 };
 
-pub use app_core::{TILE, tile_to_world};
+pub use app_core::{LIFT_UNIT, TILE, tile_to_world};
 pub use camera::layer_z;
 pub use projectiles::ImpactRing;
 pub use units::SmoothPos;
 
 pub(crate) use camera::{CameraBase, IMPACT_Z, ellipse_2d};
 pub(crate) use units::{UnitVisual, UnitVisualKind};
+
+/// 地面形状贴图：等距用 2:1 菱形，正交用正方形白块（P4）。
+///
+/// 危险格 / 路径白点 / 地表覆盖层共用这条规则——"覆盖一格"的语义不变，
+/// 只把画法从菱形换成轴对齐方块。
+pub(crate) fn ground_shape_image(
+    visuals: &VisualAssets,
+    projection: app_core::Projection,
+) -> Handle<Image> {
+    match projection {
+        app_core::Projection::Iso => visuals.diamond.clone(),
+        app_core::Projection::Ortho => visuals.white.clone(),
+    }
+}
 
 mod camera;
 mod projectiles;
@@ -125,6 +139,8 @@ impl Plugin for RenderPlugin {
                 (
                     (capture_terrain_handle, render_terrain).chain(),
                     (
+                        // HD 源 sheet 的 128→64 重采样必须在选素材之前完成（P4）。
+                        app_visuals::prepare_hd_sheets,
                         spawn_unit_visuals,
                         upgrade_unit_art,
                         trigger_attack_lunge,

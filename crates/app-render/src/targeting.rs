@@ -16,16 +16,18 @@ use combat_rules::combat::talent_instance::TalentList;
 use spatial::Footprint;
 use talent::TalentParts;
 
-use crate::{TILE, tile_to_world};
+use app_core::{Projection, ground_circle_y_scale, tile_screen_step, tile_to_world_in};
 
 /// 锁定环的呼吸频率（次/秒，弧度）。
 pub const TARGET_PULSE_RATE: f32 = 6.0;
 /// 射程圈的分段数（每段绘制一圈小弧，做出"虚线圈"的感觉）。
 pub const RANGE_RING_DASHES: usize = 24;
 
-/// 主环半径（格比例，纯函数）：`phase` 为呼吸相位，返回 `TILE × 系数`。
-pub fn target_ring_radius(phase: f32) -> f32 {
-    TILE * (0.40 + 0.02 * phase.sin())
+/// 主环半径（纯函数）：`phase` 为呼吸相位，返回 `格屏幕步长 × 系数`。
+///
+/// 等距步长 32（原 `TILE` 值，画面不变），正交步长 64（环相对格子仍是 0.4 格）。
+pub fn target_ring_radius(phase: f32, projection: Projection) -> f32 {
+    tile_screen_step(projection) * (0.40 + 0.02 * phase.sin())
 }
 
 /// 锁定环颜色（纯函数）：在射程内金色/绿色，超距红色；带轻微呼吸透明度。
@@ -80,6 +82,7 @@ fn player_max_range(player: Entity, lists: &Query<&TalentList>, parts: &Query<Ta
 pub fn draw_target_ring(
     mut gizmos: Gizmos,
     time: Res<Time<Real>>,
+    projection: Res<Projection>,
     selection: Res<app_core::Selection>,
     targets: Query<&Footprint>,
     players: Query<(Entity, &Footprint), With<app_core::Player>>,
@@ -92,7 +95,7 @@ pub fn draw_target_ring(
     let Ok(target_footprint) = targets.get(selected) else {
         return;
     };
-    let center = tile_to_world(target_footprint.origin);
+    let center = tile_to_world_in(target_footprint.origin, *projection);
     let phase = time.elapsed_secs() * TARGET_PULSE_RATE;
 
     // 玩家与射程（没有玩家/没有天赋时按"超距"处理，显示红色提示）。
@@ -101,17 +104,19 @@ pub fn draw_target_ring(
         let range = player_max_range(player, &lists, &parts);
         let distance = chebyshev(player_footprint.origin, target_footprint.origin);
         in_range = within_range(distance, range);
-        let player_center = tile_to_world(player_footprint.origin);
-        draw_range_ring(&mut gizmos, player_center, range, in_range);
+        let player_center = tile_to_world_in(player_footprint.origin, *projection);
+        draw_range_ring(&mut gizmos, *projection, player_center, range, in_range);
     }
 
+    let step = tile_screen_step(*projection);
     let color = target_ring_color(phase, in_range, true);
-    let radius = target_ring_radius(phase);
-    crate::ellipse_2d(&mut gizmos, center, radius, color);
+    let radius = target_ring_radius(phase, *projection);
+    crate::ellipse_2d(&mut gizmos, *projection, center, radius, color);
     crate::ellipse_2d(
         &mut gizmos,
+        *projection,
         center,
-        TILE * 0.26,
+        step * 0.26,
         Color::srgba(
             color.to_srgba().red,
             color.to_srgba().green,
@@ -121,8 +126,8 @@ pub fn draw_target_ring(
     );
 
     // 四角刻度（"锁定框"感）。
-    let tick = TILE * 0.12;
-    let corner = TILE * 0.36;
+    let tick = step * 0.12;
+    let corner = step * 0.36;
     for (dx, dy) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
         let x = center.x + dx * corner;
         let y = center.y + dy * corner;
@@ -132,11 +137,18 @@ pub fn draw_target_ring(
 }
 
 /// 玩家脚下的虚线射程圈（分段绘制，低透明度；不遮挡地面）。
-fn draw_range_ring(gizmos: &mut Gizmos, center: Vec2, range_tiles: u32, in_range: bool) {
+fn draw_range_ring(
+    gizmos: &mut Gizmos,
+    projection: Projection,
+    center: Vec2,
+    range_tiles: u32,
+    in_range: bool,
+) {
     if range_tiles == 0 {
         return;
     }
-    let radius = TILE * (range_tiles as f32 + 0.5);
+    let radius = tile_screen_step(projection) * (range_tiles as f32 + 0.5);
+    let y_scale = ground_circle_y_scale(projection);
     let color = range_ring_color(in_range);
     let step = std::f32::consts::TAU / RANGE_RING_DASHES as f32;
     // 每段画一个短弧，段间留白：形成虚线感（gizmo 没有虚线 API）。
@@ -144,10 +156,10 @@ fn draw_range_ring(gizmos: &mut Gizmos, center: Vec2, range_tiles: u32, in_range
         let start = index as f32 * step;
         let end = start + step * 0.55;
         let segments = 3;
-        let mut previous = center + Vec2::new(start.cos() * radius, start.sin() * radius * 0.5);
+        let mut previous = center + Vec2::new(start.cos() * radius, start.sin() * radius * y_scale);
         for step_index in 1..=segments {
             let t = start + (end - start) * (step_index as f32 / segments as f32);
-            let point = center + Vec2::new(t.cos() * radius, t.sin() * radius * 0.5);
+            let point = center + Vec2::new(t.cos() * radius, t.sin() * radius * y_scale);
             gizmos.line_2d(previous, point, color);
             previous = point;
         }
@@ -166,17 +178,25 @@ mod tests {
     use super::{
         max_cast_range, range_ring_color, target_ring_color, target_ring_radius, within_range,
     };
-    use crate::TILE;
+    use app_core::{ISO_TILE_W, ORTHO_TILE, Projection};
 
     #[test]
     fn ring_radius_breathes_around_base() {
-        let base = TILE * 0.40;
+        let base = ISO_TILE_W * 0.5 * 0.40;
         for step in 0..64 {
             let phase = f32::from(step as i16) * 0.2;
-            let radius = target_ring_radius(phase);
-            assert!((radius - base).abs() <= TILE * 0.021, "半径呼吸应很小");
+            let radius = target_ring_radius(phase, Projection::Iso);
+            assert!(
+                (radius - base).abs() <= ISO_TILE_W * 0.5 * 0.021,
+                "半径呼吸应很小"
+            );
             assert!(radius > 0.0);
         }
+        // 正交下环随 64 格宽等比放大，相对格子比例不变。
+        assert!(
+            (target_ring_radius(0.0, Projection::Ortho) - ORTHO_TILE * 0.40).abs() < 1e-4,
+            "正交锁环 = 0.4 格宽"
+        );
     }
 
     #[test]

@@ -8,7 +8,7 @@ use combat_rules::combat::systems::DamageApplied;
 use content_data::loaders::damage_loader::DamageTypeAsset;
 use spatial::Footprint;
 
-use app_core::tile_to_world;
+use app_core::{LIFT_FLOATING_TEXT, Projection, tile_to_world_in};
 
 /// 世界空间飘字：TTL 内上飘 + 淡出（纯表现）。
 #[derive(Component)]
@@ -23,6 +23,7 @@ pub(crate) struct FloatingDamage {
 pub(crate) fn spawn_damage_texts(
     mut commands: Commands,
     mut messages: MessageReader<DamageApplied>,
+    projection: Res<Projection>,
     footprints: Query<&Footprint>,
     damage_types: Res<Assets<DamageTypeAsset>>,
     vision: Option<Res<app_core::ColorMode>>,
@@ -32,7 +33,7 @@ pub(crate) fn spawn_damage_texts(
         let Ok(footprint) = footprints.get(applied.target) else {
             continue;
         };
-        let world = tile_to_world(footprint.origin);
+        let world = tile_to_world_in(footprint.origin, *projection);
         *counter = counter.wrapping_add(1);
         // 同一目标连续受击时左右错开，避免数字完全重叠。
         let jitter = ((*counter % 5) as f32 - 2.0) * 5.0;
@@ -70,7 +71,8 @@ pub(crate) fn spawn_damage_texts(
             Text2d::new(value),
             TextFont::from_font_size(size),
             TextColor(color),
-            Transform::from_xyz(world.x + jitter, world.y + 20.0, 6.0),
+            // 抬升按格高（P4）：整行字落在头顶之上，不压脸。
+            Transform::from_xyz(world.x + jitter, world.y + LIFT_FLOATING_TEXT, 6.0),
             FloatingDamage {
                 age: 0.0,
                 ttl: 0.9,

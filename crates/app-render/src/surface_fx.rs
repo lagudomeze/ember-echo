@@ -11,7 +11,9 @@ use combat::time::ExpiresAt;
 use combat_rules::combat::surface::Surface;
 use content_data::loaders::surface_loader::SurfaceAsset;
 
-use crate::{TILE, tile_to_world};
+use app_core::{Projection, tile_to_world_in, tile_world_size};
+
+use crate::ground_shape_image;
 
 /// 地表覆盖层 z：地面 -10 / 危险格 -1 / 单位按 y 排序（≥0）。
 const SURFACE_Z: f32 = -1.6;
@@ -40,6 +42,7 @@ fn sync_surface_visuals(
     surfaces: Query<(Entity, &Surface)>,
     assets: Res<Assets<SurfaceAsset>>,
     visuals: Res<VisualAssets>,
+    projection: Res<Projection>,
     time: Res<Time<Fixed>>,
 ) {
     let mut alive: HashSet<Entity> = HashSet::new();
@@ -54,16 +57,14 @@ fn sync_surface_visuals(
         };
         let base = app_visuals::hex_color(&asset.color).to_srgba();
         let color = Color::srgba(base.red, base.green, base.blue, SURFACE_ALPHA);
-        let world = tile_to_world(surface.pos);
+        let world = tile_to_world_in(surface.pos, *projection);
         let visual = commands
             .spawn((
                 Sprite {
-                    image: visuals.diamond.clone(),
+                    image: ground_shape_image(&visuals, *projection),
                     color,
-                    custom_size: Some(Vec2::new(
-                        TILE * 2.0 * SURFACE_TILE_SCALE,
-                        TILE * SURFACE_TILE_SCALE,
-                    )),
+                    // 等距菱形 / 正交正方形，都略小于一格（避免相邻地表糊成一片）。
+                    custom_size: Some(tile_world_size(*projection) * SURFACE_TILE_SCALE),
                     ..default()
                 },
                 Transform::from_xyz(world.x, world.y, SURFACE_Z),
