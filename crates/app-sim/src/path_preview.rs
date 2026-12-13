@@ -1,12 +1,18 @@
-//! 光标路径预览：把"鼠标指向哪一格、能不能走过去"算成一组格子，供渲染层画白色点。
+//! 路径预览：把"鼠标指向哪一格、能不能走过去"或"已提交路径还剩几格"算成一组格子，
+//! 供渲染层画白色点。
 //!
 //! 负责什么：在 `AppSet::Input` 之后只读输入 / 位置 / 地图，写 [`PathPreview`]。
 //! 不负责：点击提交、路径执行、HUD 文案、渲染。
 //!
-//! 清空条件（宁可少画，不要画错）：瞄准态（左键要确认施法）、玩家缺失/死亡、
-//! 光标不在格上（无头 / 鼠标移出窗口）、任一面板激活（键盘/鼠标已被面板接管）、
-//! 指针在 HUD 上（UI-06，模态优先）、不可达。
-//! 不可达时仍保留 `target`：渲染层要在光标格画红叉，而不是什么都不画。
+//! 两种数据源，优先级从高到低：
+//! 1. **执行中的剩余路径**：玩家带 [`PathFollow`] 时画 `path[next..]`，与光标无关，
+//!    每走一格自然少一格；到达/取消（组件被移除）后自动回落到光标预览。
+//! 2. **光标预览**：光标格的可走路径；不可达时保留 `target` 供渲染层画红叉。
+//!
+//! 清空条件（宁可少画，不要画错）：瞄准态（左键要确认施法）、任一面板激活
+//! （键盘/鼠标已被面板接管，模态优先）、指针在 HUD 上（UI-06）、玩家缺失/死亡、
+//! 光标不在格上（无头 / 鼠标移出窗口）。不可达时仍保留 `target`：渲染层要在光标格
+//! 画红叉，而不是什么都不画。
 
 use bevy::prelude::*;
 use spatial::path::find_path_4;
@@ -16,6 +22,7 @@ use voxel::query::VoxelWorld;
 use crate::aim::AimState;
 use crate::gameplay::{ArenaBounds, Dead};
 use crate::input::{CursorTile, PointerState};
+use crate::path_follow::PathFollow;
 use app_core::{EventOffer, MetaShopOffer, PathPreview, Player, RewardOffer, ShopOffer};
 
 /// 预览最多画几步（与寻路上限一致）；超过按不可达处理，不画半截路径。
@@ -28,7 +35,7 @@ fn clear_preview(preview: &mut PathPreview) {
     preview.reachable = false;
 }
 
-/// 每帧更新 [`PathPreview`]：光标格变了就重算，任何"不该走"的状态直接写空。
+/// 每帧更新 [`PathPreview`]：执行中画剩余路径，否则按光标格重算；任何"不该走"的状态写空。
 ///
 /// 公开（非 `pub(crate)`）只为让截图工具把"演示光标回写"排在本系统之前——
 /// 指针系统每帧用真实鼠标覆盖 [`CursorTile`]，回写晚一帧预览就被清空。
@@ -37,7 +44,7 @@ pub fn update_path_preview(
     aim: Res<AimState>,
     cursor: Res<CursorTile>,
     pointer: Res<PointerState>,
-    players: Query<(Entity, &Footprint), (With<Player>, Without<Dead>)>,
+    players: Query<(Entity, &Footprint, Option<&PathFollow>), (With<Player>, Without<Dead>)>,
     units: Query<(Entity, &Footprint)>,
     world: Option<Res<VoxelWorld>>,
     bounds: Option<Res<ArenaBounds>>,
@@ -47,7 +54,7 @@ pub fn update_path_preview(
     event: Res<EventOffer>,
     mut preview: ResMut<PathPreview>,
 ) {
-    let Ok((actor, footprint)) = players.single() else {
+    let Ok((actor, footprint, follow)) = players.single() else {
         clear_preview(&mut preview);
         return;
     };
@@ -60,6 +67,21 @@ pub fn update_path_preview(
         clear_preview(&mut preview);
         return;
     }
+
+    // 执行中的剩余路径优先：与光标/UI 无关，到达或取消（组件被移除）后自然回落到光标预览。
+    if let Some(follow) = follow
+        && !follow.remaining_from(footprint.origin).is_empty()
+    {
+        preview.tiles.clear();
+        preview
+            .tiles
+            .extend_from_slice(follow.remaining_from(footprint.origin));
+        // 剩余路径不需要红叉；不可达判断只在光标预览里做，两者不叠加。
+        preview.target = None;
+        preview.reachable = false;
+        return;
+    }
+
     // 指针在 HUD 上：世界侧不画路径（CursorTile 已被清空，这里显式兜底）。
     if pointer.over_ui {
         clear_preview(&mut preview);
@@ -98,6 +120,8 @@ pub fn update_path_preview(
 
 #[cfg(test)]
 mod tests {
+    use core::time::Duration;
+
     use bevy::prelude::*;
     use spatial::{Footprint, TilePos};
 
@@ -105,6 +129,7 @@ mod tests {
     use crate::aim::{Aim, AimState};
     use crate::gameplay::{ArenaBounds, Dead};
     use crate::input::{CursorTile, PointerState};
+    use crate::path_follow::PathFollow;
     use app_core::{EventOffer, MetaShopOffer, PathPreview, Player, RewardOffer, ShopOffer};
 
     fn p(x: i32, y: i32) -> TilePos {
@@ -243,6 +268,99 @@ mod tests {
         assert!(!reachable(&app), "玩家死亡后 reachable 应为 false");
     }
 
+    /// 给玩家挂一条已提交路径（`next` = 已确认走完的格数）。
+    fn follow(app: &mut App, player: Entity, path: Vec<TilePos>, next: usize) {
+        let mut follow = PathFollow::new(path, Duration::ZERO);
+        follow.next = next;
+        app.world_mut().entity_mut(player).insert(follow);
+    }
+
+    #[test]
+    fn following_shows_remaining_path_and_shrinks_per_step() {
+        let mut app = test_app();
+        let player = spawn_player(&mut app, p(0, 0));
+        // 光标在别处也不影响：执行中只看剩余路径。
+        set_cursor(&mut app, Some(p(9, 9)));
+        follow(&mut app, player, vec![p(1, 0), p(2, 0), p(3, 0)], 0);
+        app.update();
+        assert_eq!(
+            preview(&app),
+            vec![p(1, 0), p(2, 0), p(3, 0)],
+            "执行中应画完整剩余路径"
+        );
+        assert_eq!(target(&app), None, "执行中不画红叉目标");
+        assert!(!reachable(&app), "执行中不是光标预览");
+
+        // 每走一格 `next` +1，白点少一个。
+        app.world_mut().entity_mut(player).insert(PathFollow::new(
+            vec![p(1, 0), p(2, 0), p(3, 0)],
+            Duration::ZERO,
+        ));
+        {
+            let mut follow = app.world_mut().get_mut::<PathFollow>(player).unwrap();
+            follow.next = 1;
+        }
+        app.update();
+        assert_eq!(
+            preview(&app),
+            vec![p(2, 0), p(3, 0)],
+            "走完一格应少一个白点"
+        );
+
+        {
+            let mut follow = app.world_mut().get_mut::<PathFollow>(player).unwrap();
+            follow.next = 2;
+        }
+        app.update();
+        assert_eq!(preview(&app), vec![p(3, 0)], "走完两格应只剩最后一格");
+    }
+
+    #[test]
+    fn dot_under_player_disappears_before_next_confirms() {
+        let mut app = test_app();
+        // 位移已经结算到 (1,0)，但 `next` 还要等下一逻辑帧才 +1：
+        // 脚下那格不该再画白点。
+        let player = spawn_player(&mut app, p(1, 0));
+        follow(&mut app, player, vec![p(1, 0), p(2, 0)], 0);
+        app.update();
+        assert_eq!(
+            preview(&app),
+            vec![p(2, 0)],
+            "已站上的格子不应残留白点：实际 {:?}",
+            preview(&app)
+        );
+    }
+
+    #[test]
+    fn arrival_or_cancel_clears_remaining_dots() {
+        let mut app = test_app();
+        let player = spawn_player(&mut app, p(0, 0));
+        follow(&mut app, player, vec![p(1, 0), p(2, 0)], 1);
+        app.update();
+        assert_eq!(preview(&app), vec![p(2, 0)], "先确认剩余路径已画出");
+
+        // 到达（`next == path.len()`）或取消（组件移除）都由 PathFollow 生命周期表达；
+        // 没有光标时不应留下任何白点。
+        app.world_mut().entity_mut(player).remove::<PathFollow>();
+        app.update();
+        assert_eq!(preview(&app), Vec::new(), "到达/取消后不应有残留白点");
+        assert_eq!(target(&app), None, "也不应留下红叉");
+    }
+
+    #[test]
+    fn following_survives_pointer_over_ui() {
+        let mut app = test_app();
+        let player = spawn_player(&mut app, p(0, 0));
+        follow(&mut app, player, vec![p(1, 0), p(2, 0)], 0);
+        app.world_mut().resource_mut::<PointerState>().over_ui = true;
+        app.update();
+        assert_eq!(
+            preview(&app),
+            vec![p(1, 0), p(2, 0)],
+            "指针在 HUD 上时执行中的剩余路径仍应可见"
+        );
+    }
+
     #[test]
     fn pointer_over_ui_clears_cursor_preview() {
         let mut app = test_app();
@@ -256,5 +374,23 @@ mod tests {
         assert_eq!(preview(&app), Vec::new(), "指针在 HUD 上时不应画世界路径");
         assert_eq!(target(&app), None, "指针在 HUD 上时不应画红叉");
         assert!(!reachable(&app), "UI 预览态 reachable 应为 false");
+    }
+
+    #[test]
+    fn modal_takes_priority_over_following_path() {
+        let mut app = test_app();
+        let player = spawn_player(&mut app, p(0, 0));
+        follow(&mut app, player, vec![p(1, 0), p(2, 0)], 0);
+        // 奖励面板（模态）激活时清空，避免白点压在面板底下。
+        app.world_mut()
+            .resource_mut::<RewardOffer>()
+            .options
+            .push(app_core::RewardOption::Heal { amount: 1 });
+        app.update();
+        assert_eq!(
+            preview(&app),
+            Vec::new(),
+            "模态优先：面板激活时不画剩余路径"
+        );
     }
 }
