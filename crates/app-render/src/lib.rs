@@ -7,7 +7,9 @@
 //!   `ImpactRing`）**只影响显示**。
 //! - 层排序（等距）：`z = -world_y * 0.001`，`world_y = -(x+y)*16`，即 `x+y` 越大越靠前；
 //!   地面固定 `GROUND_Z`；树冠/道具/单位用 `layer_z`；投射物/命中环/飘字用高 z。
-//! - 坐标：等距投影 `world = ((x-y)*32, -(x+y)*16)`（`app_core::tile_to_world`）。
+//! - 坐标：默认等距 `world = ((x-y)*32, -(x+y)*16)`（`app_core::tile_to_world`）；
+//!   正交迁移走 `app_core::tile_to_world_in(_, Projection::Ortho)` = `(x*64, -y*64)`，
+//!   由 `app_core::Projection` 资源切换（`--projection iso|ortho`，默认 iso）。
 //! - 相机：`Camera2d` + `OrthographicProjection`，按地图等距包围盒取景；
 //!   `CameraBase` 保存基准中心，screen shake 在它上面加偏移。
 //!
@@ -109,6 +111,8 @@ impl Plugin for RenderPlugin {
             .init_resource::<app_core::PathPreview>()
             .init_resource::<TerrainState>()
             .init_resource::<app_core::MapChoice>()
+            // 双轨投影开关：默认 Iso；`--projection ortho` 在 `app` 里覆盖。
+            .init_resource::<app_core::Projection>()
             .add_systems(Startup, (setup_camera, app_visuals::setup_visuals).chain())
             .add_systems(
                 Update,
