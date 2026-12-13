@@ -1,26 +1,34 @@
-//! 底部技能栏：18 个技能格（按键/图标/冷却/状态色）与格子状态判定。
+//! 底部快捷栏：固定 10 格（按键/图标/冷却/状态色），空槽显示暗格。
 //!
-//! 只读天赋实例、冷却、行动槽与连击；图标缺失时回退技能名文字。
+//! 只读 [`ActiveSkills`] 投影、冷却、行动槽与连击；图标缺失时回退技能名文字。
+//! 槽位表由 `app-sim` 按 `EquippedSkills` 投影，输入按同一张表索引，
+//! 因此"按 1 号键放的就是 1 号格"。
 
 use bevy::picking::Pickable;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 
 use combat::{Mana, Stamina};
-use combat_rules::combat::talent_instance::{CooldownRemaining, TalentLevel, TalentList};
+use combat_rules::combat::talent_instance::{CooldownRemaining, TalentLevel};
 use combat_rules::components::ActionGauge;
 use resource::PoolView;
 use talent::TalentParts;
 
-use app_core::Player;
+use app_core::{ActiveSkills, MAX_ACTIVE_SKILLS, Player};
 use app_visuals::VisualAssets;
 
 use crate::widgets::{
     DIM, GOLD, GREEN, HUD_PANEL, ORANGE, SLOT_BORDER, WHITE, label, safe_label, set_text,
 };
 
-/// 技能栏格子数（1..9 / 0 / Q / E / R / T / Y / U / I）。
-const SKILL_SLOTS: usize = 18;
+/// 技能栏格子数（`1`..`9` / `0`）。反应技走 `SPACE`，不占格。
+const SKILL_SLOTS: usize = MAX_ACTIVE_SKILLS;
+
+/// 空槽底色：比实槽更暗，一眼能看出"这格没装技能"。
+const EMPTY_SLOT_BG: Color = Color::srgba(0.01, 0.01, 0.01, 0.42);
+
+/// 空槽边框：压暗的金色，避免 10 格全亮抢视线。
+const EMPTY_SLOT_BORDER: Color = Color::srgba(0.34, 0.28, 0.16, 0.55);
 
 /// 技能格命中区（鼠标悬停显示说明）。
 #[derive(Component, Debug, Clone, Copy)]
@@ -44,7 +52,7 @@ pub(crate) enum SkillPart {
 #[derive(Component)]
 pub(crate) struct HudSkillIcon(usize);
 
-/// 底部中央：17 个技能格（1..9/0/Q/E/R/T/Y/U/I / 真图标 / 冷却；图标缺失时回退技能名文字）。
+/// 底部中央：固定 10 个技能格（1..9/0 / 真图标 / 冷却；空槽暗格，图标缺失时回退技能名文字）。
 pub(crate) fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
     root.spawn((
         Node {
@@ -117,34 +125,18 @@ pub(crate) fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
     });
 }
 
-/// 技能槽 → 按键标签（1..9 / 0 / Q / E / R / T / Y / U / I / O）。
+/// 技能槽 → 按键标签（`0..=8` → `1`..`9`，`9` → `0`，越界 `-`）。
 pub fn skill_key_label(slot: usize) -> String {
     match slot {
         0..=8 => (slot + 1).to_string(),
         9 => "0".to_string(),
-        10 => "Q".to_string(),
-        11 => "E".to_string(),
-        12 => "R".to_string(),
-        13 => "T".to_string(),
-        14 => "Y".to_string(),
-        15 => "U".to_string(),
-        16 => "I".to_string(),
-        17 => "O".to_string(),
         _ => "-".to_string(),
     }
 }
 
-/// 技能栏键位行（单一来源，供引导/暂停等文案复用）：`1-9 / 0 / Q E R T Y U I O`。
-///
-/// 槽位数随 [`SKILL_SLOTS`] 变化；10 格方案落地后自动只返回 `1-9 / 0`。
+/// 技能栏键位行（单一来源，供引导/暂停等文案复用）：`1-9 / 0`。
 pub(crate) fn skill_keys_line() -> String {
-    let mut line = String::from("1-9 / 0");
-    if SKILL_SLOTS > 10 {
-        let letters: Vec<String> = (10..SKILL_SLOTS).map(skill_key_label).collect();
-        line.push_str(" / ");
-        line.push_str(&letters.join(" "));
-    }
-    line
+    "1-9 / 0".to_string()
 }
 
 /// 技能栏里的一个槽位节点：父节点带 `HudSkillPart`，图标子节点带 `HudSkillIcon`。
@@ -281,7 +273,7 @@ fn slot_state_of(
 
 /// 底部技能栏：真图标（PixelForge `icons/*.png`）+ 冷却；图标不可用时回退技能名文字。
 pub(crate) fn update_skill_bar(
-    player: Query<(Entity, &TalentList, PoolView<Mana>), With<Player>>,
+    player: Query<(Entity, &ActiveSkills, PoolView<Mana>), With<Player>>,
     staminas: Query<PoolView<Stamina>, With<Player>>,
     gauges: Query<&ActionGauge>,
     talents: Query<TalentParts>,
@@ -290,6 +282,7 @@ pub(crate) fn update_skill_bar(
     combo: Option<Res<app_core::ComboState>>,
     visuals: Res<VisualAssets>,
     images: Res<Assets<Image>>,
+    mut cells: Query<(&HudSkillSlot, &mut BackgroundColor, &mut BorderColor)>,
     mut nodes: SkillSlotNodes,
 ) {
     // 当前连击数（带连击门槛的技能要显示 CHAIN 状态）。
@@ -307,9 +300,10 @@ pub(crate) fn update_skill_bar(
         });
     // 先把玩家的天赋实例解析成槽位数据，避免在查询循环里反复借列表/assets。
     let mut slots: [Option<SkillSlotData>; SKILL_SLOTS] = std::array::from_fn(|_| None);
-    if let Ok((entity, list, mana)) = player.single() {
+    if let Ok((entity, active, mana)) = player.single() {
         for (slot, data) in slots.iter_mut().enumerate() {
-            let Some(&instance) = list.collection().get(slot) else {
+            // 空槽没有实例：这一格渲染成暗格，不参与状态/图标判定。
+            let Some(instance) = active.slot(slot) else {
                 continue;
             };
             let parts = talents.get(instance).ok();
@@ -403,8 +397,8 @@ pub(crate) fn update_skill_bar(
                 }
             }
             SkillPart::Name => {
-                let value =
-                    data.map_or_else(|| "--".to_string(), |data| skill_short_label(&data.name));
+                // 空槽不写字：暗格本身就是"没装技能"的表达。
+                let value = data.map_or_else(String::new, |data| skill_short_label(&data.name));
                 if let Some(mut text) = text {
                     set_text(&mut text, &value);
                 }
@@ -435,6 +429,25 @@ pub(crate) fn update_skill_bar(
                     color.0 = skill_state_color(state);
                 }
             }
+        }
+    }
+
+    // 槽位底色/边框：空槽压暗成暗格，实槽保留面板色与金色边。
+    for (cell, mut background, mut border) in &mut cells {
+        let filled = slots.get(cell.0).is_some_and(Option::is_some);
+        let (bg, edge) = if filled {
+            (HUD_PANEL, SLOT_BORDER)
+        } else {
+            (EMPTY_SLOT_BG, EMPTY_SLOT_BORDER)
+        };
+        if background.0 != bg {
+            background.0 = bg;
+        }
+        if border.top != edge {
+            border.top = edge;
+            border.right = edge;
+            border.bottom = edge;
+            border.left = edge;
         }
     }
 }
@@ -544,40 +557,14 @@ mod tests {
     }
 
     #[test]
-    fn key_labels_cover_digits_and_letters() {
+    fn key_labels_cover_ten_digits() {
+        assert_eq!(SKILL_SLOTS, 10, "快捷栏固定 10 格");
         assert_eq!(skill_key_label(0), "1");
         assert_eq!(skill_key_label(8), "9");
         assert_eq!(skill_key_label(9), "0");
-        assert_eq!(skill_key_label(10), "Q");
-        assert_eq!(skill_key_label(11), "E");
-        assert_eq!(skill_key_label(12), "R");
-        assert_eq!(skill_key_label(13), "T");
-        assert_eq!(skill_key_label(14), "Y");
-        assert_eq!(skill_key_label(15), "U");
-        assert_eq!(skill_key_label(16), "I");
-        assert_eq!(skill_key_label(17), "O");
-        assert_eq!(skill_key_label(18), "-");
-    }
-
-    #[test]
-    fn skill_keys_line_matches_slot_labels() {
-        let line = skill_keys_line();
-        assert!(
-            line.starts_with("1-9 / 0"),
-            "键位行应以 1-9 / 0 开头，实际 {line}"
-        );
-        for slot in 10..SKILL_SLOTS {
-            let label = skill_key_label(slot);
-            assert!(
-                line.contains(&label),
-                "第 {slot} 格按键 {label} 不在键位行里：{line}"
-            );
-        }
-        if SKILL_SLOTS >= 18 {
-            assert!(
-                line.contains('O'),
-                "18 格方案不能漏 O 键（旧文案的 bug）：{line}"
-            );
-        }
+        assert_eq!(skill_key_label(10), "-", "越界不再是技能格");
+        // 键位行是范围写法：10 格只可能是 `1-9 / 0`。
+        assert_eq!(skill_keys_line(), "1-9 / 0");
+        assert_eq!(skill_key_label(SKILL_SLOTS - 1), "0", "最后一格是 0 键");
     }
 }

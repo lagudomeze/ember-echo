@@ -1,12 +1,15 @@
-//! 技能快捷栏配置（纯数据，不接 ECS）。
+//! 技能快捷栏配置（10 格 id 表 + 运行时投影）。
 //!
-//! 负责：10 格主动槽的 id 表、按职业/分支的默认 preset、换装校验。
-//! 不负责：把槽位解析成天赋实例（`ActiveSkills` 投影在 `app-sim`，issue #54 第 2 步）、
+//! 负责：10 格主动槽的 id 表、按职业/分支的默认 preset、换装校验，以及
+//! [`EquippedSkills`]（配置组件）与 [`ActiveSkills`]（槽位 → 天赋实例）两个共享类型。
+//! 不负责：投影系统本身（`app-sim` 的 `sync_active_skills`，issue #54 第 2 步）、
 //! 技能书面板（第 3 步）与存档迁移（第 4 步）。
 //!
 //! 技能 id 用字符串而不是 `talent::TalentId`：`app-core` 只依赖 `bevy` + `spatial`，
 //! 不依赖 `talent` 领域 crate；字符串与 `data/talents/{id}.talent.scn.json` 的
 //! `meta.id` 一一对应，loader 按同一 id 解析成 `ScenePatch`。
+
+use bevy::prelude::*;
 
 use super::PlayerClass;
 
@@ -101,6 +104,71 @@ impl SkillLoadout {
     /// 清空槽位，返回原内容（移除已装备技能）。
     pub fn clear(&mut self, slot: usize) -> Option<String> {
         self.slots.get_mut(slot)?.take()
+    }
+}
+
+/// 玩家当前装备的 10 格主动技能配置（组件）。
+///
+/// 运行时由默认 preset（`app-sim` 的 `init_skill_loadout`）与技能书（#54 第 3 步）写入；
+/// `app-sim` 的 `sync_active_skills` 把它投影成 [`ActiveSkills`]，输入与 HUD 都读投影结果，
+/// 保证"按 1 号键放的就是 HUD 1 号格"。
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
+pub struct EquippedSkills(pub SkillLoadout);
+
+impl EquippedSkills {
+    /// 包一份配置。
+    pub fn new(loadout: SkillLoadout) -> Self {
+        Self(loadout)
+    }
+
+    /// 只读配置。
+    pub fn loadout(&self) -> &SkillLoadout {
+        &self.0
+    }
+}
+
+/// 主动技能投影：槽位下标 → 天赋实例实体（`None` = 空槽 / 实例尚未解析）。
+///
+/// 由 `app-sim` 的 `sync_active_skills` 维护：按 [`SkillLoadout`] 的技能 id 在
+/// `TalentList` 里找实例。反应技不占主动槽，因此永远不会出现在这里。
+#[derive(Component, Debug, Clone, Copy)]
+pub struct ActiveSkills([Option<Entity>; MAX_ACTIVE_SKILLS]);
+
+impl ActiveSkills {
+    /// 用整张槽位表构造。
+    pub fn new(slots: [Option<Entity>; MAX_ACTIVE_SKILLS]) -> Self {
+        Self(slots)
+    }
+
+    /// 指定槽位的天赋实例（空槽或越界返回 `None`）。
+    pub fn slot(&self, index: usize) -> Option<Entity> {
+        self.0.get(index).copied().flatten()
+    }
+
+    /// 整张槽位表（HUD 按顺序渲染；空槽也算合法项）。
+    pub fn slots(&self) -> &[Option<Entity>; MAX_ACTIVE_SKILLS] {
+        &self.0
+    }
+
+    /// 整体替换槽位表（投影系统用）。
+    pub fn set_slots(&mut self, slots: [Option<Entity>; MAX_ACTIVE_SKILLS]) {
+        self.0 = slots;
+    }
+
+    /// 已装备的实例（跳过空槽）。
+    pub fn equipped(&self) -> impl Iterator<Item = Entity> + '_ {
+        self.0.iter().filter_map(|slot| *slot)
+    }
+
+    /// 是否一个槽都没填。
+    pub fn is_empty(&self) -> bool {
+        self.0.iter().all(Option::is_none)
+    }
+}
+
+impl Default for ActiveSkills {
+    fn default() -> Self {
+        Self([None; MAX_ACTIVE_SKILLS])
     }
 }
 
@@ -375,5 +443,45 @@ mod tests {
         assert_eq!(loadout.clear(0), Some("spark".to_string()));
         assert_eq!(loadout.slot(0), None);
         assert_eq!(loadout.equip(1, "spark", SkillKind::Active), Ok(()));
+    }
+
+    #[test]
+    fn active_skills_projection_accessors() {
+        let mut world = World::new();
+        let fire = world.spawn_empty().id();
+        let ice = world.spawn_empty().id();
+
+        let empty = ActiveSkills::default();
+        assert!(empty.is_empty(), "默认投影应为 10 个空槽");
+        assert_eq!(empty.slot(0), None);
+        assert_eq!(empty.slot(MAX_ACTIVE_SKILLS), None, "越界不 panic");
+        assert_eq!(empty.equipped().count(), 0);
+
+        let mut slots = [None; MAX_ACTIVE_SKILLS];
+        slots[0] = Some(fire);
+        slots[MAX_ACTIVE_SKILLS - 1] = Some(ice);
+        let mut active = ActiveSkills::new(slots);
+        assert!(!active.is_empty());
+        assert_eq!(active.slot(0), Some(fire));
+        assert_eq!(active.slot(9), Some(ice));
+        assert_eq!(active.slot(5), None, "中间空槽是合法项");
+        assert_eq!(active.equipped().collect::<Vec<_>>(), vec![fire, ice]);
+
+        // 投影系统整体替换槽位表。
+        let mut replacement = [None; MAX_ACTIVE_SKILLS];
+        replacement[3] = Some(fire);
+        active.set_slots(replacement);
+        assert_eq!(active.slot(0), None);
+        assert_eq!(active.slot(3), Some(fire));
+        assert_eq!(active.equipped().collect::<Vec<_>>(), vec![fire]);
+    }
+
+    #[test]
+    fn equipped_skills_wraps_loadout() {
+        let mut loadout = SkillLoadout::new();
+        assert_eq!(loadout.equip(0, "spark", SkillKind::Active), Ok(()));
+        let equipped = EquippedSkills::new(loadout);
+        assert_eq!(equipped.loadout().slot(0), Some("spark"));
+        assert_eq!(EquippedSkills::default(), EquippedSkills::default());
     }
 }

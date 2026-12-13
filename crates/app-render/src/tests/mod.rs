@@ -1193,13 +1193,18 @@ fn render_and_hud_plugins_run_headless_without_panicking() {
             combat_rules::vitals::fixed_mana(44),
         ))
         .id();
-    // HUD 按 `TalentList` 取槽位，实例参数用同步组件直接给（不依赖资产加载）。
-    spawn_talent_instance(
+    // HUD 按 `ActiveSkills` 投影取槽位，实例参数用同步组件直接给（不依赖资产加载）。
+    let spark = spawn_talent_instance(
         app.world_mut(),
         player,
         "spark",
         (TalentName("spark".to_string()),),
     );
+    let mut slots = [None; app_core::MAX_ACTIVE_SKILLS];
+    slots[0] = Some(spark);
+    app.world_mut()
+        .entity_mut(player)
+        .insert(app_core::ActiveSkills::new(slots));
     app.update();
     {
         let world = app.world_mut();

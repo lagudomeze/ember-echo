@@ -18,6 +18,7 @@ pub mod flow;
 pub mod gameplay;
 pub mod gauge;
 pub mod input;
+pub mod loadout;
 pub mod move_action;
 pub mod path_follow;
 pub mod path_preview;
