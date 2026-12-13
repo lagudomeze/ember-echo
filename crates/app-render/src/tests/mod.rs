@@ -27,7 +27,8 @@ use crate::unit_fx::{
     apotheosis_ring_radius, familiar_offset, ghost_alpha,
 };
 use crate::units::{
-    HD_DEFAULT_ROW, HdVisualState, UnitArtLevel, UnitVisual, UnitVisualKind, select_hd_kind,
+    HD_DEFAULT_ROW, HdVisualState, SmoothPos, UnitArtLevel, UnitVisual, UnitVisualKind,
+    select_hd_kind,
 };
 
 #[test]
@@ -212,6 +213,26 @@ fn plan_iso_terrain_applies_asset_origin() {
     );
 }
 
+/// 取某个单位表现实体（body / 阴影）。
+fn visual_entity(app: &mut App, kind: UnitVisualKind) -> Entity {
+    let world = app.world_mut();
+    let mut visuals = world.query::<(Entity, &UnitVisual)>();
+    visuals
+        .iter(world)
+        .find(|(_, visual)| visual.kind == kind)
+        .map(|(entity, _)| entity)
+        .expect("应有对应表现实体")
+}
+
+/// 取 body 的当前世界坐标（含前冲/后仰/浮动偏移）。
+fn body_xy(app: &mut App, body: Entity) -> Vec2 {
+    app.world()
+        .get::<Transform>(body)
+        .expect("body 应有 Transform")
+        .translation
+        .truncate()
+}
+
 #[test]
 fn hd_animation_follows_gameplay_state() {
     assert_eq!(select_hd_kind(false, false), HdAnimKind::Idle);
@@ -222,6 +243,197 @@ fn hd_animation_follows_gameplay_state() {
         HdAnimKind::Cast,
         "施法优先于行走"
     );
+}
+
+/// 关键动作过渡的无窗口冒烟：移动插值、攻击前冲、受击后仰、死亡淡出。
+///
+/// 只挂 `units` 的过渡系统（不加载素材/相机），跑多次 `app.update()`，
+/// 验证组件挂载、位移叠加与死亡回收的完整链路。
+#[test]
+fn unit_visual_transitions_smoke() {
+    use std::time::Duration;
+
+    use bevy::time::{TimePlugin, TimeUpdateStrategy};
+    use combat_rules::action::ActionOf;
+    use combat_rules::combat::cast::{CastPhase, CastState};
+    use combat_rules::components::Facing;
+    use talent::InterruptClass;
+
+    use crate::feedback::HitRecoil;
+    use crate::units::{
+        AttackLunge, DeathFade, advance_attack_lunge, begin_death_fades, spawn_unit_visuals,
+        trigger_attack_lunge, update_death_fades, update_unit_visuals,
+    };
+
+    let mut app = App::new();
+    app.add_plugins((TaskPoolPlugin::default(), TimePlugin));
+    // 不挂 AssetPlugin：表现实体的素材解析在空资产库上会走程序化兜底。
+    app.init_resource::<Assets<Image>>();
+    app.init_resource::<Assets<TextureAtlasLayout>>();
+    app.init_resource::<VisualAssets>();
+    app.add_systems(
+        Update,
+        (
+            spawn_unit_visuals,
+            trigger_attack_lunge,
+            advance_attack_lunge,
+            begin_death_fades,
+            update_death_fades,
+            update_unit_visuals,
+        )
+            .chain(),
+    );
+
+    let start = TilePos::new(4, 4);
+    let unit = app
+        .world_mut()
+        .spawn((
+            RenderUnit(UnitLook::Wolf),
+            Footprint::single(start),
+            Facing::new(1, 0),
+        ))
+        .id();
+    // 两次 update：生成 body + 阴影，且位置落在起始格。
+    app.update();
+    app.update();
+    let body = visual_entity(&mut app, UnitVisualKind::Body);
+    let shadow = visual_entity(&mut app, UnitVisualKind::Shadow);
+    let start_world = tile_to_world(start);
+    assert!(
+        app.world()
+            .get::<SmoothPos>(body)
+            .expect("body 应有 SmoothPos")
+            .current
+            .distance(start_world)
+            < 1e-3
+    );
+
+    // ---- 移动：改逻辑格后表现位置只追一部分（缓动，不是瞬移） ----
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+        1.0 / 60.0,
+    )));
+    {
+        let mut footprint = app
+            .world_mut()
+            .get_mut::<Footprint>(unit)
+            .expect("单位有 Footprint");
+        footprint.origin = TilePos::new(8, 4);
+    }
+    let before = app.world().get::<SmoothPos>(body).unwrap().current;
+    app.update();
+    let after = app.world().get::<SmoothPos>(body).unwrap().current;
+    let target = tile_to_world(TilePos::new(8, 4));
+    assert_ne!(after, before, "移动应开始插值");
+    assert!(
+        after.distance(target) < before.distance(target),
+        "应朝目标靠近"
+    );
+    assert!(after.distance(target) > 0.5, "一帧不应瞬移到位");
+
+    // ---- 攻击：施法开始挂前冲，body 相对阴影沿朝向前移 ----
+    app.world_mut().entity_mut(unit).insert((
+        ActionOf(unit),
+        CastState {
+            phase: CastPhase::Windup,
+            talent: None,
+            target: None,
+            target_pos: None,
+            started_at: Duration::ZERO,
+            hit_at: Duration::from_millis(200),
+            ends_at: Duration::from_millis(500),
+            windup: Duration::from_millis(200),
+            interrupt_class: InterruptClass::None,
+            interruptible: true,
+            variant: None,
+        },
+    ));
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+        0.06,
+    )));
+    app.update();
+    assert!(
+        app.world().get::<AttackLunge>(body).is_some(),
+        "施法开始应触发攻击前冲"
+    );
+    let body_now = body_xy(&mut app, body);
+    let shadow_now = app
+        .world()
+        .get::<Transform>(shadow)
+        .unwrap()
+        .translation
+        .truncate();
+    assert!(
+        (body_now - shadow_now).length() > 1.0,
+        "前冲应让 body 偏离阴影：{body_now} vs {shadow_now}"
+    );
+    app.update();
+    assert!(
+        app.world().get::<AttackLunge>(body).is_some(),
+        "前冲播完前应持续（第二次 update 仍在）"
+    );
+
+    // ---- 受击：后仰让 body 向上偏离阴影，计时结束移除组件 ----
+    app.world_mut().entity_mut(body).remove::<AttackLunge>();
+    app.world_mut()
+        .entity_mut(unit)
+        .remove::<(ActionOf, CastState)>();
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+        0.005,
+    )));
+    app.world_mut().entity_mut(body).insert(HitRecoil {
+        elapsed: 0.0,
+        dir: Vec2::Y,
+    });
+    app.update();
+    let body_now = body_xy(&mut app, body);
+    let shadow_now = app
+        .world()
+        .get::<Transform>(shadow)
+        .unwrap()
+        .translation
+        .truncate();
+    assert!(
+        body_now.y > shadow_now.y + 2.0,
+        "受击后仰应把 body 向上推：{body_now} vs {shadow_now}"
+    );
+    app.world_mut().entity_mut(body).remove::<HitRecoil>();
+
+    // ---- 死亡：玩法实体消失后不立刻回收，而是淡出/下沉/缩小 ----
+    app.world_mut().despawn(unit);
+    app.update();
+    assert!(
+        app.world().get::<DeathFade>(body).is_some(),
+        "body 应进入死亡过渡"
+    );
+    assert!(
+        app.world().get::<DeathFade>(shadow).is_some(),
+        "阴影也应进入死亡过渡"
+    );
+    let y_start = body_xy(&mut app, body).y;
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+        0.2,
+    )));
+    app.update();
+    let transform = app
+        .world()
+        .get::<Transform>(body)
+        .expect("过渡中 body 仍在");
+    let sprite = app
+        .world()
+        .get::<Sprite>(body)
+        .expect("过渡中 body 仍有 Sprite");
+    assert!(transform.translation.y < y_start - 0.1, "死亡过渡应下沉");
+    assert!(transform.scale.x < 1.0, "死亡过渡应缩小");
+    assert!(sprite.color.to_srgba().alpha < 1.0, "死亡过渡应变淡");
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+        app_visuals::DEATH_FADE_SECS,
+    )));
+    app.update();
+    {
+        let world = app.world_mut();
+        let mut visuals = world.query::<&UnitVisual>();
+        assert_eq!(visuals.iter(world).count(), 0, "过渡播完后表现实体应被回收");
+    }
 }
 
 #[test]
@@ -619,14 +831,80 @@ fn render_and_hud_plugins_run_headless_without_panicking() {
         );
     }
 
-    // ---- 单位 despawn → 表现实体回收 ----
+    // ---- 单位 despawn → 先播死亡过渡（淡出/下沉/缩小），播完再回收 ----
     app.world_mut().despawn(unit);
-    for _ in 0..3 {
-        app.update();
+    app.update();
+    let body_entity = {
+        let world = app.world_mut();
+        let mut visuals = world.query::<(Entity, &UnitVisual)>();
+        let bodies: Vec<Entity> = visuals
+            .iter(world)
+            .filter(|(_, visual)| visual.kind == UnitVisualKind::Body)
+            .map(|(entity, _)| entity)
+            .collect();
+        assert_eq!(bodies.len(), 1, "body 表现实体还在（死亡过渡中）");
+        let mut fades = world.query::<&crate::units::DeathFade>();
+        assert_eq!(
+            fades.iter(world).count(),
+            2,
+            "body + 阴影都应进入死亡过渡（不是瞬间消失）"
+        );
+        bodies[0]
+    };
+    let (y_start, scale_start) = {
+        let transform = app
+            .world()
+            .get::<Transform>(body_entity)
+            .expect("死亡过渡中 body 仍在");
+        (transform.translation.y, transform.scale.x)
+    };
+    // 用固定时间步推进 0.2s：应可见"下沉 + 缩小 + 变淡"，且还没被回收。
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_secs_f32(0.2),
+    ));
+    app.update();
+    {
+        let world = app.world_mut();
+        let mut orphans = world.query::<&UnitVisual>();
+        assert_eq!(
+            orphans.iter(world).count(),
+            2,
+            "过渡未结束前不应回收表现实体"
+        );
     }
+    let transform = app
+        .world()
+        .get::<Transform>(body_entity)
+        .expect("body 仍在");
+    let sprite = app
+        .world()
+        .get::<Sprite>(body_entity)
+        .expect("body 仍有 Sprite");
+    assert!(
+        transform.translation.y < y_start - 0.1,
+        "死亡过渡应下沉：{} vs {y_start}",
+        transform.translation.y
+    );
+    assert!(
+        transform.scale.x < scale_start - 1e-3,
+        "死亡过渡应缩小：{} vs {scale_start}",
+        transform.scale.x
+    );
+    assert!(
+        sprite.color.to_srgba().alpha < 1.0,
+        "死亡过渡应变淡：alpha = {}",
+        sprite.color.to_srgba().alpha
+    );
+    // 再推进过完整个寿命 → 表现实体回收。
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_secs_f32(app_visuals::DEATH_FADE_SECS),
+    ));
+    app.update();
     let world = app.world_mut();
     let mut orphans = world.query::<&UnitVisual>();
-    assert_eq!(orphans.iter(world).count(), 0, "单位死亡后表现实体应被回收");
+    assert_eq!(orphans.iter(world).count(), 0, "过渡播完后表现实体应被回收");
+    // 后续断言依赖真实时间步，恢复自动推进。
+    app.insert_resource(bevy::time::TimeUpdateStrategy::Automatic);
 
     // ---- 假玩家：HUD 的"有玩家"分支（HP/MP + 真技能图标）也应正常跑 ----
     let player = app

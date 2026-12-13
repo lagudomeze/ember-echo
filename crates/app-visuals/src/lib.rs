@@ -263,6 +263,163 @@ pub fn hd_once_column(elapsed_secs: f32, kind: HdAnimKind) -> u32 {
     let frame_ms = kind.frame_ms().max(1) as f64;
     ((elapsed / frame_ms).floor() as u32).min(HD_COLUMNS - 1)
 }
+
+// ---------------------------------------------------------------------------
+// 关键动作缓动曲线（纯函数；`app-render` 只调用这里，不散落魔法数）
+//
+// 四类动作各有一条明确曲线：
+// | 动作 | 曲线 | 表现 |
+// |---|---|---|
+// | 移动 | 帧率无关的指数 ease-out + 行走弹跳混合 | 起步/落点不突跳，走路有踏步感 |
+// | 攻击 | ease-out-back 前冲 → ease-in-out 回位 | 冲出时略过冲，收招平滑 |
+// | 受击 | ease-out 后仰衰减 | 被打得一晃，迅速归位 |
+// | 死亡 | ease-in 淡出/下沉 + ease-out 缩小 | 不是瞬间消失，而是瘫下去 |
+//
+// 所有函数都对 `NaN`/越界输入做保护（错误是值：返回端点的安全值，不 panic）。
+// ---------------------------------------------------------------------------
+
+/// 移动平滑速率（每秒）：指数趋近目标位置，越大越"跟脚"。
+pub const MOVE_SMOOTH_RATE: f32 = 16.0;
+/// 判定"正在行走"的剩余距离（世界像素）：表现位置与逻辑格中心距离大于它才算移动。
+pub const WALK_MOVE_EPSILON_PX: f32 = 2.0;
+
+/// 待机呼吸浮动：幅度（像素）与角速度（弧度/秒）。
+pub const IDLE_BOB_AMPLITUDE: f32 = 1.2;
+pub const IDLE_BOB_RATE: f32 = 2.4;
+/// 行走弹跳：幅度（像素）与角速度（弧度/秒）。
+pub const WALK_BOB_AMPLITUDE: f32 = 2.0;
+pub const WALK_BOB_RATE: f32 = 9.0;
+/// 浮动相位随世界 x 错相（避免所有单位同频呼吸）。
+pub const BOB_PHASE_X_SCALE: f32 = 0.05;
+/// 行走弹跳完全接管呼吸浮动所需的剩余距离（像素）。
+pub const WALK_BOB_FULL_SPEED_PX: f32 = 12.0;
+
+/// 攻击前冲：时长（秒）、距离（像素）与"冲出去"所占的进度比例。
+pub const ATTACK_LUNGE_SECS: f32 = 0.18;
+pub const ATTACK_LUNGE_DISTANCE_PX: f32 = 6.0;
+pub const ATTACK_LUNGE_STRIKE_PORTION: f32 = 0.38;
+/// 攻击前冲的过冲系数（ease-out-back：略超过目标再收回）。
+const ATTACK_LUNGE_OVERSHOOT: f32 = 1.4;
+
+/// 受击后仰：时长（秒）与最大位移（像素）。
+pub const HIT_RECOIL_SECS: f32 = 0.14;
+pub const HIT_RECOIL_DISTANCE_PX: f32 = 4.0;
+
+/// 死亡过渡：时长（秒）、下沉距离（像素）与最终缩放。
+pub const DEATH_FADE_SECS: f32 = 0.45;
+pub const DEATH_SINK_PX: f32 = 10.0;
+pub const DEATH_SCALE_TO: f32 = 0.78;
+
+/// 进度归一化：非有限值按 0 处理，其余夹到 `0..=1`。
+fn clamp01(t: f32) -> f32 {
+    if t.is_finite() {
+        t.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// 三次 ease-out：起步快、收尾慢（0→1）。
+pub fn ease_out_cubic(t: f32) -> f32 {
+    let t = clamp01(t);
+    1.0 - (1.0 - t).powi(3)
+}
+
+/// 三次 ease-in：起步慢、收尾快（0→1）。
+pub fn ease_in_cubic(t: f32) -> f32 {
+    let t = clamp01(t);
+    t * t * t
+}
+
+/// 三次 ease-in-out：两端慢、中间快（0→1）。
+pub fn ease_in_out_cubic(t: f32) -> f32 {
+    let t = clamp01(t);
+    if t < 0.5 {
+        4.0 * t * t * t
+    } else {
+        1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+    }
+}
+
+/// 三次 ease-out-back：冲过 1 再落回（用于攻击前冲的"顿挫"）。
+pub fn ease_out_back(t: f32) -> f32 {
+    let t = clamp01(t);
+    let c3 = ATTACK_LUNGE_OVERSHOOT + 1.0;
+    1.0 + c3 * (t - 1.0).powi(3) + ATTACK_LUNGE_OVERSHOOT * (t - 1.0).powi(2)
+}
+
+/// 帧率无关的指数平滑系数：`dt` 秒内追到目标的比例（0→1）。
+///
+/// 大 dt 也不会突跳（永远 ≤ 1），负/非有限值返回 0（本帧不动）。
+pub fn smooth_alpha(dt: f32, rate: f32) -> f32 {
+    if !dt.is_finite() || !rate.is_finite() || dt <= 0.0 || rate <= 0.0 {
+        return 0.0;
+    }
+    (1.0 - (-dt * rate).exp()).clamp(0.0, 1.0)
+}
+
+/// 移动缓动权重：指数 ease-out（与帧率无关，60fps / 144fps 手感一致）。
+pub fn move_ease_alpha(dt: f32) -> f32 {
+    smooth_alpha(dt, MOVE_SMOOTH_RATE)
+}
+
+/// 行走弹跳的混合权重：剩余距离越大，行走弹跳越盖过待机呼吸（0→1）。
+pub fn walk_blend(distance_px: f32) -> f32 {
+    if !distance_px.is_finite() || distance_px <= 0.0 {
+        return 0.0;
+    }
+    ease_out_cubic(distance_px / WALK_BOB_FULL_SPEED_PX)
+}
+
+/// 上下浮动量（像素，向上为正）：待机呼吸与行走弹跳按 `walk` 混合。
+///
+/// - `phase_x` 用世界 x 错相，避免整屏单位同频呼吸；
+/// - `walk == 0` 时是舒缓呼吸，`walk == 1` 时是行走踏步。
+pub fn locomotion_bob(elapsed_secs: f32, phase_x: f32, walk: f32) -> f32 {
+    if !elapsed_secs.is_finite() || !phase_x.is_finite() {
+        return 0.0;
+    }
+    let phase = phase_x * BOB_PHASE_X_SCALE;
+    let idle = (elapsed_secs * IDLE_BOB_RATE + phase).sin() * IDLE_BOB_AMPLITUDE;
+    // 行走用 `|sin|`：只往上弹，像脚步落地。
+    let walk_bob = (elapsed_secs * WALK_BOB_RATE + phase).sin().abs() * WALK_BOB_AMPLITUDE;
+    let walk = clamp01(walk);
+    idle * (1.0 - walk) + walk_bob * walk
+}
+
+/// 攻击前冲量（0→1→0）：先 ease-out-back 冲出（略过冲），再 ease-in-out 收回。
+///
+/// 调用方乘上朝向与 [`ATTACK_LUNGE_DISTANCE_PX`] 得到位移。
+pub fn attack_lunge_amount(t: f32) -> f32 {
+    let t = clamp01(t);
+    let strike = ATTACK_LUNGE_STRIKE_PORTION;
+    if t <= strike {
+        ease_out_back(t / strike)
+    } else {
+        1.0 - ease_in_out_cubic((t - strike) / (1.0 - strike))
+    }
+}
+
+/// 受击后仰量（1→0）：ease-out 衰减，被打得一晃就归位。
+pub fn hit_recoil_amount(t: f32) -> f32 {
+    1.0 - ease_out_cubic(t)
+}
+
+/// 死亡淡出透明度（1→0，ease-in：先挺住再快速消隐）。
+pub fn death_fade_alpha(t: f32) -> f32 {
+    1.0 - ease_in_cubic(t)
+}
+
+/// 死亡下沉距离（像素，向下为正，ease-in：越倒越快）。
+pub fn death_sink_offset(t: f32) -> f32 {
+    DEATH_SINK_PX * ease_in_cubic(t)
+}
+
+/// 死亡缩放（1→[`DEATH_SCALE_TO`]，ease-out）。
+pub fn death_scale(t: f32) -> f32 {
+    1.0 + (DEATH_SCALE_TO - 1.0) * ease_out_cubic(t)
+}
+
 /// 一个单位的待机动画数据（`data/visuals/animations/<dir>/sheet.png`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IdleAnim {
@@ -1953,6 +2110,116 @@ mod tests {
         );
         assert_eq!(HdAnimKind::Idle.frame_ms(), 120);
         assert_eq!(HdAnimKind::Walk.frame_ms(), 75);
+    }
+
+    #[test]
+    fn easing_curves_have_expected_endpoints() {
+        for curve in [
+            ease_out_cubic,
+            ease_in_cubic,
+            ease_in_out_cubic,
+            ease_out_back,
+        ] {
+            assert!(curve(0.0).abs() < 1e-6);
+            assert!((curve(1.0) - 1.0).abs() < 1e-6);
+        }
+        // ease-out 前段跑在时间前面，ease-in 前段落在时间后面。
+        assert!(ease_out_cubic(0.25) > 0.25);
+        assert!(ease_in_cubic(0.25) < 0.25);
+        assert!(ease_out_cubic(0.75) > ease_in_cubic(0.75));
+        // 非有限/越界输入不 panic，按端点夹取。
+        assert_eq!(ease_out_cubic(f32::NAN), 0.0);
+        assert_eq!(ease_in_cubic(f32::INFINITY), 0.0);
+        assert_eq!(ease_out_cubic(2.0), 1.0);
+    }
+
+    #[test]
+    fn move_ease_alpha_is_frame_rate_independent() {
+        // 指数平滑可组合：两个半帧 == 一个整帧。
+        let one = move_ease_alpha(1.0 / 30.0);
+        let half = move_ease_alpha(1.0 / 60.0);
+        let combined = 1.0 - (1.0 - half) * (1.0 - half);
+        assert!((one - combined).abs() < 1e-5, "{one} vs {combined}");
+        assert_eq!(move_ease_alpha(0.0), 0.0, "0 帧不动");
+        assert_eq!(move_ease_alpha(f32::NAN), 0.0, "非法 dt 安全");
+        assert!(move_ease_alpha(10.0) <= 1.0, "再大的 dt 也不越过目标");
+        assert!(move_ease_alpha(1.0 / 60.0) > 0.2, "60fps 下应明显跟手");
+    }
+
+    #[test]
+    fn attack_lunge_strikes_forward_then_returns() {
+        let strike = ATTACK_LUNGE_STRIKE_PORTION;
+        assert!(attack_lunge_amount(0.0).abs() < 1e-6);
+        assert!((attack_lunge_amount(strike) - 1.0).abs() < 1e-6, "冲到位");
+        assert!(attack_lunge_amount(1.0).abs() < 1e-6, "收招回位");
+        // 冲出去的过程里有过冲（ease-out-back），可感知的顿挫。
+        let peak = (0..=100)
+            .map(|step| attack_lunge_amount(step as f32 / 100.0))
+            .fold(0.0_f32, f32::max);
+        assert!(peak > 1.0, "前冲应略有过冲，实际峰值 {peak}");
+        assert!(attack_lunge_amount(strike * 0.5) > 0.0);
+        assert!(attack_lunge_amount(f32::NAN).abs() < 1e-6);
+    }
+
+    #[test]
+    fn hit_recoil_decays_monotonically_to_zero() {
+        assert_eq!(hit_recoil_amount(0.0), 1.0);
+        assert_eq!(hit_recoil_amount(1.0), 0.0);
+        let mut previous = f32::INFINITY;
+        for step in 0..=20 {
+            let amount = hit_recoil_amount(step as f32 / 20.0);
+            assert!(amount <= previous, "后仰必须单调衰减");
+            previous = amount;
+        }
+        assert_eq!(hit_recoil_amount(f32::NAN), 1.0, "非法进度按起始值");
+    }
+
+    #[test]
+    fn death_transition_fades_sinks_and_shrinks() {
+        assert_eq!(death_fade_alpha(0.0), 1.0);
+        assert_eq!(death_fade_alpha(1.0), 0.0);
+        assert_eq!(death_sink_offset(0.0), 0.0);
+        assert!((death_sink_offset(1.0) - DEATH_SINK_PX).abs() < 1e-6);
+        assert_eq!(death_scale(0.0), 1.0);
+        assert!((death_scale(1.0) - DEATH_SCALE_TO).abs() < 1e-6);
+        // 三条曲线单调：越来越透明、越来越低、越来越小。
+        let mut alpha = f32::INFINITY;
+        let mut sink = f32::NEG_INFINITY;
+        let mut scale = f32::INFINITY;
+        for step in 0..=20 {
+            let t = step as f32 / 20.0;
+            assert!(death_fade_alpha(t) <= alpha);
+            assert!(death_sink_offset(t) >= sink);
+            assert!(death_scale(t) <= scale);
+            alpha = death_fade_alpha(t);
+            sink = death_sink_offset(t);
+            scale = death_scale(t);
+        }
+        assert_eq!(death_fade_alpha(f32::NAN), 1.0);
+    }
+
+    #[test]
+    fn locomotion_bob_blends_idle_breathing_into_walk_step() {
+        assert_eq!(walk_blend(0.0), 0.0);
+        assert_eq!(walk_blend(WALK_BOB_FULL_SPEED_PX), 1.0);
+        assert_eq!(walk_blend(1e6), 1.0, "超过满速也只到 1");
+        assert_eq!(walk_blend(f32::NAN), 0.0);
+        // 待机幅度不超过呼吸幅度，行走幅度不超过弹跳幅度。
+        let idle_peak = (0..400)
+            .map(|step| locomotion_bob(step as f32 * 0.01, 0.0, 0.0).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(idle_peak <= IDLE_BOB_AMPLITUDE + 1e-4);
+        let walk_peak = (0..400)
+            .map(|step| locomotion_bob(step as f32 * 0.01, 0.0, 1.0).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(walk_peak <= WALK_BOB_AMPLITUDE + 1e-4);
+        assert!(walk_peak > idle_peak, "行走弹跳应比呼吸更明显");
+        // x 错相后同刻不同位置的相位不同。
+        assert_ne!(
+            locomotion_bob(0.3, 0.0, 0.0),
+            locomotion_bob(0.3, 40.0, 0.0)
+        );
+        assert_eq!(locomotion_bob(f32::NAN, 0.0, 0.0), 0.0);
     }
 
     #[test]

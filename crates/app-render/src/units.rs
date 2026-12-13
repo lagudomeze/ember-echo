@@ -3,6 +3,15 @@
 //! 负责什么：为单位实体挂 body + 阴影表现实体，按素材就绪程度升级，
 //! 每帧平滑插值位置并做 y-sort。
 //! 不负责什么：不写玩法状态；死亡残影/词缀光环/审判特效等纯特效在 `unit_fx`。
+//!
+//! ## 关键动作的过渡（曲线在 `app_visuals`，本文件只消费）
+//!
+//! - 移动：`SmoothPos` 用帧率无关的指数 ease-out 追 `Footprint.origin`，
+//!   并混入待机呼吸 / 行走弹跳（[`app_visuals::locomotion_bob`]）；
+//! - 攻击：施法开始给 body 挂 [`AttackLunge`]，沿朝向 ease-out-back 前冲再收回；
+//! - 受击：`feedback` 的 [`crate::feedback::HitRecoil`] 提供后仰位移，本文件叠加；
+//! - 死亡：玩法实体消失后不立刻 despawn，而是挂 [`DeathFade`] 淡出/下沉/缩小，
+//!   播完 [`app_visuals::DEATH_FADE_SECS`] 再回收（`unit_fx` 的残影照旧叠加）。
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
@@ -14,11 +23,15 @@ use spatial::{Footprint, TilePos};
 
 use app_core::{TILE, tile_to_world};
 use app_visuals::{
-    self, HD_FRAME, HD_SCALE, HdAnimKind, IdleAnim, RenderUnit, UnitLook, VisualAssets,
-    direction_row, hd_frame_index, hd_loop_column, hd_once_column,
+    self, ATTACK_LUNGE_DISTANCE_PX, ATTACK_LUNGE_SECS, DEATH_FADE_SECS, HD_FRAME, HD_SCALE,
+    HIT_RECOIL_DISTANCE_PX, HdAnimKind, IdleAnim, RenderUnit, UnitLook, VisualAssets,
+    WALK_MOVE_EPSILON_PX, attack_lunge_amount, death_fade_alpha, death_scale, death_sink_offset,
+    direction_row, hd_frame_index, hd_loop_column, hd_once_column, hit_recoil_amount,
+    locomotion_bob, move_ease_alpha, walk_blend,
 };
 
 use crate::camera::layer_z;
+use crate::feedback::HitRecoil;
 
 /// 挂在单位实体上：这个单位的表现实体已经生成。
 #[derive(Component, Debug, Clone, Copy)]
@@ -195,7 +208,7 @@ fn body_parts(target: &UnitArtTarget, procedural: Handle<Image>) -> BodyParts {
 fn shadow_size_for(target: &UnitArtTarget) -> Vec2 {
     target
         .base_size()
-        .map_or(Vec2::new(24.0, 11.0), unit_shadow_size)
+        .map_or(SHADOW_FALLBACK_SIZE, unit_shadow_size)
 }
 
 /// 表现实体（不是玩法实体）：跟随哪个单位、是身体还是阴影、当前素材等级。
@@ -217,6 +230,46 @@ pub(crate) enum UnitVisualKind {
 #[derive(Component, Debug, Clone, Copy)]
 pub struct SmoothPos {
     pub current: Vec2,
+}
+
+/// 阴影相对脚底的 y 偏移（世界像素；贴地而不是贴脚踝）。
+const SHADOW_Y_OFFSET: f32 = 1.0;
+/// 阴影 z 比身体低一点，避免同格 z-fighting。
+const SHADOW_Z_OFFSET: f32 = 0.002;
+/// 程序化单位（没有真素材尺寸）的兜底阴影尺寸。
+const SHADOW_FALLBACK_SIZE: Vec2 = Vec2::new(24.0, 11.0);
+/// 真素材阴影：按立绘宽度/高度等比缩放，并夹在可读范围内。
+const SHADOW_WIDTH_RATIO: f32 = 0.62;
+const SHADOW_WIDTH_RANGE: (f32, f32) = (20.0, 44.0);
+const SHADOW_HEIGHT_RATIO: f32 = 0.16;
+const SHADOW_HEIGHT_RANGE: (f32, f32) = (9.0, 12.0);
+
+/// 攻击前冲（表现层本地状态，挂在 body 上）：沿朝向冲出一小段再收回。
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct AttackLunge {
+    pub(crate) elapsed: f32,
+    /// 世界单位方向（由 `Facing` 投影到等距世界）。
+    pub(crate) dir: Vec2,
+}
+
+impl AttackLunge {
+    fn progress(self) -> f32 {
+        (self.elapsed / ATTACK_LUNGE_SECS).clamp(0.0, 1.0)
+    }
+}
+
+/// 死亡过渡（表现层本地状态）：body/阴影在玩法实体消失后继续淡出、下沉、缩小。
+///
+/// 由 [`begin_death_fades`] 挂上，[`update_death_fades`] 计时，播完再 despawn。
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct DeathFade {
+    pub(crate) elapsed: f32,
+}
+
+impl DeathFade {
+    fn progress(self) -> f32 {
+        (self.elapsed / DEATH_FADE_SECS).clamp(0.0, 1.0)
+    }
 }
 
 /// HD 帧内脚底点：帧坐标 (64, 80)，相对帧中心向下 16px → 归一化 -16/128。
@@ -265,8 +318,8 @@ pub(super) struct IdleAnimState {
 /// 外部单位立绘的阴影尺寸（按立绘宽度缩放；真素材没有地台阴影，需要补一个）。
 fn unit_shadow_size(art_size: Vec2) -> Vec2 {
     Vec2::new(
-        (art_size.x * 0.62).clamp(20.0, 44.0),
-        (art_size.y * 0.16).clamp(9.0, 12.0),
+        (art_size.x * SHADOW_WIDTH_RATIO).clamp(SHADOW_WIDTH_RANGE.0, SHADOW_WIDTH_RANGE.1),
+        (art_size.y * SHADOW_HEIGHT_RATIO).clamp(SHADOW_HEIGHT_RANGE.0, SHADOW_HEIGHT_RANGE.1),
     )
 }
 
@@ -301,7 +354,7 @@ pub(super) fn spawn_unit_visuals(
                 custom_size: Some(shadow_size_for(&target)),
                 ..default()
             },
-            Transform::from_xyz(feet.x, feet.y - 1.0, z - 0.002),
+            Transform::from_xyz(feet.x, feet.y - SHADOW_Y_OFFSET, z - SHADOW_Z_OFFSET),
             Name::new("unit_shadow"),
         ));
         // 身体（脚底对齐；动画/静态都 native 1:1，兜底 token 32×32）
@@ -422,7 +475,9 @@ pub(super) fn animate_hd_units(
         }
         let is_casting = casting.iter().any(|action| action.0 == visual.unit);
         let target = tile_to_world(footprint.origin);
-        let moving = smooth.is_some_and(|smooth| smooth.current.distance_squared(target) > 4.0);
+        let moving = smooth.is_some_and(|smooth| {
+            smooth.current.distance_squared(target) > WALK_MOVE_EPSILON_PX * WALK_MOVE_EPSILON_PX
+        });
         if let Some(facing) = facing {
             // 逻辑朝向是 tile-space；先投影到等距屏幕方向，再选 8 方向图集行。
             let heading = tile_to_world(TilePos::new(facing.dx, facing.dy));
@@ -448,7 +503,96 @@ pub(super) fn animate_hd_units(
     }
 }
 
-/// 每帧：表现位置向 `Footprint` 平滑插值，z 按 y 重算（画家排序），朝向翻转身体 sprite。
+/// 施法开始（有 `CastState` 的 action）→ 给它的 body 挂一次攻击前冲。
+///
+/// 只在"从没前冲过"时挂：施法期间 `CastState` 一直在，播完由
+/// [`advance_attack_lunge`] 移除，下一次施法自然重新触发。
+pub(super) fn trigger_attack_lunge(
+    mut commands: Commands,
+    casting: Query<&ActionOf, With<CastState>>,
+    units: Query<&Facing>,
+    bodies: Query<(Entity, &UnitVisual, Option<&AttackLunge>)>,
+) {
+    for action in &casting {
+        let dir = lunge_direction(units.get(action.0).ok());
+        for (entity, visual, lunge) in &bodies {
+            if visual.unit != action.0 || visual.kind != UnitVisualKind::Body || lunge.is_some() {
+                continue;
+            }
+            commands
+                .entity(entity)
+                .insert(AttackLunge { elapsed: 0.0, dir });
+        }
+    }
+}
+
+/// 朝向（格子空间）→ 等距世界单位方向；没有朝向/原地时朝南冲。
+fn lunge_direction(facing: Option<&Facing>) -> Vec2 {
+    const FALLBACK: TilePos = TilePos::new(0, 1);
+    let heading = facing.map_or_else(
+        || tile_to_world(FALLBACK),
+        |facing| tile_to_world(TilePos::new(facing.dx, facing.dy)),
+    );
+    if heading.length_squared() > f32::EPSILON {
+        heading.normalize()
+    } else {
+        tile_to_world(FALLBACK).normalize()
+    }
+}
+
+/// 推进攻击前冲计时；播完移除组件，避免一次施法反复触发。
+pub(super) fn advance_attack_lunge(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut lunges: Query<(Entity, &mut AttackLunge)>,
+) {
+    let dt = time.delta_secs().max(0.0);
+    for (entity, mut lunge) in &mut lunges {
+        lunge.elapsed += dt;
+        if lunge.elapsed >= ATTACK_LUNGE_SECS {
+            commands.entity(entity).try_remove::<AttackLunge>();
+        }
+    }
+}
+
+/// 玩法实体消失后，给它的表现实体挂死亡过渡（不立刻 despawn）。
+///
+/// `Without<DeathFade>` 保证只挂一次；顺带移除残留的 `HitFlash`，
+/// 免得闪白色盖住淡出。
+pub(super) fn begin_death_fades(
+    mut commands: Commands,
+    visuals: Query<(Entity, &UnitVisual), Without<DeathFade>>,
+    units: Query<&Footprint>,
+) {
+    for (entity, visual) in &visuals {
+        if units.get(visual.unit).is_err() {
+            commands
+                .entity(entity)
+                .try_insert(DeathFade { elapsed: 0.0 });
+            commands
+                .entity(entity)
+                .try_remove::<crate::feedback::HitFlash>();
+        }
+    }
+}
+
+/// 推进死亡过渡；播完 `DEATH_FADE_SECS` 后回收表现实体。
+pub(super) fn update_death_fades(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut fades: Query<(Entity, &mut DeathFade)>,
+) {
+    let dt = time.delta_secs().max(0.0);
+    for (entity, mut fade) in &mut fades {
+        fade.elapsed += dt;
+        if fade.elapsed >= DEATH_FADE_SECS {
+            commands.entity(entity).try_despawn();
+        }
+    }
+}
+
+/// 每帧：表现位置向 `Footprint` 平滑插值，z 按 y 重算（画家排序），朝向翻转身体 sprite；
+/// 再叠加攻击前冲 / 受击后仰 / 死亡淡出下沉缩小（全部只改显示）。
 pub(super) fn update_unit_visuals(
     time: Res<Time>,
     units: Query<(&Footprint, Option<&Facing>)>,
@@ -458,47 +602,77 @@ pub(super) fn update_unit_visuals(
         &mut Transform,
         &mut Sprite,
         Option<&HdVisualState>,
+        Option<&AttackLunge>,
+        Option<&HitRecoil>,
+        Option<&DeathFade>,
     )>,
 ) {
-    // 帧率无关的指数平滑（大 dt 也不会突跳太多）。
-    let factor = 1.0 - (-time.delta_secs() * 16.0).exp();
-    for (visual, mut smooth, mut transform, mut sprite, hd) in &mut visuals {
-        let Ok((footprint, facing)) = units.get(visual.unit) else {
-            continue;
-        };
-        let target = tile_to_world(footprint.origin);
-        smooth.current = smooth.current.lerp(target, factor.clamp(0.0, 1.0));
+    let dt = time.delta_secs();
+    let alpha = move_ease_alpha(dt);
+    let elapsed = time.elapsed_secs();
+    for (visual, mut smooth, mut transform, mut sprite, hd, lunge, recoil, death) in &mut visuals {
+        // 玩法实体还在才追目标；已消失则由死亡过渡接管（位置停在最后一帧）。
+        let alive = units.get(visual.unit).ok();
+        let mut walk = 0.0;
+        if let Some((footprint, _)) = alive {
+            let target = tile_to_world(footprint.origin);
+            // 先按本帧剩余距离决定行走混合，再插值（速度感更跟手）。
+            walk = walk_blend(smooth.current.distance(target));
+            smooth.current = smooth.current.lerp(target, alpha);
+        }
         let z = layer_z(smooth.current.y);
+        // 死亡曲线：进度越接近 1，越透明、越低、越小。
+        let death_progress = death.map(|fade| fade.progress());
+        let fade_alpha = death_progress.map_or(1.0, death_fade_alpha);
         match visual.kind {
             UnitVisualKind::Body => {
-                // 待机微浮动：给等距单位一点呼吸感（幅度 ~1.2px，不影响碰撞/层排序）。
-                let bob = (time.elapsed_secs() * 2.4 + smooth.current.x * 0.05).sin() * 1.2;
-                transform.translation = Vec3::new(smooth.current.x, smooth.current.y + bob, z);
+                let mut offset = Vec2::ZERO;
+                if let Some(lunge) = lunge {
+                    offset += lunge.dir
+                        * ATTACK_LUNGE_DISTANCE_PX
+                        * attack_lunge_amount(lunge.progress());
+                }
+                if let Some(recoil) = recoil {
+                    offset +=
+                        recoil.dir * HIT_RECOIL_DISTANCE_PX * hit_recoil_amount(recoil.progress());
+                }
+                // 待机呼吸/行走弹跳：活着才有；死了只剩下沉。
+                let bob = if alive.is_some() {
+                    locomotion_bob(elapsed, smooth.current.x, walk)
+                } else {
+                    0.0
+                };
+                let (sink, scale) = death_progress.map_or((0.0, 1.0), |progress| {
+                    (death_sink_offset(progress), death_scale(progress))
+                });
+                transform.translation = Vec3::new(
+                    smooth.current.x + offset.x,
+                    smooth.current.y + offset.y + bob - sink,
+                    z,
+                );
+                transform.scale = Vec3::splat(scale);
                 // HD 角色按 8 方向行切换，不再做左右翻转（否则西向会被翻成东向）。
-                if hd.is_none()
-                    && let Some(facing) = facing
+                if let Some((_, Some(facing))) = alive
+                    && hd.is_none()
                     && facing.dx != 0
                 {
                     sprite.flip_x = facing.dx < 0;
                 }
+                if death.is_some() {
+                    // 绝对赋值（不是乘算），否则逐帧衰减会迅速归零。
+                    sprite.color.set_alpha(fade_alpha);
+                }
             }
             UnitVisualKind::Shadow => {
-                transform.translation =
-                    Vec3::new(smooth.current.x, smooth.current.y - 1.0, z - 0.002);
+                transform.translation = Vec3::new(
+                    smooth.current.x,
+                    smooth.current.y - SHADOW_Y_OFFSET,
+                    z - SHADOW_Z_OFFSET,
+                );
+                if death.is_some() {
+                    sprite.color.set_alpha(fade_alpha);
+                }
             }
-        }
-    }
-}
-
-/// 单位死亡/despawn 后回收它的表现实体（表现层被动清理，不改玩法）。
-pub(super) fn cleanup_orphan_unit_visuals(
-    mut commands: Commands,
-    visuals: Query<(Entity, &UnitVisual)>,
-    units: Query<&Footprint>,
-) {
-    for (entity, visual) in &visuals {
-        if units.get(visual.unit).is_err() {
-            commands.entity(entity).despawn();
         }
     }
 }
