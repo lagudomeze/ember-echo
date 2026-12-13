@@ -167,7 +167,8 @@ cargo test --workspace --offline -j 2 --no-fail-fast
 
 ## 6. 视觉基线（截图）
 
-用 `--demo` 注入界面状态后自动截取，作为 UI 回归参照。重新生成：
+用 `--demo` 注入界面状态后自动截取，作为 UI 回归参照。**一键重拍/回归见
+[`截图基线.md`](截图基线.md)（`pwsh tools/screenshots.ps1` / `-Check`）**；下面是等价的逐条命令：
 
 ```bash
 cargo run -p app -- --screenshot target/shots/combat.png
