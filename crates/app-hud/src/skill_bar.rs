@@ -46,14 +46,18 @@ pub(crate) struct HudSkillIcon(usize);
 
 /// 底部中央：17 个技能格（1..9/0/Q/E/R/T/Y/U/I / 真图标 / 冷却；图标缺失时回退技能名文字）。
 pub(crate) fn spawn_skill_bar(root: &mut ChildSpawnerCommands<'_>) {
-    root.spawn(Node {
-        position_type: PositionType::Absolute,
-        bottom: Val::Px(14.0),
-        width: Val::Percent(100.0),
-        justify_content: JustifyContent::Center,
-        column_gap: Val::Px(8.0),
-        ..default()
-    })
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: Val::Px(14.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            column_gap: Val::Px(8.0),
+            ..default()
+        },
+        Name::new("hud_skill_bar"),
+        crate::widgets::pointer_blocker(),
+    ))
     .with_children(|bar| {
         for slot in 0..SKILL_SLOTS {
             bar.spawn((

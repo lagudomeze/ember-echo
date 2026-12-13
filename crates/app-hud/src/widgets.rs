@@ -2,7 +2,11 @@
 //!
 //! 只放跨面板复用的最小工具，不放任何具体面板的布局或系统。
 
+use bevy::picking::Pickable;
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
+
+use app_core::UiPointerBlocker;
 
 pub(crate) const GOLD: Color = Color::srgb(0.95, 0.78, 0.32);
 
@@ -25,6 +29,15 @@ pub(crate) const BAR_BG: Color = Color::srgba(0.10, 0.02, 0.02, 0.90);
 pub(crate) const PANEL_BORDER: Color = Color::srgba(0.55, 0.45, 0.20, 0.65);
 
 pub(crate) const SLOT_BORDER: Color = Color::srgba(0.62, 0.50, 0.22, 0.85);
+
+/// HUD 节点的指针捕获组件组（可交互/模态根节点使用）。
+///
+/// `Pickable` 让节点参与 picking 命中并挡住下层；`Hovered` 由 picking 维护"指针在其上
+/// 或其后代上"；`UiPointerBlocker` 让 `app-sim` 不依赖 HUD 也能识别 UI 命中。
+/// Bevy 0.20 的 `Interaction` 已废弃，仓库统一走 picking（与技能格一致）。
+pub(crate) fn pointer_blocker() -> (Pickable, Hovered, UiPointerBlocker) {
+    (Pickable::default(), Hovered::default(), UiPointerBlocker)
+}
 
 /// 一行 UI 文本。
 pub(crate) fn label(size: f32, color: Color, content: impl Into<String>) -> impl Bundle {

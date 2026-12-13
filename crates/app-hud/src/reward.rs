@@ -56,6 +56,7 @@ pub(crate) fn spawn_reward_panel(root: &mut ChildSpawnerCommands<'_>) {
             ..default()
         },
         HudRewardRoot,
+        crate::widgets::pointer_blocker(),
     ))
     .with_children(|wrap| {
         wrap.spawn((

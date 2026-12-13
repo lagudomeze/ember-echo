@@ -155,6 +155,7 @@ pub(crate) fn spawn_profile_panel(root: &mut ChildSpawnerCommands<'_>) {
         BackgroundColor(Color::srgba(0.04, 0.05, 0.07, 0.94)),
         Visibility::Hidden,
         HudProfileRoot,
+        crate::widgets::pointer_blocker(),
         Name::new("hud_profile_panel"),
     ))
     .with_children(|panel| {
@@ -182,6 +183,7 @@ pub(crate) fn spawn_bestiary_panel(root: &mut ChildSpawnerCommands<'_>) {
         BackgroundColor(Color::srgba(0.04, 0.05, 0.07, 0.94)),
         Visibility::Hidden,
         HudBestiaryRoot,
+        crate::widgets::pointer_blocker(),
         Name::new("hud_bestiary_panel"),
     ))
     .with_children(|panel| {

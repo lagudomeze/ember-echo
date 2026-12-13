@@ -33,6 +33,7 @@ pub(crate) fn spawn_skill_tooltip(root: &mut ChildSpawnerCommands<'_>) {
             ..default()
         },
         HudTooltipRoot,
+        crate::widgets::pointer_blocker(),
     ))
     .with_children(|wrap| {
         wrap.spawn((
