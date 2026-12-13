@@ -129,6 +129,50 @@ pub const ISO_TILE_ART: UVec2 = UVec2::new(32, 32);
 pub const ISO_COLUMNS: u32 = 11;
 pub const ISO_ROWS: u32 = 11;
 
+/// 正交地形图集的美术单元：32×32 正方形（2× 整数放大 = 64 世界像素）。
+///
+/// 与等距图集分开持有：等距图块是带透明角的菱形，正交图块必须是**满格不透明**的
+/// 正方形，否则方格拼接处会重新露出菱形接缝。P2 先用程序化占位，P5 换 0x72/Kenney CC0。
+pub const ORTHO_TILE_ART: UVec2 = UVec2::new(32, 32);
+pub const ORTHO_COLUMNS: u32 = 8;
+pub const ORTHO_ROWS: u32 = 4;
+/// 正交图集图块总数（8×4）。
+pub const ORTHO_TILE_COUNT: u32 = ORTHO_COLUMNS * ORTHO_ROWS;
+
+/// 正交图集图块 id（图集下标）。
+///
+/// 规划层（`app-render::terrain_ortho::plan_terrain`）只做"材质名 → 这里的 id"，
+/// 具体画法归本 crate；不在规划层 `match` 体素领域 enum。
+pub mod ortho_tiles {
+    /// 泥土/石地：4 个确定性变体。
+    pub const DIRT: [u32; 4] = [0, 1, 2, 3];
+    /// 草地：4 个变体。
+    pub const GRASS: [u32; 4] = [4, 5, 6, 7];
+    /// 干草：4 个变体。
+    pub const DRY_GRASS: [u32; 4] = [8, 9, 10, 11];
+    /// 浅水/平面水：4 个变体。
+    pub const WATER_SHALLOW: [u32; 4] = [12, 13, 14, 15];
+    /// 深水：4 个变体。
+    pub const WATER_DEEP: [u32; 4] = [16, 17, 18, 19];
+    /// 定向岸线：陆地分别在 N / E / S / W / NW / ES / SW / EN。
+    pub const SHORE_N: u32 = 20;
+    pub const SHORE_E: u32 = 21;
+    pub const SHORE_S: u32 = 22;
+    pub const SHORE_W: u32 = 23;
+    pub const SHORE_NW: u32 = 24;
+    pub const SHORE_ES: u32 = 25;
+    pub const SHORE_SW: u32 = 26;
+    pub const SHORE_EN: u32 = 27;
+    /// 四面都是陆地（水坑）。
+    pub const SHORE_RING: u32 = 28;
+    /// 岩石（真素材缺失时的兜底）。
+    pub const ROCK: u32 = 29;
+    /// 未知固体/装饰：中性色块。
+    pub const BLOCK: u32 = 30;
+    /// 备用槽（保持 8×4 网格完整，不参与映射）。
+    pub const SPARE: u32 = 31;
+}
+
 /// 装饰物：树。
 pub const TREE_ART_PATH: &str = "visuals/props/tree.png";
 /// 装饰物：岩石。
@@ -622,6 +666,10 @@ pub struct VisualAssets {
     pub iso_sheet: Handle<Image>,
     /// 等距图集布局（11×11、32px 格）。
     pub iso_layout: Handle<TextureAtlasLayout>,
+    /// 正交地形图集（程序化 8×4、32px 正方形图块）。
+    pub ortho_sheet: Handle<Image>,
+    /// 正交图集布局（8×4、32px 格）。
+    pub ortho_layout: Handle<TextureAtlasLayout>,
     /// 材质名 → 4 个确定性变体纹理。
     materials: HashMap<String, [Handle<Image>; 4]>,
 
@@ -748,6 +796,15 @@ pub fn setup_visuals(
         ISO_TILE_ART,
         ISO_COLUMNS,
         ISO_ROWS,
+        None,
+        None,
+    ));
+    // 正交地形图集：程序化方框图块（满格不透明），布局与图片同尺寸。
+    visuals.ortho_sheet = images.add(ortho_tileset_image());
+    visuals.ortho_layout = atlas_layouts.add(TextureAtlasLayout::from_grid(
+        ORTHO_TILE_ART,
+        ORTHO_COLUMNS,
+        ORTHO_ROWS,
         None,
         None,
     ));
@@ -915,6 +972,242 @@ pub fn diamond_image() -> Image {
         }
     }
     canvas.into_image()
+}
+
+/// 正交地形图集（8×4 个 32×32 方格）。
+///
+/// 所有图块都是**满格不透明**（alpha = 255）的正方形：非等距菱形，格与格拼接时
+/// 不会露出背景，也就没有菱形接缝。地面/水/岸线用亮度绘制，spawn 时乘材质色
+/// （与等距路径的 tint 规则一致）；岸线把"陆地一侧"画成更亮的泡沫带，方向由 4 邻域决定。
+///
+/// 这是 P2 的程序化占位；P5 换 0x72/Kenney CC0 时只替换本函数，图块 id 不变。
+pub fn ortho_tileset_image() -> Image {
+    let cell = ORTHO_TILE_ART.x;
+    let mut canvas = Canvas::new(cell * ORTHO_COLUMNS, cell * ORTHO_ROWS);
+
+    const GROUND_VARIANTS: u32 = 4;
+    for variant in 0..GROUND_VARIANTS {
+        draw_ortho_cell(
+            &mut canvas,
+            ortho_tiles::DIRT[variant as usize],
+            OrthoArt::Dirt,
+            variant,
+        );
+        draw_ortho_cell(
+            &mut canvas,
+            ortho_tiles::GRASS[variant as usize],
+            OrthoArt::Grass,
+            variant,
+        );
+        draw_ortho_cell(
+            &mut canvas,
+            ortho_tiles::DRY_GRASS[variant as usize],
+            OrthoArt::DryGrass,
+            variant,
+        );
+        draw_ortho_cell(
+            &mut canvas,
+            ortho_tiles::WATER_SHALLOW[variant as usize],
+            OrthoArt::Shallow,
+            variant,
+        );
+        draw_ortho_cell(
+            &mut canvas,
+            ortho_tiles::WATER_DEEP[variant as usize],
+            OrthoArt::Deep,
+            variant,
+        );
+    }
+    let shores = [
+        (ortho_tiles::SHORE_N, OrthoArt::ShoreN),
+        (ortho_tiles::SHORE_E, OrthoArt::ShoreE),
+        (ortho_tiles::SHORE_S, OrthoArt::ShoreS),
+        (ortho_tiles::SHORE_W, OrthoArt::ShoreW),
+        (ortho_tiles::SHORE_NW, OrthoArt::ShoreNW),
+        (ortho_tiles::SHORE_ES, OrthoArt::ShoreES),
+        (ortho_tiles::SHORE_SW, OrthoArt::ShoreSW),
+        (ortho_tiles::SHORE_EN, OrthoArt::ShoreEN),
+        (ortho_tiles::SHORE_RING, OrthoArt::ShoreRing),
+    ];
+    for (index, art) in shores {
+        draw_ortho_cell(&mut canvas, index, art, 0);
+    }
+    draw_ortho_cell(&mut canvas, ortho_tiles::ROCK, OrthoArt::Rock, 0);
+    draw_ortho_cell(&mut canvas, ortho_tiles::BLOCK, OrthoArt::Block, 0);
+    draw_ortho_cell(&mut canvas, ortho_tiles::SPARE, OrthoArt::Dirt, 0);
+    canvas.into_image()
+}
+
+/// 正交图块的画法（只决定形状/明暗，不决定色相）。
+#[derive(Clone, Copy)]
+enum OrthoArt {
+    Dirt,
+    Grass,
+    DryGrass,
+    Shallow,
+    Deep,
+    ShoreN,
+    ShoreE,
+    ShoreS,
+    ShoreW,
+    ShoreNW,
+    ShoreES,
+    ShoreSW,
+    ShoreEN,
+    ShoreRing,
+    Rock,
+    Block,
+}
+
+/// 把一块 32×32 图块画到图集的 `index` 槽位。
+fn draw_ortho_cell(canvas: &mut Canvas, index: u32, art: OrthoArt, variant: u32) {
+    let cell = ORTHO_TILE_ART.x as i32;
+    let ox = (index % ORTHO_COLUMNS) as i32 * cell;
+    let oy = (index / ORTHO_COLUMNS) as i32 * cell;
+    for y in 0..cell {
+        for x in 0..cell {
+            let shade = ortho_pixel(art, x, y, cell, variant);
+            canvas.set(ox + x, oy + y, Color::srgb(shade, shade, shade));
+        }
+    }
+}
+
+/// 单个图块像素的亮度（0..1）；实际颜色 = 亮度 × 材质色（Sprite tint）。
+fn ortho_pixel(art: OrthoArt, x: i32, y: i32, cell: i32, variant: u32) -> f32 {
+    let noise = ortho_noise(x, y, variant);
+    match art {
+        OrthoArt::Dirt => {
+            let mut shade = 0.93 + noise;
+            // 细格边：让每格在正交视图下可读（但只有 1 美术像素 = 2 世界像素）。
+            if x == 0 || y == 0 {
+                shade -= 0.08;
+            }
+            if x == cell - 1 || y == cell - 1 {
+                shade += 0.04;
+            }
+            if ortho_hash(x, y, variant, 53).is_multiple_of(61) {
+                shade += 0.08;
+            }
+            shade
+        }
+        OrthoArt::Grass | OrthoArt::DryGrass => {
+            let base = if matches!(art, OrthoArt::Grass) {
+                0.90
+            } else {
+                0.97
+            };
+            let mut shade = base + noise;
+            if x == 0 || y == 0 {
+                shade -= 0.05;
+            }
+            // 草叶：按列确定性放置 2px 短竖线，避免逐格噪点。
+            let blade = ortho_hash(x, 0, variant, 11);
+            if blade.is_multiple_of(9) {
+                let top = 3 + ((blade >> 8) % (cell as u32 - 8)) as i32;
+                if y == top || y == top + 1 {
+                    shade -= 0.26;
+                } else if y == top - 1 {
+                    shade += 0.07;
+                }
+            }
+            shade
+        }
+        OrthoArt::Shallow => {
+            let mut shade = 0.74 + noise;
+            // 横向波纹：两三条 1px 亮线。
+            if (y + (variant as i32) * 2) % 7 <= 1 {
+                shade += 0.16;
+            }
+            if y == cell - 1 {
+                shade -= 0.08;
+            }
+            shade
+        }
+        OrthoArt::Deep => {
+            let shade = 0.50 + noise;
+            if ortho_hash(x, y, variant, 29).is_multiple_of(89) {
+                shade + 0.12
+            } else {
+                shade
+            }
+        }
+        OrthoArt::Rock => {
+            let mut shade = 0.82 + noise * 1.6;
+            // 斜向裂纹 + 底边接地阴影。
+            if (x + y) % 11 == 0 {
+                shade -= 0.22;
+            }
+            if y >= cell - 3 {
+                shade -= 0.16;
+            }
+            shade
+        }
+        OrthoArt::Block => {
+            let mut shade = 0.66 + noise;
+            if x == 0 || y == 0 || x == cell - 1 || y == cell - 1 {
+                shade -= 0.12;
+            }
+            shade
+        }
+        shore => {
+            // 水面亮度 + 陆地一侧的泡沫带（越靠边越亮），内侧一圈压暗做岸线。
+            let water = 0.74 + noise;
+            let sides = shore_sides(shore);
+            let mut nearest = cell;
+            if sides.0 {
+                nearest = nearest.min(y);
+            }
+            if sides.1 {
+                nearest = nearest.min(cell - 1 - x);
+            }
+            if sides.2 {
+                nearest = nearest.min(cell - 1 - y);
+            }
+            if sides.3 {
+                nearest = nearest.min(x);
+            }
+            if nearest < 3 {
+                1.0 - nearest as f32 * 0.05
+            } else if nearest < 5 {
+                0.60
+            } else {
+                water
+            }
+        }
+    }
+    .clamp(0.0, 1.0)
+}
+
+/// 岸线方向位：`(north, east, south, west)` 哪几侧是陆地。
+fn shore_sides(art: OrthoArt) -> (bool, bool, bool, bool) {
+    match art {
+        OrthoArt::ShoreN => (true, false, false, false),
+        OrthoArt::ShoreE => (false, true, false, false),
+        OrthoArt::ShoreS => (false, false, true, false),
+        OrthoArt::ShoreW => (false, false, false, true),
+        OrthoArt::ShoreNW => (true, false, false, true),
+        OrthoArt::ShoreES => (false, true, true, false),
+        OrthoArt::ShoreSW => (false, false, true, true),
+        OrthoArt::ShoreEN => (true, true, false, false),
+        OrthoArt::ShoreRing => (true, true, true, true),
+        // 非岸线图块走不到这里；返回全 false 让调用方退化为平面水。
+        _ => (false, false, false, false),
+    }
+}
+
+/// 确定性噪声：±4% 明度抖动（同 variant 每次出图一致）。
+fn ortho_noise(x: i32, y: i32, variant: u32) -> f32 {
+    let h = hash2(x + (variant as i32) * 131, y + (variant as i32) * 71);
+    ((h % 21) as f32 / 20.0 - 0.5) * 0.08
+}
+
+/// 带 salt 的确定性 hash（图块装饰点/草叶用）。
+fn ortho_hash(x: i32, y: i32, variant: u32, salt: u32) -> u32 {
+    hash2(
+        x.wrapping_add((variant as i32) * 7919)
+            .wrapping_add(salt as i32),
+        y.wrapping_add((salt as i32) * 104729),
+    )
 }
 
 /// 红叉（16×16 透明底；两条红色对角笔画交叉，不可达目标提示用）。
@@ -1772,6 +2065,66 @@ mod tests {
         let image = diamond_image();
         assert!(pixel(&image, 8, 4)[3] > 0, "菱形中心应有像素");
         assert_eq!(pixel(&image, 0, 0)[3], 0, "菱形四角应透明");
+    }
+
+    /// 读正交图集某个槽位的像素（图集宽度不是 `TEX`，单独算下标）。
+    fn atlas_pixel(image: &Image, index: u32, x: u32, y: u32) -> [u8; 4] {
+        let cell = ORTHO_TILE_ART.x;
+        let width = cell * ORTHO_COLUMNS;
+        let ox = (index % ORTHO_COLUMNS) * cell;
+        let oy = (index / ORTHO_COLUMNS) * cell;
+        let data = image.data.as_ref().expect("程序化图集必须带 CPU 数据");
+        let at = ((oy + y) * width + ox + x) as usize * 4;
+        [data[at], data[at + 1], data[at + 2], data[at + 3]]
+    }
+
+    #[test]
+    fn ortho_tileset_is_opaque_squares_on_the_declared_grid() {
+        let image = ortho_tileset_image();
+        assert_eq!(
+            image.size(),
+            UVec2::new(
+                ORTHO_TILE_ART.x * ORTHO_COLUMNS,
+                ORTHO_TILE_ART.y * ORTHO_ROWS
+            ),
+            "图集尺寸必须与图集布局一致"
+        );
+        // 每个槽位的四角都必须不透明：正交方格不能像等距菱形那样留透明角，
+        // 否则相邻格拼接处会重新出现菱形接缝。
+        for index in 0..ORTHO_TILE_COUNT {
+            for (x, y) in [(0, 0), (ORTHO_TILE_ART.x - 1, 0), (0, ORTHO_TILE_ART.y - 1)] {
+                let px = atlas_pixel(&image, index, x, y);
+                assert_eq!(px[3], 255, "图块 {index} 的角 ({x},{y}) 必须不透明：{px:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn ortho_tileset_variants_and_shores_are_distinct() {
+        let image = ortho_tileset_image();
+        // 同一材质的 4 个变体不是同一张图（否则地面没有细节）。
+        let dirt = atlas_pixel(&image, ortho_tiles::DIRT[0], 0, 0);
+        let dirt_1 = atlas_pixel(&image, ortho_tiles::DIRT[1], 0, 0);
+        assert_ne!(dirt, dirt_1, "地面变体应不同");
+
+        // 北岸：北边是泡沫（亮），南边是水（暗）；四面岸（Ring）四边都亮。
+        let north_edge = atlas_pixel(&image, ortho_tiles::SHORE_N, 8, 0)[0];
+        let south_edge = atlas_pixel(&image, ortho_tiles::SHORE_N, 8, ORTHO_TILE_ART.y - 1)[0];
+        assert!(
+            north_edge > south_edge,
+            "北岸的北边应比南边亮：{north_edge} vs {south_edge}"
+        );
+        for (x, y) in [(0, 0), (ORTHO_TILE_ART.x - 1, 0), (0, ORTHO_TILE_ART.y - 1)] {
+            assert_eq!(
+                atlas_pixel(&image, ortho_tiles::SHORE_RING, x, y)[3],
+                255,
+                "整圈岸线也必须满格不透明"
+            );
+        }
+        // 深水比浅水暗。
+        let deep = atlas_pixel(&image, ortho_tiles::WATER_DEEP[0], 8, 16)[0];
+        let shallow = atlas_pixel(&image, ortho_tiles::WATER_SHALLOW[0], 8, 16)[0];
+        assert!(deep < shallow, "深水应比浅水暗：{deep} vs {shallow}");
     }
 
     #[test]

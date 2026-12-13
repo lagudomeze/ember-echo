@@ -21,6 +21,8 @@ use crate::RenderPlugin;
 use crate::camera::{GROUND_Z, layer_z};
 use crate::iso_terrain::{self, IsoKind};
 use crate::projectiles::{ImpactRing, ProjectileVisual};
+use crate::terrain_kind::TerrainKind;
+use crate::terrain_ortho::{self, map_bounds, map_world_size};
 use crate::unit_fx::{
     APOTHEOSIS_FLASH_LIFETIME, APOTHEOSIS_RING_LIFETIME, APOTHEOSIS_RING_MAX_RADIUS,
     GHOST_LIFETIME, GHOST_START_ALPHA, apotheosis_flash_alpha, apotheosis_ring_alpha,
@@ -246,6 +248,149 @@ fn plan_iso_terrain_applies_asset_origin() {
         plan.iter()
             .any(|p| p.kind == IsoKind::Block && p.tile == TilePos::new(3, 4))
     );
+}
+
+// ---------------------------------------------------------------------------
+// 正交地形计划（P2）
+// ---------------------------------------------------------------------------
+
+/// 正交计划与等距计划逐格对齐：同一份体素资产，格/材质/分类完全一致，
+/// 只有图块 id 的映射不同。避免两套计划各写一遍展开逻辑后漂移。
+#[test]
+fn plan_terrain_mirrors_iso_plan_tiles_and_kinds() {
+    let iso = iso_terrain::plan_iso_terrain(&probe_asset());
+    let ortho = terrain_ortho::plan_terrain(&probe_asset());
+
+    assert_eq!(iso.len(), ortho.len(), "两套计划展开的格数必须一致");
+    for (iso, ortho) in iso.iter().zip(ortho.iter()) {
+        assert_eq!(iso.tile, ortho.tile);
+        assert_eq!(iso.material, ortho.material);
+        assert_eq!(iso.kind, ortho.kind);
+    }
+    assert_eq!(
+        ortho
+            .iter()
+            .filter(|piece| piece.kind == TerrainKind::Block)
+            .count(),
+        1,
+        "未知 solid 材质在正交下同样是色块而不是消失"
+    );
+}
+
+/// 正交图块 id 必须落在 8×4=32 的正交图集内。
+#[test]
+fn ortho_plan_uses_only_atlas_ids() {
+    for piece in terrain_ortho::plan_terrain(&probe_asset()) {
+        assert!(
+            (piece.tile_id as usize) < app_visuals::ORTHO_TILE_COUNT as usize,
+            "{:?}@{:?} 生成了越界正交图块 {}",
+            piece.kind,
+            piece.tile,
+            piece.tile_id
+        );
+    }
+}
+
+/// 水/岸线在方格网格下按 **4 邻域** 重算：
+/// - 相邻陆地按方向选岸线（西 + 南 → 西南岸）；
+/// - 四面无陆地 → 深水图块；
+/// - 斜角陆地不算岸线。
+#[test]
+fn ortho_water_shores_use_four_neighbors() {
+    use app_visuals::ortho_tiles;
+
+    let plan = terrain_ortho::plan_terrain(&probe_asset());
+    // 资产原点 (1,2)：显式水格 [1,0] → 世界格 (2,2)；
+    // 西侧 (1,2) 草地、南侧 (2,3) 树，两个方向都是陆地 → 西南岸。
+    let shore = plan
+        .iter()
+        .find(|piece| piece.kind == TerrainKind::Water)
+        .expect("probe 资产应有一格水");
+    assert_eq!(shore.tile, TilePos::new(2, 2));
+    assert_eq!(
+        shore.tile_id,
+        ortho_tiles::SHORE_SW,
+        "4 邻域（西 + 南）决定岸线方向"
+    );
+
+    // 孤立水格：四面都没有陆地 → 深水变体。
+    let open = synthetic_tile_asset("water", &[]);
+    let open_plan = terrain_ortho::plan_terrain(&open);
+    assert!(
+        ortho_tiles::WATER_DEEP.contains(&open_plan[0].tile_id),
+        "四面无陆地应使用深水图块（实际 {}）",
+        open_plan[0].tile_id
+    );
+
+    // 斜角陆地不计入 4 邻域。
+    let diagonal = synthetic_tile_asset("water", &[(-1, -1)]);
+    let diagonal_plan = terrain_ortho::plan_terrain(&diagonal);
+    assert_eq!(
+        diagonal_plan[0].tile_id, open_plan[0].tile_id,
+        "对角陆地不应改变岸线"
+    );
+}
+
+/// 地面 z **按 `y`** 排序：`y` 越大越靠前；与 `x` 无关（不能再用 `(x+y)`）。
+#[test]
+fn ortho_ground_sort_follows_y_only() {
+    use crate::camera::GROUND_Z;
+    use crate::terrain_ortho::tile_ground_z;
+
+    assert!(
+        tile_ground_z(GROUND_Z, TilePos::new(0, 2)) > tile_ground_z(GROUND_Z, TilePos::new(0, 1))
+    );
+    assert!(
+        tile_ground_z(GROUND_Z, TilePos::new(0, 1)) > tile_ground_z(GROUND_Z, TilePos::new(0, 0))
+    );
+    assert!(tile_ground_z(GROUND_Z, TilePos::new(0, 0)) >= GROUND_Z);
+
+    // 同 y、不同 x 的格共享同一 z（等距下 `(x+y)` 会让它们不同）。
+    assert_eq!(
+        tile_ground_z(GROUND_Z, TilePos::new(0, 3)),
+        tile_ground_z(GROUND_Z, TilePos::new(9, 3))
+    );
+}
+
+/// 正交包围盒是轴对齐矩形：尺寸恰好 = 格数 × 64，不是四角菱形包围盒。
+#[test]
+fn ortho_map_bounds_are_axis_aligned() {
+    let asset = probe_asset(); // 原点 (1,2)，4×3
+    let (min, max) = map_bounds(&asset);
+    let size = map_world_size(&asset);
+    assert_eq!(size, Vec2::new(4.0 * 64.0, 3.0 * 64.0));
+    assert_eq!((min + max) * 0.5, Vec2::new(160.0, -192.0));
+    assert_eq!(max - min, size);
+}
+
+/// 造一个只含指定格/材质的资产，用于岸线邻域测试。
+fn synthetic_tile_asset(center: &str, land: &[(i32, i32)]) -> VoxelAsset {
+    let mut materials = BTreeMap::new();
+    for name in ["water", "grass"] {
+        materials.insert(
+            name.to_string(),
+            material(VoxelMaterialClass::Passable, "#4a7c3f"),
+        );
+    }
+    let mut cells = vec![VoxelCellSpec {
+        pos: [0, 0],
+        material: center.into(),
+    }];
+    for &(x, y) in land {
+        cells.push(VoxelCellSpec {
+            pos: [x, y],
+            material: "grass".into(),
+        });
+    }
+    VoxelAsset {
+        id: "synthetic".into(),
+        shape: VoxelShape::Chunk,
+        origin: [0, 0],
+        size: [3, 3],
+        materials,
+        cells,
+        volumes: Vec::new(),
+    }
 }
 
 /// 取某个单位表现实体（body / 阴影）。

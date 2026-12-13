@@ -6,11 +6,20 @@
 //!
 //! 不 spawn、不碰 ECS，便于无窗口单测。材质只按**名字**分类（不 match 体素私有 enum），
 //! 未知材质回退为 dirt 图块 + 材质色 tint，绝不 panic。
+//!
+//! 分类与 4 邻域岸线判定来自 `terrain_kind`（与正交计划共用）；本模块只负责
+//! "分类 → 等距图块 id"。
 
 use std::collections::HashMap;
 
 use spatial::TilePos;
 use voxel::loader::VoxelAsset;
+
+use crate::terrain_kind::{Shore, collect_materials, expand, shore_kind};
+
+/// 材质分类与投影无关，等距/正交共用；这里保留既有名字避免调用方大改。
+pub(crate) use crate::terrain_kind::TerrainKind as IsoKind;
+pub(crate) use crate::terrain_kind::material_kind;
 
 /// 图块 id 范围（`data/tiled/terrain.tsx`，11×11 = 121 块）。
 pub const TILE_COUNT: u32 = 121;
@@ -37,56 +46,6 @@ const SHORE_SW: u32 = 117;
 const SHORE_EN: u32 = 118;
 const SHORE_RING: u32 = 119;
 
-/// 材质的表现分类（只看名字，不看体素领域 enum）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IsoKind {
-    Dirt,
-    Grass,
-    DryGrass,
-    Water,
-    DeepWater,
-    Tree,
-    Rock,
-    /// 未知固体/装饰：dirt 图块 + 材质色 tint。
-    Block,
-}
-
-/// 材质名 → 表现分类。
-pub fn material_kind(name: &str) -> IsoKind {
-    let lower = name.to_ascii_lowercase();
-    // 五个主题的材质名（生成器 palette）在旧字符串启发式里不可见，先显式归类。
-    if let Some(kind) = themed_material_kind(&lower) {
-        return kind;
-    }
-    if lower.contains("deep") && lower.contains("water") {
-        IsoKind::DeepWater
-    } else if lower.contains("water") || lower.contains("liquid") || lower.contains("shore") {
-        IsoKind::Water
-    } else if lower.contains("dry") && lower.contains("grass") {
-        IsoKind::DryGrass
-    } else if lower.contains("grass") || lower.contains("moss") {
-        IsoKind::Grass
-    } else if lower.contains("tree") || lower.contains("forest") {
-        IsoKind::Tree
-    } else if lower.contains("rock") || lower.contains("stone") || lower.contains("boulder") {
-        IsoKind::Rock
-    } else if lower.contains("dirt") || lower.contains("mud") || lower.contains("sand") {
-        IsoKind::Dirt
-    } else {
-        IsoKind::Block
-    }
-}
-
-/// 主题材质名 → 表现分类；未知返回 `None`（继续走字符串启发式）。
-fn themed_material_kind(lower: &str) -> Option<IsoKind> {
-    match lower {
-        "lava" | "acid_pool" | "brine" | "void_pool" => Some(IsoKind::Water),
-        "ash" | "basalt" | "snow" | "ice" | "void_dust" | "void_stone" => Some(IsoKind::Dirt),
-        "obsidian" | "pillar" | "ice_rock" | "ice_shard" | "rubble" | "broken_pillar"
-        | "void_rock" | "void_spire" => Some(IsoKind::Rock),
-        _ => None,
-    }
-}
 /// 一个待绘制的地形元素。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IsoPiece {
@@ -104,45 +63,11 @@ pub struct IsoPiece {
 ///
 /// `cells[]` 逐格；`volumes[]` 按矩形展开。水格会看 4 邻域选定向岸线。
 pub fn plan_iso_terrain(asset: &VoxelAsset) -> Vec<IsoPiece> {
-    // 先收集所有格子的材质名（cells + volumes），供岸线邻域判断。
-    let mut materials: HashMap<(i32, i32), &str> = HashMap::new();
-    for cell in &asset.cells {
-        materials.insert(
-            (asset.origin[0] + cell.pos[0], asset.origin[1] + cell.pos[1]),
-            cell.material.as_str(),
-        );
-    }
-    for volume in &asset.volumes {
-        for dy in 0..volume.size[1] as i32 {
-            for dx in 0..volume.size[0] as i32 {
-                materials.insert(
-                    (
-                        asset.origin[0] + volume.origin[0] + dx,
-                        asset.origin[1] + volume.origin[1] + dy,
-                    ),
-                    volume.material.as_str(),
-                );
-            }
-        }
-    }
-
-    let mut pieces = Vec::new();
-    for cell in &asset.cells {
-        let tile = TilePos::new(asset.origin[0] + cell.pos[0], asset.origin[1] + cell.pos[1]);
-        pieces.push(piece_for(tile, &cell.material, &materials));
-    }
-    for volume in &asset.volumes {
-        for dy in 0..volume.size[1] as i32 {
-            for dx in 0..volume.size[0] as i32 {
-                let tile = TilePos::new(
-                    asset.origin[0] + volume.origin[0] + dx,
-                    asset.origin[1] + volume.origin[1] + dy,
-                );
-                pieces.push(piece_for(tile, &volume.material, &materials));
-            }
-        }
-    }
-    pieces
+    let materials = collect_materials(asset);
+    expand(asset)
+        .into_iter()
+        .map(|(tile, material)| piece_for(tile, material, &materials))
+        .collect()
 }
 
 /// 单格 → 绘制元素。水格用邻域选岸线；树/岩石走 prop。
@@ -155,10 +80,10 @@ fn piece_for(tile: TilePos, material: &str, materials: &HashMap<(i32, i32), &str
         IsoKind::DeepWater => variant(&DEEP_WATER, tile),
         // 近岸水用浅水/岸线；四面都没有陆地的大片水用深水图块。
         IsoKind::Water => {
-            if has_land_neighbor(tile, materials) {
-                water_tile(tile, materials)
-            } else {
+            if shore_kind(tile, materials) == Shore::None {
                 variant(&DEEP_WATER, tile)
+            } else {
+                water_tile(tile, materials)
             }
         }
         IsoKind::Rock => variant(&ROCK_PROP, tile),
@@ -197,38 +122,21 @@ pub fn ground_tile_id(name: &str, tile: TilePos) -> u32 {
     }
 }
 
-fn has_land_neighbor(tile: TilePos, materials: &HashMap<(i32, i32), &str>) -> bool {
-    [(0, -1), (1, 0), (0, 1), (-1, 0)]
-        .into_iter()
-        .any(|(dx, dy)| is_land(tile.x + dx, tile.y + dy, materials))
-}
-
 /// 浅水：按 4 邻域陆地选岸线；没有陆地用平面水。
 fn water_tile(tile: TilePos, materials: &HashMap<(i32, i32), &str>) -> u32 {
-    let north = is_land(tile.x, tile.y - 1, materials);
-    let east = is_land(tile.x + 1, tile.y, materials);
-    let south = is_land(tile.x, tile.y + 1, materials);
-    let west = is_land(tile.x - 1, tile.y, materials);
-    match (north, east, south, west) {
-        (true, false, false, false) => SHORE_N,
-        (false, false, false, true) => SHORE_W,
-        (false, true, false, false) => SHORE_E,
-        (false, false, true, false) => SHORE_S,
-        (true, false, false, true) => SHORE_NW,
-        (false, true, true, false) => SHORE_ES,
-        (false, false, true, true) => SHORE_SW,
-        (true, true, false, false) => SHORE_EN,
-        (true, true, true, true) => SHORE_RING,
-        // 对边/三边等组合没有专用图块：退回平面水（观感可接受，不 panic）。
-        _ => SHALLOW_WATER,
+    match shore_kind(tile, materials) {
+        Shore::N => SHORE_N,
+        Shore::W => SHORE_W,
+        Shore::E => SHORE_E,
+        Shore::S => SHORE_S,
+        Shore::NW => SHORE_NW,
+        Shore::ES => SHORE_ES,
+        Shore::SW => SHORE_SW,
+        Shore::EN => SHORE_EN,
+        Shore::Ring => SHORE_RING,
+        // 开阔水与"对边/三边"等无专用图块的组合：平面浅水（不 panic）。
+        Shore::None | Shore::Mixed => SHALLOW_WATER,
     }
-}
-
-/// 邻格是否陆地。没有数据的邻格按水处理（地图边缘不强行生成岸线泡沫）。
-fn is_land(x: i32, y: i32, materials: &HashMap<(i32, i32), &str>) -> bool {
-    materials
-        .get(&(x, y))
-        .is_some_and(|name| !matches!(material_kind(name), IsoKind::Water | IsoKind::DeepWater))
 }
 
 #[cfg(test)]

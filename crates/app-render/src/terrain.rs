@@ -19,6 +19,7 @@ use app_visuals::{self, FALLBACK_GRAY, VisualAssets};
 
 use crate::camera::{CameraBase, GROUND_Z, UNDERLAY_Z, VIEWPORT_HEIGHT, VIEWPORT_WIDTH, layer_z};
 use crate::iso_terrain::{self, IsoKind};
+use crate::terrain_ortho;
 
 /// 地形渲染状态：当前体素资产 + 是否需要重建。
 #[derive(Resource, Default)]
@@ -76,6 +77,7 @@ pub(super) fn render_terrain(
     mut camera_base: ResMut<CameraBase>,
     terrain_entities: Query<Entity, With<TerrainEntity>>,
     mut clear: ResMut<ClearColor>,
+    projection: Res<app_core::Projection>,
 ) {
     if state.rendered && !state.rebuild {
         return;
@@ -121,6 +123,23 @@ pub(super) fn render_terrain(
     // 清掉上一张地图的地形实体。
     for entity in &terrain_entities {
         commands.entity(entity).despawn();
+    }
+
+    // 正交投影：交给方格计划（`terrain_ortho`）。等距分支以下代码保持原样。
+    if *projection == app_core::Projection::Ortho {
+        let (ground_tiles, decorations) = terrain_ortho::render_terrain_ortho(
+            &mut commands,
+            &images,
+            asset,
+            &visuals,
+            &mut cameras,
+            &mut camera_base,
+            &mut clear,
+        );
+        state.rendered = true;
+        state.rebuild = false;
+        info!("render: 正交地形已渲染（{ground_tiles} 地面格 + {decorations} 装饰格，scale 1.00）");
+        return;
     }
 
     // 树/岩石脚下垫一层草地（没有草地材质就用第一块地面材质）。
@@ -257,26 +276,9 @@ pub(super) fn render_terrain(
         }
     }
     camera_base.0 = center;
-    // 主题色罩：统一图块集下用一层半透明色罩强化主题辨识（Void 紫 / Frost 蓝 / Ember 橙）。
-    // 放在地面之上、岩石/单位之下，不遮挡玩法信息。
-    let accent = dominant_material_color(asset);
-    let overlay = Sprite::from_color(
-        Color::srgba(
-            accent.to_srgba().red,
-            accent.to_srgba().green,
-            accent.to_srgba().blue,
-            0.18,
-        ),
-        size,
-    );
-    commands.spawn((
-        overlay,
-        Transform::from_xyz(center.x, center.y, UNDERLAY_Z + 0.4),
-        TerrainEntity,
-        Name::new("terrain_theme_overlay"),
-    ));
-    // 背景色取主材质：等距图块的透明角会露出背景，颜色接近主材质时接缝不明显。
-    clear.0 = lighten(dominant_material_color(asset), 0.45);
+    // 主题色罩 + 背景色（两套投影共用）：色罩在地面之上、岩石/单位之下，
+    // 不遮挡玩法信息；背景取主材质提亮，等距图块的透明角露出时接缝不明显。
+    clear.0 = apply_theme(&mut commands, asset, center, size);
 
     state.rendered = true;
     state.rebuild = false;
@@ -285,8 +287,31 @@ pub(super) fn render_terrain(
     );
 }
 
+/// 主题色罩 + 背景色（等距/正交共用）。
+///
+/// 色罩固定在地面之上、岩石/单位之下，不遮挡玩法信息；返回背景色供调用方
+/// 写入 `ClearColor`。
+pub(super) fn apply_theme(
+    commands: &mut Commands,
+    asset: &VoxelAsset,
+    center: Vec2,
+    size: Vec2,
+) -> Color {
+    let accent = dominant_material_color(asset).to_srgba();
+    commands.spawn((
+        Sprite::from_color(
+            Color::srgba(accent.red, accent.green, accent.blue, 0.18),
+            size,
+        ),
+        Transform::from_xyz(center.x, center.y, UNDERLAY_Z + 0.4),
+        TerrainEntity,
+        Name::new("terrain_theme_overlay"),
+    ));
+    lighten(dominant_material_color(asset), 0.45)
+}
+
 /// 出现次数最多的材质颜色（背景色用；没有材质时给灰）。
-fn dominant_material_color(asset: &VoxelAsset) -> Color {
+pub(super) fn dominant_material_color(asset: &VoxelAsset) -> Color {
     let mut counts: HashMap<&str, usize> = HashMap::new();
     for cell in &asset.cells {
         *counts.entry(cell.material.as_str()).or_default() += 1;
@@ -357,18 +382,18 @@ fn spawn_iso_tile(
 }
 
 /// 主题 tint：材质色混白，既保留图块纹理又染上主题色相。
-fn theme_tint(asset: &VoxelAsset, name: &str) -> Color {
+pub(super) fn theme_tint(asset: &VoxelAsset, name: &str) -> Color {
     material_color(asset, name).mix(&Color::WHITE, 0.10)
 }
 /// 取材质的调色板颜色（未知材质给灰）。
-fn material_color(asset: &VoxelAsset, name: &str) -> Color {
+pub(super) fn material_color(asset: &VoxelAsset, name: &str) -> Color {
     asset.materials.get(name).map_or(FALLBACK_GRAY, |material| {
         app_visuals::hex_color(&material.color)
     })
 }
 
 /// sRGB 明度缩放（背景色/通用提亮）。
-fn lighten(color: Color, factor: f32) -> Color {
+pub(super) fn lighten(color: Color, factor: f32) -> Color {
     let srgb = color.to_srgba();
     Color::srgba(
         (srgb.red * factor).clamp(0.0, 1.0),
