@@ -29,7 +29,11 @@ fn clear_preview(preview: &mut PathPreview) {
 }
 
 /// 每帧更新 [`PathPreview`]：光标格变了就重算，任何"不该走"的状态直接写空。
-pub(crate) fn update_path_preview(
+///
+/// 公开（非 `pub(crate)`）只为让截图工具把"演示光标回写"排在本系统之前——
+/// 指针系统每帧用真实鼠标覆盖 [`CursorTile`]，回写晚一帧预览就被清空。
+/// 本系统只读输入，无副作用，公开不改变任何运行时行为。
+pub fn update_path_preview(
     aim: Res<AimState>,
     cursor: Res<CursorTile>,
     pointer: Res<PointerState>,

@@ -59,6 +59,15 @@ pub fn build_windowed_app_with_map(map_id: &str) -> App {
 
 /// 构建带窗口的完整 App，指定起始地图与整局幕规划。
 pub fn build_windowed_app_with_plan(map_id: &str, plan: app_core::RunPlan) -> App {
+    build_windowed_app_with_plan_and_size(map_id, plan, (1280, 720))
+}
+
+/// 构建带窗口的完整 App，并指定窗口分辨率（截图基线需要 1280×720 / 1920×1080 两档）。
+pub fn build_windowed_app_with_plan_and_size(
+    map_id: &str,
+    plan: app_core::RunPlan,
+    resolution: (u32, u32),
+) -> App {
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
@@ -71,7 +80,7 @@ pub fn build_windowed_app_with_plan(map_id: &str, plan: app_core::RunPlan) -> Ap
             .set(WindowPlugin {
                 primary_window: Some(Window {
                     title: "Ember Echo - M1 Forest Clearing".to_string(),
-                    resolution: (1280, 720).into(),
+                    resolution: resolution.into(),
                     ..default()
                 }),
                 ..default()

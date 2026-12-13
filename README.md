@@ -108,7 +108,9 @@ cargo run -p app -- --headless --frames 600 --map island_shallow  # 岛图场景
 cargo run -p app -- --headless --frames 600 --map gen:42        # 程序化洞窟（同 seed 同地图）
 cargo run -p app --offline -- --hard                            # 困难难度（需先通关 1 局解锁）
 cargo run -p app --offline -- --screenshot target/shots/game.png # 窗口版截图自检（自动退出）
-cargo run -p app --offline -- --screenshot target/shots/reward.png --demo reward # 指定界面截图（combat/trials/shield/event/shop/metashop/result/defeat/pause）
+cargo run -p app --offline -- --screenshot target/shots/reward.png --demo reward # 指定界面截图（combat/trials/shield/event/shop/metashop/result/defeat/pause/profile/enemy_casts/aim_*）
+pwsh tools/screenshots.ps1                                       # 重拍 docs/screenshots/ 全套 UI 基线（详见 docs/截图基线.md）
+pwsh tools/screenshots.ps1 -Check                                # 与基线做像素差异回归对比
 cargo run -p app --  # 窗口版（默认森林空地）；--map island_shallow 换岛图
 cargo run -p app -- --headless --frames 600 --stg  # 半即时验收：决策槽暂停 + 施法/命中
 ```

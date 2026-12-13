@@ -4,6 +4,7 @@
 //! - 无头 smoke：`cargo run -p app -- --headless --frames 600`
 //! - 无头半即时（决策槽暂停）：`cargo run -p app -- --headless --frames 600 --stg`
 //! - 指定地图：`cargo run -p app -- --headless --frames 600 --map island_shallow`
+//! - 截图基线：`cargo run -p app -- --screenshot docs/screenshots/combat.png --window-size 1280x720`
 
 mod screenshot;
 
@@ -165,8 +166,31 @@ fn balance_grid(
     setups
 }
 
-use app::{build_windowed_app_with_map, headless};
+use app::{build_windowed_app_with_plan_and_size, headless};
 use screenshot::ScreenshotPlugin;
+
+/// 窗口版 App 构建：`--map` 指定单幕，否则默认五幕；分辨率来自 `--window-size`。
+fn windowed_app(
+    map_id: &str,
+    explicit_map: bool,
+    resolution: Option<(u32, u32)>,
+) -> bevy::prelude::App {
+    let plan = if explicit_map {
+        app_core::RunPlan::single(map_id)
+    } else {
+        app_core::RunPlan::default_acts()
+    };
+    build_windowed_app_with_plan_and_size(map_id, plan, resolution.unwrap_or((1280, 720)))
+}
+
+/// `--window-size 1280x720`：截图基线固定分辨率用；缺省/非法值回落 1280×720。
+fn parse_window_size(args: &[String]) -> Option<(u32, u32)> {
+    let raw = parse_arg(args, "--window-size")?;
+    let (width, height) = raw.split_once('x')?;
+    let width = width.parse::<u32>().ok()?;
+    let height = height.parse::<u32>().ok()?;
+    (width > 0 && height > 0).then_some((width, height))
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -343,11 +367,7 @@ fn main() {
             .get(index + 1)
             .and_then(|raw| raw.parse::<u32>().ok())
             .unwrap_or(100);
-        let mut app = if explicit_map {
-            build_windowed_app_with_map(map_id.id())
-        } else {
-            app::build_windowed_app()
-        };
+        let mut app = windowed_app(map_id.id(), explicit_map, parse_window_size(&args));
         app.insert_resource(difficulty);
         app.insert_resource(app_core::ClassChoice(class));
         app.insert_resource(app_core::BranchChoice(branch));
@@ -358,11 +378,7 @@ fn main() {
         app.run();
     } else {
         let path = parse_screenshot_path(&args);
-        let mut app = if explicit_map {
-            build_windowed_app_with_map(map_id.id())
-        } else {
-            app::build_windowed_app()
-        };
+        let mut app = windowed_app(map_id.id(), explicit_map, parse_window_size(&args));
         app.insert_resource(difficulty);
         app.insert_resource(app_core::ClassChoice(class));
         app.insert_resource(app_core::BranchChoice(branch));

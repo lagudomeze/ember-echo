@@ -1,0 +1,122 @@
+{
+  "generated_by": "tools/screenshots.ps1",
+  "size": "1280x720",
+  "scenarios": [
+    {
+      "name": "combat",
+      "file": "combat.png",
+      "demo": "combat",
+      "width": 1280,
+      "height": 720,
+      "bytes": 484752,
+      "sha256": "1D6CD0957D6C54B1FE3D1C6DA2AC2FE77BF1ABAFDD51E5F8C68A35783EDC4A9A",
+      "note": "普通战斗（默认画面）"
+    },
+    {
+      "name": "pause",
+      "file": "pause.png",
+      "demo": "pause",
+      "width": 1280,
+      "height": 720,
+      "bytes": 475879,
+      "sha256": "C858288A2D4AC7C2A467BD6F2DFD2346BD3B0722208CD2B83C845009DEA71F40",
+      "note": "暂停遮罩"
+    },
+    {
+      "name": "reward",
+      "file": "reward.png",
+      "demo": "reward",
+      "width": 1280,
+      "height": 720,
+      "bytes": 477656,
+      "sha256": "19DAA975AFCD75E3D573B7BCD9B8E29F63D09A2DD41CE35830FB418CA93EDEEF",
+      "note": "清波奖励"
+    },
+    {
+      "name": "shop",
+      "file": "shop.png",
+      "demo": "shop",
+      "width": 1280,
+      "height": 720,
+      "bytes": 479766,
+      "sha256": "E70614EBFFEB73FC160B3915E2EE7F0864AE913C447ABB22F529826E1478B00A",
+      "note": "波间商店"
+    },
+    {
+      "name": "event",
+      "file": "event.png",
+      "demo": "event",
+      "width": 1280,
+      "height": 720,
+      "bytes": 484333,
+      "sha256": "CB9A92237E0E96191723B96799B62F0C64AF9567E996CF2EC1203F03B3370661",
+      "note": "幕间事件（血祭坛）"
+    },
+    {
+      "name": "result",
+      "file": "result.png",
+      "demo": "result",
+      "width": 1280,
+      "height": 720,
+      "bytes": 444922,
+      "sha256": "B22D8F1E592702A1EC5F68E181017477F3EA0DF5D927637E16C2864312888663",
+      "note": "结算（通关）"
+    },
+    {
+      "name": "profile",
+      "file": "profile.png",
+      "demo": "profile",
+      "width": 1280,
+      "height": 720,
+      "bytes": 646822,
+      "sha256": "9F9E2A703EC7CE6CB052ED3A3B44812FF7E9E98010A0F913B2A066B204587A56",
+      "note": "跨局档案/成就"
+    },
+    {
+      "name": "aim_ground",
+      "file": "aim_ground.png",
+      "demo": "aim_ground",
+      "width": 1280,
+      "height": 720,
+      "bytes": 484571,
+      "sha256": "CE2E4EC795A7DB94B10C2ED1B852D6DF17D9C2AF14B53BE4B68E4A24BF318E35",
+      "note": "指针目标反馈：#39 路径白点（#55 AimPreview 未实现）"
+    },
+    {
+      "name": "aim_unit",
+      "file": "aim_unit.png",
+      "demo": "aim_unit",
+      "width": 1280,
+      "height": 720,
+      "bytes": 489515,
+      "sha256": "F0ABA2E1EFEC938599CC2D6900248342B2B01E2FBF0275F8D23EA4F27546EB0E",
+      "note": "指针目标反馈：#39 锁定环/射程圈（#55 AimPreview 未实现）"
+    },
+    {
+      "name": "aim_invalid",
+      "file": "aim_invalid.png",
+      "demo": "aim_invalid",
+      "width": 1280,
+      "height": 720,
+      "bytes": 484642,
+      "sha256": "78406A97892CBEB7A02F04193D70F196733A21C92D5A5E07C04F2E082FCAEA00",
+      "note": "指针目标反馈：#39 不可达红叉（#55 AimPreview 未实现）"
+    },
+    {
+      "name": "enemy_casts",
+      "file": "enemy_casts.png",
+      "demo": "enemy_casts",
+      "width": 1280,
+      "height": 720,
+      "bytes": 492480,
+      "sha256": "9C2626E6FCCA012867998E152696C1E2EEF81B48AED23AB5314C8530E48FDDCB",
+      "note": "敌方前摇：顶栏 3 行 + 头顶倒计时 + 预警圈"
+    }
+  ],
+  "gaps": [
+    {
+      "name": "skillbar10",
+      "reason": "10 格快捷栏只有数据层（#54），HUD 仍旧 18 格"
+    }
+  ]
+}
