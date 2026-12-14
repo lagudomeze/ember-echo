@@ -56,7 +56,8 @@ $Scenarios = @(
     @{ Name = "aim_ground";  Demo = "aim_ground";  Note = "指针目标反馈：#39 路径白点（#55 AimPreview 未实现）" },
     @{ Name = "aim_unit";    Demo = "aim_unit";    Note = "指针目标反馈：#39 锁定环/射程圈（#55 AimPreview 未实现）" },
     @{ Name = "aim_invalid"; Demo = "aim_invalid"; Note = "指针目标反馈：#39 不可达红叉（#55 AimPreview 未实现）" },
-    @{ Name = "enemy_casts"; Demo = "enemy_casts"; Note = "敌方前摇：顶栏 3 行 + 头顶倒计时 + 预警圈" }
+    @{ Name = "enemy_casts"; Demo = "enemy_casts"; Note = "敌方前摇：顶栏 3 行 + 头顶倒计时 + 预警圈" },
+    @{ Name = "occlusion";   Demo = "occlusion";   Note = "墙体遮挡淡出：单位站在墙北侧，整墙淡到 0.66、角色轮廓仍可读" }
 )
 
 # 全量场景表（`-Only` 过滤后仍要用它决定 manifest 的顺序与缺口）。
@@ -73,7 +74,7 @@ if ($Only.Count -gt 0) {
     }
     $Scenarios = @($Scenarios | Where-Object { $wanted.ContainsKey($_.Name) })
     if ($Scenarios.Count -eq 0) {
-        Write-Error "没有匹配的场景；可选：combat, pause, reward, shop, event, result, profile, skillbar10, aim_ground, aim_unit, aim_invalid, enemy_casts"
+        Write-Error "没有匹配的场景；可选：combat, pause, reward, shop, event, result, profile, skillbar10, aim_ground, aim_unit, aim_invalid, enemy_casts, occlusion"
     }
 }
 

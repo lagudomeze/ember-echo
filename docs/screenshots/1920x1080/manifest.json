@@ -111,6 +111,16 @@
       "bytes": 1285720,
       "sha256": "8FD8FD6CB5B849F6A17890CA51F7F55A96AB287A0F776B9B2D07995F8DDC7532",
       "note": "敌方前摇：顶栏 3 行 + 头顶倒计时 + 预警圈"
+    },
+    {
+      "name": "occlusion",
+      "file": "occlusion.png",
+      "demo": "occlusion",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1277208,
+      "sha256": "6A2BD65A76E76A237B0E8370F0F14FC6327E6B4C4120FCC214A467F4B03DEF3D",
+      "note": "墙体遮挡淡出：单位站在墙北侧，整墙淡到 0.66、角色轮廓仍可读"
     }
   ],
   "gaps": [

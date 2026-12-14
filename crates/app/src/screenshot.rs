@@ -41,7 +41,7 @@ struct ScreenshotRig {
 ///
 /// `demo` 可在截图前注入一个 UI 状态（`pause`/`reward`/`shop`/`metashop`/
 /// `result`/`defeat`/`event`/`profile`/`trials`/`shield`/`bestiary`/`familiar`/
-/// `horde`/`enemy_casts`/`aim_ground`/`aim_unit`/`aim_invalid`/`wall_fade`），
+/// `horde`/`enemy_casts`/`aim_ground`/`aim_unit`/`aim_invalid`/`occlusion`），
 /// 用于无人值守地核对各面板与指针反馈布局。未知值保持正常战斗画面。
 pub struct ScreenshotPlugin {
     path: PathBuf,
@@ -79,7 +79,7 @@ impl Plugin for ScreenshotPlugin {
             // 「盾牌」演示要先等 Loadout 引用的装备资产加载完、装备系统挂上护甲板。
             capture_delay: if self.demo.as_deref() == Some("shield") {
                 180
-            } else if self.demo.as_deref() == Some("wall_fade") {
+            } else if self.demo.as_deref() == Some("occlusion") {
                 // 等玩家沿寻路走到墙后一格，角色才会真正被墙压住。
                 90
             } else {
@@ -505,7 +505,7 @@ fn inject_demo(
                 commands.spawn((ActionOf(row.entity), state));
             }
         }
-        Some("wall_fade") => {
+        Some("occlusion") => {
             // P3 遮挡确认：森林空地 (14,6) 是 2 格高的岩石墙，等玩家走到它正北一格，
             // 墙的屏幕矩形压住角色身体 → `fade_occluding_walls` 应把整墙淡到 0.66。
             // 走的是真实寻路：施法/移动意图会填满决策槽、解除暂停，表现层才能插值到位。
