@@ -13,8 +13,6 @@ use content_data::loaders::surface_loader::SurfaceAsset;
 
 use app_core::{Projection, tile_to_world_in, tile_world_size};
 
-use crate::ground_shape_image;
-
 /// 地表覆盖层 z：地面 -10 / 危险格 -1 / 单位按 y 排序（≥0）。
 const SURFACE_Z: f32 = -1.6;
 /// 覆盖层透明度：既要看得见，又不能盖住地面细节。
@@ -61,7 +59,7 @@ fn sync_surface_visuals(
         let visual = commands
             .spawn((
                 Sprite {
-                    image: ground_shape_image(&visuals, *projection),
+                    image: visuals.white.clone(),
                     color,
                     // 等距菱形 / 正交正方形，都略小于一格（避免相邻地表糊成一片）。
                     custom_size: Some(tile_world_size(*projection) * SURFACE_TILE_SCALE),

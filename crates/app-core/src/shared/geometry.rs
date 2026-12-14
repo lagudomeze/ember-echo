@@ -12,15 +12,9 @@ use spatial::TilePos;
 
 /// 一格美术单元的尺寸（像素完美 1:1：1 world unit = 1 逻辑像素）。
 ///
-/// 等距投影的世界菱形是 [`ISO_TILE_W`] × [`ISO_TILE_H`]；正交投影的世界格是
-/// [`ORTHO_TILE`] × [`ORTHO_TILE`]。`TILE` 仍用于 sprite 尺寸、文字抬升等
-/// "美术单元"偏移，不要把它当成任何一种格宽。
+/// 正交投影的世界格是 [`ORTHO_TILE`] × [`ORTHO_TILE`]。`TILE` 仍用于 sprite
+/// 尺寸、文字抬升等"美术单元"偏移，不要把它当成格宽。
 pub const TILE: f32 = 32.0;
-
-/// 等距格子的世界宽度（2:1 菱形）。
-pub const ISO_TILE_W: f32 = 64.0;
-/// 等距格子的世界高度（2:1 菱形）。
-pub const ISO_TILE_H: f32 = 32.0;
 
 /// 正交格子的世界边长（正方形，1 格 = 64 世界像素）。
 pub const ORTHO_TILE: f32 = 64.0;
@@ -50,14 +44,14 @@ pub const LIFT_FLOATING_TEXT: f32 = LIFT_UNIT * 1.5;
 
 /// 格 → 世界坐标使用的投影。
 ///
-/// 双轨开关（P1）：默认仍是等距，主分支画面零变化；正交迁移完成后由 P6 翻转默认值。
+/// 双轨开关（P1）：P6 起默认正交；等距只留作调试开关，不再保证画面正确。
 /// 渲染/拾取系统读同一个资源，各自按 [`Projection`] 分支，不允许判断命令行字符串。
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Projection {
-    /// 等距 2:1 菱形（当前主分支画面）。
-    #[default]
+    /// 等距 2:1 菱形（调试开关；渲染路径已移除，画面不保证正确）。
     Iso,
-    /// 正交正方形网格（迁移目标）。
+    /// 正交正方形网格（默认）。
+    #[default]
     Ortho,
 }
 
@@ -80,15 +74,16 @@ impl Projection {
 
 /// 格坐标 → 世界坐标（`y` 轴向上为正），按 [`Projection`] 选择公式。
 ///
-/// - `Iso`：2:1 菱形 `world = ((x-y)*32, -(x+y)*16)`；
-/// - `Ortho`：正方形网格 `world = (x*64, -y*64)`。
+/// - `Ortho`：正方形网格 `world = (x*64, -y*64)`（默认）；
+/// - `Iso`：2:1 菱形 `world = ((x-y)*32, -(x+y)*16)`（仅调试开关，渲染路径已移除）。
 ///
 /// 地图、单位、特效、HUD 世界文字都必须走这里，避免两套坐标系漂移。
 pub fn tile_to_world_in(tile: TilePos, projection: Projection) -> Vec2 {
     let x = tile.x as f32;
     let y = tile.y as f32;
     match projection {
-        Projection::Iso => Vec2::new((x - y) * ISO_TILE_W * 0.5, -(x + y) * ISO_TILE_H * 0.5),
+        // 等距公式保留以支撑 `--projection iso` 调试开关；常量已随 P6 删除，这里内联。
+        Projection::Iso => Vec2::new((x - y) * 32.0, -(x + y) * 16.0),
         Projection::Ortho => Vec2::new(x * ORTHO_TILE, -y * ORTHO_TILE),
     }
 }
@@ -100,10 +95,9 @@ pub fn tile_to_world_in(tile: TilePos, projection: Projection) -> Vec2 {
 pub fn world_to_tile_in(world: Vec2, projection: Projection) -> TilePos {
     match projection {
         Projection::Iso => {
-            let half_w = ISO_TILE_W * 0.5;
-            let half_h = ISO_TILE_H * 0.5;
-            let u = world.x / half_w; // x - y
-            let v = -world.y / half_h; // x + y
+            // 等距菱形半宽 32、半高 16（公式内联，常量已随 P6 删除）。
+            let u = world.x / 32.0; // x - y
+            let v = -world.y / 16.0; // x + y
             TilePos::new(
                 ((u + v) * 0.5).round() as i32,
                 ((v - u) * 0.5).round() as i32,
@@ -116,35 +110,23 @@ pub fn world_to_tile_in(world: Vec2, projection: Projection) -> TilePos {
     }
 }
 
-/// 格坐标 → 等距世界坐标（[`tile_to_world_in`] 的 Iso 薄封装）。
+/// 一格在屏幕上的世界宽高：正交正方形 64×64。
 ///
-/// 现有调用点保持不变；切换到正交后由各子系统改走 `tile_to_world_in(_, projection)`。
-pub fn tile_to_world(tile: TilePos) -> Vec2 {
-    tile_to_world_in(tile, Projection::Iso)
-}
-/// 等距世界坐标 → 最近的格坐标（[`world_to_tile_in`] 的 Iso 薄封装）。
-pub fn world_to_tile(world: Vec2) -> TilePos {
-    world_to_tile_in(world, Projection::Iso)
-}
-
-/// 一格在屏幕上的世界宽高：等距菱形 64×32，正交正方形 64×64。
-///
-/// 危险格 / 地表覆盖层按它取尺寸——"覆盖一格"的语义不变，只是等距画菱形、
-/// 正交画正方形（P4）。
+/// 危险格 / 地表覆盖层按它取尺寸——"覆盖一格"的语义不变，正交画正方形（P4）。
 pub fn tile_world_size(projection: Projection) -> Vec2 {
     match projection {
-        Projection::Iso => Vec2::new(ISO_TILE_W, ISO_TILE_H),
+        Projection::Iso => Vec2::new(64.0, 32.0),
         Projection::Ortho => Vec2::splat(ORTHO_TILE),
     }
 }
 
-/// 相邻格中心在屏幕 x 轴上的世界距离：等距 32，正交 64。
+/// 相邻格中心在屏幕 x 轴上的世界距离：正交 64。
 ///
 /// 射程圈/格数换算用它（半径 = 格数 × 该步长）；不要再用美术单元 [`TILE`]
 /// 当"格宽"。
 pub fn tile_screen_step(projection: Projection) -> f32 {
     match projection {
-        Projection::Iso => ISO_TILE_W * 0.5,
+        Projection::Iso => 32.0,
         Projection::Ortho => ORTHO_TILE,
     }
 }
@@ -178,25 +160,34 @@ mod tests {
 
     #[test]
     fn iso_projection_round_trips_and_orders_depth() {
-        use crate::{ISO_TILE_H, ISO_TILE_W, tile_to_world, world_to_tile};
+        use crate::{Projection, tile_to_world_in, world_to_tile_in};
 
         for tile in PROBE_TILES {
-            let world = tile_to_world(tile);
-            assert_eq!(world_to_tile(world), tile, "tile {tile:?} world {world:?}");
+            let world = tile_to_world_in(tile, Projection::Iso);
+            assert_eq!(
+                world_to_tile_in(world, Projection::Iso),
+                tile,
+                "tile {tile:?} world {world:?}"
+            );
         }
 
-        assert_eq!(tile_to_world(TilePos::new(0, 0)), Vec2::ZERO);
+        // 等距调试公式内联常量：半宽 32、半高 16。
         assert_eq!(
-            tile_to_world(TilePos::new(1, 0)),
-            Vec2::new(ISO_TILE_W * 0.5, -ISO_TILE_H * 0.5)
+            tile_to_world_in(TilePos::new(0, 0), Projection::Iso),
+            Vec2::ZERO
         );
         assert_eq!(
-            tile_to_world(TilePos::new(0, 1)),
-            Vec2::new(-ISO_TILE_W * 0.5, -ISO_TILE_H * 0.5)
+            tile_to_world_in(TilePos::new(1, 0), Projection::Iso),
+            Vec2::new(32.0, -16.0)
+        );
+        assert_eq!(
+            tile_to_world_in(TilePos::new(0, 1), Projection::Iso),
+            Vec2::new(-32.0, -16.0)
         );
         // x+y 越大越靠前（世界 y 越小）。
         assert!(
-            tile_to_world(TilePos::new(2, 2)).y < tile_to_world(TilePos::new(1, 1)).y,
+            tile_to_world_in(TilePos::new(2, 2), Projection::Iso).y
+                < tile_to_world_in(TilePos::new(1, 1), Projection::Iso).y,
             "等距深度应随 x+y 增加"
         );
     }
@@ -239,26 +230,14 @@ mod tests {
     }
 
     #[test]
-    fn legacy_helpers_are_iso_aliases() {
-        use crate::{Projection, tile_to_world, tile_to_world_in, world_to_tile, world_to_tile_in};
+    fn default_projection_is_ortho() {
+        use crate::Projection;
 
         assert_eq!(
             Projection::default(),
-            Projection::Iso,
-            "P1 阶段默认必须是等距，主分支画面零变化"
+            Projection::Ortho,
+            "P6 起默认必须是正交"
         );
-        for tile in PROBE_TILES {
-            assert_eq!(
-                tile_to_world(tile),
-                tile_to_world_in(tile, Projection::Iso),
-                "tile {tile:?}"
-            );
-            assert_eq!(
-                world_to_tile(tile_to_world(tile)),
-                world_to_tile_in(tile_to_world_in(tile, Projection::Iso), Projection::Iso),
-                "tile {tile:?}"
-            );
-        }
     }
 
     /// 双轨画法常量：格尺寸、屏幕步长、地面圆 y 系数在两套投影下各取各的，
@@ -270,16 +249,13 @@ mod tests {
     )]
     fn projection_shape_helpers_match_each_grid() {
         use crate::{
-            ISO_TILE_H, ISO_TILE_W, LIFT_FLOATING_TEXT, LIFT_STATUS_ICON, LIFT_UNIT, ORTHO_TILE,
-            Projection, ground_circle_y_scale, tile_screen_step, tile_world_size,
+            LIFT_FLOATING_TEXT, LIFT_STATUS_ICON, LIFT_UNIT, ORTHO_TILE, Projection,
+            ground_circle_y_scale, tile_screen_step, tile_world_size,
         };
 
-        assert_eq!(
-            tile_world_size(Projection::Iso),
-            Vec2::new(ISO_TILE_W, ISO_TILE_H)
-        );
+        assert_eq!(tile_world_size(Projection::Iso), Vec2::new(64.0, 32.0));
         assert_eq!(tile_world_size(Projection::Ortho), Vec2::splat(ORTHO_TILE));
-        assert_eq!(tile_screen_step(Projection::Iso), ISO_TILE_W * 0.5);
+        assert_eq!(tile_screen_step(Projection::Iso), 32.0);
         assert_eq!(tile_screen_step(Projection::Ortho), ORTHO_TILE);
         assert_eq!(ground_circle_y_scale(Projection::Iso), 0.5);
         assert_eq!(ground_circle_y_scale(Projection::Ortho), 1.0);
@@ -317,7 +293,7 @@ mod tests {
     /// 由四角定义的轴对齐包围盒内，且包围盒贴边不浪费空间。
     #[test]
     fn projection_corners_define_tight_axis_aligned_bounds() {
-        use crate::{ISO_TILE_H, ISO_TILE_W, ORTHO_TILE, Projection, tile_to_world_in};
+        use crate::{ORTHO_TILE, Projection, tile_to_world_in};
 
         const W: i32 = 20;
         const H: i32 = 12;
@@ -338,8 +314,8 @@ mod tests {
             (min, max)
         };
 
-        let half_w = ISO_TILE_W * 0.5;
-        let half_h = ISO_TILE_H * 0.5;
+        let half_w = 32.0;
+        let half_h = 16.0;
         let (iso_min, iso_max) = bounds(Projection::Iso);
         assert_eq!(
             iso_min,

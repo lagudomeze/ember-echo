@@ -24,7 +24,6 @@ use spatial::{Footprint, TilePos};
 use talent::TalentParts;
 
 use crate::cast_fx::windup_progress;
-use crate::ground_shape_image;
 use app_core::{Projection, tile_to_world_in, tile_world_size};
 
 /// 危险格 z：盖在地面之上、单位之下（地面 -10、单位约 0）。
@@ -68,8 +67,8 @@ pub fn danger_tile_scale(progress: f32) -> f32 {
 
 /// 危险格世界尺寸（纯函数）：按投影取整格尺寸再乘比例。
 ///
-/// 等距 = 64×32 菱形（画 [`VisualAssets::diamond`]），正交 = 64×64 正方形
-/// （画 [`VisualAssets::white`]）；"覆盖一格"的规则语义不变，只换画法。
+/// 等距调试投影 = 64×32 菱形，正交（默认）= 64×64 正方形；两者都用
+/// [`VisualAssets::white`] 拉伸，"覆盖一格"的规则语义不变。
 pub fn danger_tile_size(progress: f32, projection: Projection) -> Vec2 {
     tile_world_size(projection) * danger_tile_scale(progress)
 }
@@ -170,7 +169,7 @@ pub fn sync_danger_tiles(
         commands.spawn((
             DangerTile { action, pos },
             Sprite {
-                image: ground_shape_image(&visuals, *projection),
+                image: visuals.white.clone(),
                 color: danger_color(progress, hits_player),
                 custom_size: Some(danger_tile_size(progress, *projection)),
                 ..default()
@@ -184,7 +183,7 @@ pub fn sync_danger_tiles(
 #[cfg(test)]
 mod tests {
     use super::{danger_color, danger_tile_scale, danger_tile_size};
-    use app_core::{ISO_TILE_H, ISO_TILE_W, ORTHO_TILE, Projection};
+    use app_core::{ORTHO_TILE, Projection};
 
     #[test]
     fn danger_gets_solid_as_cast_completes() {
@@ -219,7 +218,7 @@ mod tests {
         let scale = danger_tile_scale(1.0);
         let iso = danger_tile_size(1.0, Projection::Iso);
         assert!(
-            (iso.x - ISO_TILE_W * scale).abs() < 1e-3 && (iso.y - ISO_TILE_H * scale).abs() < 1e-3,
+            (iso.x - 64.0 * scale).abs() < 1e-3 && (iso.y - 32.0 * scale).abs() < 1e-3,
             "等距危险格 = 格宽高 × 收缩比例：{iso:?}"
         );
         assert!((iso.x / iso.y - 2.0).abs() < 1e-3, "等距危险格是 2:1 菱形");

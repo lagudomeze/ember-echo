@@ -14,12 +14,11 @@ use voxel::loader::{
     VoxelAsset, VoxelCellSpec, VoxelMaterial, VoxelMaterialClass, VoxelShape, VoxelVolumeSpec,
 };
 
-use app_core::{Projection, TILE, tile_to_world};
+use app_core::{Projection, TILE, tile_to_world_in};
 use app_visuals::{self, HD_FRAME_WORLD, HdAnimKind, RenderUnit, UnitLook, VisualAssets};
 
 use crate::RenderPlugin;
-use crate::camera::{GROUND_Z, layer_z};
-use crate::iso_terrain::{self, IsoKind};
+use crate::camera::layer_z;
 use crate::projectiles::{ImpactRing, ProjectileVisual};
 use crate::terrain_kind::TerrainKind;
 use crate::terrain_ortho::{self, map_bounds, map_world_size};
@@ -168,26 +167,23 @@ fn apotheosis_fx_curves_decay_to_zero() {
 }
 
 #[test]
-fn tile_to_world_is_iso_diamond() {
-    use app_core::{ISO_TILE_H, ISO_TILE_W};
-    assert_eq!(tile_to_world(TilePos::new(0, 0)), Vec2::ZERO);
+fn tile_to_world_is_ortho_square() {
     assert_eq!(
-        tile_to_world(TilePos::new(1, 0)),
-        Vec2::new(ISO_TILE_W * 0.5, -ISO_TILE_H * 0.5)
+        tile_to_world_in(TilePos::new(0, 0), Projection::Ortho),
+        Vec2::ZERO
     );
     assert_eq!(
-        tile_to_world(TilePos::new(0, 1)),
-        Vec2::new(-ISO_TILE_W * 0.5, -ISO_TILE_H * 0.5)
+        tile_to_world_in(TilePos::new(1, 0), Projection::Ortho),
+        Vec2::new(64.0, 0.0)
     );
-    assert_eq!(tile_to_world(TilePos::new(3, 4)), Vec2::new(-32.0, -112.0));
-}
-
-#[test]
-fn painter_order_sorts_larger_x_plus_y_on_top() {
-    let back = layer_z(tile_to_world(TilePos::new(1, 1)).y);
-    let front = layer_z(tile_to_world(TilePos::new(2, 2)).y);
-    assert!(front > back, "x+y 越大越靠前");
-    assert!(GROUND_Z < back && GROUND_Z < front);
+    assert_eq!(
+        tile_to_world_in(TilePos::new(0, 1), Projection::Ortho),
+        Vec2::new(0.0, -64.0)
+    );
+    assert_eq!(
+        tile_to_world_in(TilePos::new(3, 4), Projection::Ortho),
+        Vec2::new(192.0, -256.0)
+    );
 }
 
 /// `layer_z` 只认屏幕 y：两套投影下，越靠南（世界 y 越小）的格 z 越大。
@@ -225,77 +221,55 @@ fn camera_center_matches_projection_bounds() {
     );
 }
 
-#[test]
-fn plan_iso_terrain_expands_cells_and_volumes_to_world_tiles() {
-    let plan = iso_terrain::plan_iso_terrain(&probe_asset());
+// ---------------------------------------------------------------------------
+// 正交地形计划（P2）
+// ---------------------------------------------------------------------------
 
-    // 3 显式格 + 2 树 + 1 岩石 + 1 色块 = 7
+/// 正交计划把 `cells[]` 与 `volumes[]` 展开成世界格：3 显式格 + 2 树 + 1 岩石 + 1 色块 = 7。
+#[test]
+fn plan_terrain_expands_cells_and_volumes_to_world_tiles() {
+    let plan = terrain_ortho::plan_terrain(&probe_asset());
+
     assert_eq!(plan.len(), 7);
-    let count = |kind: IsoKind| plan.iter().filter(|piece| piece.kind == kind).count();
-    assert_eq!(count(IsoKind::Grass), 2);
-    assert_eq!(count(IsoKind::Water), 1);
-    assert_eq!(count(IsoKind::Tree), 2);
-    assert_eq!(count(IsoKind::Rock), 1);
+    let count = |kind: TerrainKind| plan.iter().filter(|piece| piece.kind == kind).count();
+    assert_eq!(count(TerrainKind::Grass), 2);
+    assert_eq!(count(TerrainKind::Water), 1);
+    assert_eq!(count(TerrainKind::Tree), 2);
+    assert_eq!(count(TerrainKind::Rock), 1);
     assert_eq!(
-        count(IsoKind::Block),
+        count(TerrainKind::Block),
         1,
         "不认识的 solid 材质要退化成色块而不是消失"
     );
 }
 
+/// 展开时叠加资产原点：显式格/体积按 `origin` 平移到世界格。
 #[test]
-fn plan_iso_terrain_applies_asset_origin() {
-    let plan = iso_terrain::plan_iso_terrain(&probe_asset());
+fn plan_terrain_applies_asset_origin() {
+    let plan = terrain_ortho::plan_terrain(&probe_asset());
     assert!(
         plan.iter()
-            .any(|p| p.kind == IsoKind::Grass && p.tile == TilePos::new(1, 2))
+            .any(|p| p.kind == TerrainKind::Grass && p.tile == TilePos::new(1, 2))
     );
     assert!(
         plan.iter()
-            .any(|p| p.kind == IsoKind::Water && p.tile == TilePos::new(2, 2))
+            .any(|p| p.kind == TerrainKind::Water && p.tile == TilePos::new(2, 2))
     );
     assert!(
         plan.iter()
-            .any(|p| p.kind == IsoKind::Tree && p.tile == TilePos::new(1, 3))
+            .any(|p| p.kind == TerrainKind::Tree && p.tile == TilePos::new(1, 3))
     );
     assert!(
         plan.iter()
-            .any(|p| p.kind == IsoKind::Tree && p.tile == TilePos::new(2, 3))
+            .any(|p| p.kind == TerrainKind::Tree && p.tile == TilePos::new(2, 3))
     );
     assert!(
         plan.iter()
-            .any(|p| p.kind == IsoKind::Rock && p.tile == TilePos::new(4, 4))
+            .any(|p| p.kind == TerrainKind::Rock && p.tile == TilePos::new(4, 4))
     );
     assert!(
         plan.iter()
-            .any(|p| p.kind == IsoKind::Block && p.tile == TilePos::new(3, 4))
-    );
-}
-
-// ---------------------------------------------------------------------------
-// 正交地形计划（P2）
-// ---------------------------------------------------------------------------
-
-/// 正交计划与等距计划逐格对齐：同一份体素资产，格/材质/分类完全一致，
-/// 只有图块 id 的映射不同。避免两套计划各写一遍展开逻辑后漂移。
-#[test]
-fn plan_terrain_mirrors_iso_plan_tiles_and_kinds() {
-    let iso = iso_terrain::plan_iso_terrain(&probe_asset());
-    let ortho = terrain_ortho::plan_terrain(&probe_asset());
-
-    assert_eq!(iso.len(), ortho.len(), "两套计划展开的格数必须一致");
-    for (iso, ortho) in iso.iter().zip(ortho.iter()) {
-        assert_eq!(iso.tile, ortho.tile);
-        assert_eq!(iso.material, ortho.material);
-        assert_eq!(iso.kind, ortho.kind);
-    }
-    assert_eq!(
-        ortho
-            .iter()
-            .filter(|piece| piece.kind == TerrainKind::Block)
-            .count(),
-        1,
-        "未知 solid 材质在正交下同样是色块而不是消失"
+            .any(|p| p.kind == TerrainKind::Block && p.tile == TilePos::new(3, 4))
     );
 }
 
@@ -542,7 +516,7 @@ fn unit_visual_transitions_smoke() {
             .get::<SmoothPos>(body)
             .expect("body 应有 SmoothPos")
             .current
-            .distance(tile_to_world(start))
+            .distance(tile_to_world_in(start, Projection::Ortho))
             < 1e-3
     );
 
@@ -600,7 +574,7 @@ fn unit_visual_transitions_smoke() {
     let before = app.world().get::<SmoothPos>(body).unwrap().current;
     app.update();
     let after = app.world().get::<SmoothPos>(body).unwrap().current;
-    let target = tile_to_world(TilePos::new(8, 4));
+    let target = tile_to_world_in(TilePos::new(8, 4), Projection::Ortho);
     let expected = before.lerp(target, app_visuals::move_ease_alpha(1.0 / 60.0));
     assert!(
         (after - expected).length() < 1e-3,
@@ -830,7 +804,9 @@ fn damage_applied_wires_hit_recoil_away_from_source() {
         .world()
         .get::<HitRecoil>(target_body)
         .expect("命中应挂上 HitRecoil");
-    let expected_dir = (tile_to_world(target_pos) - tile_to_world(attacker_pos)).normalize();
+    let expected_dir = (tile_to_world_in(target_pos, Projection::Ortho)
+        - tile_to_world_in(attacker_pos, Projection::Ortho))
+    .normalize();
     assert!(
         (recoil.dir - expected_dir).length() < 1e-3,
         "后仰方向应是攻击者 → 目标：{:?} vs {expected_dir:?}",
@@ -919,8 +895,8 @@ fn idle_animation_freezes_during_death_fade() {
 }
 
 #[test]
-fn plan_iso_terrain_keeps_material_names() {
-    let plan = iso_terrain::plan_iso_terrain(&probe_asset());
+fn plan_terrain_keeps_material_names() {
+    let plan = terrain_ortho::plan_terrain(&probe_asset());
     assert!(plan.iter().any(|piece| piece.material == "water"));
     assert!(plan.iter().any(|piece| piece.material == "tree"));
     assert!(plan.iter().any(|piece| piece.material == "rock"));
@@ -1116,19 +1092,19 @@ fn render_and_hud_plugins_run_headless_without_panicking() {
         assert!(UnitLook::TrainingDummy.idle_anim().is_none());
     }
 
-    // 地形应使用 scrabling 等距图集（树暂时不渲染，等素材统一后再接）。
-    let iso_handle = app.world().resource::<VisualAssets>().iso_sheet.clone();
-    let iso_sprites = {
+    // 地形应使用正交方格图集（P6 起唯一渲染路径）。
+    let ortho_handle = app.world().resource::<VisualAssets>().ortho_sheet.clone();
+    let ortho_sprites = {
         let world = app.world_mut();
         let mut sprites = world.query::<&Sprite>();
         sprites
             .iter(world)
-            .filter(|sprite| sprite.image == iso_handle)
+            .filter(|sprite| sprite.image == ortho_handle)
             .count()
     };
     assert!(
-        iso_sprites >= 384,
-        "地形应使用等距图块（>=384），实际 {iso_sprites}"
+        ortho_sprites >= 384,
+        "地形应使用正交图块（>=384），实际 {ortho_sprites}"
     );
 
     // HUD 文本节点应已生成（HP/MP/技能栏/日志/提示）。
@@ -1146,7 +1122,7 @@ fn render_and_hud_plugins_run_headless_without_panicking() {
         .resource::<VisualAssets>()
         .hd_sheet(UnitLook::Player, HdAnimKind::Idle)
         .clone();
-    let expected_feet = tile_to_world(TilePos::new(3, 12));
+    let expected_feet = tile_to_world_in(TilePos::new(3, 12), Projection::Ortho);
     {
         let world = app.world_mut();
         let mut visuals = world.query::<&UnitVisual>();
@@ -1295,8 +1271,8 @@ fn render_and_hud_plugins_run_headless_without_panicking() {
             (base.x - 29.9).abs() < 1.5 && (base.y - 21.0).abs() < 1.0,
             "真素材火球应等比缩到约 30×21，实际 {base:?}"
         );
-        let from = tile_to_world(TilePos::new(1, 1));
-        let to = tile_to_world(TilePos::new(5, 1));
+        let from = tile_to_world_in(TilePos::new(1, 1), Projection::Ortho);
+        let to = tile_to_world_in(TilePos::new(5, 1), Projection::Ortho);
         let mid = from.lerp(to, 0.5);
         let transform = world
             .get::<Transform>(projectile)
@@ -1608,7 +1584,7 @@ fn cast_activated_spawns_impact_ring_for_non_projectile_only() {
         let mut rings = world.query::<(&ImpactRing, &Transform)>();
         let rings: Vec<_> = rings.iter(world).collect();
         assert_eq!(rings.len(), 1, "非投射物激活应只生成 1 个命中环");
-        let want = tile_to_world(TilePos::new(5, 5));
+        let want = tile_to_world_in(TilePos::new(5, 5), Projection::Ortho);
         assert_eq!(
             rings[0].1.translation.truncate(),
             want,

@@ -8,8 +8,8 @@
       "demo": "combat",
       "width": 1280,
       "height": 720,
-      "bytes": 484752,
-      "sha256": "1D6CD0957D6C54B1FE3D1C6DA2AC2FE77BF1ABAFDD51E5F8C68A35783EDC4A9A",
+      "bytes": 621024,
+      "sha256": "3410DA2858E227667609697FDC1323420DECFA8E240AB28F6FB05A511F3F4DFD",
       "note": "普通战斗（默认画面）"
     },
     {
@@ -18,8 +18,8 @@
       "demo": "pause",
       "width": 1280,
       "height": 720,
-      "bytes": 475879,
-      "sha256": "C858288A2D4AC7C2A467BD6F2DFD2346BD3B0722208CD2B83C845009DEA71F40",
+      "bytes": 631375,
+      "sha256": "70FB0C335DF0B3BA51550A9246BC0B22C257CE3EBA35CEDB41C35946A0688C90",
       "note": "暂停遮罩"
     },
     {
@@ -28,8 +28,8 @@
       "demo": "reward",
       "width": 1280,
       "height": 720,
-      "bytes": 477656,
-      "sha256": "19DAA975AFCD75E3D573B7BCD9B8E29F63D09A2DD41CE35830FB418CA93EDEEF",
+      "bytes": 631014,
+      "sha256": "0C714CD1A87E56AE8C25E780CA5505B7CDF1B21F8CEE7B1C00EBBDCD9969F898",
       "note": "清波奖励"
     },
     {
@@ -38,8 +38,8 @@
       "demo": "shop",
       "width": 1280,
       "height": 720,
-      "bytes": 479766,
-      "sha256": "E70614EBFFEB73FC160B3915E2EE7F0864AE913C447ABB22F529826E1478B00A",
+      "bytes": 633300,
+      "sha256": "0530048815838F1CBB1E814DF31B74AD65057BBCD72537D1B4C4C83ED6C832BC",
       "note": "波间商店"
     },
     {
@@ -48,8 +48,8 @@
       "demo": "event",
       "width": 1280,
       "height": 720,
-      "bytes": 484333,
-      "sha256": "CB9A92237E0E96191723B96799B62F0C64AF9567E996CF2EC1203F03B3370661",
+      "bytes": 636830,
+      "sha256": "152397A9F7073152481D03862848752DC6C57B727F5BD777227ECD30A1F16A4E",
       "note": "幕间事件（血祭坛）"
     },
     {
@@ -58,8 +58,8 @@
       "demo": "result",
       "width": 1280,
       "height": 720,
-      "bytes": 444922,
-      "sha256": "B22D8F1E592702A1EC5F68E181017477F3EA0DF5D927637E16C2864312888663",
+      "bytes": 589140,
+      "sha256": "D6162863359643C34D0924C75CBF13308B22A7168E1D55910BF9895C0B00E642",
       "note": "结算（通关）"
     },
     {
@@ -68,8 +68,8 @@
       "demo": "profile",
       "width": 1280,
       "height": 720,
-      "bytes": 646822,
-      "sha256": "9F9E2A703EC7CE6CB052ED3A3B44812FF7E9E98010A0F913B2A066B204587A56",
+      "bytes": 825126,
+      "sha256": "13BD3AC19D18B68D994606090A7E4B1FC107D94D76BF73082DFE78C382FCC3B0",
       "note": "跨局档案/成就"
     },
     {
@@ -78,8 +78,8 @@
       "demo": "aim_ground",
       "width": 1280,
       "height": 720,
-      "bytes": 484571,
-      "sha256": "CE2E4EC795A7DB94B10C2ED1B852D6DF17D9C2AF14B53BE4B68E4A24BF318E35",
+      "bytes": 620785,
+      "sha256": "7059591BD986C39D00489F5BA5849F67CB9DC306C090C451D820E7196069989C",
       "note": "指针目标反馈：#39 路径白点（#55 AimPreview 未实现）"
     },
     {
@@ -88,8 +88,8 @@
       "demo": "aim_unit",
       "width": 1280,
       "height": 720,
-      "bytes": 489515,
-      "sha256": "F0ABA2E1EFEC938599CC2D6900248342B2B01E2FBF0275F8D23EA4F27546EB0E",
+      "bytes": 625896,
+      "sha256": "1AF4B7187328CDF405B593043ECA37168F5A5BAD895A09199E15E32756AB1191",
       "note": "指针目标反馈：#39 锁定环/射程圈（#55 AimPreview 未实现）"
     },
     {
@@ -98,8 +98,8 @@
       "demo": "aim_invalid",
       "width": 1280,
       "height": 720,
-      "bytes": 484642,
-      "sha256": "78406A97892CBEB7A02F04193D70F196733A21C92D5A5E07C04F2E082FCAEA00",
+      "bytes": 621087,
+      "sha256": "1EFDF2FAF64066FA5E3D6436C886FEAC3322675F748DF54B640A98F3CB704072",
       "note": "指针目标反馈：#39 不可达红叉（#55 AimPreview 未实现）"
     },
     {
@@ -108,8 +108,8 @@
       "demo": "enemy_casts",
       "width": 1280,
       "height": 720,
-      "bytes": 492480,
-      "sha256": "9C2626E6FCCA012867998E152696C1E2EEF81B48AED23AB5314C8530E48FDDCB",
+      "bytes": 629330,
+      "sha256": "CA3EC7E8DE36931D4E3B1F643BC3AADE5154383C0252F2A3E21041AAD8645533",
       "note": "敌方前摇：顶栏 3 行 + 头顶倒计时 + 预警圈"
     }
   ],

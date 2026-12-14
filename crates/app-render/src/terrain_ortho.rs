@@ -1,8 +1,7 @@
-//! 体素地图 → 正交方格图块的纯规划 + 渲染（`--projection ortho`）。
+//! 体素地图 → 正交方格图块的纯规划 + 渲染（P6 起为唯一渲染路径）。
 //!
-//! 与等距路径的关系：
-//! - 规划层 `plan_terrain` 与 `iso_terrain::plan_iso_terrain` 同构，只做
-//!   "材质名 → 正交图块 id"，材质分类与 4 邻域岸线来自共享的 `terrain_kind`；
+//! 规划层 `plan_terrain` 只做"材质名 → 正交图块 id"，材质分类与 4 邻域岸线
+//! 来自共享的 `terrain_kind`；
 //! - 世界坐标用 `app_core::tile_to_world_in(_, Projection::Ortho)` = `(x*64, -y*64)`，
 //!   32×32 美术单元整数 2× = 64×64 世界像素，方格之间没有菱形接缝；
 //! - 地面 z **按 `y`** 递增（`GROUND_Z + y*0.0005`），不再用等距的 `(x+y)`；
@@ -136,7 +135,8 @@ pub(crate) fn map_world_size(asset: &VoxelAsset) -> Vec2 {
 
 /// 正交地形渲染入口：清场后由 `terrain::render_terrain` 调用。
 ///
-/// 返回 `(地面格数, 装饰格数)` 供日志。
+/// 返回 `(地面格数, 装饰格数, 墙 sprite 数)` 供日志：墙 sprite 与地面垫层是
+/// 两个实体，性能核对时要分开计。
 pub(super) fn render_terrain_ortho(
     commands: &mut Commands,
     images: &mut Assets<Image>,
@@ -145,7 +145,7 @@ pub(super) fn render_terrain_ortho(
     cameras: &mut Query<(&mut Transform, &mut Projection, &Camera), With<Camera2d>>,
     camera_base: &mut CameraBase,
     clear: &mut ClearColor,
-) -> (usize, usize) {
+) -> (usize, usize, usize) {
     let ground_name = ground_material(asset).map(str::to_string);
     let mut ground_tiles = 0usize;
     let mut decorations = 0usize;
@@ -298,7 +298,7 @@ pub(super) fn render_terrain_ortho(
     // 主题色罩 + 背景色：与等距路径共用同一套颜色规则，只是矩形换成轴对齐。
     clear.0 = apply_theme(commands, asset, center, size);
 
-    (ground_tiles, decorations)
+    (ground_tiles, decorations, walls.len())
 }
 
 /// 单个正交图块：32×32 美术单元，整数 2× → 64×64 世界像素。
