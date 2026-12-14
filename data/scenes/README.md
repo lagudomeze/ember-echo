@@ -12,7 +12,7 @@
 | `name` | string | 显示名（日志用） |
 | `voxel` | string | 体素地图 id（`data/voxel/{id}.voxel.scn.json`） |
 | `player` | `{ npc, at }` | 玩家 NPC id + 出生格 `[x, y]` |
-| `waves[]` | `{ log, enemies[] }` | 按顺序生成的波次；最后一波清空 = CLEAR。当前两张手写场景都是 **5 波递增**（狼群 → 弓手/盾卫 → 混合 → 双弓 → 最终 4 敌） |
+| `waves[]` | `{ log, enemies[] }` | 按顺序生成的波次；最后一波清空 = CLEAR。当前两张手写场景都是 **6 波递增**（狼群 → 弓手/盾卫 → 混合 → 精英 → 精英混合 → Boss） |
 | `waves[].enemies[]` | `{ npc, at }` | 敌人 NPC id + 出生格 |
 
 文件名以 `.scene.scn.json` 结尾（复合扩展名），内容是 `{ meta, scenes }` 信封，
@@ -22,8 +22,11 @@
 
 | 场景 | 地图 | 说明 |
 |---|---|---|
-| `forest_clearing` | `voxel/forest_clearing`（24×16） | M1 森林空地，默认地图 |
-| `island_shallow` | `voxel/island_shallow`（20×20） | Tiled 岛图转体素（见 `data/tiled/README.md`） |
+| `forest_clearing` | `voxel/forest_clearing`（90×51） | 森林空地，默认地图；西北保留 M1 老空地核心（遮挡墙/水池夹具），向东南扩出森林、湖泊与 Boss 空地 |
+| `island_shallow` | `voxel/island_shallow`（90×51） | 浅滩群岛：出生小岛 → 陆桥 → 主岛 → 东岛 Boss 区 |
+
+两张地图都由 `tools/generate_voxel_maps.ps1` 确定性生成（固定 seed，`-Check` 校验重跑
+SHA-256 一致），场景 JSON 里的出生/波次坐标仍是手写，生成脚本会校验它们可走且与出生点连通。
 
 ## 切换地图
 
@@ -34,5 +37,10 @@ cargo run -p app -- --headless --frames 600 --map island_shallow
 
 ## 校验
 
-`crates/content-bootstrap/tests/content_pipeline.rs::scenarios_reference_walkable_spawn_tiles`
-会加载每个场景与它的体素地图，断言所有出生格都**可走**（数据写错在测试期就报错）。
+`crates/content-bootstrap/tests/content_pipeline.rs` 会加载每个场景与它的体素地图：
+
+- `scenarios_reference_walkable_spawn_tiles`：所有出生格都**可走**；
+- `handwritten_large_maps_keep_fixtures_and_connectivity`：两张手写地图 ≥90×51、
+  可走格全连通、有 2 格高岩石 + 液体夹具、Boss 区 5×5 开阔，且出生/波次坐标可达。
+
+改地形后跑 `pwsh tools/generate_voxel_maps.ps1 -Check` 同时校验生成可重复与场景坐标。

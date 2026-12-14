@@ -5,7 +5,7 @@
 //! - 每 [`DECISION_INTERVAL`] 秒决策一次：冷却好且目标在技能 `range` 内 → 发 `CastRequest`
 //!   （按 `AiSkill.priority` 取最高优先级的可用技能）；
 //! - 移动统一写 `MoveRequest`，由 gameplay 的 `apply_moves` 做碰撞/占用/边界校验
-//!   （与玩家同一套格规则）；路径用 24×16 规模可接受的 BFS（`next_path_step`），
+//!   （与玩家同一套格规则）；路径从目标反向 BFS（`next_path_step`），
 //!   单位占用与体素不可走格都作为墙，避免近战怪卡在水池/树木另一侧。
 //!
 //! 计时器放 `Resource<AiTimers>`（`HashMap<Entity, ..>`），**不新增 ECS 组件**。
@@ -134,9 +134,13 @@ fn ai_react_system(
 /// 四邻域 BFS：返回从 `start` 走向 `goal` 的**下一格**（不含 start）。
 ///
 /// - `walls`：单位占用（地形不可走由 `world.is_walkable` 回答）；
-/// - `goal` 本身不要求可走（调用方通常把目标格从 walls 里移除）。
+/// - `start` 本身不要求可走（调用方通常把自身格从 walls 里移除）；
+/// - `goal` 必须在边界内。
 ///
-/// 网格很小（24×16），每个敌人每 0.5s 跑一次 BFS 完全可接受。
+/// 从 `goal` 反向搜索：`--stress` 把 24 只狼铺满玩家周围 5×5 时，目标格被一圈单位
+/// 围死；正向 BFS 要为**每个**敌人扫完整张图才能确认不可达（同拍叠加就是数百毫秒的
+/// 单帧尖刺），反向 BFS 一步就停。搜索用 `bounds` 大小的扁平 `visited` 数组，
+/// 地图从 24×16 扩到 90×51 后也没有哈希容器的逐格开销。
 pub fn next_path_step(
     start: TilePos,
     goal: TilePos,
@@ -144,44 +148,41 @@ pub fn next_path_step(
     world: &VoxelWorld,
     walls: &HashSet<TilePos>,
 ) -> Option<TilePos> {
-    if start == goal {
+    if start == goal || !bounds.contains(start) || !bounds.contains(goal) {
         return None;
     }
-    let mut visited: HashSet<TilePos> = HashSet::new();
-    let mut came_from: HashMap<TilePos, TilePos> = HashMap::new();
-    let mut queue: VecDeque<TilePos> = VecDeque::new();
-    visited.insert(start);
-    queue.push_back(start);
+    let width = (bounds.max.x - bounds.min.x + 1) as usize;
+    let height = (bounds.max.y - bounds.min.y + 1) as usize;
+    let index =
+        |pos: TilePos| ((pos.y - bounds.min.y) as usize) * width + (pos.x - bounds.min.x) as usize;
 
-    let in_bounds = |pos: TilePos| bounds.contains(pos);
+    let mut visited = vec![false; width * height];
+    let mut queue = VecDeque::new();
+    visited[index(goal)] = true;
+    queue.push_back(goal);
+
     // 固定邻域顺序（上右下左），保证同输入同路径（无随机）。
     const STEPS: [(i32, i32); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 
     while let Some(current) = queue.pop_front() {
-        if current == goal {
-            // 回溯 path 的第二步。
-            let mut node = goal;
-            while let Some(&previous) = came_from.get(&node) {
-                if previous == start {
-                    return Some(node);
-                }
-                node = previous;
-            }
-            return None;
-        }
         for (dx, dy) in STEPS {
             let next = current.offset(dx, dy);
-            if next != goal {
-                if !in_bounds(next) || walls.contains(&next) || !world.is_walkable(next) {
-                    continue;
-                }
-            } else if !in_bounds(next) {
+            if !bounds.contains(next) {
                 continue;
             }
-            if !visited.insert(next) {
+            let next_index = index(next);
+            if visited[next_index] {
                 continue;
             }
-            came_from.insert(next, current);
+            // `start` 允许落在不可走/被占格上（与旧实现的 goal 语义对称）。
+            if next != start && (walls.contains(&next) || !world.is_walkable(next)) {
+                continue;
+            }
+            // 第一次摸到 start：当前格就是 start 朝 goal 的下一步。
+            if next == start {
+                return Some(current);
+            }
+            visited[next_index] = true;
             queue.push_back(next);
         }
     }
@@ -787,5 +788,67 @@ mod tests {
             4,
         );
         assert_eq!(picked, None);
+    }
+
+    /// 90×51 大地图边界（与 YT-36 的两张手写场景同尺寸）。
+    fn large_bounds() -> ArenaBounds {
+        ArenaBounds {
+            min: TilePos::new(0, 0),
+            max: TilePos::new(89, 50),
+        }
+    }
+
+    #[test]
+    fn next_path_step_takes_shortest_first_step_on_large_map() {
+        let world = VoxelWorld::new(); // 空格子世界 = 全部可走
+        assert_eq!(
+            next_path_step(
+                TilePos::new(5, 20),
+                TilePos::new(20, 20),
+                large_bounds(),
+                &world,
+                &HashSet::new()
+            ),
+            Some(TilePos::new(6, 20)),
+            "开阔大地图应沿 4 邻最短路径先向东"
+        );
+    }
+
+    #[test]
+    fn next_path_step_routes_around_wall_on_large_map() {
+        let world = VoxelWorld::new();
+        // x=10 处一段 5 格高的墙；起点贴墙，向东就是墙，必须南北绕行。
+        let walls: HashSet<TilePos> = (18_i32..=22).map(|y| TilePos::new(10, y)).collect();
+        let step = next_path_step(
+            TilePos::new(9, 20),
+            TilePos::new(15, 20),
+            large_bounds(),
+            &world,
+            &walls,
+        )
+        .expect("大地图上应能找到绕行路径");
+        assert!(
+            step == TilePos::new(9, 19) || step == TilePos::new(9, 21),
+            "贴墙起点第一步应向北/南绕墙，实际 {step:?}"
+        );
+    }
+
+    #[test]
+    fn next_path_step_gives_up_when_goal_is_surrounded() {
+        let world = VoxelWorld::new();
+        let goal = TilePos::new(45, 25);
+        let walls: HashSet<TilePos> = [
+            TilePos::new(44, 25),
+            TilePos::new(46, 25),
+            TilePos::new(45, 24),
+            TilePos::new(45, 26),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(
+            next_path_step(TilePos::new(5, 20), goal, large_bounds(), &world, &walls),
+            None,
+            "目标四邻全被占时应判定无路（反向搜索一步即停）"
+        );
     }
 }

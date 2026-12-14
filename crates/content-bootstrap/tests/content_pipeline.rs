@@ -8,6 +8,7 @@
 //!
 //! 不硬编码文件清单：从 `data/` 目录扫描（同时验证"文件名 = id"约定）。
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -750,6 +751,169 @@ fn scenarios_reference_walkable_spawn_tiles() {
         }
     }
 }
+/// 手写两张大地图（YT-36）的结构约束：≥90×51、可走格全连通、2 格高岩石 + 液体夹具、
+/// Boss 区开阔，且场景里所有出生/波次坐标都落在连通区内。
+#[test]
+fn handwritten_large_maps_keep_fixtures_and_connectivity() {
+    for id in ["forest_clearing", "island_shallow"] {
+        let mut app = build_app();
+        let server = app.world().resource::<AssetServer>().clone();
+        let scenario_handle: Handle<ScenarioAsset> = server.load(scenario_path(id));
+        drive(&mut app, &format!("场景 {id} 装载"), |app| {
+            app.world()
+                .resource::<Assets<ScenarioAsset>>()
+                .get(&scenario_handle)
+                .is_some()
+        });
+        let scenario = app
+            .world()
+            .resource::<Assets<ScenarioAsset>>()
+            .get(&scenario_handle)
+            .expect("场景资产应已加载")
+            .clone();
+
+        let voxel_handle: Handle<VoxelAsset> = server.load(voxel_path(&scenario.voxel));
+        app.world_mut()
+            .resource_mut::<VoxelSource>()
+            .handles
+            .push(voxel_handle.clone());
+        drive(&mut app, &format!("{id} 的体素装载"), |app| {
+            app.world()
+                .resource::<Assets<VoxelAsset>>()
+                .get(&voxel_handle)
+                .is_some()
+                && !app.world().resource::<VoxelWorld>().is_empty()
+        });
+
+        let asset = app
+            .world()
+            .resource::<Assets<VoxelAsset>>()
+            .get(&voxel_handle)
+            .expect("体素资产应已加载")
+            .clone();
+        let (width, height) = (asset.size[0] as i32, asset.size[1] as i32);
+        assert!(
+            width >= 90 && height >= 51,
+            "{id}: 手写地图应扩到 ≥90×51（得到 {width}×{height}）"
+        );
+
+        let world = app.world().resource::<VoxelWorld>();
+        let index = |x: i32, y: i32| (y * width + x) as usize;
+
+        // 至少一处液体（aim_invalid 的不可达目标）。
+        assert!(
+            world
+                .cells()
+                .any(|(_, cell)| cell.material_class == VoxelMaterialClass::Liquid),
+            "{id}: 至少要有一处液体格"
+        );
+        // 至少一种 2 格高的岩石墙材质（occlusion 的整墙淡出）。
+        let rock_height = asset
+            .materials
+            .get("rock")
+            .and_then(|material| material.height)
+            .unwrap_or(0.0);
+        assert!(
+            rock_height >= 2.0,
+            "{id}: rock 材质应为 2 格高（得到 {rock_height}）"
+        );
+        assert!(
+            world
+                .cells()
+                .any(|(_, cell)| cell.solid && cell.occluder && cell.cover >= 0.6),
+            "{id}: 至少应有一格 2 格高岩石墙"
+        );
+
+        // 可走格连通：从玩家出生格 BFS，地图内所有可走格都必须可达。
+        let start = TilePos::new(scenario.player.at[0], scenario.player.at[1]);
+        assert!(
+            world.voxel_at(start).is_some() && world.is_walkable(start),
+            "{id}: 玩家出生格 {start:?} 不可走"
+        );
+        let mut seen = vec![false; (width * height) as usize];
+        seen[index(start.x, start.y)] = true;
+        let mut queue = VecDeque::from([start]);
+        while let Some(pos) = queue.pop_front() {
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let next = TilePos::new(pos.x + dx, pos.y + dy);
+                if next.x < 0 || next.y < 0 || next.x >= width || next.y >= height {
+                    continue;
+                }
+                let next_index = index(next.x, next.y);
+                if seen[next_index] || !world.is_walkable(next) {
+                    continue;
+                }
+                seen[next_index] = true;
+                queue.push_back(next);
+            }
+        }
+        for y in 0..height {
+            for x in 0..width {
+                let pos = TilePos::new(x, y);
+                if world.is_walkable(pos) {
+                    assert!(seen[index(x, y)], "{id}: 可走格 {pos:?} 与玩家出生点不连通");
+                }
+            }
+        }
+
+        // 场景里的每个出生/波次坐标都要在界内并与玩家连通。
+        let mut spawns = vec![scenario.player.clone()];
+        for wave in &scenario.waves {
+            spawns.extend(wave.enemies.iter().cloned());
+        }
+        for spawn in spawns {
+            let pos = TilePos::new(spawn.at[0], spawn.at[1]);
+            assert!(
+                pos.x >= 0 && pos.y >= 0 && pos.x < width && pos.y < height,
+                "{id}: {} 出生格 {pos:?} 越界（地图 {width}×{height}）",
+                spawn.npc
+            );
+            assert!(
+                seen[index(pos.x, pos.y)],
+                "{id}: {} 出生格 {pos:?} 不可达",
+                spawn.npc
+            );
+        }
+
+        // Boss 区开阔：Boss 出生点 5×5 全部可走，玩家有绕后空间。
+        let boss_spawn = scenario
+            .waves
+            .last()
+            .and_then(|wave| wave.enemies.iter().find(|enemy| enemy.boss))
+            .expect("末波应有 Boss");
+        for dy in -2..=2 {
+            for dx in -2..=2 {
+                let pos = TilePos::new(boss_spawn.at[0] + dx, boss_spawn.at[1] + dy);
+                assert!(
+                    world.is_walkable(pos),
+                    "{id}: Boss 区不够开阔，{pos:?} 不可走"
+                );
+            }
+        }
+
+        // 森林空地的截图夹具：occlusion 墙 `(14,6)` + 站位 `(14,5)`，aim_invalid 水面 `(15,9)`。
+        if id == "forest_clearing" {
+            let wall = TilePos::new(14, 6);
+            assert!(
+                world
+                    .voxel_at(wall)
+                    .is_some_and(|voxel| voxel.solid && voxel.occluder),
+                "occlusion 夹具：{wall:?} 应是实体遮挡墙"
+            );
+            assert!(
+                world.is_walkable(TilePos::new(14, 5)),
+                "occlusion 夹具：(14,5) 应是墙正北的可走格"
+            );
+            let water = TilePos::new(15, 9);
+            assert_eq!(
+                world.cell(water).map(|cell| cell.material_class),
+                Some(VoxelMaterialClass::Liquid),
+                "aim_invalid 夹具：{water:?} 应是液体"
+            );
+        }
+    }
+}
+
 // 未使用 import 的统一占位（编译期保留类型检查）。
 #[expect(
     dead_code,
