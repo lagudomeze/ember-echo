@@ -15,7 +15,7 @@ use voxel::loader::{
 };
 
 use app_core::{Projection, TILE, tile_to_world_in};
-use app_visuals::{self, HD_FRAME_WORLD, HdAnimKind, RenderUnit, UnitLook, VisualAssets};
+use app_visuals::{self, HD_FRAME_WORLD, HdAnimKind, RenderUnit, UnitLook, VisualAssets, WallFace};
 
 use crate::RenderPlugin;
 use crate::camera::layer_z;
@@ -32,8 +32,8 @@ use crate::units::{
     select_hd_kind,
 };
 use crate::walls_ortho::{
-    OCCLUDED_WALL_ALPHA, OrthoWall, WALL_Z_OFFSET, north_overhang, occluded_alpha, plan_walls,
-    rects_overlap, sprite_rect, wall_sprite_rect, wall_sprite_z,
+    OCCLUDED_WALL_ALPHA, OrthoWall, OrthoWallTop, WALL_Z_OFFSET, north_overhang, occluded_alpha,
+    plan_walls, rects_overlap, spawn_wall, sprite_rect, wall_sprite_rect, wall_sprite_z,
 };
 
 #[test]
@@ -1704,7 +1704,7 @@ fn wall_plan_requires_solid_material_with_positive_height() {
     assert!(!walls.contains_key(&(3, 0)), "半高掩体不是整格墙");
 }
 
-/// 南邻也是墙 → 只画墙身；南邻可通行/是树/越界 → 画朝南立面。
+/// 南邻也是墙 → 画顶面；南邻可通行/是树/越界 → 画朝南立面。
 #[test]
 fn wall_facade_only_when_south_neighbour_is_open() {
     let asset = wall_asset(&[
@@ -1715,28 +1715,147 @@ fn wall_facade_only_when_south_neighbour_is_open() {
     ]);
     let walls = plan_walls(&asset);
 
-    assert!(!walls[&(1, 1)].facade, "南邻 (1,2) 也是墙 → 内墙/侧墙");
+    assert!(!walls[&(1, 1)].facade, "南邻 (1,2) 也是墙 → 实心内部");
+    assert_eq!(walls[&(1, 1)].face(), WallFace::Top);
     assert!(walls[&(1, 2)].facade, "南侧越界 → 朝南立面可见");
+    assert_eq!(walls[&(1, 2)].face(), WallFace::Facade);
     assert!(
         walls[&(2, 1)].facade,
         "南邻是树（不走墙计划）→ 立面仍然可见"
     );
 }
 
-/// 顶面只画在南北向连续墙的最北一格：北邻是墙 → 不画，避免每格一条亮带。
+/// ≥3 格厚的实心区：只有南缘格画立面，内部格铺 1 格顶面块，被立面盖住的格跳过。
 #[test]
-fn wall_cap_only_on_northmost_cell_of_a_run() {
-    let asset = wall_asset(&[
-        (1, 1, "rock"),
-        (1, 2, "rock"),
-        (1, 3, "rock"),
-        (2, 1, "tree"),
-    ]);
+fn wall_thick_solid_run_draws_top_inside_and_facade_only_on_south_edge() {
+    // 一列 3 格厚（y=0 最北，y=2 南缘越界）。
+    let asset = wall_asset(&[(1, 0, "rock"), (1, 1, "rock"), (1, 2, "rock")]);
     let walls = plan_walls(&asset);
 
-    assert!(walls[&(1, 1)].capped, "北侧越界 → 这是最北一格，画顶面");
-    assert!(!walls[&(1, 2)].capped, "北邻 (1,1) 是墙 → 不重复画顶面");
-    assert!(!walls[&(1, 3)].capped, "北邻 (1,2) 是墙 → 不重复画顶面");
+    assert_eq!(
+        walls.values().filter(|wall| wall.facade).count(),
+        1,
+        "一整块厚岩体只有南缘 1 格画立面：{walls:?}"
+    );
+    assert!(walls[&(1, 2)].facade);
+    assert_eq!(walls[&(1, 2)].face(), WallFace::Facade);
+    assert_eq!(
+        walls[&(1, 2)].world_size(),
+        Vec2::new(64.0, 128.0),
+        "立面仍是 2 格高 billboard"
+    );
+
+    assert_eq!(walls[&(1, 1)].face(), WallFace::Top, "南邻是墙 → 顶面");
+    assert_eq!(walls[&(1, 0)].face(), WallFace::Top, "南邻是墙 → 顶面");
+    assert_eq!(
+        walls[&(1, 0)].world_size(),
+        Vec2::splat(64.0),
+        "顶面块正好 1 格"
+    );
+    assert_eq!(walls[&(1, 1)].world_size(), Vec2::splat(64.0));
+
+    // 北缘：北邻越界 → 顶面块压暗北侧一圈；内部格不用。
+    assert!(walls[&(1, 0)].capped, "北邻越界 → 台地外沿");
+    assert!(!walls[&(1, 1)].capped);
+    assert!(!walls[&(1, 2)].capped);
+
+    // (1,1) 被 (1,2) 的 2 格高立面整格盖住 → 不画；(1,0) 与 (1,2) 照画。
+    assert!(walls[&(1, 1)].covered, "被南邻 2 格高立面盖住");
+    assert!(!walls[&(1, 0)].covered, "南邻不是南缘格 → 没被盖住");
+    assert!(!walls[&(1, 2)].covered, "南邻不是墙 → 自己就是立面");
+}
+
+/// 1 格高的墙只盖住自己那一格：北邻仍要画顶面（不能按"2 格立面"一刀切跳过）。
+#[test]
+fn wall_low_facade_does_not_cover_north_neighbour() {
+    let asset = wall_asset(&[(1, 0, "plain_wall"), (1, 1, "plain_wall")]);
+    let walls = plan_walls(&asset);
+
+    assert!(walls[&(1, 1)].facade, "南侧越界 → 南缘立面");
+    assert_eq!(walls[&(1, 1)].world_size(), Vec2::new(64.0, 64.0));
+    assert!(
+        !walls[&(1, 0)].covered,
+        "1 格高立面只有 64 世界像素，盖不住北邻格"
+    );
+    assert_eq!(walls[&(1, 0)].face(), WallFace::Top);
+}
+
+/// 冒烟用的体素资产资源（`VoxelAsset` 本身是 Asset，不是 Resource）。
+#[derive(Resource)]
+struct WallProbeAsset(VoxelAsset);
+
+/// 冒烟系统：与 `render_terrain_ortho` 同一入口把墙计划画出来（跳过被盖住的格）。
+///
+/// 与真实路径一样只画一次（`render_terrain` 用 `state.rendered` 守门），
+/// 这样 `app.update()` 两次验证的是"不会重复 spawn"，不是"数量翻倍"。
+fn spawn_probe_walls(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut visuals: ResMut<VisualAssets>,
+    asset: Res<WallProbeAsset>,
+    mut spawned: Local<bool>,
+) {
+    if *spawned {
+        return;
+    }
+    *spawned = true;
+    for wall in plan_walls(&asset.0).values() {
+        if wall.covered {
+            continue;
+        }
+        spawn_wall(
+            &mut commands,
+            &mut images,
+            &mut visuals,
+            &asset.0,
+            wall,
+            None,
+        );
+    }
+}
+
+/// 插件冒烟（`app.update()` 两次）：3 格厚实心区出 1 张 2 格高立面 + 1 张 1 格顶面块，
+/// 且顶面块不挂 `OrthoWall`（遮挡淡出只该动立面）。
+#[test]
+fn wall_spawn_emits_facade_billboard_and_one_cell_top() {
+    let asset = wall_asset(&[(1, 0, "rock"), (1, 1, "rock"), (1, 2, "rock")]);
+    let mut app = App::new();
+    app.init_resource::<Assets<Image>>();
+    app.init_resource::<VisualAssets>();
+    app.insert_resource(WallProbeAsset(asset));
+    app.add_systems(Update, spawn_probe_walls);
+    app.update();
+    app.update();
+
+    let mut facade_query = app.world_mut().query_filtered::<&Sprite, With<OrthoWall>>();
+    let facades: Vec<_> = facade_query
+        .iter(app.world())
+        .map(|sprite| sprite.custom_size)
+        .collect();
+    assert_eq!(
+        facades,
+        vec![Some(Vec2::new(64.0, 128.0))],
+        "只有南缘一格画立面"
+    );
+
+    let mut top_query = app
+        .world_mut()
+        .query_filtered::<&Sprite, With<OrthoWallTop>>();
+    let tops: Vec<_> = top_query
+        .iter(app.world())
+        .map(|sprite| sprite.custom_size)
+        .collect();
+    assert_eq!(
+        tops,
+        vec![Some(Vec2::splat(64.0))],
+        "内部 1 格画顶面、被立面盖住的 1 格跳过"
+    );
+
+    // 顶面块不参与遮挡淡出：它不该带 `OrthoWall`。
+    let mut faded = app
+        .world_mut()
+        .query_filtered::<Entity, (With<OrthoWallTop>, With<OrthoWall>)>();
+    assert_eq!(faded.iter(app.world()).count(), 0, "顶面块不进淡出系统");
 }
 
 /// 墙 z 夹在"本格"和"南邻格"之间：压住北侧单位，又被南侧单位压住。

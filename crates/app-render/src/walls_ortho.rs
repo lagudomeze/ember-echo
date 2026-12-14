@@ -3,17 +3,22 @@
 //! 数据侧只多一个可选字段 [`voxel::loader::VoxelMaterial::height`]（单位：格）；
 //! 本模块只读它，规则层（`voxel::VoxelWorld`）完全不知道墙的存在。
 //!
-//! ## 画法
+//! ## 画法（方案文档 `docs/design/正交俯视迁移实施方案-v1.md` §三.3 规则 2）
 //!
-//! - 每格先画地面垫层（与 P2 的树/岩石一致），墙 sprite 再盖上去；
-//! - 墙 sprite 宽 64 世界像素，高 = `墙高 × 64`，**底边中点在格南边**：
-//!   2 格墙从格南边向上 128 世界像素，正好盖住北侧一格的单位脚部；
-//! - 南邻可通行（或没有南邻）→ 画朝南立面（砖缝 + 接地阴影）；
-//!   南邻仍是墙 → 画侧墙墙身（平面 + 内侧 16px 边条），避免南北向墙出现
-//!   "一格一台阶"的接缝（正交 3/4 看不到东/西侧面立面）；
-//! - 顶面只画在南北向连续墙的**最北一格**（北邻不是墙）：否则每格一条亮顶面，
-//!   南北向长墙会出现"一格一横杠"的亮带；
+//! `solid 且 height > 0` 的格子画墙 = **顶面 + 仅当南邻格可通行时画朝南立面**。
+//! 正交 3/4 看不到东/西侧面，所以没有"侧墙墙身"这一档：
+//!
+//! - **南缘格**（南邻可通行/越界，`facade == true`）→ 朝南立面 sprite：宽 64 世界像素、
+//!   高 `墙高 × 64`，**底边中点在格南边**（2 格墙 = 128 世界像素，正好盖住本格 +
+//!   北邻格，也盖住北邻格的单位脚部），砖缝 + 接地阴影，顶部 8 美术像素是提亮的 cap；
+//! - **实心内部格**（南邻仍是墙）→ 1 格 64×64 **顶面平铺块**，居中贴满本格 footprint；
+//!   与立面 cap 同一提亮基调，南北向叠起来是连续台地，不再是一格格墙身拼成的灰帘；
+//! - **被南邻立面整格盖住的格**（南邻是南缘格且墙高 ≥ 2 格）→ 显式不画，省一次 draw：
+//!   那 128 高的立面已经把它遮严了，再画顶面既看不见又可能与立面抢 z；
+//! - **北缘**（内部格北邻可通行）是台地外沿，顶面块压暗北侧 16 世界像素，别让顶面
+//!   直接怼到地板；
 //! - z = `layer_z(格) + [`WALL_Z_OFFSET`]`：同格墙压住北侧单位，南侧单位压住墙。
+//!   顶面块也走墙层，但它铺在台地高度、不挡单位，所以不进遮挡淡出（见 [`OrthoWallTop`]）。
 //!
 //! ## 遮挡（方案 A：整墙淡出）
 //!
@@ -33,7 +38,7 @@ use spatial::TilePos;
 use voxel::loader::VoxelAsset;
 
 use app_core::{ORTHO_TILE, Projection as ProjectionMode, tile_to_world_in};
-use app_visuals::{PIXELS_PER_ART, VisualAssets, WallFace, wall_art_height};
+use app_visuals::{PIXELS_PER_ART, VisualAssets, WallFace, WallRim, hash2, wall_art_height};
 
 use crate::camera::{UNDERLAY_Z, layer_z};
 use crate::terrain::{TerrainEntity, theme_tint};
@@ -63,10 +68,12 @@ pub(crate) struct WallPiece {
     pub(crate) material: String,
     /// 墙高（格）：材质显式 `height`，缺省按 class 推导。
     pub(crate) height: f32,
-    /// 南邻可通行/缺失 → 朝南立面可见；否则是侧墙/内墙。
+    /// 南邻可通行/缺失 → 这格是南缘，画朝南立面。
     pub(crate) facade: bool,
-    /// 北邻不是墙（南北向连续墙的最北一格）→ 只有它画顶面。
+    /// 北邻不是墙 → 顶面块的北缘是台地外沿（压暗一圈）。
     pub(crate) capped: bool,
+    /// 被南邻的立面 sprite（墙高 ≥ 2 格时正好 2 格高）整格盖住 → 不画。
+    pub(crate) covered: bool,
 }
 
 impl WallPiece {
@@ -75,17 +82,20 @@ impl WallPiece {
         wall_art_height(self.height)
     }
 
-    /// 世界尺寸：宽 1 格、高 `美术高度 × 2`（与贴图同密度）。
+    /// 世界尺寸：立面 = 1 格宽 × `美术高度 × 2`；顶面块 = 1 格见方（64×64）。
     pub(crate) fn world_size(&self) -> Vec2 {
-        Vec2::new(ORTHO_TILE, self.art_height() as f32 * PIXELS_PER_ART)
+        match self.face() {
+            WallFace::Facade => Vec2::new(ORTHO_TILE, self.art_height() as f32 * PIXELS_PER_ART),
+            WallFace::Top => Vec2::splat(ORTHO_TILE),
+        }
     }
 
-    /// 立面种类（决定用哪张贴图）。
+    /// 画法（决定用哪张贴图、哪个尺寸）。
     pub(crate) fn face(&self) -> WallFace {
         if self.facade {
             WallFace::Facade
         } else {
-            WallFace::Body
+            WallFace::Top
         }
     }
 }
@@ -93,6 +103,13 @@ impl WallPiece {
 /// 墙格标记（遮挡淡出系统只动这些 sprite）。
 #[derive(Component)]
 pub(crate) struct OrthoWall;
+
+/// 顶面块标记：不参与遮挡淡出。
+///
+/// 顶面块铺在台地高度上，不会挡单位（单位 body 最多盖到北邻格，而顶面块至少在南缘
+/// 立面以北一格），淡出它只会让地面透出来。
+#[derive(Component)]
+pub(crate) struct OrthoWallTop;
 
 /// 把体素资产展开成墙计划（纯函数）。
 ///
@@ -113,8 +130,16 @@ pub(crate) fn plan_walls(asset: &VoxelAsset) -> BTreeMap<(i32, i32), WallPiece> 
             // 0 或非法值：不画墙（树的 prop 美术继续走 `terrain_ortho`）。
             continue;
         }
-        let facade = !is_wall(&materials, asset, tile.x, tile.y + 1);
-        let capped = !is_wall(&materials, asset, tile.x, tile.y - 1);
+        // 南邻：不是墙 → 本格是南缘，画朝南立面。
+        let south = wall_height_at(&materials, asset, tile.x, tile.y + 1);
+        let facade = south.is_none();
+        // 北邻不是墙 → 顶面块的北缘是台地外沿。
+        let capped = wall_height_at(&materials, asset, tile.x, tile.y - 1).is_none();
+        // 南邻自己是南缘格（它的南邻也不是墙）且墙高够 2 格 → 它的立面正好盖住本格。
+        let covered = south.is_some_and(|south_height| {
+            wall_height_at(&materials, asset, tile.x, tile.y + 2).is_none()
+                && facade_covers_north(south_height)
+        });
         walls.insert(
             (tile.x, tile.y),
             WallPiece {
@@ -123,18 +148,33 @@ pub(crate) fn plan_walls(asset: &VoxelAsset) -> BTreeMap<(i32, i32), WallPiece> 
                 height,
                 facade,
                 capped,
+                covered,
             },
         );
     }
     walls
 }
 
-/// 邻格是否也是墙（与 [`plan_walls`] 同一条判定）。
-fn is_wall(materials: &HashMap<(i32, i32), &str>, asset: &VoxelAsset, x: i32, y: i32) -> bool {
-    materials
+/// 邻格的墙高（不是墙 → `None`；与 [`plan_walls`] 同一条判定）。
+fn wall_height_at(
+    materials: &HashMap<(i32, i32), &str>,
+    asset: &VoxelAsset,
+    x: i32,
+    y: i32,
+) -> Option<f32> {
+    let material = materials
         .get(&(x, y))
-        .and_then(|name| asset.material(name))
-        .is_some_and(|material| material.class.is_solid() && material.wall_height() > 0.0)
+        .and_then(|name| asset.material(name))?;
+    if !material.class.is_solid() {
+        return None;
+    }
+    let height = material.wall_height();
+    (height.is_finite() && height > 0.0).then_some(height)
+}
+
+/// 立面 sprite 是否整格盖住北邻格：sprite 高 = `美术高度 × 2`，需要够 2 格（128）。
+fn facade_covers_north(height_cells: f32) -> bool {
+    wall_art_height(height_cells) as f32 * PIXELS_PER_ART >= ORTHO_TILE * 2.0
 }
 
 /// 墙 sprite 的 z：按格 y 做画家排序，再抬高 [`WALL_Z_OFFSET`]。
@@ -180,7 +220,9 @@ pub(crate) fn occluded_alpha(occluded: bool) -> f32 {
     if occluded { OCCLUDED_WALL_ALPHA } else { 1.0 }
 }
 
-/// 画一格墙：地面垫层 + 墙 sprite（贴图由 `VisualAssets` 按材质色/高度缓存）。
+/// 画一格墙：南缘立面 sprite 或实心内部顶面块（贴图由 `VisualAssets` 按材质色缓存）。
+///
+/// 调用方负责跳过 [`WallPiece::covered`] 的格：那是被南邻立面整格盖住、不画的格。
 pub(crate) fn spawn_wall(
     commands: &mut Commands,
     images: &mut Assets<Image>,
@@ -189,35 +231,63 @@ pub(crate) fn spawn_wall(
     wall: &WallPiece,
     ground_name: Option<&str>,
 ) {
-    if let Some(name) = ground_name {
-        spawn_ortho_tile(
-            commands,
-            visuals,
-            wall.tile,
-            ground_tile_id(name, wall.tile),
-            theme_tint(asset, &wall.material),
-            UNDERLAY_Z,
-            "terrain_wall_ground",
-        );
-    }
+    let face = wall.face();
     let color_hex = asset
         .material(&wall.material)
         .map_or_else(|| "#808080".to_string(), |material| material.color.clone());
-    let image = visuals.wall_texture(images, &color_hex, wall.height, wall.face(), wall.capped);
-    // 位置与测试共用同一份矩形数学：`BOTTOM_CENTER` 的 translation = 底边中点。
-    let rect = wall_sprite_rect(wall.tile, wall.height);
-    commands.spawn((
-        Sprite {
-            image,
-            custom_size: Some(wall.world_size()),
-            ..default()
-        },
-        Anchor::BOTTOM_CENTER,
-        Transform::from_xyz(rect.center().x, rect.min.y, wall_sprite_z(wall.tile)),
-        TerrainEntity,
-        OrthoWall,
-        Name::new("ortho_wall"),
-    ));
+    // 顶面块按格位取变体（相邻格花纹不同）；立面按材质色/高度共享同一张。
+    let variant = hash2(wall.tile.x, wall.tile.y) as usize;
+    let rim = if wall.capped {
+        WallRim::NorthEdge
+    } else {
+        WallRim::Interior
+    };
+    let image = visuals.wall_texture(images, &color_hex, wall.height, face, rim, variant);
+
+    match face {
+        WallFace::Facade => {
+            // 地面垫层：立面被遮挡淡出到半透明时能透出地面（顶面块不淡出，故不铺）。
+            if let Some(name) = ground_name {
+                spawn_ortho_tile(
+                    commands,
+                    visuals,
+                    wall.tile,
+                    ground_tile_id(name, wall.tile),
+                    theme_tint(asset, &wall.material),
+                    UNDERLAY_Z,
+                    "terrain_wall_ground",
+                );
+            }
+            // 位置与测试共用同一份矩形数学：`BOTTOM_CENTER` 的 translation = 底边中点。
+            let rect = wall_sprite_rect(wall.tile, wall.height);
+            commands.spawn((
+                Sprite {
+                    image,
+                    custom_size: Some(wall.world_size()),
+                    ..default()
+                },
+                Anchor::BOTTOM_CENTER,
+                Transform::from_xyz(rect.center().x, rect.min.y, wall_sprite_z(wall.tile)),
+                TerrainEntity,
+                OrthoWall,
+                Name::new("ortho_wall"),
+            ));
+        }
+        WallFace::Top => {
+            let world = tile_to_world_in(wall.tile, ProjectionMode::Ortho);
+            commands.spawn((
+                Sprite {
+                    image,
+                    custom_size: Some(wall.world_size()),
+                    ..default()
+                },
+                Transform::from_xyz(world.x, world.y, wall_sprite_z(wall.tile)),
+                TerrainEntity,
+                OrthoWallTop,
+                Name::new("ortho_wall_top"),
+            ));
+        }
+    }
 }
 
 /// 遮挡淡出（方案 A）：墙的屏幕矩形压住某个单位 body、且 z 在单位前面时，整墙淡出。
