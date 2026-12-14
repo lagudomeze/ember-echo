@@ -355,7 +355,7 @@ impl Plugin for FeedbackPlugin {
                 Update,
                 (
                     feed_screen_shake,
-                    update_camera_shake,
+                    update_camera_shake.in_set(crate::CameraSet::Apply),
                     feed_hit_flash,
                     update_hit_flash,
                     update_hit_recoil,
@@ -420,7 +420,7 @@ fn feed_screen_shake(mut shake: ResMut<ScreenShake>, mut applied: MessageReader<
     }
 }
 
-/// 震动衰减 + 写相机偏移（相机基准位置 = 场地中心）。
+/// 震动衰减 + 写相机偏移（基准中心由 `camera::follow_player_camera` 每帧写入）。
 fn update_camera_shake(
     real: Res<Time<Real>>,
     mut shake: ResMut<ScreenShake>,

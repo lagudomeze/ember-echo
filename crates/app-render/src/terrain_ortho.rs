@@ -20,7 +20,9 @@ use voxel::loader::VoxelAsset;
 use app_core::{ORTHO_TILE, Projection as ProjectionMode, tile_to_world_in};
 use app_visuals::{VisualAssets, ortho_tiles};
 
-use crate::camera::{CameraBase, GROUND_Z, UNDERLAY_Z, VIEWPORT_HEIGHT, VIEWPORT_WIDTH, layer_z};
+use crate::camera::{
+    CameraBase, GROUND_Z, MapFraming, UNDERLAY_Z, VIEWPORT_HEIGHT, VIEWPORT_WIDTH, layer_z,
+};
 use crate::terrain::{TerrainEntity, apply_theme, material_color, theme_tint};
 use crate::terrain_kind::{
     Shore, TerrainKind, collect_materials, expand, ground_material, material_kind, shore_kind,
@@ -144,6 +146,7 @@ pub(super) fn render_terrain_ortho(
     visuals: &mut VisualAssets,
     cameras: &mut Query<(&mut Transform, &mut Projection, &Camera), With<Camera2d>>,
     camera_base: &mut CameraBase,
+    framing: &mut MapFraming,
     clear: &mut ClearColor,
 ) -> (usize, usize, usize, usize) {
     let ground_name = ground_material(asset).map(str::to_string);
@@ -287,8 +290,11 @@ pub(super) fn render_terrain_ortho(
     let center = (min + max) * 0.5;
     let size = map_world_size(asset);
     let overhang = north_overhang(&walls);
-    let framed_center = Vec2::new(center.x, center.y + overhang * 0.5);
-    let framed_size = Vec2::new(size.x, size.y + overhang);
+    // 跟随系统的夹取矩形：地图包围盒 + 北侧墙顶外扩。之后每帧只在这里面移动。
+    framing.min = Vec2::new(min.x, min.y);
+    framing.max = Vec2::new(max.x, max.y + overhang);
+    let framed_center = (framing.min + framing.max) * 0.5;
+    let framed_size = framing.max - framing.min;
     for (mut transform, mut projection, camera) in cameras.iter_mut() {
         let viewport = camera
             .logical_viewport_size()

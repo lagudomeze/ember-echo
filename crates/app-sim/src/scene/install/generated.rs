@@ -15,6 +15,9 @@ use super::super::{
 };
 use super::load_scene_npcs;
 
+/// 程序化场地默认格数（宽, 高）：≥90×51，约 3 倍 1920×1080 视口。
+pub(crate) const GENERATED_ARENA_TILES: (u32, u32) = (90, 51);
+
 /// 装配程序化洞窟场景：生成体素资产 + 从可走连通区挑出生点/怪物点。
 pub(crate) fn install_generated_scene(
     commands: &mut Commands,
@@ -27,12 +30,14 @@ pub(crate) fn install_generated_scene(
 ) {
     let theme = theme_for_act(act_index);
     assets.theme = theme;
+    // 场地尺寸按 YT-31/YT-35 拍板：约 3 倍 1920×1080 视口（90×51 格 = 5760×3264 世界像素）。
+    // 大地图靠相机跟随 + 夹取保证玩家始终在画面内。
     let arena = voxel::generator::generate_arena_themed(
         seed,
         voxel::generator::ArenaStyle::from_seed(seed),
         theme,
-        26,
-        18,
+        GENERATED_ARENA_TILES.0,
+        GENERATED_ARENA_TILES.1,
     );
     let player = arena.player;
     let style = arena.style;

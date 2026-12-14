@@ -24,6 +24,14 @@ use crate::loader::{
 /// 可走连通区域的最小规模（低于它就换 seed 重试，最终回退保底地图）。
 pub const MIN_WALKABLE: usize = 40;
 
+/// 程序化地图尺寸下限（格）：再小就摆不下出生点与掩体。
+pub const MIN_ARENA_WIDTH: u32 = 12;
+pub const MIN_ARENA_HEIGHT: u32 = 10;
+/// 程序化地图尺寸上限（格）：容纳「≈3 倍 1920×1080 视口」的 90×51 大地图，
+/// 同时给误传的巨型尺寸一个内存/生成耗时的兜底。
+pub const MAX_ARENA_WIDTH: u32 = 128;
+pub const MAX_ARENA_HEIGHT: u32 = 128;
+
 /// 程序化地图布局风格。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArenaStyle {
@@ -229,8 +237,8 @@ pub fn generate_arena_themed(
     width: u32,
     height: u32,
 ) -> GeneratedArena {
-    let width = width.clamp(12, 48) as i32;
-    let height = height.clamp(10, 32) as i32;
+    let width = width.clamp(MIN_ARENA_WIDTH, MAX_ARENA_WIDTH) as i32;
+    let height = height.clamp(MIN_ARENA_HEIGHT, MAX_ARENA_HEIGHT) as i32;
     let seed = seed.wrapping_add(1);
 
     // 生成失败（连通区太小）时尝试下一个确定性 seed；最终兜底为开放草地。
@@ -772,10 +780,23 @@ mod tests {
 
     #[test]
     fn size_is_clamped() {
+        use super::{MAX_ARENA_HEIGHT, MAX_ARENA_WIDTH, MIN_ARENA_HEIGHT, MIN_ARENA_WIDTH};
         let small = generate_arena(5, 2, 2);
-        assert!(small.asset.size[0] >= 12 && small.asset.size[1] >= 10);
+        assert!(small.asset.size[0] >= MIN_ARENA_WIDTH && small.asset.size[1] >= MIN_ARENA_HEIGHT);
         let huge = generate_arena(5, 200, 200);
-        assert!(huge.asset.size[0] <= 48 && huge.asset.size[1] <= 32);
+        assert!(huge.asset.size[0] <= MAX_ARENA_WIDTH && huge.asset.size[1] <= MAX_ARENA_HEIGHT);
+    }
+
+    /// 大地图（90×51，约 3 倍 1920×1080 视口）必须原样生成，不能被上限夹小。
+    #[test]
+    fn large_arena_keeps_requested_size() {
+        let arena = generate_arena(1, 90, 51);
+        assert_eq!(arena.asset.size, [90, 51], "90×51 不应被尺寸上限夹小");
+        assert!(
+            arena.walkable.len() >= MIN_WALKABLE,
+            "大地图连通区应足够大：{}",
+            arena.walkable.len()
+        );
     }
 
     #[test]
