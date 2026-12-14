@@ -18,7 +18,7 @@ use voxel::systems::VoxelSource;
 
 use app_visuals::{FALLBACK_GRAY, VisualAssets};
 
-use crate::camera::{CameraBase, UNDERLAY_Z};
+use crate::camera::{CameraBase, MapFraming, UNDERLAY_Z};
 use crate::terrain_ortho;
 
 /// 地形渲染状态：当前体素资产 + 是否需要重建。
@@ -75,6 +75,7 @@ pub(super) fn render_terrain(
     scenarios: Res<Assets<ScenarioAsset>>,
     mut cameras: Query<(&mut Transform, &mut Projection, &Camera), With<Camera2d>>,
     mut camera_base: ResMut<CameraBase>,
+    mut framing: ResMut<MapFraming>,
     terrain_entities: Query<Entity, With<TerrainEntity>>,
     mut clear: ResMut<ClearColor>,
 ) {
@@ -131,6 +132,7 @@ pub(super) fn render_terrain(
         &mut visuals,
         &mut cameras,
         &mut camera_base,
+        &mut framing,
         &mut clear,
     );
     state.rendered = true;

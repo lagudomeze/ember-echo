@@ -18,7 +18,9 @@ use app_core::{Projection, TILE, tile_to_world_in};
 use app_visuals::{self, HD_FRAME_WORLD, HdAnimKind, RenderUnit, UnitLook, VisualAssets, WallFace};
 
 use crate::RenderPlugin;
-use crate::camera::layer_z;
+use crate::camera::{
+    CameraBase, CameraSet, MapFraming, clamp_camera_center, follow_player_camera, layer_z,
+};
 use crate::projectiles::{ImpactRing, ProjectileVisual};
 use crate::terrain_kind::TerrainKind;
 use crate::terrain_ortho::{self, map_bounds, map_world_size};
@@ -2032,5 +2034,183 @@ fn wall_fade_system_only_fades_walls_in_front_of_units() {
         alpha(&app, shadow_only),
         1.0,
         "阴影不触发遮挡淡出（只有 body 算）"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 相机跟随 + 夹取（YT-35）：大地图四角不露界外空区，小地图仍居中。
+// ---------------------------------------------------------------------------
+
+/// 90×51 格（5760×3264 世界像素）——与 `install_generated_scene` 的默认场地一致。
+fn big_map_framing() -> MapFraming {
+    MapFraming {
+        min: Vec2::ZERO,
+        max: Vec2::new(90.0 * 64.0, 51.0 * 64.0),
+    }
+}
+
+#[test]
+fn camera_clamps_to_all_four_corners_without_exposing_void() {
+    let framing = big_map_framing();
+    let size = framing.max - framing.min;
+    let viewport = Vec2::new(1920.0, 1080.0);
+    let half = viewport * 0.5;
+
+    // 玩家走到四角外：相机中心被夹在「半视口」处，视口矩形恰好贴住地图边。
+    let corners = [
+        (Vec2::new(-9_000.0, -9_000.0), Vec2::new(half.x, half.y)),
+        (
+            Vec2::new(9_000.0, -9_000.0),
+            Vec2::new(size.x - half.x, half.y),
+        ),
+        (
+            Vec2::new(-9_000.0, 9_000.0),
+            Vec2::new(half.x, size.y - half.y),
+        ),
+        (
+            Vec2::new(9_000.0, 9_000.0),
+            Vec2::new(size.x - half.x, size.y - half.y),
+        ),
+    ];
+    for (index, (focus, expected)) in corners.into_iter().enumerate() {
+        let expected = expected + framing.min;
+        let center = clamp_camera_center(focus, framing.min, framing.max, viewport, 1.0);
+        assert!(
+            (center - expected).length() < 1e-3,
+            "第 {index} 个角应夹到 {expected:?}，实际 {center:?}"
+        );
+        assert!(
+            center.x - half.x >= framing.min.x - 1e-3 && center.x + half.x <= framing.max.x + 1e-3,
+            "第 {index} 个角视口横向越界：{center:?}"
+        );
+        assert!(
+            center.y - half.y >= framing.min.y - 1e-3 && center.y + half.y <= framing.max.y + 1e-3,
+            "第 {index} 个角视口纵向越界：{center:?}"
+        );
+    }
+
+    // 地图内部的跟随点不应被夹取（相机确实跟着玩家走）。
+    let inside = Vec2::new(2_500.0, 1_600.0);
+    let followed = clamp_camera_center(inside, framing.min, framing.max, viewport, 1.0);
+    assert!((followed - inside).length() < 1e-3, "地图内部应直接跟随");
+}
+
+#[test]
+fn camera_centers_axis_when_map_is_smaller_than_viewport() {
+    // 24×16 手写图在 1920 视口下两轴都小于视口：维持整图居中（旧行为）。
+    let min = Vec2::new(-768.0, -512.0);
+    let max = Vec2::new(768.0, 512.0);
+    let viewport = Vec2::new(1920.0, 1080.0);
+    let center = clamp_camera_center(Vec2::new(700.0, -500.0), min, max, viewport, 1.0);
+    assert!(center.length() < 1e-3, "小地图应整图居中，实际 {center:?}");
+
+    // 混合轴：宽度小于视口、高度大于视口 → x 居中、y 跟随并夹到底边。
+    let tall_min = Vec2::new(-768.0, -1_632.0);
+    let tall_max = Vec2::new(768.0, 1_632.0);
+    let mixed = clamp_camera_center(Vec2::new(700.0, 9_999.0), tall_min, tall_max, viewport, 1.0);
+    assert!(mixed.x.abs() < 1e-3, "窄轴应居中，实际 {mixed:?}");
+    assert!(
+        (mixed.y - (tall_max.y - 540.0)).abs() < 1e-3,
+        "高轴应夹在底边，实际 {mixed:?}"
+    );
+}
+
+/// 插件冒烟（`app.update()` 两次）：跟随读插值位置写 `CameraBase`，
+/// 震动在它之上加偏移，两者不互相覆盖。
+#[test]
+fn follow_camera_writes_base_and_shake_adds_on_top() {
+    use std::time::Duration;
+
+    use bevy::prelude::OrthographicProjection;
+    use bevy::prelude::Projection as BevyProjection;
+    use bevy::time::{TimePlugin, TimeUpdateStrategy};
+
+    let mut app = App::new();
+    app.add_plugins((TaskPoolPlugin::default(), TimePlugin));
+    app.init_resource::<CameraBase>();
+    app.insert_resource(big_map_framing());
+    // FeedbackPlugin 的若干系统要读投影资源；与现有测试同样的最小装配。
+    app.init_resource::<Projection>();
+    app.init_resource::<Assets<Image>>();
+    app.init_resource::<Assets<TextureAtlasLayout>>();
+    app.init_resource::<VisualAssets>();
+    app.add_message::<DamageApplied>();
+    app.add_message::<combat_rules::combat::lethal_save::LethalSaved>();
+    app.configure_sets(Update, (CameraSet::Follow, CameraSet::Apply).chain());
+    app.add_plugins(crate::feedback::FeedbackPlugin);
+    app.add_systems(Update, follow_player_camera.in_set(CameraSet::Follow));
+
+    let player = app.world_mut().spawn(app_core::Player).id();
+    app.world_mut().spawn((
+        UnitVisual {
+            unit: player,
+            kind: UnitVisualKind::Body,
+            level: UnitArtLevel::Procedural,
+        },
+        SmoothPos {
+            current: Vec2::new(100.0, 200.0),
+        },
+    ));
+    let camera = app
+        .world_mut()
+        .spawn((
+            Camera2d,
+            BevyProjection::Orthographic(OrthographicProjection {
+                scale: 1.0,
+                ..OrthographicProjection::default_2d()
+            }),
+        ))
+        .id();
+
+    app.update();
+    // 测试无窗口，视口回退 1280×720 → 半视口 (640, 360)；玩家在左上角外。
+    let base = app.world().resource::<CameraBase>().0;
+    assert!(
+        (base - Vec2::new(640.0, 360.0)).length() < 1e-3,
+        "相机应夹在地图左上角内，实际 {base:?}"
+    );
+
+    // 插值位置变化后跟随应跟上（地图内部不夹取）。
+    let moved = Vec2::new(2_000.0, 1_500.0);
+    {
+        let world = app.world_mut();
+        let mut visuals = world.query::<(&UnitVisual, &mut SmoothPos)>();
+        let (_, mut smooth) = visuals
+            .iter_mut(world)
+            .find(|(visual, _)| visual.unit == player)
+            .expect("玩家应有身体表现实体");
+        smooth.current = moved;
+    }
+    app.update();
+    let followed = app.world().resource::<CameraBase>().0;
+    assert!(
+        (followed - moved).length() < 1e-3,
+        "地图内部应跟随插值位置，实际 {followed:?}"
+    );
+
+    // 加一次震动：基准中心不变，相机 = 基准 + 震动偏移。
+    app.world_mut()
+        .resource_mut::<crate::feedback::ScreenShake>()
+        .add(1.0);
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+        0.016,
+    )));
+    app.update();
+    let base_after = app.world().resource::<CameraBase>().0;
+    assert_eq!(base_after, moved, "震动不应改写跟随基准");
+    let shake = *app.world().resource::<crate::feedback::ScreenShake>();
+    let offset = crate::feedback::shake_offset(shake.clock, shake.strength);
+    assert!(offset.length() > 0.0, "震动应产生非零偏移");
+    let actual = app
+        .world()
+        .get::<Transform>(camera)
+        .expect("相机有 Transform")
+        .translation;
+    let actual = Vec2::new(actual.x, actual.y);
+    assert!(
+        (actual - (base_after + offset)).length() < 1e-3,
+        "相机应是基准 + 震动偏移：{:?} vs {:?}",
+        actual,
+        base_after + offset
     );
 }

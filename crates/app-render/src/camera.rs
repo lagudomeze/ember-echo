@@ -1,14 +1,17 @@
-//! 相机取景、层 z 排序与地面 helper。
+//! 相机取景、跟随、层 z 排序与地面 helper。
 //!
-//! 负责什么：启动时建相机、按地图包围盒取景，提供画家排序用的 `layer_z`
-//! 和地面圆画法。
-//! 不负责什么：不读玩法状态，不生成地形/单位实体。
+//! 负责什么：启动时建相机、按地图包围盒取景、每帧跟随玩家并夹进地图边界，
+//! 提供画家排序用的 `layer_z` 和地面圆画法。
+//! 不负责什么：不读玩法规则，不生成地形/单位实体；玩家位置只读表现层已有的
+//! 插值位置（`SmoothPos`）。
 
 use bevy::prelude::*;
 
 use spatial::TilePos;
 
-use app_core::tile_to_world_in;
+use app_core::{Player, tile_to_world_in};
+
+use crate::units::{SmoothPos, UnitVisual, UnitVisualKind};
 
 /// 窗口逻辑尺寸：iso 取景用 `viewport * scale` 覆盖地图包围盒。
 pub(crate) const VIEWPORT_WIDTH: f32 = 1280.0;
@@ -75,3 +78,96 @@ pub(super) fn setup_camera(mut commands: Commands, projection: Res<app_core::Pro
 /// 相机基准中心：screen shake 在它上面加偏移，而不是每帧写死旧地图中心。
 #[derive(Resource, Default)]
 pub(crate) struct CameraBase(pub Vec2);
+
+/// 相机取景系统集：`Follow` 先写基准中心，`Apply` 再叠加震动落到 Transform。
+///
+/// 显式排序保证先跟随、后震动，两者不会互相覆盖。
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum CameraSet {
+    Follow,
+    Apply,
+}
+
+/// 当前地图的取景边界（世界像素，含北侧墙顶外扩）。
+///
+/// 由 `terrain_ortho::render_terrain_ortho` 在地图装配时写入；默认值的
+/// `min == max` 表示还没有地图，跟随系统不动作。
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub(crate) struct MapFraming {
+    pub(crate) min: Vec2,
+    pub(crate) max: Vec2,
+}
+
+impl MapFraming {
+    /// 是否已装好地图（两轴都有正尺寸）。
+    pub(crate) fn is_ready(self) -> bool {
+        self.max.x > self.min.x && self.max.y > self.min.y
+    }
+}
+
+/// 把相机中心夹进地图取景矩形：视口矩形不得越出 `[min, max]`。
+///
+/// 某轴地图小于视口时该轴居中（与"整图居中"的旧行为一致）；否则把中心夹在
+/// `min + half` 与 `max - half` 之间。`scale` 只影响视口换算成的世界尺寸。
+pub(crate) fn clamp_camera_center(
+    focus: Vec2,
+    min: Vec2,
+    max: Vec2,
+    viewport: Vec2,
+    scale: f32,
+) -> Vec2 {
+    let half = viewport * 0.5 * scale.max(f32::EPSILON);
+    let axis = |value: f32, lo: f32, hi: f32, half: f32| {
+        if hi - lo <= half * 2.0 {
+            (lo + hi) * 0.5
+        } else {
+            value.clamp(lo + half, hi - half)
+        }
+    };
+    Vec2::new(
+        axis(focus.x, min.x, max.x, half.x),
+        axis(focus.y, min.y, max.y, half.y),
+    )
+}
+
+/// 相机跟随玩家（每帧）：把取景中心放到玩家**插值后**的世界位置，再夹进地图
+/// 边界写回 `CameraBase`；screen shake 随后在它之上加偏移。
+///
+/// 玩家表现实体还没生成时保留整图取景中心，避免首帧跳到原点。
+pub(crate) fn follow_player_camera(
+    framing: Res<MapFraming>,
+    players: Query<Entity, With<Player>>,
+    visuals: Query<(&UnitVisual, &SmoothPos)>,
+    cameras: Query<(&Camera, &Projection), With<Camera2d>>,
+    mut base: ResMut<CameraBase>,
+) {
+    if !framing.is_ready() {
+        return;
+    }
+    let Some(player) = players.iter().next() else {
+        return;
+    };
+    // 身体表现实体每帧在 `update_unit_visuals` 里被插值到玩法格附近；
+    // 阴影与身体同一位置，取身体即可。
+    let Some(focus) = visuals
+        .iter()
+        .find(|(visual, _)| visual.unit == player && visual.kind == UnitVisualKind::Body)
+        .map(|(_, smooth)| smooth.current)
+    else {
+        return;
+    };
+    let (viewport, scale) = cameras.iter().next().map_or(
+        (Vec2::new(VIEWPORT_WIDTH, VIEWPORT_HEIGHT), 1.0),
+        |(camera, projection)| {
+            let viewport = camera
+                .logical_viewport_size()
+                .unwrap_or(Vec2::new(VIEWPORT_WIDTH, VIEWPORT_HEIGHT));
+            let scale = match projection {
+                Projection::Orthographic(ortho) => ortho.scale,
+                _ => 1.0,
+            };
+            (viewport, scale)
+        },
+    );
+    base.0 = clamp_camera_center(focus, framing.min, framing.max, viewport, scale);
+}

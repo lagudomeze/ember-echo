@@ -11,7 +11,8 @@
 //! - 坐标：正交 `world = (x*64, -y*64)`（`app_core::tile_to_world_in(_, Projection::Ortho)`），
 //!   由 `app_core::Projection` 资源切换（P6 起默认正交；`--projection iso` 仅调试）。
 //! - 相机：`Camera2d` + `OrthographicProjection`，按地图轴对齐包围盒取景；
-//!   `CameraBase` 保存基准中心，screen shake 在它上面加偏移。
+//!   每帧跟随玩家插值位置并夹进 `MapFraming`（视口不越出地图，某轴地图小于视口
+//!   时该轴居中）；`CameraBase` 保存基准中心，screen shake 在它上面加偏移。
 //!
 //! ## 体素 → 精灵（外部素材优先，程序化兜底）
 //!
@@ -50,7 +51,7 @@ use bevy::prelude::*;
 
 use app_visuals::VisualAssets;
 
-use camera::setup_camera;
+use camera::{follow_player_camera, setup_camera};
 use projectiles::{
     attach_projectile_visuals, spawn_cast_impact_rings, spawn_impact_rings, update_impact_rings,
     update_projectiles,
@@ -72,7 +73,7 @@ pub use camera::layer_z;
 pub use projectiles::ImpactRing;
 pub use units::SmoothPos;
 
-pub(crate) use camera::{CameraBase, IMPACT_Z, ellipse_2d};
+pub(crate) use camera::{CameraBase, CameraSet, IMPACT_Z, MapFraming, ellipse_2d};
 pub(crate) use units::{UnitVisual, UnitVisualKind};
 
 mod camera;
@@ -114,10 +115,19 @@ impl Plugin for RenderPlugin {
             .init_resource::<app_core::Selection>()
             .init_resource::<app_core::PathPreview>()
             .init_resource::<TerrainState>()
+            .init_resource::<MapFraming>()
             .init_resource::<app_core::MapChoice>()
             // 双轨投影开关：默认 Iso；`--projection ortho` 在 `app` 里覆盖。
             .init_resource::<app_core::Projection>()
             .add_systems(Startup, (setup_camera, app_visuals::setup_visuals).chain())
+            // 跟随必须在单位插值之后（读本帧 `SmoothPos`），震动再在跟随之后叠加。
+            .configure_sets(Update, (CameraSet::Follow, CameraSet::Apply).chain())
+            .add_systems(
+                Update,
+                follow_player_camera
+                    .in_set(CameraSet::Follow)
+                    .after(update_unit_visuals),
+            )
             .add_systems(
                 Update,
                 (
