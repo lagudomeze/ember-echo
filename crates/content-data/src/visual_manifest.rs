@@ -373,7 +373,12 @@ mod tests {
     #[test]
     fn legacy_assets_record_their_real_provenance() {
         let manifest = manifest();
-        for asset in &manifest.assets {
+        // 只约束历史批次；status = "spec_v2" 是重出后的新素材，不带 legacy 块。
+        for asset in manifest
+            .assets
+            .iter()
+            .filter(|asset| asset.status == "legacy")
+        {
             let legacy = asset.legacy.as_ref().expect("legacy 素材应有旧参数");
             let expected = if asset.category == "ui" {
                 "front"

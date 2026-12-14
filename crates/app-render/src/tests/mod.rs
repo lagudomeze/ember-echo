@@ -1235,6 +1235,11 @@ fn render_and_hud_plugins_run_headless_without_panicking() {
     }
 
     // ---- 投射物：Added<Projectile> 挂火球 sprite，progress 插值 ----
+    // 玩法系统会按帧时间推进 progress；固定为零步长，避免首次 update 的真实帧间隔
+    // 把 progress 推过 0.5（CI 慢帧会复现成 193 vs 192 的抖动）。
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::ZERO,
+    ));
     // 投射物表现只读运动数据；`talent` 是天赋实例实体，这里给一个最小占位。
     let talent = app.world_mut().spawn(TalentId("spark".to_string())).id();
     let projectile = app

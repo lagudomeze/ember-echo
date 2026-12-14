@@ -291,6 +291,26 @@
         "style_head": "像素风格游戏技能图标，正视角、扁平构图，粗黑轮廓线、有限色块、块状像素质感，像素风格64×64分辨率，透明背景；居中、占画面70%、四周留白。绝对不要文字、不要背景、不要边框。图标内容：",
         "style_tail": "配色：银白剑光+钴蓝盾面+橙色火星；黑描边；不要文字/背景/地面。"
       }
+    },
+    {
+      "name": "floor_ash_slate_ortho",
+      "file": "tiles/floor_ash_slate_ortho.png",
+      "category": "tile",
+      "status": "spec_v2",
+      "view_mode": "ortho34",
+      "canvas": "32x32",
+      "seed": 20261214,
+      "pixel_size": "32x32"
+    },
+    {
+      "name": "ember_acolyte_ortho",
+      "file": "units/ember_acolyte_ortho.png",
+      "category": "role",
+      "status": "spec_v2",
+      "view_mode": "ortho34",
+      "canvas": "64x64",
+      "seed": 20261215,
+      "pixel_size": "64x64"
     }
   ]
 }
