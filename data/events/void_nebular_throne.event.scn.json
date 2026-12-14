@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "NEBULAR PACT",
-          "detail": "equip ashen_crown, +106 ALL STATS, lose 545 HP",
+          "detail": "equip ASHEN CROWN, +106 ALL STATS, lose 545 HP",
           "grant": "ashen_crown",
           "hp_cost": 545,
           "modifiers": [

@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "BASILISK PACT",
-          "detail": "equip ashen_crown, +128 ALL STATS, lose 655 HP",
+          "detail": "equip ASHEN CROWN, +128 ALL STATS, lose 655 HP",
           "grant": "ashen_crown",
           "hp_cost": 655,
           "modifiers": [

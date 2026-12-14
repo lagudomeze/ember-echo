@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "NIGHT PACT",
-          "detail": "equip ashen_crown, +42 ALL STATS, lose 225 HP",
+          "detail": "equip ASHEN CROWN, +42 ALL STATS, lose 225 HP",
           "grant": "ashen_crown",
           "hp_cost": 225,
           "modifiers": [

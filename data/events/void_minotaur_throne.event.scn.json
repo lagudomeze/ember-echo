@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "MINOTAUR PACT",
-          "detail": "equip ashen_crown, +124 ALL STATS, lose 635 HP",
+          "detail": "equip ASHEN CROWN, +124 ALL STATS, lose 635 HP",
           "grant": "ashen_crown",
           "hp_cost": 635,
           "modifiers": [

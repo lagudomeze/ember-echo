@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "GLIMMER PACT",
-          "detail": "equip ashen_crown, +94 ALL STATS, lose 485 HP",
+          "detail": "equip ASHEN CROWN, +94 ALL STATS, lose 485 HP",
           "grant": "ashen_crown",
           "hp_cost": 485,
           "modifiers": [

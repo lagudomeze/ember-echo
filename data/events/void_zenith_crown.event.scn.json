@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "ZENITH PACT",
-          "detail": "equip ashen_crown, +52 ALL STATS, lose 275 HP",
+          "detail": "equip ASHEN CROWN, +52 ALL STATS, lose 275 HP",
           "grant": "ashen_crown",
           "hp_cost": 275,
           "modifiers": [

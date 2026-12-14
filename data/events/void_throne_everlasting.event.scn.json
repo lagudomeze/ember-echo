@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "EVERLAST PACT",
-          "detail": "equip ashen_crown, +76 ALL STATS, lose 395 HP",
+          "detail": "equip ASHEN CROWN, +76 ALL STATS, lose 395 HP",
           "grant": "ashen_crown",
           "hp_cost": 395,
           "modifiers": [

@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "LULLABY PACT",
-          "detail": "equip ashen_crown, +30 ALL STATS, lose 165 HP",
+          "detail": "equip ASHEN CROWN, +30 ALL STATS, lose 165 HP",
           "grant": "ashen_crown",
           "hp_cost": 165,
           "modifiers": [

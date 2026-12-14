@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "CHERUBIC PACT",
-          "detail": "equip ashen_crown, +72 ALL STATS, lose 375 HP",
+          "detail": "equip ASHEN CROWN, +72 ALL STATS, lose 375 HP",
           "grant": "ashen_crown",
           "hp_cost": 375,
           "modifiers": [

@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "EPILOGUE PACT",
-          "detail": "equip ashen_crown, +20 ALL STATS, lose 115 HP",
+          "detail": "equip ASHEN CROWN, +20 ALL STATS, lose 115 HP",
           "grant": "ashen_crown",
           "hp_cost": 115,
           "modifiers": [

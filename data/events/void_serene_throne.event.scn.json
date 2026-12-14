@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "SERENE PACT",
-          "detail": "equip ashen_crown, +78 ALL STATS, lose 405 HP",
+          "detail": "equip ASHEN CROWN, +78 ALL STATS, lose 405 HP",
           "grant": "ashen_crown",
           "hp_cost": 405,
           "modifiers": [

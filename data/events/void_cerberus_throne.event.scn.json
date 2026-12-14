@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "CERBERUS PACT",
-          "detail": "equip ashen_crown, +122 ALL STATS, lose 625 HP",
+          "detail": "equip ASHEN CROWN, +122 ALL STATS, lose 625 HP",
           "grant": "ashen_crown",
           "hp_cost": 625,
           "modifiers": [

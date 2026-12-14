@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "LEVIATHAN PACT",
-          "detail": "equip ashen_crown, +112 ALL STATS, lose 575 HP",
+          "detail": "equip ASHEN CROWN, +112 ALL STATS, lose 575 HP",
           "grant": "ashen_crown",
           "hp_cost": 575,
           "modifiers": [

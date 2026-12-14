@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "FAREWELL PACT",
-          "detail": "equip ashen_crown, +26 ALL STATS, lose 145 HP",
+          "detail": "equip ASHEN CROWN, +26 ALL STATS, lose 145 HP",
           "grant": "ashen_crown",
           "hp_cost": 145,
           "modifiers": [

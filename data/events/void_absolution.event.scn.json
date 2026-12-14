@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "ABSOLUTION PACT",
-          "detail": "equip ashen_crown, +22 ALL STATS, lose 125 HP",
+          "detail": "equip ASHEN CROWN, +22 ALL STATS, lose 125 HP",
           "grant": "ashen_crown",
           "hp_cost": 125,
           "modifiers": [

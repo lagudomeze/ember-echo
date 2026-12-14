@@ -3,7 +3,7 @@
   "scenes": [
     {
       "options": [
-        { "label": "ASCEND", "detail": "equip ashen_crown, +2 ALL STATS, lose 25 HP", "grant": "ashen_crown", "hp_cost": 25, "modifiers": [ { "stat": "strength", "op": "add", "value": 2 }, { "stat": "dexterity", "op": "add", "value": 2 }, { "stat": "constitution", "op": "add", "value": 2 }, { "stat": "willpower", "op": "add", "value": 2 } ] },
+        { "label": "ASCEND", "detail": "equip ASHEN CROWN, +2 ALL STATS, lose 25 HP", "grant": "ashen_crown", "hp_cost": 25, "modifiers": [ { "stat": "strength", "op": "add", "value": 2 }, { "stat": "dexterity", "op": "add", "value": 2 }, { "stat": "constitution", "op": "add", "value": 2 }, { "stat": "willpower", "op": "add", "value": 2 } ] },
         { "label": "CLAIM EMBERS", "detail": "+60 GOLD", "gold": 60 },
         { "label": "REFUSE", "detail": "nothing", "heal": 0 }
       ]

@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "EMPYREAN PACT",
-          "detail": "equip ashen_crown, +58 ALL STATS, lose 305 HP",
+          "detail": "equip ASHEN CROWN, +58 ALL STATS, lose 305 HP",
           "grant": "ashen_crown",
           "hp_cost": 305,
           "modifiers": [

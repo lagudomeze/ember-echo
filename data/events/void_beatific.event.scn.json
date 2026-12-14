@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "BEATIFIC PACT",
-          "detail": "equip ashen_crown, +68 ALL STATS, lose 355 HP",
+          "detail": "equip ASHEN CROWN, +68 ALL STATS, lose 355 HP",
           "grant": "ashen_crown",
           "hp_cost": 355,
           "modifiers": [

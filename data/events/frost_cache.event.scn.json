@@ -3,7 +3,7 @@
   "scenes": [
     {
       "options": [
-        { "label": "THAW", "detail": "equip frost_heart, lose 6 HP", "grant": "frost_heart", "hp_cost": 6 },
+        { "label": "THAW", "detail": "equip FROST HEART, lose 6 HP", "grant": "frost_heart", "hp_cost": 6 },
         { "label": "FORCE OPEN", "detail": "+2 POTIONS, -10 GOLD", "potions": 2, "gold": -10 },
         { "label": "LEAVE", "detail": "+8 GOLD", "gold": 8 }
       ]

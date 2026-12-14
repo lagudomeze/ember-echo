@@ -386,7 +386,7 @@ fn inject_demo(
                     ("REFUSE".to_string(), "heal 10 HP".to_string()),
                     (
                         "TAKE GAUNTLET".to_string(),
-                        "equip blood_gauntlet (cursed)".to_string(),
+                        "equip BLOOD GAUNTLET (cursed)".to_string(),
                     ),
                 ],
                 tones: vec![

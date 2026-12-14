@@ -3,7 +3,7 @@
   "scenes": [
     {
       "options": [
-        { "label": "CORE SURGE", "detail": "equip ashen_crown, +3 ALL STATS, lose 35 HP", "grant": "ashen_crown", "hp_cost": 35, "modifiers": [ { "stat": "strength", "op": "add", "value": 3 }, { "stat": "dexterity", "op": "add", "value": 3 }, { "stat": "constitution", "op": "add", "value": 3 }, { "stat": "willpower", "op": "add", "value": 3 } ] },
+        { "label": "CORE SURGE", "detail": "equip ASHEN CROWN, +3 ALL STATS, lose 35 HP", "grant": "ashen_crown", "hp_cost": 35, "modifiers": [ { "stat": "strength", "op": "add", "value": 3 }, { "stat": "dexterity", "op": "add", "value": 3 }, { "stat": "constitution", "op": "add", "value": 3 }, { "stat": "willpower", "op": "add", "value": 3 } ] },
         { "label": "CORE SHARD", "detail": "+120 GOLD", "gold": 120 },
         { "label": "CORE CALM", "detail": "+2 POTIONS", "potions": 2 }
       ]

@@ -3,7 +3,7 @@
   "scenes": [
     {
       "options": [
-        { "label": "END PACT", "detail": "equip ashen_crown, +18 ALL STATS, lose 105 HP", "grant": "ashen_crown", "hp_cost": 105, "modifiers": [ { "stat": "strength", "op": "add", "value": 18 }, { "stat": "dexterity", "op": "add", "value": 18 }, { "stat": "constitution", "op": "add", "value": 18 }, { "stat": "willpower", "op": "add", "value": 18 } ] },
+        { "label": "END PACT", "detail": "equip ASHEN CROWN, +18 ALL STATS, lose 105 HP", "grant": "ashen_crown", "hp_cost": 105, "modifiers": [ { "stat": "strength", "op": "add", "value": 18 }, { "stat": "dexterity", "op": "add", "value": 18 }, { "stat": "constitution", "op": "add", "value": 18 }, { "stat": "willpower", "op": "add", "value": 18 } ] },
         { "label": "END ECHO", "detail": "+800 GOLD, +3 POTIONS", "gold": 800, "potions": 3 },
         { "label": "END SILENCE", "detail": "heal 350 HP", "heal": 350 }
       ]

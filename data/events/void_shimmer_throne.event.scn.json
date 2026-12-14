@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "SHIMMER PACT",
-          "detail": "equip ashen_crown, +92 ALL STATS, lose 475 HP",
+          "detail": "equip ASHEN CROWN, +92 ALL STATS, lose 475 HP",
           "grant": "ashen_crown",
           "hp_cost": 475,
           "modifiers": [

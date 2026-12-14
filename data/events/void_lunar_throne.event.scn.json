@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "LUNAR PACT",
-          "detail": "equip ashen_crown, +102 ALL STATS, lose 525 HP",
+          "detail": "equip ASHEN CROWN, +102 ALL STATS, lose 525 HP",
           "grant": "ashen_crown",
           "hp_cost": 525,
           "modifiers": [

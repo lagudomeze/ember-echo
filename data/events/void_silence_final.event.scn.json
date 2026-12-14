@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "SILENCE PACT",
-          "detail": "equip ashen_crown, +32 ALL STATS, lose 175 HP",
+          "detail": "equip ASHEN CROWN, +32 ALL STATS, lose 175 HP",
           "grant": "ashen_crown",
           "hp_cost": 175,
           "modifiers": [
