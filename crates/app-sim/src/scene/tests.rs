@@ -336,8 +336,26 @@ fn generated_map_spawns_player_and_enemies_on_walkable_ground() {
         let mut query = app.world_mut().query_filtered::<&Footprint, With<Player>>();
         query.iter(app.world()).next().expect("玩家应已生成").origin
     };
+    let expected_wave1 = app
+        .world()
+        .resource::<ArenaAssets>()
+        .scenario_data
+        .as_ref()
+        .expect("程序化场景数据应已加载")
+        .wave(0)
+        .expect("第 1 波")
+        .enemies
+        .len();
     let enemies = enemy_entities(&mut app);
-    assert_eq!(enemies.len(), 2, "程序化地图第 1 波也应有 2 个敌人");
+    assert!(
+        expected_wave1 >= 2,
+        "程序化地图第 1 波不应为空（实际 {expected_wave1}）"
+    );
+    assert_eq!(
+        enemies.len(),
+        expected_wave1,
+        "程序化地图第 1 波人数应与按面积算出的场景配置一致"
+    );
     let enemy_tiles: Vec<TilePos> = enemies
         .iter()
         .map(|entity| {
@@ -373,6 +391,78 @@ fn generated_map_spawns_player_and_enemies_on_walkable_ground() {
 }
 
 #[test]
+fn generated_waves_scale_with_area_and_keep_open_boss_arena() {
+    let mut app = test_app();
+    app.insert_resource(RunPlan::single("gen:7"));
+    drive_until(&mut app, Duration::from_secs(10), |app| {
+        app.world().resource::<SceneReady>().ready
+    });
+    let scenario = app
+        .world()
+        .resource::<ArenaAssets>()
+        .scenario_data
+        .as_ref()
+        .expect("程序化场景数据应已加载")
+        .clone();
+    assert_eq!(scenario.wave_count(), 6, "程序化地图应保持 6 波");
+    let counts = (0..scenario.wave_count())
+        .map(|index| scenario.wave(index).expect("波次应存在").enemies.len())
+        .collect::<Vec<_>>();
+    assert!(
+        counts.iter().all(|&count| count >= 2),
+        "每一波都应有敌人（首波不再为空）：{counts:?}"
+    );
+    assert_eq!(
+        counts,
+        vec![2, 4, 5, 6, 8, 9],
+        "gen:7 第 1 幕基础人数应由可走面积按 0.5→2.0/1000 密度带算出"
+    );
+    assert!(
+        counts.windows(2).all(|pair| pair[0] <= pair[1]),
+        "敌人数应随波次密度递增：{counts:?}"
+    );
+    let world = app.world().resource::<VoxelWorld>();
+    for index in 0..scenario.wave_count() {
+        let wave = scenario.wave(index).expect("波次应存在");
+        let mut tiles = Vec::new();
+        for spawn in &wave.enemies {
+            let pos = TilePos::new(spawn.at[0], spawn.at[1]);
+            assert!(
+                world.is_walkable(pos),
+                "第 {} 波敌人应落在可走格：{pos:?}",
+                index + 1
+            );
+            tiles.push(pos);
+        }
+        let mut unique = tiles.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(
+            unique.len(),
+            tiles.len(),
+            "第 {} 波敌人不应重叠在同一格：{tiles:?}",
+            index + 1
+        );
+    }
+    let boss_wave = scenario.wave(5).expect("Boss 波");
+    let boss = boss_wave
+        .enemies
+        .iter()
+        .find(|spawn| spawn.boss)
+        .expect("Boss 波应有 Boss");
+    let boss_pos = TilePos::new(boss.at[0], boss.at[1]);
+    for dy in -2..=2 {
+        for dx in -2..=2 {
+            let tile = boss_pos.offset(dx, dy);
+            assert!(
+                world.is_walkable(tile),
+                "Boss 出生点 5×5 应全部可走（{tile:?}）"
+            );
+        }
+    }
+}
+
+#[test]
 fn elite_hunt_rolls_are_deterministic_and_rare_at_zero() {
     assert!(!should_spawn_elite(0, 0, 0, 0.0));
     // 同一输入稳定。
@@ -393,8 +483,19 @@ fn clearing_a_wave_offers_choice_then_upgrades_selected_talent() {
     drive_until(&mut app, Duration::from_secs(10), |app| {
         app.world().resource::<SceneReady>().ready
     });
+    let expected_wave1 = app
+        .world()
+        .resource::<ArenaAssets>()
+        .scenario_data
+        .as_ref()
+        .expect("场景数据应已加载")
+        .wave(0)
+        .expect("第 1 波")
+        .enemies
+        .len();
     let wave1 = enemy_entities(&mut app);
-    assert_eq!(wave1.len(), 2);
+    assert_eq!(wave1.len(), expected_wave1, "首波人数应与场景配置一致");
+    assert!(wave1.len() >= 2, "首波不应为空");
     wait_until_alive(&mut app, &wave1);
 
     let player = {
@@ -441,7 +542,21 @@ fn clearing_a_wave_offers_choice_then_upgrades_selected_talent() {
         levels_before + 1,
         "选升级应让一个技能 +1 级"
     );
-    assert_eq!(enemy_entities(&mut app).len(), 2, "选完奖励后应刷第 2 波");
+    let expected_wave2 = app
+        .world()
+        .resource::<ArenaAssets>()
+        .scenario_data
+        .as_ref()
+        .expect("场景数据应已加载")
+        .wave(1)
+        .expect("第 2 波")
+        .enemies
+        .len();
+    assert_eq!(
+        enemy_entities(&mut app).len(),
+        expected_wave2,
+        "选完奖励后应刷第 2 波"
+    );
     let log_text = app
         .world()
         .resource::<CombatLog>()
@@ -782,7 +897,21 @@ fn save_and_load_restores_progress() {
         .expect("Level")
         .0;
     assert_eq!(level2, 3);
-    assert_eq!(enemy_entities(&mut app2).len(), 2, "读档应重开第 1 波");
+    let expected_wave1 = app2
+        .world()
+        .resource::<ArenaAssets>()
+        .scenario_data
+        .as_ref()
+        .expect("场景数据应已加载")
+        .wave(0)
+        .expect("第 1 波")
+        .enemies
+        .len();
+    assert_eq!(
+        enemy_entities(&mut app2).len(),
+        expected_wave1,
+        "读档应重开第 1 波"
+    );
     let _ = std::fs::remove_file(&path);
 }
 
@@ -1603,8 +1732,19 @@ fn hard_difficulty_buffs_enemies_and_requires_unlock() {
     drive_until(&mut app2, Duration::from_secs(10), |app| {
         app.world().resource::<SceneReady>().ready
     });
+    let expected_wave1 = app2
+        .world()
+        .resource::<ArenaAssets>()
+        .scenario_data
+        .as_ref()
+        .expect("场景数据应已加载")
+        .wave(0)
+        .expect("第 1 波")
+        .enemies
+        .len();
     let enemies = enemy_entities(&mut app2);
-    assert_eq!(enemies.len(), 2);
+    assert_eq!(enemies.len(), expected_wave1);
+    assert!(enemies.len() >= 2, "Hard 首波不应为空");
     drive_until(&mut app2, Duration::from_secs(30), |app| {
         enemies
             .iter()
@@ -4314,18 +4454,18 @@ fn deep_elites_stack_two_affixes() {
 #[test]
 fn deep_acts_add_boss_escorts() {
     for (act_index, expected) in [
-        (0usize, 3usize),
-        (5, 4),
-        (7, 5),
-        (9, 6),
-        (12, 7),
-        (14, 8),
-        (19, 11),
-        (23, 11),
-        (29, 12),
-        (33, 13),
-        (38, 14),
-        (49, 15),
+        (0usize, 9usize),
+        (5, 10),
+        (7, 11),
+        (9, 12),
+        (12, 13),
+        (14, 14),
+        (19, 17),
+        (23, 17),
+        (29, 18),
+        (33, 19),
+        (38, 20),
+        (49, 21),
     ] {
         let mut app = test_app();
         app.world_mut().resource_mut::<ArenaAssets>().act_index = act_index;

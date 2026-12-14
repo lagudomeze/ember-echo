@@ -16,50 +16,46 @@
     {
       "waves": [
         {
-          "log": "Wave 1: an archer shadows a lone wolf on the shallows",
+          "log": "Wave 1: an archer shadows a lone wolf at the bridge",
           "enemies": [
-            { "npc": "goblin_archer", "at": [18, 16] },
-            { "npc": "wolf", "at": [12, 17] }
+            { "npc": "goblin_archer", "at": [30, 14] },
+            { "npc": "wolf", "at": [31, 16] }
           ]
         },
         {
-          "log": "Wave 2: two archers take the ridge",
+          "log": "Wave 2: two archers take the shore",
           "enemies": [
-            { "npc": "goblin_archer", "at": [26, 14] },
-            { "npc": "goblin_archer", "at": [30, 18] }
+            { "npc": "goblin_archer", "at": [47, 16] },
+            { "npc": "goblin_archer", "at": [49, 17] }
           ]
         },
         {
           "log": "Wave 3: shield and bow press forward",
           "enemies": [
-            { "npc": "shield_guard", "at": [38, 24] },
-            { "npc": "goblin_archer", "at": [40, 30] },
-            { "npc": "wolf", "at": [36, 28] }
+            { "npc": "shield_guard", "at": [40, 27] },
+            { "npc": "goblin_archer", "at": [43, 27] }
           ]
         },
         {
-          "log": "Wave 4: ember acolytes chant on the shore",
+          "log": "Wave 4: ember acolytes chant by the crossing",
           "enemies": [
-            { "npc": "ember_acolyte", "at": [50, 22] },
-            { "npc": "ember_acolyte", "at": [44, 28] },
-            { "npc": "goblin_archer_elite", "at": [54, 30] }
+            { "npc": "ember_acolyte", "at": [58, 27] },
+            { "npc": "ember_acolyte", "at": [60, 28] }
           ]
         },
         {
-          "log": "Wave 5: the chanting circle tightens",
+          "log": "Wave 5: the guard and acolyte crown the arena",
           "enemies": [
-            { "npc": "ember_acolyte", "at": [62, 30] },
-            { "npc": "goblin_archer_elite", "at": [64, 32] },
-            { "npc": "goblin_archer_elite", "at": [66, 24] },
-            { "npc": "shield_guard_elite", "at": [70, 26] }
+            { "npc": "ember_acolyte", "at": [75, 20] },
+            { "npc": "shield_guard_elite", "at": [77, 21] }
           ]
         },
         {
-          "log": "Wave 6: the EMBER WARLORD rises from the tide",
+          "log": "Wave 6: the TIDE WARLORD rises in the open arena",
           "enemies": [
             { "npc": "tide_warlord", "at": [75, 28], "boss": true },
-            { "npc": "ember_acolyte", "at": [71, 24] },
-            { "npc": "goblin_archer_elite", "at": [79, 32] }
+            { "npc": "ember_acolyte", "at": [68, 28] },
+            { "npc": "goblin_archer_elite", "at": [75, 34] }
           ]
         }
       ]
