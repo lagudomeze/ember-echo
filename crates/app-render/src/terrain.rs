@@ -124,7 +124,7 @@ pub(super) fn render_terrain(
         commands.entity(entity).despawn();
     }
 
-    let (ground_tiles, decorations, walls) = terrain_ortho::render_terrain_ortho(
+    let (ground_tiles, decorations, facades, tops) = terrain_ortho::render_terrain_ortho(
         &mut commands,
         &mut images,
         asset,
@@ -136,7 +136,7 @@ pub(super) fn render_terrain(
     state.rendered = true;
     state.rebuild = false;
     info!(
-        "render: 正交地形已渲染（{ground_tiles} 地面格 + {decorations} 装饰格 + {walls} 墙面，scale 1.00）"
+        "render: 正交地形已渲染（{ground_tiles} 地面格 + {decorations} 装饰格 + {facades} 立面墙 + {tops} 顶面块，scale 1.00）"
     );
 }
 

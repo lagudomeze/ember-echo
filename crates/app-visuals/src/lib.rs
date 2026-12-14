@@ -674,8 +674,8 @@ pub struct VisualAssets {
     pub ortho_layout: Handle<TextureAtlasLayout>,
     /// 材质名 → 4 个确定性变体纹理。
     materials: HashMap<String, [Handle<Image>; 4]>,
-    /// 立面墙贴图缓存：`(材质色, 美术高度, 是否朝南立面, 是否画顶面)` → 句柄（P3）。
-    wall_textures: HashMap<(String, u32, bool, bool), Handle<Image>>,
+    /// 墙贴图缓存：`(材质色, 美术高度, 画法, 北缘画法, 变体)` → 句柄（P3）。
+    wall_textures: HashMap<(String, u32, WallFace, WallRim, u32), Handle<Image>>,
 
     // --- PixelForge 真素材（可能永远加载不出来 → 上层回退） ---
     /// 单位立绘，按 [`UnitLook::index`] 索引（路径见 [`UNIT_ART_PATHS`]）。
@@ -783,26 +783,44 @@ impl VisualAssets {
         chosen
     }
 
-    /// 取（或首次生成）某材质的立面墙贴图。
+    /// 取（或首次生成）某格墙的贴图。
     ///
-    /// 缓存键 = `(材质色, 美术高度, 立面种类, 是否画顶面)`：同一材质的所有墙格共享贴图，
+    /// 缓存键 = `(材质色, 美术高度, 画法, 北缘画法, 变体)`，同一 key 永远复用同一句柄；
     /// 换幕/换主题时新材质色自然生成新句柄（旧句柄随缓存一起丢弃，由资产系统回收）。
+    ///
+    /// - **立面**（[`WallFace::Facade`]）：同材质色 + 同墙高的所有南缘格共享一张，
+    ///   变体仍按 `(材质色长度, 美术高度)` 派生，P3 基线像素保持不变；
+    ///   `rim` 对无意义（立面恒画顶面 cap），统一归 [`WallRim::Interior`]，
+    ///   避免同一张图缓存两份。
+    /// - **顶面**（[`WallFace::Top`]）：恒 1 格 32×32，`variant` 由调用方按格位取
+    ///   （`hash2(tile.x, tile.y) % 4`），让相邻顶面格花纹不同，铺一片时不出重复网格。
     pub fn wall_texture(
         &mut self,
         images: &mut Assets<Image>,
         color_hex: &str,
         height_cells: f32,
         face: WallFace,
-        capped: bool,
+        rim: WallRim,
+        variant: usize,
     ) -> Handle<Image> {
-        let art_height = wall_art_height(height_cells);
-        let facade = face == WallFace::Facade;
-        let key = (color_hex.to_string(), art_height, facade, capped);
+        let art_height = match face {
+            WallFace::Facade => wall_art_height(height_cells),
+            WallFace::Top => ORTHO_TILE_ART.y,
+        };
+        let variant = match face {
+            WallFace::Facade => hash2(color_hex.len() as i32, art_height as i32),
+            WallFace::Top => variant as u32,
+        } % 4;
+        let rim = if face == WallFace::Top {
+            rim
+        } else {
+            WallRim::Interior
+        };
+        let key = (color_hex.to_string(), art_height, face, rim, variant);
         if let Some(handle) = self.wall_textures.get(&key) {
             return handle.clone();
         }
-        let variant = hash2(color_hex.len() as i32, art_height as i32) % 4;
-        let image = wall_image(hex_color(color_hex), art_height, face, variant, capped);
+        let image = wall_image(hex_color(color_hex), art_height, face, variant, rim);
         let handle = images.add(image);
         self.wall_textures.insert(key, handle.clone());
         handle
@@ -1041,13 +1059,26 @@ pub fn material_image(base: Color, look: MaterialLook, variant: u32) -> Image {
 // 正交立面墙贴图（P3；`app-render::walls_ortho` 按材质色/墙高缓存句柄）
 // ---------------------------------------------------------------------------
 
-/// 墙贴图的立面种类（只影响画法，不参与规则）。
+/// 墙贴图的画法（只影响画法，不参与规则）。
+///
+/// 方案文档 `docs/design/正交俯视迁移实施方案-v1.md` §三.3 规则 2：
+/// `solid 且 height > 0` 时画墙 = 顶面 + **仅当南邻格可通行时**画朝南立面。
+/// 正交 3/4 看不到东/西侧面，所以没有"侧墙墙身"这一档：实心区内部一律画顶面。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WallFace {
-    /// 朝南立面：南邻可通行（或没有南邻）时可见，画砖缝 + 接地阴影。
+    /// 南缘格：南邻可通行（或没有南邻）→ 2 格高朝南立面（顶面 cap + 砖缝 + 接地阴影）。
     Facade,
-    /// 侧墙/内墙：南邻仍是墙，正交 3/4 看不到侧面立面，画平面墙身 + 内侧 16px 边条。
-    Body,
+    /// 实心内部格：南邻仍是墙 → 1 格 64×64 顶面平铺块（与立面 cap 同一提亮基调）。
+    Top,
+}
+
+/// 顶面块的北缘画法（只影响 [`WallFace::Top`]，立面恒画顶面 cap 不看它）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WallRim {
+    /// 北邻仍是墙：岩体内部的顶面，直接平铺。
+    Interior,
+    /// 北邻可通行：岩体台地的外沿，压暗北侧 16 世界像素，别让顶面直接怼到地板。
+    NorthEdge,
 }
 
 /// 墙高（格）→ 贴图美术高度（像素）：`1 格 = 32 美术像素 = 64 世界像素`。
@@ -1063,27 +1094,28 @@ pub fn wall_art_height(height_cells: f32) -> u32 {
     art.max(WALL_CAP_ART + 1)
 }
 
-/// 程序化墙贴图：顶面（亮）+ 立面（砖缝）/ 墙身（平面 + 内侧边条）。
+/// 程序化墙贴图：南缘立面（顶面 cap + 砖缝）或实心内部顶面块。
 ///
 /// 颜色来自体素材质 `color`，纹理由材质色 + 高度 + `variant` 确定性生成；
-/// 锚点约定（底边中点 = 格南边）由 `app-render::walls_ortho` 负责。
+/// 锚点约定（立面底边中点 = 格南边；顶面块居中贴满本格）由
+/// `app-render::walls_ortho` 负责。
 ///
-/// `capped` = 这格墙是南北向连续墙的**最北一格**（北邻不是墙）：只有它画顶面。
-/// 否则每格都画一条亮顶面，南北向长墙会出现"一格一横杠"的亮带。
+/// `rim` 只对 [`WallFace::Top`] 有意义：北邻可通行时压暗北侧 16px，作为台地外沿。
 pub fn wall_image(
     base: Color,
     art_height: u32,
     face: WallFace,
     variant: u32,
-    capped: bool,
+    rim: WallRim,
 ) -> Image {
+    if face == WallFace::Top {
+        return wall_top_image(base, variant, rim);
+    }
+
     let width = ORTHO_TILE_ART.x;
     let art_height = art_height.max(WALL_CAP_ART + 1);
-    let cap = if capped {
-        WALL_CAP_ART.min(art_height - 1)
-    } else {
-        0
-    };
+    // 立面恒带顶面 cap：cap 与"南缘可见立面"等价，不再按"是否最北一格"决定。
+    let cap = WALL_CAP_ART.min(art_height - 1);
     let mut canvas = Canvas::new(width, art_height);
     let base = base.to_srgba();
 
@@ -1101,9 +1133,43 @@ pub fn wall_image(
         }
     }
 
-    match face {
-        WallFace::Facade => draw_wall_facade(&mut canvas, base, cap, art_height, variant),
-        WallFace::Body => draw_wall_body(&mut canvas, base, cap, art_height, variant),
+    draw_wall_facade(&mut canvas, base, cap, art_height, variant);
+    canvas.into_image()
+}
+
+/// 岩石顶面：1 格 32×32 美术像素（64×64 世界），贴满本格 footprint。
+///
+/// 与立面顶面 cap 用同一提亮基调（`shade(base, 1.24)`），衔接处不会出亮线；
+/// 2D 噪点 + 稀疏斑点读出岩面，`variant`（一般取 `hash2(tile.x, tile.y) % 4`）
+/// 让相邻格花纹不同，铺满一片厚岩体时不会看到重复网格。
+///
+/// `rim` = [`WallRim::NorthEdge`]（岩体台地外沿）：压暗北侧 16 世界像素并画一条深色
+/// 轮廓线，避免顶面直接怼到地板上、读不出"台地"的高低差。
+fn wall_top_image(base: Color, variant: u32, rim: WallRim) -> Image {
+    /// 北缘压暗带宽（美术像素）：16 世界像素。
+    const RIM_ART: i32 = (16.0 / PIXELS_PER_ART) as i32;
+    let width = ORTHO_TILE_ART.x as i32;
+    let top_base = shade(base.to_srgba(), 1.24);
+    let mut canvas = Canvas::new(ORTHO_TILE_ART.x, ORTHO_TILE_ART.y);
+    for y in 0..ORTHO_TILE_ART.y as i32 {
+        for x in 0..width {
+            let mut factor = 1.0 + wall_noise(x, y, variant) * 0.08;
+            // 稀疏斑点/裂纹：同 variant 永远同图案。
+            let speck = hash2(x + variant as i32 * 37, y + variant as i32 * 71);
+            match speck % 113 {
+                0 => factor *= 0.84,
+                1 => factor *= 1.08,
+                _ => {}
+            }
+            if rim == WallRim::NorthEdge && y < RIM_ART {
+                factor *= 0.90;
+                // 最北一行再压一档：台地北沿的轮廓线。
+                if y == 0 {
+                    factor *= 0.78;
+                }
+            }
+            canvas.set(x, y, shade(top_base, factor).into());
+        }
     }
     canvas.into_image()
 }
@@ -1135,35 +1201,6 @@ fn draw_wall_facade(canvas: &mut Canvas, base: Srgba, cap: u32, art_height: u32,
             }
             if y >= bottom - 3 {
                 color = shade(face_base, 0.62);
-            }
-            canvas.set(x, y, color.into());
-        }
-    }
-}
-
-/// 侧墙/内墙：平面墙身 + 左右各一条 16 世界像素（8 美术像素）的内侧边条。
-///
-/// 正交 3/4 看不到东/西侧面，用边条的明暗差读出墙的厚度；
-/// 不做横向砖缝，避免南北向墙出现一格一格的"台阶"接缝。
-fn draw_wall_body(canvas: &mut Canvas, base: Srgba, cap: u32, art_height: u32, variant: u32) {
-    /// 内侧边条宽度（美术像素）：16 世界像素。
-    const EDGE_ART: i32 = (16.0 / PIXELS_PER_ART) as i32;
-    let face_base = shade(base, 0.86);
-    let edge_base = shade(base, 1.06);
-    let width = ORTHO_TILE_ART.x as i32;
-    for y in cap as i32..art_height as i32 {
-        for x in 0..width {
-            // 竖向纹理：只随 x 抖动，避免横向接缝。
-            let noise = wall_noise((x / 2) * 2, 0, variant) * 0.09;
-            let strip = x < EDGE_ART || x >= width - EDGE_ART;
-            let base_color = if strip { edge_base } else { face_base };
-            let mut color = shade(base_color, 1.0 + noise);
-            // 边条内侧 1 像素暗线：把墙身和边条分开。
-            if strip && (x == EDGE_ART - 1 || x == width - EDGE_ART) {
-                color = shade(base_color, 0.70);
-            }
-            if y == art_height as i32 - 1 {
-                color = shade(base_color, 0.70);
             }
             canvas.set(x, y, color.into());
         }
@@ -2402,62 +2439,168 @@ mod tests {
     fn wall_textures_are_opaque_with_lighter_cap_and_distinct_faces() {
         let base = hex_color("#7a7a7a");
         let height = wall_art_height(2.0);
-        let facade = wall_image(base, height, WallFace::Facade, 0, true);
-        let body = wall_image(base, height, WallFace::Body, 0, true);
+        let facade = wall_image(base, height, WallFace::Facade, 0, WallRim::Interior);
+        let top = wall_image(base, height, WallFace::Top, 0, WallRim::Interior);
 
         assert_eq!(facade.size(), UVec2::new(ORTHO_TILE_ART.x, height));
-        assert_eq!(body.size(), facade.size());
+        assert_eq!(top.size(), ORTHO_TILE_ART, "顶面块恒为 1 格 32×32 美术像素");
         // 墙格必须满格不透明：半透明墙会让地面透出来，看着像 z-fighting。
         assert_eq!(alpha_sum(&facade), (ORTHO_TILE_ART.x * height * 255) as u64);
-        assert_eq!(alpha_sum(&body), (ORTHO_TILE_ART.x * height * 255) as u64);
+        assert_eq!(
+            alpha_sum(&top),
+            (ORTHO_TILE_ART.x * ORTHO_TILE_ART.y * 255) as u64
+        );
 
-        // 顶面（第 2 行）比立面（第 20 行）亮。
+        // 立面的顶面 cap（第 2 行）比立面（第 20 行）亮。
         let cap = luma(image_pixel(&facade, 16, 2));
         let face = luma(image_pixel(&facade, 16, 20));
         assert!(cap > face, "顶面应比立面亮：{cap} vs {face}");
 
-        // 非最北一格不画顶面：首行与立面同亮度（否则南北向墙每格一条亮带）。
-        let uncapped = wall_image(base, height, WallFace::Facade, 0, false);
-        let top = luma(image_pixel(&uncapped, 16, 0));
-        let uncapped_face = luma(image_pixel(&uncapped, 16, 20));
+        // 顶面块与立面 cap 同一提亮基调：两者亮度接近，衔接处不出亮线。
+        let top_center = luma(image_pixel(&top, 16, 16));
+        let ratio = top_center as f32 / cap as f32;
         assert!(
-            top <= uncapped_face,
-            "不画顶面的墙首行不应更亮：{top} vs {uncapped_face}"
+            (0.85..=1.15).contains(&ratio),
+            "顶面块应与立面 cap 同基调：{top_center} vs {cap}"
         );
 
         assert_ne!(
             facade.data.as_ref(),
-            body.data.as_ref(),
-            "朝南立面与侧墙墙身不能是同一张贴图"
+            top.data.as_ref(),
+            "朝南立面与顶面块不能是同一张贴图"
         );
+    }
+
+    #[test]
+    fn wall_top_rim_darkens_north_edge_only() {
+        let base = hex_color("#7a7a7a");
+        let rimmed = wall_image(base, ORTHO_TILE_ART.y, WallFace::Top, 0, WallRim::NorthEdge);
+        let flat = wall_image(base, ORTHO_TILE_ART.y, WallFace::Top, 0, WallRim::Interior);
+
+        // 北缘（图像首行 = 世界北侧）明显压暗，形成台地轮廓线。
+        let rim_north = luma(image_pixel(&rimmed, 16, 0));
+        let flat_north = luma(image_pixel(&flat, 16, 0));
+        assert!(
+            rim_north < flat_north,
+            "北缘应压暗：{rim_north} vs {flat_north}"
+        );
+        // 南侧（贴立面 cap 的一边）两版一致，接缝亮度不受北缘处理影响。
+        assert_eq!(
+            luma(image_pixel(&rimmed, 16, 30)),
+            luma(image_pixel(&flat, 16, 30)),
+            "北缘压暗不能波及南侧接缝"
+        );
+        assert_ne!(rimmed.data.as_ref(), flat.data.as_ref());
+    }
+
+    #[test]
+    fn wall_top_variants_break_tiling_repetition() {
+        let base = hex_color("#7a7a7a");
+        let images: Vec<_> = (0..4)
+            .map(|v| wall_image(base, ORTHO_TILE_ART.y, WallFace::Top, v, WallRim::Interior))
+            .collect();
+        for (i, image) in images.iter().enumerate() {
+            assert_eq!(image.size(), ORTHO_TILE_ART, "第 {i} 个变体应是 1 格");
+            assert_eq!(images[i].data.as_ref(), image.data.as_ref(), "同变体确定");
+            for other in images.iter().skip(i + 1) {
+                assert_ne!(
+                    image.data.as_ref(),
+                    other.data.as_ref(),
+                    "不同变体必须不同，否则铺一片会看到重复网格"
+                );
+            }
+        }
     }
 
     #[test]
     fn wall_textures_are_deterministic_and_height_sensitive() {
         let base = hex_color("#7a7a7a");
-        let a = wall_image(base, 64, WallFace::Facade, 1, true);
-        let b = wall_image(base, 64, WallFace::Facade, 1, true);
+        let a = wall_image(base, 64, WallFace::Facade, 1, WallRim::Interior);
+        let b = wall_image(base, 64, WallFace::Facade, 1, WallRim::Interior);
         assert_eq!(a.data.as_ref(), b.data.as_ref(), "同参数必须完全一致");
-        let taller = wall_image(base, wall_art_height(3.0), WallFace::Facade, 1, true);
+        let taller = wall_image(
+            base,
+            wall_art_height(3.0),
+            WallFace::Facade,
+            1,
+            WallRim::Interior,
+        );
         assert_eq!(taller.size().y, wall_art_height(3.0));
         assert_ne!(a.size(), taller.size(), "墙高必须体现在贴图高度上");
     }
 
     #[test]
-    fn wall_texture_cache_reuses_handle_per_material_and_face() {
+    fn wall_texture_cache_reuses_handle_per_key() {
         let mut visuals = VisualAssets::default();
         let mut images = Assets::<Image>::default();
-        let facade = visuals.wall_texture(&mut images, "#7a7a7a", 2.0, WallFace::Facade, true);
-        let again = visuals.wall_texture(&mut images, "#7a7a7a", 2.0, WallFace::Facade, true);
-        let body = visuals.wall_texture(&mut images, "#7a7a7a", 2.0, WallFace::Body, true);
-        let other = visuals.wall_texture(&mut images, "#333333", 2.0, WallFace::Facade, true);
-        let uncapped = visuals.wall_texture(&mut images, "#7a7a7a", 2.0, WallFace::Facade, false);
+        let facade = visuals.wall_texture(
+            &mut images,
+            "#7a7a7a",
+            2.0,
+            WallFace::Facade,
+            WallRim::Interior,
+            0,
+        );
+        let again = visuals.wall_texture(
+            &mut images,
+            "#7a7a7a",
+            2.0,
+            WallFace::Facade,
+            WallRim::Interior,
+            3,
+        );
+        let top = visuals.wall_texture(
+            &mut images,
+            "#7a7a7a",
+            2.0,
+            WallFace::Top,
+            WallRim::Interior,
+            0,
+        );
+        let top_again = visuals.wall_texture(
+            &mut images,
+            "#7a7a7a",
+            2.0,
+            WallFace::Top,
+            WallRim::Interior,
+            0,
+        );
+        let top_other_variant = visuals.wall_texture(
+            &mut images,
+            "#7a7a7a",
+            2.0,
+            WallFace::Top,
+            WallRim::Interior,
+            1,
+        );
+        let top_rimmed = visuals.wall_texture(
+            &mut images,
+            "#7a7a7a",
+            2.0,
+            WallFace::Top,
+            WallRim::NorthEdge,
+            0,
+        );
+        let other_color = visuals.wall_texture(
+            &mut images,
+            "#333333",
+            2.0,
+            WallFace::Facade,
+            WallRim::Interior,
+            0,
+        );
 
-        assert_eq!(facade.id(), again.id(), "同材质同立面必须复用");
-        assert_ne!(facade.id(), body.id(), "两种立面各一张");
-        assert_ne!(facade.id(), other.id(), "不同材质色各一张");
-        assert_ne!(facade.id(), uncapped.id(), "画不画顶面是两张不同的图");
-        assert_eq!(images.len(), 4, "两次同 key 只生成一张图");
+        assert_eq!(
+            facade.id(),
+            again.id(),
+            "立面按材质色 + 墙高共享，格位变体不影响"
+        );
+        assert_ne!(facade.id(), top.id(), "立面与顶面各一张");
+        assert_eq!(top.id(), top_again.id(), "同材质同变体的顶面复用");
+        assert_ne!(top.id(), top_other_variant.id(), "顶面按格位变体分图");
+        assert_ne!(top.id(), top_rimmed.id(), "压暗北缘是另一张图");
+        assert_ne!(facade.id(), other_color.id(), "不同材质色各一张");
+        assert_eq!(images.len(), 5, "两次同 key 只生成一张图");
         assert!(images.get(&facade).is_some());
     }
 

@@ -135,8 +135,8 @@ pub(crate) fn map_world_size(asset: &VoxelAsset) -> Vec2 {
 
 /// 正交地形渲染入口：清场后由 `terrain::render_terrain` 调用。
 ///
-/// 返回 `(地面格数, 装饰格数, 墙 sprite 数)` 供日志：墙 sprite 与地面垫层是
-/// 两个实体，性能核对时要分开计。
+/// 返回 `(地面格数, 装饰格数, 立面墙数, 顶面块数)` 供日志：立面与顶面块是两类
+/// 实体、尺寸也不同，性能核对与验收都要分开计。
 pub(super) fn render_terrain_ortho(
     commands: &mut Commands,
     images: &mut Assets<Image>,
@@ -145,7 +145,7 @@ pub(super) fn render_terrain_ortho(
     cameras: &mut Query<(&mut Transform, &mut Projection, &Camera), With<Camera2d>>,
     camera_base: &mut CameraBase,
     clear: &mut ClearColor,
-) -> (usize, usize, usize) {
+) -> (usize, usize, usize, usize) {
     let ground_name = ground_material(asset).map(str::to_string);
     let mut ground_tiles = 0usize;
     let mut decorations = 0usize;
@@ -255,8 +255,15 @@ pub(super) fn render_terrain_ortho(
         }
     }
 
-    // 墙在平面地形之后生成：同格墙靠 z（`layer_z + 0.1`）压住地面，不依赖 spawn 顺序。
+    // 墙在平面地形之后生成：同格墙靠 z（`layer_z + 0.02`）压住地面，不依赖 spawn 顺序。
+    // 立面与顶面块分开计数，日志才与验收口径一致（旧日志把顶面混进"墙面"）。
+    let mut facades = 0usize;
+    let mut tops = 0usize;
     for wall in walls.values() {
+        if wall.covered {
+            // 被南邻 2 格高立面整格盖住：不画，省一次 draw。
+            continue;
+        }
         spawn_wall(
             commands,
             images,
@@ -265,7 +272,13 @@ pub(super) fn render_terrain_ortho(
             wall,
             ground_name.as_deref(),
         );
-        ground_tiles += 1;
+        if wall.facade {
+            facades += 1;
+            // 只有立面铺地面垫层（遮挡淡出时要透出地面）。
+            ground_tiles += 1;
+        } else {
+            tops += 1;
+        }
     }
 
     // 相机：轴对齐包围盒中心 + 固定 scale 1.0（D34 禁止非整数缩放）。
@@ -298,7 +311,7 @@ pub(super) fn render_terrain_ortho(
     // 主题色罩 + 背景色：与等距路径共用同一套颜色规则，只是矩形换成轴对齐。
     clear.0 = apply_theme(commands, asset, center, size);
 
-    (ground_tiles, decorations, walls.len())
+    (ground_tiles, decorations, facades, tops)
 }
 
 /// 单个正交图块：32×32 美术单元，整数 2× → 64×64 世界像素。
