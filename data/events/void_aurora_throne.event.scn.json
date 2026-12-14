@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "AURORA PACT",
-          "detail": "equip ashen_crown, +98 ALL STATS, lose 505 HP",
+          "detail": "equip ASHEN CROWN, +98 ALL STATS, lose 505 HP",
           "grant": "ashen_crown",
           "hp_cost": 505,
           "modifiers": [

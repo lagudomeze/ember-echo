@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "DAWN PACT",
-          "detail": "equip ashen_crown, +44 ALL STATS, lose 235 HP",
+          "detail": "equip ASHEN CROWN, +44 ALL STATS, lose 235 HP",
           "grant": "ashen_crown",
           "hp_cost": 235,
           "modifiers": [

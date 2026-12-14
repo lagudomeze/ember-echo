@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "ETHEREAL PACT",
-          "detail": "equip ashen_crown, +90 ALL STATS, lose 465 HP",
+          "detail": "equip ASHEN CROWN, +90 ALL STATS, lose 465 HP",
           "grant": "ashen_crown",
           "hp_cost": 465,
           "modifiers": [

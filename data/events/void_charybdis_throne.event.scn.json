@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "CHARYBDIS PACT",
-          "detail": "equip ashen_crown, +116 ALL STATS, lose 595 HP",
+          "detail": "equip ASHEN CROWN, +116 ALL STATS, lose 595 HP",
           "grant": "ashen_crown",
           "hp_cost": 595,
           "modifiers": [

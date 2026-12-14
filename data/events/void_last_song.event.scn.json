@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "LAST SONG PACT",
-          "detail": "equip ashen_crown, +28 ALL STATS, lose 155 HP",
+          "detail": "equip ASHEN CROWN, +28 ALL STATS, lose 155 HP",
           "grant": "ashen_crown",
           "hp_cost": 155,
           "modifiers": [

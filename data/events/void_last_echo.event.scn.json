@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "ECHO PACT",
-          "detail": "equip ashen_crown, +36 ALL STATS, lose 195 HP",
+          "detail": "equip ASHEN CROWN, +36 ALL STATS, lose 195 HP",
           "grant": "ashen_crown",
           "hp_cost": 195,
           "modifiers": [

@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "ASTRAL PACT",
-          "detail": "equip ashen_crown, +88 ALL STATS, lose 455 HP",
+          "detail": "equip ASHEN CROWN, +88 ALL STATS, lose 455 HP",
           "grant": "ashen_crown",
           "hp_cost": 455,
           "modifiers": [

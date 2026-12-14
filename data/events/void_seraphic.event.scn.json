@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "SERAPHIC PACT",
-          "detail": "equip ashen_crown, +70 ALL STATS, lose 365 HP",
+          "detail": "equip ASHEN CROWN, +70 ALL STATS, lose 365 HP",
           "grant": "ashen_crown",
           "hp_cost": 365,
           "modifiers": [

@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "COMETARY PACT",
-          "detail": "equip ashen_crown, +108 ALL STATS, lose 555 HP",
+          "detail": "equip ASHEN CROWN, +108 ALL STATS, lose 555 HP",
           "grant": "ashen_crown",
           "hp_cost": 555,
           "modifiers": [

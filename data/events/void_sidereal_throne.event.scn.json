@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "SIDEREAL PACT",
-          "detail": "equip ashen_crown, +104 ALL STATS, lose 535 HP",
+          "detail": "equip ASHEN CROWN, +104 ALL STATS, lose 535 HP",
           "grant": "ashen_crown",
           "hp_cost": 535,
           "modifiers": [

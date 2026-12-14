@@ -9,7 +9,7 @@
     {
       "options": [
         { "label": "GAMBLE", "detail": "random gear, lose 8 HP", "gamble": true, "hp_cost": 8 },
-        { "label": "SAFE BLADE", "detail": "iron_sword, -12 GOLD", "grant": "iron_sword", "gold": -12 },
+        { "label": "SAFE BLADE", "detail": "IRON SWORD, -12 GOLD", "grant": "iron_sword", "gold": -12 },
         { "label": "WALK AWAY", "detail": "+10 GOLD", "gold": 10 }
       ]
     }

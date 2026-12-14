@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "LUMINOUS PACT",
-          "detail": "equip ashen_crown, +96 ALL STATS, lose 495 HP",
+          "detail": "equip ASHEN CROWN, +96 ALL STATS, lose 495 HP",
           "grant": "ashen_crown",
           "hp_cost": 495,
           "modifiers": [

@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "CELESTIAL PACT",
-          "detail": "equip ashen_crown, +86 ALL STATS, lose 445 HP",
+          "detail": "equip ASHEN CROWN, +86 ALL STATS, lose 445 HP",
           "grant": "ashen_crown",
           "hp_cost": 445,
           "modifiers": [

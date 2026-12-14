@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "TRANSCEND PACT",
-          "detail": "equip ashen_crown, +66 ALL STATS, lose 345 HP",
+          "detail": "equip ASHEN CROWN, +66 ALL STATS, lose 345 HP",
           "grant": "ashen_crown",
           "hp_cost": 345,
           "modifiers": [

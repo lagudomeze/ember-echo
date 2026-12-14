@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "ARCHANGEL PACT",
-          "detail": "equip ashen_crown, +74 ALL STATS, lose 385 HP",
+          "detail": "equip ASHEN CROWN, +74 ALL STATS, lose 385 HP",
           "grant": "ashen_crown",
           "hp_cost": 385,
           "modifiers": [

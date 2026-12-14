@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "HYDRA PACT",
-          "detail": "equip ashen_crown, +120 ALL STATS, lose 615 HP",
+          "detail": "equip ASHEN CROWN, +120 ALL STATS, lose 615 HP",
           "grant": "ashen_crown",
           "hp_cost": 615,
           "modifiers": [

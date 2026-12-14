@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "BOUNDLESS PACT",
-          "detail": "equip ashen_crown, +60 ALL STATS, lose 315 HP",
+          "detail": "equip ASHEN CROWN, +60 ALL STATS, lose 315 HP",
           "grant": "ashen_crown",
           "hp_cost": 315,
           "modifiers": [

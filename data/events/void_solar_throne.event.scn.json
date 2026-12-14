@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "SOLAR PACT",
-          "detail": "equip ashen_crown, +100 ALL STATS, lose 515 HP",
+          "detail": "equip ASHEN CROWN, +100 ALL STATS, lose 515 HP",
           "grant": "ashen_crown",
           "hp_cost": 515,
           "modifiers": [

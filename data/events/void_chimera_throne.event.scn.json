@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "CHIMERA PACT",
-          "detail": "equip ashen_crown, +126 ALL STATS, lose 645 HP",
+          "detail": "equip ASHEN CROWN, +126 ALL STATS, lose 645 HP",
           "grant": "ashen_crown",
           "hp_cost": 645,
           "modifiers": [

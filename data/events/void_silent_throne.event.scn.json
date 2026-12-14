@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "THRONE PACT",
-          "detail": "equip ashen_crown, +54 ALL STATS, lose 285 HP",
+          "detail": "equip ASHEN CROWN, +54 ALL STATS, lose 285 HP",
           "grant": "ashen_crown",
           "hp_cost": 285,
           "modifiers": [

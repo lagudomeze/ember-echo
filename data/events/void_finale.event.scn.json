@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "FINALE PACT",
-          "detail": "equip ashen_crown, +24 ALL STATS, lose 135 HP",
+          "detail": "equip ASHEN CROWN, +24 ALL STATS, lose 135 HP",
           "grant": "ashen_crown",
           "hp_cost": 135,
           "modifiers": [

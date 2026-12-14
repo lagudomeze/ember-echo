@@ -10,7 +10,7 @@
       "options": [
         {
           "label": "TITAN PACT",
-          "detail": "equip ashen_crown, +110 ALL STATS, lose 565 HP",
+          "detail": "equip ASHEN CROWN, +110 ALL STATS, lose 565 HP",
           "grant": "ashen_crown",
           "hp_cost": 565,
           "modifiers": [

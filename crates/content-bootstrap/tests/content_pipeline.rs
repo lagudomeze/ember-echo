@@ -1898,6 +1898,41 @@ fn events_load_with_rich_options() {
 }
 
 #[test]
+fn event_details_never_leak_object_ids() {
+    use content_data::loaders::event_loader::{EventAsset, event_path};
+
+    // 面板只展示 `detail` 原文（`EventOffer::option_line`），所以文案里不能出现
+    // 内部对象 id（如 `blood_gauntlet`）：玩家看到的是 snake_case 标识符，
+    // 与全英文大写的 UI 词面不一致。这里把 `data/events/` 全量与 `data/objects/`
+    // 的 id 集合对一遍，防止新事件再手写出同样的文案。
+    let object_ids = ids_in("objects", ".object.scn.json");
+    let event_ids = ids_in("events", ".event.scn.json");
+
+    let mut app = build_app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let handles: Vec<Handle<EventAsset>> = event_ids
+        .iter()
+        .map(|id| server.load(event_path(id)))
+        .collect();
+    drive(&mut app, "事件文案检查", |app| loaded(app, &handles));
+
+    let assets = app.world().resource::<Assets<EventAsset>>();
+    for (id, handle) in event_ids.iter().zip(&handles) {
+        let event = assets.get(handle).unwrap_or_else(|| panic!("{id} 缺失"));
+        for option in &event.options {
+            for object_id in &object_ids {
+                assert!(
+                    !option.detail.contains(object_id.as_str()),
+                    "事件 `{id}` 的选项 `{}` 在 detail 里暴露了内部 id `{object_id}`：{}",
+                    option.label,
+                    option.detail
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn five_act_bosses_have_distinct_kits() {
     use content_data::loaders::ai_loader::AiProfileAsset;
 
