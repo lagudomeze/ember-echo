@@ -42,8 +42,10 @@ def quantize(img: Image.Image, palette: list[tuple[int, int, int]]) -> Image.Ima
     """最近邻量化到共享色板，保留硬 alpha（不抖动）。"""
     alpha = img.getchannel("A").point(lambda value: 255 if value >= 128 else 0)
     table = Image.new("P", (1, 1))
-    flat = [channel for color in palette for channel in color]
-    flat += [0] * (768 - len(flat))
+    # 调色板表必须是 256 项；多出来的位用首色补满。补 0 会凭空多出一个纯黑
+    # 可选色，暗部像素会被量化成色板外的 (0,0,0)。
+    entries = list(palette) + [palette[0]] * (256 - len(palette))
+    flat = [channel for color in entries for channel in color]
     table.putpalette(flat)
     rgb = img.convert("RGB").quantize(palette=table, dither=Image.Dither.NONE).convert("RGB")
     rgb.putalpha(alpha)
@@ -93,26 +95,33 @@ def process_unit(img: Image.Image, palette: list[tuple[int, int, int]]) -> Image
 
 
 def wrap_blend(img: Image.Image, px: int) -> Image.Image:
-    """左右/上下边缘互相渐变，平铺时接缝连续（取美术资产-v1 §6.7 的方法）。"""
+    """左右/上下边缘互相靠拢，平铺时接缝两侧数值连续（美术资产-v1 §6.7）。
+
+    两侧对称处理：最外圈各取 50% 对方，向内逐层递减（k=1 时 25%）；
+    读原图、写副本，避免前一圈的结果被后一圈重复混合。
+    """
     width, height = img.size
-    pixels = img.load()
-    for x in range(px):
-        weight = 1.0 - (x + 1) / (px + 1)
+    out = img.copy()
+    pixels = out.load()
+    source = [pixels[x, y] for y in range(height) for x in range(width)]
+
+    def get(x: int, y: int) -> tuple[int, ...]:
+        return source[y * width + x]
+
+    def mix(a: tuple[int, ...], b: tuple[int, ...], t: float) -> tuple[int, ...]:
+        return tuple(round(a[c] * (1.0 - t) + b[c] * t) for c in range(4))
+
+    for k in range(px):
+        t = 0.5 * (1.0 - k / px)
         for y in range(height):
-            near = pixels[width - px + x, y]
-            far = pixels[x, y]
-            pixels[x, y] = tuple(
-                round(near[c] * weight + far[c] * (1.0 - weight)) for c in range(4)
-            )
-    for y in range(px):
-        weight = 1.0 - (y + 1) / (px + 1)
+            left, right = get(k, y), get(width - 1 - k, y)
+            pixels[k, y] = mix(left, right, t)
+            pixels[width - 1 - k, y] = mix(right, left, t)
         for x in range(width):
-            near = pixels[x, height - px + y]
-            far = pixels[x, y]
-            pixels[x, y] = tuple(
-                round(near[c] * weight + far[c] * (1.0 - weight)) for c in range(4)
-            )
-    return img
+            top, bottom = get(x, k), get(x, height - 1 - k)
+            pixels[x, k] = mix(top, bottom, t)
+            pixels[x, height - 1 - k] = mix(bottom, top, t)
+    return out
 
 
 def process_tile(
@@ -132,10 +141,11 @@ def check(img: Image.Image, kind: str, palette: list[tuple[int, int, int]]) -> l
     if (width, height) != expected:
         problems.append(f"画布应为 {expected[0]}x{expected[1]}（实际 {width}x{height}）")
     pixels = img.load()
-    for x, y in ((0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1)):
-        if pixels[x, y][3] != 0:
-            problems.append(f"角点 ({x},{y}) 不透明")
+    # 透明角只约束单位/道具/图标这类贴片；图块是无缝整幅面，四角本来就不透明。
     if kind != "tile":
+        for x, y in ((0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1)):
+            if pixels[x, y][3] != 0:
+                problems.append(f"角点 ({x},{y}) 不透明")
         bbox = img.getchannel("A").getbbox()
         if bbox is None:
             problems.append("整图全透明")

@@ -1,0 +1,23 @@
+{
+  "name": "floor_ash_slate_ortho",
+  "kind": "tile",
+  "seed": 20261214,
+  "prompt": "seamless square floor texture map, dark blue-grey slate flagstones, small irregular stone blocks, thin mortar lines, medium contrast, top-down orthographic view, covers the entire image edge to edge, flat even lighting, no single object, no perspective, no vignette",
+  "negative": "isometric diamond, diamond grid, perspective, single object, border, frame, vignette, text, watermark, character",
+  "comfy": {
+    "width": 1328,
+    "height": 1328,
+    "steps": 20,
+    "cfg": 4.0,
+    "sampler": "euler",
+    "scheduler": "simple",
+    "shift": 3.1
+  },
+  "debackground": false,
+  "comfy_prompt_id": "8684a0e8-fa29-4694-b3bf-683392c716e4",
+  "started_at": "2026-12-14T01:34:58+00:00",
+  "finished_at": "2026-12-14T01:37:13+00:00",
+  "seconds": 134.7,
+  "vram_peak_mb": 11219,
+  "generated_png": "floor_ash_slate_ortho\\generated.png"
+}

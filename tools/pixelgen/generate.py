@@ -122,9 +122,13 @@ def build_workflow(job: dict, comfy: dict) -> dict:
     }
     image = ["9", 0]
     if job.get("debackground", True):
+        # 去背模型由任务显式给出，缺省 u2net（美术规格 v2 §1；禁止 RMBG-2.0）。
         workflow["10"] = {
             "class_type": "EmberRemoveBackground",
-            "inputs": {"image": image},
+            "inputs": {
+                "image": image,
+                "model": job.get("debackground_model", "u2net"),
+            },
         }
         image = ["10", 0]
     workflow["11"] = {

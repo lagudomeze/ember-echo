@@ -359,9 +359,12 @@ foreach ($asset in $manifest.assets) {
         Add-Failure "$($asset.name): 无法解码像素（需要 8-bit 非隔行）"
         continue
     }
-    $corner = Test-CornerAlpha $png
-    if ($null -ne $corner) {
-        Add-Failure "$($asset.name): 背景不透明（$corner）"
+    # 透明角约束的是单位/道具/图标这类贴片；图块是无缝整幅面，四角必须不透明。
+    if ($asset.category -ne 'tile') {
+        $corner = Test-CornerAlpha $png
+        if ($null -ne $corner) {
+            Add-Failure "$($asset.name): 背景不透明（$corner）"
+        }
     }
     $bounds = Get-OpaqueBounds $png
     if ($null -eq $bounds) {

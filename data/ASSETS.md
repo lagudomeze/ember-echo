@@ -14,7 +14,7 @@
 | `critters/` | 狼/鹿/野猪/獾的 4 方向待机/移动帧 | [scrabling · Pixel Isometric Tiles](https://scrabling.itch.io/pixel-isometric-tiles)（同页 `critters.zip`） | **CC BY 4.0** |
 | `spell_of_mastery/` | 19 个怪物 sprite sheet（128px 网格为主） | [NancyGold · Spell of Mastery](https://nancygold.itch.io/) | **CC BY 4.0**，署名 “NancyGold / Spell of Mastery” |
 | `low_poly_blocks/` | 231 个 50×50 等距方块 | [Ajay Karat · Devil's Work.shop](https://devilsworkshop.itch.io/big-pixel-isometric-block-pack-free-2d-sprites) | 随包许可允许商用/修改（见 `low_poly_blocks/LICENSE.txt`） |
-| `visuals/` | AI 生成的像素素材（13 张 `legacy`、`iso45` 视角；新批次按 `spec_v2`） | 本仓库生成（ComfyUI + Qwen-Image） | AI 生成物随项目代码许可（MIT OR Apache-2.0）；模型与去背许可见 `visuals/manifest.json` 的 `spec` 块（Qwen-Image / u2net 均 Apache-2.0） |
+| `visuals/` | AI 生成的像素素材（13 张 `legacy`、`iso45` 视角；2 张正交 `spec_v2`：`tiles/floor_ash_slate_ortho.png`、`units/ember_acolyte_ortho.png`） | 本仓库生成（ComfyUI + Qwen-Image） | AI 生成物随项目代码许可（MIT OR Apache-2.0）；模型与去背许可见 `visuals/manifest.json` 的 `spec` 块（Qwen-Image / u2net 均 Apache-2.0） |
 | `ui/kenney/adventure/` | UI Pack - Adventure：横幅、边框、滚动条（5 张 PNG） | [Kenney · UI Pack - Adventure](https://kenney.nl/assets/ui-pack-adventure) | **CC0 1.0**，见 `ui/kenney/adventure/LICENSE.txt` |
 | `ui/kenney/rpg-expansion/` | UI Pack: RPG Expansion：面板、按钮、条、小图标、光标（31 张 PNG） | [Kenney · UI Pack: RPG Expansion](https://kenney.nl/assets/ui-pack-rpg-expansion) | **CC0 1.0**，见 `ui/kenney/rpg-expansion/LICENSE.txt` |
 
