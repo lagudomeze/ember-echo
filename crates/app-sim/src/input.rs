@@ -113,7 +113,7 @@ impl Plugin for InputPlugin {
             .init_resource::<MoveRepeat>()
             .init_resource::<PointerState>()
             .init_resource::<AimState>()
-            // 双轨投影开关：默认 Iso；窗口版由 `--projection` 覆盖。
+            // 投影开关：默认 Ortho；窗口版由 `--projection` 覆盖。
             .init_resource::<app_core::Projection>()
             .init_resource::<app_core::SkillBookState>()
             .add_message::<app_core::ToggleSkillBook>()

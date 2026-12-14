@@ -111,10 +111,9 @@ pub fn draw_target_ring(
     let step = tile_screen_step(*projection);
     let color = target_ring_color(phase, in_range, true);
     let radius = target_ring_radius(phase, *projection);
-    crate::ellipse_2d(&mut gizmos, *projection, center, radius, color);
+    crate::ellipse_2d(&mut gizmos, center, radius, color);
     crate::ellipse_2d(
         &mut gizmos,
-        *projection,
         center,
         step * 0.26,
         Color::srgba(
@@ -178,18 +177,15 @@ mod tests {
     use super::{
         max_cast_range, range_ring_color, target_ring_color, target_ring_radius, within_range,
     };
-    use app_core::{ISO_TILE_W, ORTHO_TILE, Projection};
+    use app_core::{ORTHO_TILE, Projection};
 
     #[test]
     fn ring_radius_breathes_around_base() {
-        let base = ISO_TILE_W * 0.5 * 0.40;
+        let base = 32.0 * 0.40; // 等距格半宽 × 0.40（调试公式内联）
         for step in 0..64 {
             let phase = f32::from(step as i16) * 0.2;
             let radius = target_ring_radius(phase, Projection::Iso);
-            assert!(
-                (radius - base).abs() <= ISO_TILE_W * 0.5 * 0.021,
-                "半径呼吸应很小"
-            );
+            assert!((radius - base).abs() <= 32.0 * 0.021, "半径呼吸应很小");
             assert!(radius > 0.0);
         }
         // 正交下环随 64 格宽等比放大，相对格子比例不变。

@@ -122,17 +122,9 @@ pub const UNIT_ART_PATHS: [&str; UnitLook::COUNT] = [
     "visuals/units/spell_wraith.png",
 ];
 
-/// 等距地形图集：`data/spritesheet.png`（352×352 = 11×11 个 32px 图块）。
-pub const ISO_TILESET_PATH: &str = "spritesheet.png";
-/// 等距图块的美术单元（不是世界菱形尺寸；世界菱形见 `app_core::ISO_TILE_W/H`）。
-pub const ISO_TILE_ART: UVec2 = UVec2::new(32, 32);
-pub const ISO_COLUMNS: u32 = 11;
-pub const ISO_ROWS: u32 = 11;
-
 /// 正交地形图集的美术单元：32×32 正方形（2× 整数放大 = 64 世界像素）。
 ///
-/// 与等距图集分开持有：等距图块是带透明角的菱形，正交图块必须是**满格不透明**的
-/// 正方形，否则方格拼接处会重新露出菱形接缝。P2 先用程序化占位，P5 换 0x72/Kenney CC0。
+/// P2 先用程序化占位，P5 换 0x72/Kenney CC0。
 pub const ORTHO_TILE_ART: UVec2 = UVec2::new(32, 32);
 pub const ORTHO_COLUMNS: u32 = 8;
 pub const ORTHO_ROWS: u32 = 4;
@@ -674,14 +666,8 @@ pub struct VisualAssets {
     pub rock: Handle<Image>,
     /// 纯白 16×16（色块用）。
     pub white: Handle<Image>,
-    /// 纯白等距菱形（16×8 纹理；custom_size 拉伸成 64×32 世界菱形，危险格/地表用）。
-    pub diamond: Handle<Image>,
     /// 红色叉（16×16 程序化；不可达目标提示）。
     pub cross: Handle<Image>,
-    /// 等距地形图集（`data/spritesheet.png`）。
-    pub iso_sheet: Handle<Image>,
-    /// 等距图集布局（11×11、32px 格）。
-    pub iso_layout: Handle<TextureAtlasLayout>,
     /// 正交地形图集（程序化 8×4、32px 正方形图块）。
     pub ortho_sheet: Handle<Image>,
     /// 正交图集布局（8×4、32px 格）。
@@ -840,17 +826,7 @@ pub fn setup_visuals(
     visuals.canopy = images.add(canopy_image());
     visuals.rock = images.add(rock_image());
     visuals.white = images.add(white_image());
-    visuals.diamond = images.add(diamond_image());
     visuals.cross = images.add(cross_image());
-    // 等距地形图集：地图渲染只依赖它 + texture atlas，不引入 Tiled 运行时。
-    visuals.iso_sheet = asset_server.load(ISO_TILESET_PATH);
-    visuals.iso_layout = atlas_layouts.add(TextureAtlasLayout::from_grid(
-        ISO_TILE_ART,
-        ISO_COLUMNS,
-        ISO_ROWS,
-        None,
-        None,
-    ));
     // 正交地形图集：程序化方框图块（满格不透明），布局与图片同尺寸。
     visuals.ortho_sheet = images.add(ortho_tileset_image());
     visuals.ortho_layout = atlas_layouts.add(TextureAtlasLayout::from_grid(
@@ -1248,23 +1224,6 @@ pub fn fireball_image() -> Image {
     // 火星
     for (x, y) in [(1i32, 3i32), (14, 2), (13, 13), (2, 12), (15, 8)] {
         canvas.set(x, y, Color::srgba(1.0, 0.72, 0.2, 0.85));
-    }
-    canvas.into_image()
-}
-
-/// 纯白等距菱形（16×8，菱形边界；`custom_size` 拉成 64×32 世界菱形）。
-pub fn diamond_image() -> Image {
-    let mut canvas = Canvas::new(TEX, TEX / 2);
-    let (cx, cy) = (8.0f32, 4.0f32);
-    let (rx, ry) = (8.0f32, 4.0f32);
-    for y in 0..TEX as i32 / 2 {
-        for x in 0..TEX as i32 {
-            let nx = (x as f32 + 0.5 - cx) / rx;
-            let ny = (y as f32 + 0.5 - cy) / ry;
-            if nx.abs() + ny.abs() <= 1.0 {
-                canvas.set(x, y, Color::WHITE);
-            }
-        }
     }
     canvas.into_image()
 }
@@ -2353,13 +2312,6 @@ mod tests {
         let px = pixel(&image, 0, 0);
         // 蓝色分量应大于红色分量（蓝色水面）
         assert!(px[2] > px[0], "水面纹理蓝色分量应高于红色：{px:?}");
-    }
-
-    #[test]
-    fn diamond_is_filled_center_and_transparent_corners() {
-        let image = diamond_image();
-        assert!(pixel(&image, 8, 4)[3] > 0, "菱形中心应有像素");
-        assert_eq!(pixel(&image, 0, 0)[3], 0, "菱形四角应透明");
     }
 
     /// 读正交图集某个槽位的像素（图集宽度不是 `TEX`，单独算下标）。

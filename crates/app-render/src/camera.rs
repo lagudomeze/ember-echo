@@ -1,14 +1,14 @@
 //! 相机取景、层 z 排序与地面 helper。
 //!
-//! 负责什么：启动时建相机、按地图包围盒取景（等距菱形 / 正交方格两种），提供画家
-//! 排序用的 `layer_z` 和按投影画法的地面圆（等距压成 2:1，正交是正圆）。
+//! 负责什么：启动时建相机、按地图包围盒取景，提供画家排序用的 `layer_z`
+//! 和地面圆画法。
 //! 不负责什么：不读玩法状态，不生成地形/单位实体。
 
 use bevy::prelude::*;
 
 use spatial::TilePos;
 
-use app_core::{Projection as ProjectionMode, ground_circle_y_scale, tile_to_world_in};
+use app_core::tile_to_world_in;
 
 /// 窗口逻辑尺寸：iso 取景用 `viewport * scale` 覆盖地图包围盒。
 pub(crate) const VIEWPORT_WIDTH: f32 = 1280.0;
@@ -31,24 +31,14 @@ pub fn layer_z(world_y: f32) -> f32 {
     -world_y * 0.001
 }
 
-/// 地面上的圆：按投影决定 y 半径系数。
-///
-/// - 等距：压扁成 2:1 椭圆（`Gizmos::circle_2d` 是世界正圆，贴不住菱形地面）；
-/// - 正交：保持正圆（[`ground_circle_y_scale`] = 1.0）。
+/// 地面上的圆（正圆；P6 起等距压扁逻辑已删除）。
 ///
 /// 只影响画法；AoE/射程/锁定环的**规则半径**与投影无关。
-pub(crate) fn ellipse_2d(
-    gizmos: &mut Gizmos,
-    projection: ProjectionMode,
-    center: Vec2,
-    radius: f32,
-    color: Color,
-) {
+pub(crate) fn ellipse_2d(gizmos: &mut Gizmos, center: Vec2, radius: f32, color: Color) {
     const SEGMENTS: usize = 48;
-    let y_scale = ground_circle_y_scale(projection);
     let points = (0..=SEGMENTS).map(|index| {
         let angle = std::f32::consts::TAU * index as f32 / SEGMENTS as f32;
-        center + Vec2::new(angle.cos() * radius, angle.sin() * radius * y_scale)
+        center + Vec2::new(angle.cos() * radius, angle.sin() * radius)
     });
     gizmos.linestrip_2d(points, color);
 }

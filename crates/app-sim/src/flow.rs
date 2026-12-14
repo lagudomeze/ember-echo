@@ -2,7 +2,7 @@
 //!
 //! 对应 `docs/design/调度与暂停规范-v1.md` §4.3：暂停不是"谁先调 `pause()` 谁赢"，
 //! 而是把所有理由写成标志位（[`PauseReasons`]），**由一个系统统一决定**虚拟时间状态。
-//! 这样"用户暂停 / 玩家待决策 / 反制威胁"三类暂停不会互相覆盖：
+//! 这样用户暂停 / 玩家待决策 / 反制威胁等各类暂停不会互相覆盖：
 //!
 //! ```text
 //! collect_pause_reasons（gameplay） → user / threat
@@ -42,12 +42,23 @@ pub struct PauseReasons {
     pub hit_stop: bool,
     /// 技能书面板打开（换装时要冻结逻辑时间）。
     pub skill_book: bool,
+    /// 截图工具注入演示状态后冻结逻辑时间（不显示 `PAUSED` 覆盖层）。
+    ///
+    /// 截图是确定性回归基线：放逻辑继续跑会让战斗日志、成就 toast、敌方施法
+    /// 条随墙钟漂移，同一场景两次重拍像素差异可超过容差。只由 `--screenshot`
+    /// 工具在注入后置位，正常玩法始终为 `false`。
+    pub screenshot: bool,
 }
 
 impl PauseReasons {
     /// 是否有任一暂停理由。
     pub fn any(&self) -> bool {
-        self.user || self.pc_slot_empty || self.threat || self.hit_stop || self.skill_book
+        self.user
+            || self.pc_slot_empty
+            || self.threat
+            || self.hit_stop
+            || self.skill_book
+            || self.screenshot
     }
 }
 
@@ -187,6 +198,24 @@ mod tests {
 
         app.update();
         assert!(paused(&app), "用户暂停（Esc）不能因为槽非空被解除");
+    }
+
+    #[test]
+    fn screenshot_reason_freezes_without_manual_pause() {
+        let mut app = app_with_flow();
+        app.world_mut().resource_mut::<PauseReasons>().screenshot = true;
+
+        app.update();
+
+        assert!(paused(&app), "截图冻结应暂停虚拟时间");
+        assert!(
+            !app.world().resource::<PauseReasons>().user,
+            "截图冻结不能被当成玩家手动暂停（HUD 会误显示 PAUSED）"
+        );
+        assert!(
+            app.world().resource::<PauseReasons>().screenshot,
+            "截图冻结理由应保持置位"
+        );
     }
 
     #[test]

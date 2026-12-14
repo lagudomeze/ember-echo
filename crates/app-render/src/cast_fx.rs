@@ -88,10 +88,9 @@ pub fn draw_player_cast_charge(
         let progress = windup_progress(now, cast.started_at, cast.windup);
         let color = charge_color(progress, real.elapsed_secs());
         let radius = charge_radius(progress, *projection);
-        crate::ellipse_2d(&mut gizmos, *projection, center, radius, color);
+        crate::ellipse_2d(&mut gizmos, center, radius, color);
         crate::ellipse_2d(
             &mut gizmos,
-            *projection,
             center,
             charge_inner_radius(progress, *projection),
             Color::srgba(1.0, 0.95, 0.72, 0.30 + 0.35 * progress),
@@ -112,7 +111,7 @@ mod tests {
     use core::time::Duration;
 
     use super::{charge_color, charge_inner_radius, charge_radius, windup_progress};
-    use app_core::{ISO_TILE_W, Projection};
+    use app_core::Projection;
 
     #[test]
     fn progress_is_clamped_and_handles_zero_windup() {
@@ -142,7 +141,7 @@ mod tests {
 
     #[test]
     fn ring_converges_toward_center() {
-        let step = ISO_TILE_W * 0.5;
+        let step = 32.0; // 等距格半宽（调试公式内联）
         let start = charge_radius(0.0, Projection::Iso);
         let end = charge_radius(1.0, Projection::Iso);
         assert!(start > end, "半径应随进度收缩");

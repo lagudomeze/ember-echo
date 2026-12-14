@@ -5,7 +5,8 @@
 //! - 无头半即时（决策槽暂停）：`cargo run -p app -- --headless --frames 600 --stg`
 //! - 指定地图：`cargo run -p app -- --headless --frames 600 --map island_shallow`
 //! - 截图基线：`cargo run -p app -- --screenshot docs/screenshots/combat.png --window-size 1280x720`
-//! - 投影双轨：`--projection iso|ortho`（只写 `app_core::Projection` 资源；默认 iso）
+//! - 投影开关：`--projection iso|ortho`（只写 `app_core::Projection` 资源；默认 ortho，
+//!   iso 仅作调试开关，渲染路径已在 P6 移除）
 
 mod screenshot;
 
@@ -173,7 +174,7 @@ use screenshot::ScreenshotPlugin;
 /// 窗口版 App 构建：`--map` 指定单幕，否则默认五幕；分辨率来自 `--window-size`。
 ///
 /// `projection` 来自 `--projection`，只覆盖 `app_core::Projection` 这一个资源；
-/// 初始相机取景按它在 Startup 读取（之后 `render_terrain` 仍按等距包围盒重算）。
+/// 初始相机取景按它在 Startup 读取（之后 `render_terrain` 按轴对齐包围盒重算）。
 fn windowed_app(
     map_id: &str,
     explicit_map: bool,
@@ -217,7 +218,7 @@ fn main() {
     let challenges = parse_arg(&args, "--challenge")
         .map(|raw| app_core::ChallengeChoice::parse(&raw))
         .unwrap_or_default();
-    // `--projection iso|ortho`：只写投影资源；非法值回落到默认（Iso）。
+    // `--projection iso|ortho`：只写投影资源；非法值回落到默认（Ortho）。
     let projection = parse_arg(&args, "--projection")
         .and_then(|raw| app_core::Projection::parse(&raw))
         .unwrap_or_default();
