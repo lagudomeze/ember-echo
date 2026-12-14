@@ -5,13 +5,12 @@
 //! - **本 crate 只做表现**：不写 `Health`/`Footprint`/`CastState` 等玩法状态，
 //!   只读取它们并把结果画成 sprite/gizmo；本地组件（`UnitVisual`/`SmoothPos`/
 //!   `ImpactRing`）**只影响显示**。
-//! - 层排序（等距）：`z = -world_y * 0.001`，`world_y = -(x+y)*16`，即 `x+y` 越大越靠前；
+//! - 层排序（正交）：`z = -world_y * 0.001`，`world_y = -y*64`，即 `y` 越大越靠前；
 //!   地面固定 `GROUND_Z`；树冠/道具/单位用 `layer_z`；投射物/命中环/飘字用高 z。
-//!   正交地面改为 `GROUND_Z + y*0.0005`（**只按 `y`**，不再用 `x+y`）。
-//! - 坐标：默认等距 `world = ((x-y)*32, -(x+y)*16)`（`app_core::tile_to_world`）；
-//!   正交迁移走 `app_core::tile_to_world_in(_, Projection::Ortho)` = `(x*64, -y*64)`，
-//!   由 `app_core::Projection` 资源切换（`--projection iso|ortho`，默认 iso）。
-//! - 相机：`Camera2d` + `OrthographicProjection`，按地图等距包围盒取景；
+//!   正交地面 `GROUND_Z + y*0.0005`（**只按 `y`**）。
+//! - 坐标：正交 `world = (x*64, -y*64)`（`app_core::tile_to_world_in(_, Projection::Ortho)`），
+//!   由 `app_core::Projection` 资源切换（P6 起默认正交；`--projection iso` 仅调试）。
+//! - 相机：`Camera2d` + `OrthographicProjection`，按地图轴对齐包围盒取景；
 //!   `CameraBase` 保存基准中心，screen shake 在它上面加偏移。
 //!
 //! ## 体素 → 精灵（外部素材优先，程序化兜底）
@@ -41,7 +40,7 @@
 //!
 //! ## 模块
 //!
-//! `camera`（相机/层 z/椭圆）、`terrain`（体素 → 地形渲染，等距/正交双轨）、
+//! `camera`（相机/层 z/地面圆）、`terrain`（体素 → 正交地形渲染入口）、
 //! `terrain_kind`（材质分类与 4 邻域岸线，投影无关）、`terrain_ortho`（正交方格计划）、
 //! `walls_ortho`（正交立面墙与遮挡淡出，P3）、`units`（单位 sprite 与动画）、
 //! `unit_fx`（残影/词缀光环/审判/陷阱/魔宠）、
@@ -68,27 +67,13 @@ use units::{
     upgrade_unit_art,
 };
 
-pub use app_core::{LIFT_UNIT, TILE, tile_to_world};
+pub use app_core::{LIFT_UNIT, TILE};
 pub use camera::layer_z;
 pub use projectiles::ImpactRing;
 pub use units::SmoothPos;
 
 pub(crate) use camera::{CameraBase, IMPACT_Z, ellipse_2d};
 pub(crate) use units::{UnitVisual, UnitVisualKind};
-
-/// 地面形状贴图：等距用 2:1 菱形，正交用正方形白块（P4）。
-///
-/// 危险格 / 路径白点 / 地表覆盖层共用这条规则——"覆盖一格"的语义不变，
-/// 只把画法从菱形换成轴对齐方块。
-pub(crate) fn ground_shape_image(
-    visuals: &VisualAssets,
-    projection: app_core::Projection,
-) -> Handle<Image> {
-    match projection {
-        app_core::Projection::Iso => visuals.diamond.clone(),
-        app_core::Projection::Ortho => visuals.white.clone(),
-    }
-}
 
 mod camera;
 mod projectiles;
@@ -101,7 +86,6 @@ pub mod ambient_fx;
 pub mod cast_fx;
 pub mod danger;
 pub mod feedback;
-mod iso_terrain;
 pub mod path_preview;
 pub mod skill_fx;
 pub mod status_glyphs;

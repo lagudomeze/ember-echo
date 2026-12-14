@@ -47,12 +47,11 @@ pub(super) fn draw_cast_telegraphs(
             // 外层圆环：黄 → 红
             let color = Color::srgba(1.0, 1.0 - progress, 0.08, 0.9);
             let radius = step * (0.30 + 0.20 * progress);
-            ellipse_2d(&mut gizmos, *projection, feet, radius, color);
+            ellipse_2d(&mut gizmos, feet, radius, color);
             // 内层收缩圈：提示"还有多久出招"
             let inner = step * (0.28 * (1.0 - progress)).max(0.06);
             ellipse_2d(
                 &mut gizmos,
-                *projection,
                 feet,
                 inner,
                 Color::srgba(1.0, 0.55, 0.15, 0.55),
@@ -64,14 +63,12 @@ pub(super) fn draw_cast_telegraphs(
             let target = tile_to_world_in(target_pos, *projection);
             ellipse_2d(
                 &mut gizmos,
-                *projection,
                 target,
                 step * 0.42,
                 Color::srgba(1.0, 0.62, 0.20, 0.85),
             );
             ellipse_2d(
                 &mut gizmos,
-                *projection,
                 target,
                 step * (0.20 + 0.22 * progress),
                 Color::srgba(1.0, 0.85, 0.35, 0.5),

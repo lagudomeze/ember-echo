@@ -12,8 +12,8 @@ use bevy::time::Fixed;
 
 use app_core::EventOffer;
 use app_core::{
-    ArenaState, MetaShopItem, MetaShopOffer, RewardOffer, RewardOption, Selection, ShopItem,
-    ShopOffer,
+    ArenaState, CombatLog, LogKind, MetaShopItem, MetaShopOffer, MetaState, RewardOffer,
+    RewardOption, Selection, ShopItem, ShopOffer,
 };
 use app_sim::input::CursorTile;
 use combat_rules::action::ActionOf;
@@ -201,6 +201,13 @@ fn inject_demo(
     world: Option<&voxel::query::VoxelWorld>,
     demo: Option<&str>,
 ) -> Option<TilePos> {
+    // 开局引导按 `Time<Real>` 淡出（14s），截图时刻的墙钟不同会让中央提示时有时无，
+    // combat 基线因此漂移约 1.5%。截图模式统一收起，基线只反映稳态画面。
+    commands.queue(|world: &mut World| {
+        if let Some(mut anim) = world.get_resource_mut::<app_hud::HudAnim>() {
+            anim.onboarding_timer = 0.0;
+        }
+    });
     let mut forced_cursor = None;
     match demo {
         // 技能书面板（#54 第 3 步）：打开并选中 1 号格，截出左右两栏与分区的完整形态。
@@ -299,6 +306,33 @@ fn inject_demo(
             commands.insert_resource(app_core::ChallengeChoice(
                 app_core::ChallengeChoice::parse("elite_hunt").0,
             ));
+            // 结算画面是活场景：暖场期间解锁的成就、战斗日志、敌方施法条都随墙钟
+            // 推进，同一场景两次重拍的像素差异会超过 1% 容差。这里把这三类噪声
+            // 钉死：全部成就标记为已解锁（不再产生新解锁日志/toast）、日志换成
+            // 与注入数值一致的固定三行、撤掉在途 action，并冻结逻辑时间。
+            commands.queue(|world: &mut World| {
+                let Some(mut meta) = world.get_resource_mut::<MetaState>() else {
+                    return;
+                };
+                for achievement in app_core::Achievement::ALL {
+                    let id = achievement.id();
+                    if !meta.profile.achievements.iter().any(|known| known == id) {
+                        meta.profile.achievements.push(id.to_string());
+                    }
+                }
+            });
+            let mut result_log = CombatLog::default();
+            result_log.push(LogKind::System, "RUN CLEAR: ACT 5 WAVE 6");
+            result_log.push(LogKind::System, "SCORE 114 / RANK S");
+            result_log.push(LogKind::System, "DAMAGE 412  KILLS 14  CASTS 54");
+            commands.insert_resource(result_log);
+            commands.insert_resource(app_hud::HudAnim::default());
+            for (action, _) in actions.iter() {
+                commands.entity(action).despawn();
+            }
+            if let Some(pause) = pause {
+                pause.screenshot = true;
+            }
         }
         Some("trials") => {
             // 挑战词条 HUD：两条词条 + 对应加成（HUD 标签用 ASCII id）。

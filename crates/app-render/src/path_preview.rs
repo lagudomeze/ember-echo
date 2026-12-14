@@ -1,4 +1,4 @@
-//! 路径预览：只读 `PathPreview`，变化时整批铺菱形点；不可达目标在光标格画红叉。
+//! 路径预览：只读 `PathPreview`，变化时整批铺方格点；不可达目标在光标格画红叉。
 //!
 //! 只负责表现：不判定可走、不改玩法状态；路径由 `app-sim` 的 `update_path_preview` 算。
 //! `tiles` 既可能是光标预览，也可能是执行中的剩余路径——两种情况都只是"要画的白点"，
@@ -12,7 +12,6 @@ use app_visuals::VisualAssets;
 use spatial::TilePos;
 
 use crate::danger::DANGER_Z;
-use crate::ground_shape_image;
 use app_core::{Projection, tile_screen_step, tile_to_world_in, tile_world_size};
 
 /// 路径点尺寸占一格的比例（等距是菱形高，正交是正方形边长）。
@@ -57,7 +56,7 @@ pub fn sync_path_preview(
             commands.spawn((
                 PathPreviewDot,
                 Sprite {
-                    image: ground_shape_image(&visuals, *projection),
+                    image: visuals.white.clone(),
                     color: Color::srgba(1.0, 1.0, 1.0, PATH_DOT_ALPHA),
                     custom_size: Some(dot_size),
                     ..default()
@@ -107,12 +106,12 @@ mod tests {
     use spatial::TilePos;
 
     use super::{PathPreviewDot, PathTargetInvalid, sync_path_preview};
-    use crate::tile_to_world;
+    use app_core::{Projection, tile_to_world_in};
 
     fn test_app(tiles: Vec<TilePos>) -> App {
         let mut app = App::new();
         app.init_resource::<VisualAssets>()
-            .init_resource::<app_core::Projection>()
+            .init_resource::<Projection>()
             .insert_resource(PathPreview { tiles, ..default() })
             .add_systems(Update, sync_path_preview);
         app
@@ -160,7 +159,7 @@ mod tests {
         assert_eq!(markers.len(), 1, "不可达目标应恰好画一个红叉：{markers:?}");
         assert_eq!(
             markers[0],
-            tile_to_world(target),
+            tile_to_world_in(target, Projection::Ortho),
             "红叉应落在光标格，目标 {target:?}"
         );
     }
