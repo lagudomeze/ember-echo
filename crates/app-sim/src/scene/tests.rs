@@ -302,9 +302,18 @@ fn island_scenario_spawns_player_on_scenario_tile() {
         let mut query = app.world_mut().query_filtered::<&Footprint, With<Player>>();
         query.iter(app.world()).next().expect("玩家应已生成").origin
     };
+    // 出生格以场景数据为准（不要硬编码坐标，地图尺寸调整后容易过期）。
+    let expected = app
+        .world()
+        .resource::<ArenaAssets>()
+        .scenario_data
+        .as_ref()
+        .expect("岛图场景数据应已加载")
+        .player
+        .at;
     assert_eq!(
         player_tile,
-        TilePos::new(9, 10),
+        TilePos::new(expected[0], expected[1]),
         "玩家应生成在岛图场景配置的出生格"
     );
     assert_eq!(

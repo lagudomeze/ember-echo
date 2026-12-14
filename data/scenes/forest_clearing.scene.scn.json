@@ -32,35 +32,35 @@
         {
           "log": "Wave 3: the pack circles - 3 wolves",
           "enemies": [
-            { "npc": "wolf", "at": [16, 12] },
-            { "npc": "wolf", "at": [18, 12] },
-            { "npc": "wolf", "at": [21, 4] }
+            { "npc": "wolf", "at": [26, 14] },
+            { "npc": "wolf", "at": [31, 10] },
+            { "npc": "wolf", "at": [24, 6] }
           ]
         },
         {
           "log": "Wave 4: elite archers pin you down",
           "enemies": [
-            { "npc": "goblin_archer_elite", "at": [19, 9] },
-            { "npc": "ember_acolyte", "at": [10, 4] },
-            { "npc": "goblin_shaman", "at": [12, 11] },
-            { "npc": "shield_guard_elite", "at": [22, 10] }
+            { "npc": "goblin_archer_elite", "at": [40, 6] },
+            { "npc": "ember_acolyte", "at": [38, 16] },
+            { "npc": "goblin_shaman", "at": [43, 30] },
+            { "npc": "shield_guard_elite", "at": [46, 30] }
           ]
         },
         {
           "log": "Wave 5: final guard - elites hold the line",
           "enemies": [
-            { "npc": "shield_guard_elite", "at": [14, 13] },
-            { "npc": "goblin_archer_elite", "at": [16, 2] },
-            { "npc": "wolf_elite", "at": [19, 10] },
-            { "npc": "ember_acolyte", "at": [21, 6] }
+            { "npc": "shield_guard_elite", "at": [62, 30] },
+            { "npc": "goblin_archer_elite", "at": [64, 26] },
+            { "npc": "wolf_elite", "at": [60, 36] },
+            { "npc": "ember_acolyte", "at": [66, 24] }
           ]
         },
         {
           "log": "Wave 6: the EMBER WARLORD rises",
           "enemies": [
-            { "npc": "ember_warlord", "at": [14, 13], "boss": true },
-            { "npc": "goblin_archer_elite", "at": [16, 2] },
-            { "npc": "shield_guard_elite", "at": [22, 10] }
+            { "npc": "ember_warlord", "at": [70, 32], "boss": true },
+            { "npc": "goblin_archer_elite", "at": [66, 28] },
+            { "npc": "shield_guard_elite", "at": [74, 36] }
           ]
         }
       ]
