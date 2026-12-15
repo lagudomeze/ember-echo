@@ -1955,13 +1955,81 @@ fn occlusion_alpha_fades_overlapping_walls_only() {
     assert!(!rects_overlap(wall, touching), "仅边缘相接不淡出");
 }
 
-/// 取景要往上让出最高墙顶：2 格墙伸出包围盒 64px，1 格墙不伸出。
+/// 北缘没有高墙时，地图中部的 2 格高墙不把取景上界推出地图（YT-42）。
 #[test]
-fn north_overhang_follows_tallest_wall() {
-    let asset = wall_asset(&[(0, 0, "rock"), (3, 3, "plain_wall")]);
+fn north_overhang_ignores_tall_walls_inside_map() {
+    let asset = wall_asset(&[(1, 2, "rock"), (3, 3, "plain_wall")]);
     let walls = plan_walls(&asset);
-    assert_eq!(north_overhang(&walls), 64.0);
-    assert_eq!(north_overhang(&BTreeMap::new()), 0.0, "没有墙就不让位");
+    let (_, max) = map_bounds(&asset);
+    assert_eq!(max.y, 32.0, "4×4 地图北边界 y = 32");
+    assert_eq!(
+        north_overhang(&walls, max.y),
+        0.0,
+        "中部高墙不该额外外扩取景"
+    );
+    let framing_max_y = max.y + north_overhang(&walls, max.y);
+    assert_eq!(framing_max_y, max.y, "framing.max.y == 地图北边界");
+}
+
+/// 北缘确实有 2 格高墙时保留 64px 让位，北墙顶不被裁。
+#[test]
+fn north_overhang_keeps_room_for_wall_on_north_edge() {
+    let asset = wall_asset(&[(1, 0, "rock")]);
+    let walls = plan_walls(&asset);
+    let (_, max) = map_bounds(&asset);
+    let wall_top = wall_sprite_rect(TilePos::new(1, 0), 2.0).max.y;
+    assert_eq!(wall_top, 96.0, "北缘 2 格立面顶边 = 0 − 32 + 128");
+    let framing_max_y = max.y + north_overhang(&walls, max.y);
+    assert_eq!(framing_max_y - max.y, 64.0, "北缘 2 格墙让出 64px");
+    assert!(
+        framing_max_y >= wall_top,
+        "取景上界不得低于北墙顶：{framing_max_y} < {wall_top}"
+    );
+}
+
+/// 被南邻立面整格盖住、不生成的墙格，不该把取景往外撑。
+#[test]
+fn north_overhang_ignores_covered_walls() {
+    // (1,1) 是 2 格高南缘立面，(1,0) 被它整格盖住、不画。
+    let asset = wall_asset(&[(1, 0, "rock"), (1, 1, "rock")]);
+    let walls = plan_walls(&asset);
+    assert!(walls[&(1, 0)].covered, "北格被南邻 2 格立面盖住");
+    let (_, max) = map_bounds(&asset);
+    assert_eq!(
+        north_overhang(&walls, max.y),
+        0.0,
+        "(1,1) 立面顶边正好贴住地图北边界，被盖住的高格不算"
+    );
+}
+
+/// 90×51 地图、玩家走到 `(14,5)`：夹取后的视口顶部贴住真实地图北边界，不露 void。
+#[test]
+fn big_map_north_edge_player_does_not_expose_void() {
+    let mut asset = wall_asset(&[(14, 6, "rock")]);
+    asset.size = [90, 51];
+    let walls = plan_walls(&asset);
+    let (min, max) = map_bounds(&asset);
+    let framing = MapFraming {
+        min: Vec2::new(min.x, min.y),
+        max: Vec2::new(max.x, max.y + north_overhang(&walls, max.y)),
+    };
+    assert_eq!(framing.max.y, max.y, "中部岩石不撑大取景");
+    assert_eq!(max.y, 32.0, "90×51 地图北边界 y = 32");
+
+    let viewport = Vec2::new(1920.0, 1080.0);
+    let focus = tile_to_world_in(TilePos::new(14, 5), Projection::Ortho);
+    let center = clamp_camera_center(focus, framing.min, framing.max, viewport, 1.0);
+    let viewport_top = center.y + viewport.y * 0.5;
+    assert!(
+        viewport_top <= max.y + 1e-3,
+        "视口顶部越过地图北边界 {:.3}px",
+        viewport_top - max.y
+    );
+    assert!(
+        (viewport_top - max.y).abs() < 1e-3,
+        "玩家靠近北缘时应贴边夹取，实际顶部 {viewport_top}，地图北边界 {}",
+        max.y
+    );
 }
 
 /// 淡出系统：只淡"挡在单位 body 前面"的墙，不碰阴影、不碰身后的墙。
