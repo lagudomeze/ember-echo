@@ -182,11 +182,26 @@ pub(crate) fn wall_sprite_z(tile: TilePos) -> f32 {
     layer_z(tile_to_world_in(tile, ProjectionMode::Ortho).y) + WALL_Z_OFFSET
 }
 
-/// 北侧墙顶超出地面包围盒的高度（取景要往上让出这么多，否则北墙顶被裁掉）。
-pub(crate) fn north_overhang(walls: &BTreeMap<(i32, i32), WallPiece>) -> f32 {
+/// 墙 sprite 的顶边世界 y：立面取 `BOTTOM_CENTER` 矩形的上边，顶面块取格子北边。
+pub(crate) fn wall_top_y(wall: &WallPiece) -> f32 {
+    match wall.face() {
+        WallFace::Facade => wall_sprite_rect(wall.tile, wall.height).max.y,
+        WallFace::Top => tile_to_world_in(wall.tile, ProjectionMode::Ortho).y + ORTHO_TILE * 0.5,
+    }
+}
+
+/// 北侧墙顶超出地图北边界（`map_max_y`）的高度：取景要往上让出这么多，否则北墙顶被裁掉。
+///
+/// 按**每张 sprite 的实际顶边**与地图北边界比较，而不是「全图最高墙 − 1 格」：
+/// 地图中部的高墙不会把取景上界推出地图。只统计真正会画的墙——`covered` 的格被南邻
+/// 2 格高立面整格盖住、不生成 sprite，不能拿它的高度外扩。
+///
+/// 返回值恒 ≥ 0：没有墙、或所有墙顶都在地图内时不让位。
+pub(crate) fn north_overhang(walls: &BTreeMap<(i32, i32), WallPiece>, map_max_y: f32) -> f32 {
     walls
         .values()
-        .map(|wall| (wall.world_size().y - ORTHO_TILE).max(0.0))
+        .filter(|wall| !wall.covered)
+        .map(|wall| wall_top_y(wall) - map_max_y)
         .fold(0.0, f32::max)
 }
 

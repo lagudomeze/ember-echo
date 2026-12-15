@@ -118,8 +118,8 @@
       "demo": "occlusion",
       "width": 1920,
       "height": 1080,
-      "bytes": 1495865,
-      "sha256": "C927FF2F8FFB9EBB069F82A2DF40CB68E735EB10E15DF59A644CB4B418FEC38A",
+      "bytes": 1575248,
+      "sha256": "D51466AF48EB4DDF0C9FEE4F2E04FDBE274EBDF40FA8C00AF6FEA2244DCBF2A6",
       "note": "墙体遮挡淡出：单位站在墙北侧，整墙淡到 0.66、角色轮廓仍可读"
     }
   ],

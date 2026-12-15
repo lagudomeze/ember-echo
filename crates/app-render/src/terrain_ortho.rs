@@ -285,11 +285,11 @@ pub(super) fn render_terrain_ortho(
     }
 
     // 相机：轴对齐包围盒中心 + 固定 scale 1.0（D34 禁止非整数缩放）。
-    // 北侧墙顶会伸出包围盒 `north_overhang`，取景往上让出半格高，避免北墙被裁。
+    // 只有真正越过地图北边界的墙顶才需要让位：地图中部的高墙不撑大取景。
     let (min, max) = map_bounds(asset);
     let center = (min + max) * 0.5;
     let size = map_world_size(asset);
-    let overhang = north_overhang(&walls);
+    let overhang = north_overhang(&walls, max.y);
     // 跟随系统的夹取矩形：地图包围盒 + 北侧墙顶外扩。之后每帧只在这里面移动。
     framing.min = Vec2::new(min.x, min.y);
     framing.max = Vec2::new(max.x, max.y + overhang);
