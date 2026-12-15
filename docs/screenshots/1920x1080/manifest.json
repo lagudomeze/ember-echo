@@ -8,8 +8,8 @@
       "demo": "combat",
       "width": 1920,
       "height": 1080,
-      "bytes": 1278259,
-      "sha256": "3FBFF34EAC1F125C79F70311EF3AB0D2A1B86B9DA1A9802D71551E6308E3291E",
+      "bytes": 1565195,
+      "sha256": "162F35A4A268C48A248B5ACF3C165086276B4E6194DFE903DD1522DD95184F7A",
       "note": "普通战斗（默认画面）"
     },
     {
@@ -18,8 +18,8 @@
       "demo": "pause",
       "width": 1920,
       "height": 1080,
-      "bytes": 1287889,
-      "sha256": "B761232BDB45B3610CD1DEBDA6A09971F6432BB197938F5F3EABEAF251447780",
+      "bytes": 1576210,
+      "sha256": "04046B9C7DABDAE4A499909A7D9575134BB62AB87F59AB141555947A937D4270",
       "note": "暂停遮罩"
     },
     {
@@ -28,8 +28,8 @@
       "demo": "reward",
       "width": 1920,
       "height": 1080,
-      "bytes": 1286600,
-      "sha256": "1FA4EC6F61089F94C34B986BA815270B7E740E2299E787F03F05498A6AC732FE",
+      "bytes": 1573405,
+      "sha256": "4D5AFB9A18EDE07B22AF19DCE66278DDB4A68E32AF7936E2CC45005A84194245",
       "note": "清波奖励"
     },
     {
@@ -38,8 +38,8 @@
       "demo": "shop",
       "width": 1920,
       "height": 1080,
-      "bytes": 1287964,
-      "sha256": "0BADBE9CCBE9F0E061AE828281373BD742C44844EB0A5870F9ADD6362491020D",
+      "bytes": 1575061,
+      "sha256": "2351BB9835C1FB6B2318BC20D82E062F97501E39F71F4978E650DEA0D2495BE3",
       "note": "波间商店"
     },
     {
@@ -48,8 +48,8 @@
       "demo": "event",
       "width": 1920,
       "height": 1080,
-      "bytes": 1296889,
-      "sha256": "09BE8EB2F5FADA0B93E48D2E22F8AB4531CE240AEBD3B80D50AADFE98DC51EF1",
+      "bytes": 1583228,
+      "sha256": "BD9A576637D7474648A47D12EC4DE1544BFED873DB1CFA84328A8CB18052E978",
       "note": "幕间事件（血祭坛）"
     },
     {
@@ -58,8 +58,8 @@
       "demo": "result",
       "width": 1920,
       "height": 1080,
-      "bytes": 1221007,
-      "sha256": "FA70AEE1CB78DAB6C3ADB04BAE0B827746CC35F2CC5986AC14D7F4653663451C",
+      "bytes": 1505896,
+      "sha256": "08FE4EB45613DD5B1A0B4F6B7222D8210403C2A278A034A7A6CD799355A7EEF8",
       "note": "结算（通关）"
     },
     {
@@ -68,8 +68,8 @@
       "demo": "profile",
       "width": 1920,
       "height": 1080,
-      "bytes": 1463704,
-      "sha256": "78490A635DBA48F9C807F2297417DBAE8AFDC3EE218A80DD1EFE0C40464CF2B3",
+      "bytes": 1772094,
+      "sha256": "581FF01C6A95FF1E28B5C4BBA21B29F421E6F7229E350CBD5778A0F84BFA90B3",
       "note": "跨局档案/成就"
     },
     {
@@ -78,8 +78,8 @@
       "demo": "aim_ground",
       "width": 1920,
       "height": 1080,
-      "bytes": 1277940,
-      "sha256": "97A466FE8B9AC704EA00D2E68671570630D54445B28D8AAA8EFD7884033362A1",
+      "bytes": 1565098,
+      "sha256": "372A8F5B34BDE715B770149CC3CB17DB5809302445F443C314F2B022A7AAD528",
       "note": "指针目标反馈：#39 路径白点（#55 AimPreview 未实现）"
     },
     {
@@ -88,8 +88,8 @@
       "demo": "aim_unit",
       "width": 1920,
       "height": 1080,
-      "bytes": 1287239,
-      "sha256": "ED7AD7F7AFD5056BF05581BFC54FE4DC16D3AC409CC4DB3FB56DBC5AB86BD73C",
+      "bytes": 1572214,
+      "sha256": "BE4C5C3C098873B2F8C12479B716A21329DC0618B71DA660C25F37E46A41FE37",
       "note": "指针目标反馈：#39 锁定环/射程圈（#55 AimPreview 未实现）"
     },
     {
@@ -98,8 +98,8 @@
       "demo": "aim_invalid",
       "width": 1920,
       "height": 1080,
-      "bytes": 1278255,
-      "sha256": "DA59598011ACEE7352DAD62B4268EE40FBAF46D5D3F7B265C8C10B00A9E15485",
+      "bytes": 1565319,
+      "sha256": "5B7AA3FD92734F1E8E9EE1FADC04F4EB89B49B7353BD0AA29531356CE80B7675",
       "note": "指针目标反馈：#39 不可达红叉（#55 AimPreview 未实现）"
     },
     {
@@ -108,8 +108,8 @@
       "demo": "enemy_casts",
       "width": 1920,
       "height": 1080,
-      "bytes": 1285720,
-      "sha256": "8FD8FD6CB5B849F6A17890CA51F7F55A96AB287A0F776B9B2D07995F8DDC7532",
+      "bytes": 1568508,
+      "sha256": "A7CAFEBD866CA3BEAB9A746DACBD787440CB0326840FD7DB144EFE5B1D8D29C2",
       "note": "敌方前摇：顶栏 3 行 + 头顶倒计时 + 预警圈"
     },
     {
@@ -118,8 +118,8 @@
       "demo": "occlusion",
       "width": 1920,
       "height": 1080,
-      "bytes": 1277208,
-      "sha256": "6A2BD65A76E76A237B0E8370F0F14FC6327E6B4C4120FCC214A467F4B03DEF3D",
+      "bytes": 1495865,
+      "sha256": "C927FF2F8FFB9EBB069F82A2DF40CB68E735EB10E15DF59A644CB4B418FEC38A",
       "note": "墙体遮挡淡出：单位站在墙北侧，整墙淡到 0.66、角色轮廓仍可读"
     }
   ],
